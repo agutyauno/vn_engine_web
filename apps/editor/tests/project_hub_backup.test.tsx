@@ -1,0 +1,140 @@
+// @vitest-environment jsdom
+// TASK-BACKUP B3: sao lưu từ thẻ project và nhập file sao lưu ở Hub.
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import '@testing-library/jest-dom/vitest';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import 'fake-indexeddb/auto';
+import { unzipSync } from 'fflate';
+import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
+import { ProjectHubView } from '../src/components/hub/ProjectHubView';
+import { buildProjectBackup } from '../src/core/services/projectBackup';
+
+const displaySettings = {
+  width: 1920,
+  height: 1080,
+  orientation: 'landscape' as const,
+  lockAspectRatio: true,
+};
+
+describe('TC-11: Project Hub backup and import', () => {
+  let repo: IndexedDBProjectRepository;
+  let downloads: Array<{ name: string; blob: Blob | undefined }>;
+
+  beforeEach(() => {
+    repo = new IndexedDBProjectRepository(`hub-backup-${Date.now()}-${Math.random()}`);
+    downloads = [];
+    const blobs = new Map<string, Blob>();
+    // jsdom không có URL.createObjectURL/revokeObjectURL
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      writable: true,
+      value: vi.fn((blob: Blob) => {
+        const url = `blob:hub-${Math.random()}`;
+        blobs.set(url, blob);
+        return url;
+      }),
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      writable: true,
+      value: vi.fn(),
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      downloads.push({ name: this.download, blob: blobs.get(this.href) });
+    });
+  });
+
+  afterEach(async () => {
+    cleanup();
+    vi.restoreAllMocks();
+    await repo.close();
+  });
+
+  const makeProject = async (title: string) => {
+    const project = await repo.createProject({ title, displaySettings });
+    await repo.updateProject({
+      ...project,
+      assets: [{ id: 'bg_room', name: 'room.png', type: 'image', storageUrl: '', sizeBytes: 3 }],
+    });
+    await repo.saveAssetBlob(project.id, 'bg_room', new Blob(['ABC'], { type: 'image/png' }));
+    return project;
+  };
+
+  const backupFile = async (title: string, name = 'story_backup.zip') => {
+    const project = await makeProject(title);
+    const stored = await repo.getProject(project.id);
+    if (!stored) throw new Error('missing project');
+    const { zip } = await buildProjectBackup({
+      project: stored,
+      getAssetBlob: id => repo.getAssetBlob(project.id, id),
+    });
+    return new File([new Uint8Array(zip)], name, { type: 'application/zip' });
+  };
+
+  const renderHub = () => render(<ProjectHubView repository={repo} onOpenProject={vi.fn()} />);
+
+  const chooseFile = (file: File) => {
+    fireEvent.change(screen.getByTestId('input-import-project'), { target: { files: [file] } });
+  };
+
+  it('downloads a backup ZIP from the project card', async () => {
+    const project = await makeProject('My Story');
+    renderHub();
+
+    const button = await screen.findByTestId(`btn-export-project-${project.id}`);
+    expect(button).toHaveAccessibleName('Back up project');
+    fireEvent.click(button);
+
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    expect(downloads[0]?.name).toBe('my_story_backup.zip');
+    const blob = downloads[0]?.blob;
+    if (!blob) throw new Error('missing blob');
+    const entries = unzipSync(new Uint8Array(await blob.arrayBuffer()));
+    expect(Object.keys(entries)).toEqual(expect.arrayContaining(['manifest.json', 'project.json']));
+    expect(Object.keys(entries).some(k => k.startsWith('assets/'))).toBe(true);
+  });
+
+  it('imports a backup as a new project and refreshes the list', async () => {
+    const file = await backupFile('Imported Story');
+    renderHub();
+    await screen.findByTestId('projects-grid');
+    expect(screen.getByTestId('btn-import-project')).toHaveTextContent('Import');
+
+    chooseFile(file);
+
+    await screen.findByText('Imported Story (imported)');
+    const all = await repo.listProjects();
+    expect(all).toHaveLength(2);
+    const imported = all.find(p => p.title === 'Imported Story (imported)');
+    const blob = await repo.getAssetBlob(imported?.id ?? '', 'bg_room');
+    expect(await blob?.text()).toBe('ABC');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent(/imported/i);
+  });
+
+  it('shows an error and changes nothing for an invalid file', async () => {
+    await makeProject('Existing');
+    renderHub();
+    await screen.findByTestId('projects-grid');
+
+    chooseFile(new File(['not a zip'], 'broken.zip', { type: 'application/zip' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/not a valid TaleForge backup/i);
+    expect(await repo.listProjects()).toHaveLength(1);
+  });
+
+  it('shows an error when the browser storage rejects the import', async () => {
+    const file = await backupFile('Quota Story');
+    vi.spyOn(repo, 'createProjectWithAssets').mockRejectedValue(new Error('Quota exceeded'));
+    renderHub();
+    await screen.findByTestId('projects-grid');
+
+    chooseFile(file);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Quota exceeded/);
+    expect(await repo.listProjects()).toHaveLength(1);
+  });
+});
