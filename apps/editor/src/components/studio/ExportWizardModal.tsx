@@ -155,9 +155,10 @@ export const ExportWizardModal: React.FC<ExportWizardModalProps> = ({
                 className="mt-0.5 accent-white"
               />
               <div>
-                <span className="block font-semibold text-white">Raw Project Backup (.json)</span>
+                <span className="block font-semibold text-white">Project Backup (.zip)</span>
                 <span className="text-[11px] text-neutral-400">
-                  Full snapshot of scripts, characters, and assets for easy import & backup.
+                  Scripts, settings and asset files in one ZIP. Restore it with Import on the
+                  project hub.
                 </span>
               </div>
             </div>

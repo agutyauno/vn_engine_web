@@ -1,6 +1,6 @@
 import React from 'react';
 import { ProjectSummary } from '../../core/contracts/repository';
-import { PlayIcon, CopyIcon, TrashIcon, SettingsIcon, ExternalLinkIcon } from '../common/Icons';
+import { PlayIcon, CopyIcon, TrashIcon, SettingsIcon, DownloadIcon } from '../common/Icons';
 
 export interface ProjectCardProps {
   project: ProjectSummary;
@@ -87,11 +87,11 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
               type="button"
               data-testid={`btn-export-project-${project.id}`}
               onClick={() => onExportZip(project.id)}
-              title="Export Project ZIP"
-              aria-label="Export Project ZIP"
+              title="Back up project"
+              aria-label="Back up project"
               className="rounded p-1.5 text-neutral-400 transition hover:bg-neutral-800 hover:text-white"
             >
-              <ExternalLinkIcon size={15} />
+              <DownloadIcon size={15} />
             </button>
           )}
           <button

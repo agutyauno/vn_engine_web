@@ -1,10 +1,16 @@
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import {
   ProjectRepository,
   ProjectSummary,
   CreateProjectParams,
 } from '../../core/contracts/repository';
-import { PlusIcon, SearchIcon, FolderIcon } from '../common/Icons';
+import { PlusIcon, SearchIcon, FolderIcon, UploadIcon } from '../common/Icons';
+import {
+  BACKUP_LIMITS,
+  buildProjectBackup,
+  parseProjectBackup,
+} from '../../core/services/projectBackup';
+import { backupFileName, triggerFileDownload } from '../../core/utils/download';
 import { ProjectCard } from './ProjectCard';
 import { NewProjectModal } from './NewProjectModal';
 import { DeleteConfirmModal } from './DeleteConfirmModal';
@@ -73,6 +79,11 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({ repository, onOp
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [projectToDelete, setProjectToDelete] = useState<ProjectSummary | null>(null);
 
+  const [isImporting, setIsImporting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
+  const [noticeMessage, setNoticeMessage] = useState<string | undefined>(undefined);
+  const importInputRef = useRef<HTMLInputElement>(null);
+
   const loadProjects = useCallback(async () => {
     try {
       setLoading(true);
@@ -107,6 +118,65 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({ repository, onOp
     await repository.deleteProject(projectToDelete.id);
     setProjectToDelete(null);
     await loadProjects();
+  };
+
+  const clearMessages = () => {
+    setErrorMessage(undefined);
+    setNoticeMessage(undefined);
+  };
+
+  const describeError = (err: unknown, fallback: string) =>
+    err instanceof Error && err.message ? `${fallback} ${err.message}` : fallback;
+
+  const handleBackupProject = async (id: string) => {
+    clearMessages();
+    try {
+      const project = await repository.getProject(id);
+      if (!project) throw new Error('Project not found.');
+      const { zip, warnings } = await buildProjectBackup({
+        project,
+        getAssetBlob: assetId => repository.getAssetBlob(id, assetId),
+      });
+      triggerFileDownload(
+        new Blob([new Uint8Array(zip)], { type: 'application/zip' }),
+        backupFileName(project.title),
+      );
+      if (warnings.length > 0) setNoticeMessage(warnings.join('\n'));
+    } catch (err) {
+      console.error('Failed to back up project:', err);
+      setErrorMessage(describeError(err, 'Could not back up the project.'));
+    }
+  };
+
+  const handleImportFile = async (file: File) => {
+    clearMessages();
+    setIsImporting(true);
+    try {
+      // Kiểm tra kích thước trước khi đọc cả file vào bộ nhớ
+      if (file.size > BACKUP_LIMITS.maxArchiveBytes) {
+        setErrorMessage('The backup file is too large.');
+        return;
+      }
+      const existing = await repository.listProjects();
+      const result = await parseProjectBackup(new Uint8Array(await file.arrayBuffer()), {
+        newProjectId: crypto.randomUUID(),
+        existingTitles: existing.map(p => p.title),
+      });
+      if (!result.ok) {
+        setErrorMessage(result.message);
+        return;
+      }
+      await repository.createProjectWithAssets(result.project, result.blobs);
+      await loadProjects();
+      setNoticeMessage(
+        [`Project "${result.project.title}" imported.`, ...result.warnings].join('\n'),
+      );
+    } catch (err) {
+      console.error('Failed to import project:', err);
+      setErrorMessage(describeError(err, 'Could not import the project.'));
+    } finally {
+      setIsImporting(false);
+    }
   };
 
   const filteredProjects = useMemo(() => {
@@ -165,6 +235,31 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({ repository, onOp
                   </div>
                 );
               })()}
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".zip,application/zip"
+              data-testid="input-import-project"
+              className="hidden"
+              aria-hidden="true"
+              tabIndex={-1}
+              onChange={e => {
+                const file = e.target.files?.[0];
+                // Cho phép chọn lại đúng file đó ở lần sau
+                e.target.value = '';
+                if (file) void handleImportFile(file);
+              }}
+            />
+            <button
+              type="button"
+              data-testid="btn-import-project"
+              onClick={() => importInputRef.current?.click()}
+              disabled={isImporting}
+              className="flex items-center gap-2 rounded border border-neutral-700 bg-neutral-900 px-4 py-2 text-sm font-semibold text-neutral-200 transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <UploadIcon size={16} />
+              {isImporting ? 'Importing...' : 'Import'}
+            </button>
             <button
               type="button"
               id="btn-new-project"
@@ -181,6 +276,23 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({ repository, onOp
 
       {/* Main Content Area */}
       <main className="mx-auto w-full max-w-7xl flex-1 px-8 py-8">
+        {errorMessage && (
+          <div
+            role="alert"
+            className="mb-4 whitespace-pre-line rounded border border-red-800/60 bg-red-950/40 p-3 text-xs text-red-300"
+          >
+            {errorMessage}
+          </div>
+        )}
+        {noticeMessage && (
+          <div
+            role="status"
+            className="mb-4 whitespace-pre-line rounded border border-amber-800/60 bg-amber-950/30 p-3 text-xs text-amber-200"
+          >
+            {noticeMessage}
+          </div>
+        )}
+
         {/* Controls: Search and Counter */}
         <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div className="relative w-full max-w-md">
@@ -245,6 +357,7 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({ repository, onOp
                 project={p}
                 onOpen={onOpenProject}
                 onDuplicate={handleDuplicateProject}
+                onExportZip={projectId => void handleBackupProject(projectId)}
                 onDelete={id => {
                   const target = projects.find(item => item.id === id);
                   if (target) setProjectToDelete(target);

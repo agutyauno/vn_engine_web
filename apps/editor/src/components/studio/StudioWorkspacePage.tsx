@@ -28,6 +28,8 @@ import { buildHotReloadPayload } from '../../core/services/hotReloadPayload';
 import { type EditorDiagnostic } from '../../core/services/reconciliation';
 import { buildPublishedGameZip } from '../../core/services/publishedBundle';
 import { loadRuntimeFiles } from '../../core/services/runtimePackage';
+import { buildProjectBackup } from '../../core/services/projectBackup';
+import { backupFileName, fileSlug, triggerFileDownload } from '../../core/utils/download';
 
 export interface StudioWorkspacePageProps {
   projectId: string;
@@ -41,15 +43,6 @@ export interface StudioWorkspacePageProps {
 }
 
 let lastLoadedProjectId: string | null = null;
-
-function triggerFileDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
 
 export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   projectId,
@@ -671,7 +664,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       const activeProject = project ?? currentProject;
       if (!activeProject) return;
 
-      const slug = activeProject.title.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+      const slug = fileSlug(activeProject.title);
 
       if (target === 'web') {
         setIsExporting(true);
@@ -743,15 +736,29 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       }
 
       if (target === 'backup') {
+        setIsExporting(true);
+        setExportErrorMessage(undefined);
+        setExportNoticeMessage(undefined);
         try {
-          const jsonString = JSON.stringify(activeProject, null, 2);
-          const blob = new Blob([jsonString], { type: 'application/json' });
-          triggerFileDownload(blob, `${slug}_backup.json`);
-          setExportErrorMessage(undefined);
-          setIsExportOpen(false);
+          const { zip, warnings } = await buildProjectBackup({
+            project: activeProject,
+            getAssetBlob: id => repository.getAssetBlob(activeProject.id, id),
+          });
+          triggerFileDownload(
+            new Blob([new Uint8Array(zip)], { type: 'application/zip' }),
+            backupFileName(activeProject.title),
+          );
+          if (warnings.length > 0) {
+            // Giữ wizard mở để người dùng đọc cảnh báo; file ZIP vẫn đã được tải về
+            setExportNoticeMessage(warnings.join('\n'));
+          } else {
+            setIsExportOpen(false);
+          }
         } catch (err) {
           console.error('Failed to export backup:', err);
           setExportErrorMessage(err instanceof Error ? err.message : 'Failed to export backup.');
+        } finally {
+          setIsExporting(false);
         }
         return;
       }
