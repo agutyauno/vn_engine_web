@@ -161,6 +161,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         },
         previewOrigin: '*',
         repository,
+        getProjectId: () => useProjectStore.getState().project?.id,
         getProgramPayload: () => {
           const activeProgram = compilerService.getLatestProgram?.();
           const proj = useProjectStore.getState().project;
@@ -703,7 +704,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
           const { zip, warnings, includesRuntime, limitWarnings } = await buildPublishedGameZip({
             project: activeProject,
             program: compileResult.bytecode,
-            getAssetBlob: id => repository.getAssetBlob(id),
+            getAssetBlob: id => repository.getAssetBlob(activeProject.id, id),
             runtimeFiles: runtime.kind === 'ok' ? runtime.files : undefined,
           });
 
