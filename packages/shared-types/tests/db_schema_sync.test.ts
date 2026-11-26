@@ -119,6 +119,7 @@ describe('TASK-DB-SYNC: db/schema.sql matches shared-types contracts', () => {
       'gameplay_settings',
       'editor_settings',
       'title_settings',
+      'game_id',
     ];
     expect(migratedColumns('assets').sort()).toEqual([...newAssetColumns].sort());
     expect(migratedColumns('projects').sort()).toEqual([...newProjectColumns].sort());
