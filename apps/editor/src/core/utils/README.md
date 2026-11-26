@@ -6,6 +6,7 @@ Core utility functions for asset validation, slugification, and file extension c
 
 ## Interface
 
+- `resolveGameId(project)`, `GAME_ID_PATTERN`: Effective game id (`gameId ?? id`) used as the published bundle identity
 - `fileSlug(title)`, `backupFileName(title)`, `triggerFileDownload(blob, filename)`: Download helpers shared by the Hub and the Studio
 - `validateAssetFile(file: File, activeTab?: string): AssetFileValidationResult`: Validates MIME type and file extension, determining asset category and suggested identifier
 - `slugifyAssetId(fileName: string): string`: Converts filename into a clean, DSL-compliant identifier handle (lowercase alphanumeric and underscores, prepending underscore if starting with a digit)

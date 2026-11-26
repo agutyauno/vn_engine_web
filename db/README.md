@@ -8,7 +8,7 @@ The `db` package encapsulates the relational database schema, data integrity pol
 
 ## Interface
 
-- `public.projects`: Core project metadata entity mirroring `ProjectMetadata`: `title`, `description`, `default_language`, `entry_scene`, `version`, published runtime game link (`published_game_id`), global game variables (`variables` JSONB), and settings JSONB columns `display_settings`, `gameplay_settings`, `editor_settings`, `title_settings` (asset ids for the title logo/background/music).
+- `public.projects`: Core project metadata entity mirroring `ProjectMetadata`: `title`, `description`, `default_language`, `entry_scene`, `version`, published runtime game link (`published_game_id`), the player-save identity `game_id` (NULL means use `id`), global game variables (`variables` JSONB), and settings JSONB columns `display_settings`, `gameplay_settings`, `editor_settings`, `title_settings` (asset ids for the title logo/background/music).
 - `public.script_files`: Granular script chapter storage storing script source (`content`), execution sequence (`order_index`), last modifying author (`updated_by`), and per-file OCC revision (`version`).
 - `public.assets`: Media asset registry mirroring `AssetRef`: files (`storage_url`, `storage_path`, `size_bytes`), MIME domain (`type` IN `'image'`, `'audio'`, `'video'`, `'font'`), optional `category` (one of the 7 `AssetCategory` values or NULL), and sprite identity `tag`/`variant`.
 - `public.ui_custom_screens`: UI layout templates binding custom interface layouts to predefined runtime slots (`target_slot` IN `'dialogueBox'`, `'choiceMenu'`, `'backlog'`, `'mainMenu'`, `'settingsMenu'`, `'saveLoadScreen'`).

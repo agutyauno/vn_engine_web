@@ -19,6 +19,7 @@ import type {
   ProjectEditorSettings,
   ProjectTitleSettings,
 } from '@vn-engine/shared-types';
+import { GAME_ID_PATTERN } from '../utils/gameId';
 
 export const BACKUP_FORMAT = 'taleforge-backup';
 export const BACKUP_FORMAT_VERSION = 1;
@@ -390,12 +391,28 @@ function readProject(
     ...optional(p, 'gameplaySettings', readGameplay),
     ...optional(p, 'editorSettings', readEditor),
     ...optional(p, 'titleSettings', readTitle),
+    ...readGameId(p),
     files,
     variables: listOrEmpty('variables').map(readVariable),
     assets,
     uiScreens: listOrEmpty('uiScreens').map(readUiScreen),
     customScripts: listOrEmpty('customScripts').map(readScriptScreen),
   };
+}
+
+/**
+ * Mã game của project khôi phục: lấy `gameId` trong file; bản sao lưu cũ chưa có thì suy từ `id`
+ * cũ để save của người chơi vẫn khớp.
+ */
+function readGameId(source: Json): { gameId?: string } {
+  if (source.gameId !== undefined) {
+    const value = text(source.gameId, 'game id');
+    return GAME_ID_PATTERN.test(value) ? { gameId: value } : invalid('game id');
+  }
+  const previousId = source.id;
+  return typeof previousId === 'string' && GAME_ID_PATTERN.test(previousId)
+    ? { gameId: previousId }
+    : {};
 }
 
 function uniqueTitle(title: string, existing: readonly string[]): string {
