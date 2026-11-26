@@ -333,3 +333,37 @@ describe('parseProjectBackup', () => {
     expect(({} as { polluted?: boolean }).polluted).toBeUndefined();
   });
 });
+
+describe('TC-13: a backup that could not be imported is never produced', () => {
+  const build = (project: Project, limits = BACKUP_LIMITS) =>
+    buildProjectBackup({ project, getAssetBlob: getSampleBlob, limits });
+
+  it('rejects a project with an empty title and says why', async () => {
+    await expect(build({ ...sampleProject(), title: '' })).rejects.toThrow(
+      /could not be restored.*title/i,
+    );
+  });
+
+  it('rejects a script file without a name', async () => {
+    const project = sampleProject();
+    project.files = [{ ...project.files[0]!, name: '' }];
+    await expect(build(project)).rejects.toThrow(/could not be restored.*file name/i);
+  });
+
+  it('names the asset whose file is over the per-file limit', async () => {
+    await expect(build(sampleProject(), { ...BACKUP_LIMITS, maxFileBytes: 4 })).rejects.toThrow(
+      /bg_room/,
+    );
+  });
+
+  it.each([
+    ['total size', { maxTotalBytes: 6 }],
+    ['archive size', { maxArchiveBytes: 10 }],
+    ['file count', { maxEntries: 2 }],
+    ['project data size', { maxJsonBytes: 20 }],
+  ])('rejects a project over the %s limit', async (_label, override) => {
+    await expect(build(sampleProject(), { ...BACKUP_LIMITS, ...override })).rejects.toThrow(
+      /could not be restored.*too large|too many/i,
+    );
+  });
+});

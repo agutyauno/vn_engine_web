@@ -59,6 +59,35 @@ describe('Milestone 9: Project Settings & Export Wizard', () => {
       expect(screen.getByTestId('tab-settings-gameplay')).toBeInTheDocument();
     });
 
+    it('TC-14: refuses to save a blank project title and explains why', () => {
+      const handleSave = vi.fn();
+      render(
+        <ProjectSettingsModal
+          isOpen={true}
+          project={sampleProject}
+          onClose={vi.fn()}
+          onSave={handleSave}
+        />,
+      );
+      const titleInput = screen.getByTestId('input-settings-title');
+      const saveButton = screen.getByTestId('btn-save-settings');
+
+      for (const blank of ['', '   ']) {
+        fireEvent.change(titleInput, { target: { value: blank } });
+        expect(saveButton).toBeDisabled();
+        expect(screen.getByRole('alert')).toHaveTextContent(/title is required/i);
+        expect(titleInput).toHaveAttribute('aria-invalid', 'true');
+        fireEvent.click(saveButton);
+      }
+      expect(handleSave).not.toHaveBeenCalled();
+
+      fireEvent.change(titleInput, { target: { value: 'Back again' } });
+      expect(saveButton).not.toBeDisabled();
+      expect(screen.queryByRole('alert')).toBeNull();
+      fireEvent.click(saveButton);
+      expect(handleSave).toHaveBeenCalledTimes(1);
+    });
+
     it('modifies General tab inputs and updates title', () => {
       const handleSave = vi.fn();
 

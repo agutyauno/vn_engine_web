@@ -142,4 +142,17 @@ describe('TC-11: Project Hub backup and import', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/Quota exceeded/);
     expect(await repo.listProjects()).toHaveLength(1);
   });
+
+  it('TC-15: downloads nothing from the card when the backup could not be restored', async () => {
+    const project = await makeProject('Will be blank');
+    const stored = await repo.getProject(project.id);
+    if (!stored) throw new Error('missing project');
+    await repo.updateProject({ ...stored, title: '' });
+    renderHub();
+
+    fireEvent.click(await screen.findByTestId(`btn-export-project-${project.id}`));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not be restored/i);
+    expect(downloads).toHaveLength(0);
+  });
 });

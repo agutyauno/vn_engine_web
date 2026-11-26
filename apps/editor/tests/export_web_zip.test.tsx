@@ -269,4 +269,64 @@ describe('L3 Integration Tests: StudioWorkspacePage Export Flow', () => {
       expect(capturedDownloads).toHaveLength(0);
     });
   });
+
+  describe('TC-15: export problems are shown to the author', () => {
+    const missingAssetProject: Project = {
+      ...sampleProject,
+      assets: [
+        {
+          id: 'bg_lost',
+          name: 'lost.png',
+          type: 'image',
+          category: 'background',
+          storageUrl: '',
+          sizeBytes: 10,
+        },
+      ],
+    };
+
+    it('keeps the wizard open and names assets left out of the web package', async () => {
+      serveRuntime(
+        { formatVersion: 1, files: ['index.html'] },
+        { 'index.html': '<!DOCTYPE html><html><head></head></html>' },
+      );
+      await repo.updateProject(missingAssetProject);
+      render(
+        <StudioWorkspacePage
+          projectId={sampleProject.id}
+          repository={repo}
+          initialProject={missingAssetProject}
+        />,
+      );
+
+      fireEvent.click(screen.getByTestId('btn-header-export'));
+      fireEvent.click(screen.getByTestId('export-target-web'));
+      fireEvent.click(screen.getByTestId('btn-export-download'));
+
+      const notice = await screen.findByTestId('export-notice');
+      expect(notice).toHaveTextContent('bg_lost');
+      expect(notice).toHaveTextContent(/omitted/i);
+      expect(screen.getByTestId('modal-export-wizard')).toBeInTheDocument();
+      expect(capturedDownloads).toHaveLength(1);
+    });
+
+    it('shows an error and downloads nothing when the backup could not be restored', async () => {
+      const untitled: Project = { ...sampleProject, title: '' };
+      await repo.updateProject(untitled);
+      render(
+        <StudioWorkspacePage
+          projectId={sampleProject.id}
+          repository={repo}
+          initialProject={untitled}
+        />,
+      );
+
+      fireEvent.click(screen.getByTestId('btn-header-export'));
+      fireEvent.click(screen.getByTestId('export-target-backup'));
+      fireEvent.click(screen.getByTestId('btn-export-download'));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/could not be restored/i);
+      expect(capturedDownloads).toHaveLength(0);
+    });
+  });
 });
