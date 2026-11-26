@@ -11,7 +11,6 @@ interface Character {
 }
 import {
   scanActiveReconciliation,
-  generateDiagnostics,
   computeReconciliationDiagnostics,
   type ReconciliationReport,
   type EditorDiagnostic,
@@ -169,54 +168,6 @@ describe('Phase 2.4: Uncreated Expression Warning & QuickFix Pipeline (TC-EXPR-0
   // TC-EXPR-02: Diagnostic Generation & QuickFix Payload
   // --------------------------------------------------------------------------
   describe('TC-EXPR-02: Diagnostic Generation & QuickFix Payload', () => {
-    it('Pipeline 1 (generateDiagnostics): should generate warning diagnostic with create_expression quickFix', () => {
-      const project = createMockProject({
-        characters: [
-          {
-            id: 'alice',
-            name: 'Alice',
-            sprites: {
-              default: 'asset-alice-default',
-            },
-          },
-        ],
-        files: [
-          {
-            id: 'file-1',
-            name: 'main.vns',
-            content: ['scene intro {', '  show alice.smile', '}'].join('\n'),
-            order: 0,
-            version: 1,
-          },
-        ],
-      });
-
-      const diagnostics = generateDiagnostics(project) as ExtendedEditorDiagnostic[];
-
-      const exprDiag = diagnostics.find(
-        d =>
-          d.category === 'character' &&
-          d.quickFix?.type === 'create_expression' &&
-          d.quickFix?.targetId === 'alice.smile',
-      );
-
-      expect(exprDiag).toBeDefined();
-      expect(exprDiag?.severity).toBe('warning');
-      expect(exprDiag?.message).toContain("Uncreated expression 'smile' for character 'alice'");
-      expect(exprDiag?.line).toBe(2);
-      expect(exprDiag?.col).toBe(14);
-      expect(exprDiag?.endCol).toBe(19);
-
-      // Check QuickFix payload
-      expect(exprDiag?.quickFix).toBeDefined();
-      expect(exprDiag?.quickFix?.type).toBe('create_expression');
-      expect(exprDiag?.quickFix?.targetId).toBe('alice.smile');
-      expect(exprDiag?.quickFix?.prefillData).toEqual({
-        charId: 'alice',
-        expressionKey: 'smile',
-      });
-    });
-
     it('Pipeline 2 (computeReconciliationDiagnostics): should generate warning diagnostic with create_expression quickFix from AST/cache', () => {
       const files: ScriptFile[] = [
         {
@@ -391,17 +342,6 @@ describe('Phase 2.4: Uncreated Expression Warning & QuickFix Pipeline (TC-EXPR-0
       expect(existingExpr1).toBeUndefined();
       expect(existingExpr2).toBeUndefined();
       expect(report.uncreatedExpressions).toHaveLength(0);
-
-      // 2. generateDiagnostics assertion
-      const diagnostics = generateDiagnostics(project) as ExtendedEditorDiagnostic[];
-      const exprDiags = diagnostics.filter(
-        d =>
-          d.category === 'character' &&
-          (d.quickFix?.type === 'create_expression' ||
-            d.message.toLowerCase().includes("expression 'default'") ||
-            d.message.toLowerCase().includes("expression 'smile'")),
-      );
-      expect(exprDiags).toHaveLength(0);
 
       // 3. computeReconciliationDiagnostics assertion
       const cache = new Map();

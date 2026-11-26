@@ -35,16 +35,6 @@ export interface StudioHeaderProps {
   onSave?: () => void;
 }
 
-export function getAspectRatioBadge(width?: number, height?: number): string {
-  const w = width ?? 1920;
-  const h = height ?? 1080;
-  const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
-  const divisor = gcd(w, h);
-  const wRatio = w / divisor;
-  const hRatio = h / divisor;
-  return `${w} × ${h} (${wRatio}:${hRatio})`;
-}
-
 export const StudioHeader: React.FC<StudioHeaderProps> = ({
   projectTitle,
   title,

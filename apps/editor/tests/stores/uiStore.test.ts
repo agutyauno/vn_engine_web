@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { useEditorUIStore, useUIStore } from '../../src/core/stores/uiStore';
+import { useEditorUIStore } from '../../src/core/stores/uiStore';
 import { setupTestStore } from '../testStoreHelpers';
 
 describe('uiStore', () => {
@@ -17,10 +17,6 @@ describe('uiStore', () => {
 
   afterEach(() => {
     localStorage.clear();
-  });
-
-  it('exports both useEditorUIStore and useUIStore as aliases', () => {
-    expect(useEditorUIStore).toBe(useUIStore);
   });
 
   it('clamps navWidth within 200px - 450px and persists to localStorage', () => {

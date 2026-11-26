@@ -12,7 +12,7 @@ import {
   generateDefaultScriptName,
 } from '../src/components/studio/FileExplorerPane';
 import { ActivityBar } from '../src/components/studio/ActivityBar';
-import { StudioHeader, getAspectRatioBadge } from '../src/components/studio/StudioHeader';
+import { StudioHeader } from '../src/components/studio/StudioHeader';
 import { StudioWorkspacePage } from '../src/components/studio/StudioWorkspacePage';
 import { useEditorUIStore } from '../src/core/stores/uiStore';
 
@@ -394,12 +394,6 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
 
       expect(screen.queryByTestId('header-save-status')).not.toBeInTheDocument();
       expect(screen.getByTestId('header-dirty-dot')).toBeInTheDocument();
-    });
-
-    it('formats canvas resolution badge with aspect ratio', () => {
-      expect(getAspectRatioBadge(1920, 1080)).toBe('1920 × 1080 (16:9)');
-      expect(getAspectRatioBadge(1080, 1920)).toBe('1080 × 1920 (9:16)');
-      expect(getAspectRatioBadge(1024, 768)).toBe('1024 × 768 (4:3)');
     });
   });
 

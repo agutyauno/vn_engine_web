@@ -10,8 +10,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.117.2",
-    "@vn-engine/core-vm": "workspace:*",
     "@vn-engine/dsl-compiler": "workspace:*",
     "@vn-engine/shared-types": "workspace:*",
     "fflate": "^0.8.3",

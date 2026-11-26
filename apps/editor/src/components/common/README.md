@@ -7,7 +7,7 @@ Shared visual foundation and icon repository for TaleForge Studio. Adheres to th
 ## Interface
 
 - `IconProps`: SVG element props extending `React.SVGProps<SVGSVGElement>` with optional `size?: number | string`
-- SVG Icon Components: `PlusIcon`, `TrashIcon`, `CopyIcon`, `SaveIcon`, `FolderIcon`, `FileTextIcon`, `ImageIcon`, `SearchIcon`, `CloseIcon`, `XIcon`, `UserIcon`, `SettingsIcon`, `PlayIcon`, `ExternalLinkIcon`, `ChevronLeftIcon`, `EditIcon`, `AlertTriangleIcon`, `AlertCircleIcon`, `MusicIcon`, `TerminalIcon`, `SlidersIcon`, `InfoIcon`, `ChevronUpIcon`, `ChevronDownIcon`, `ZapIcon`, `CheckIcon`, `PauseIcon`, `RotateCcwIcon`, `DownloadIcon`, `HelpCircleIcon`, `FlagIcon`
+- SVG Icon Components: `PlusIcon`, `TrashIcon`, `CopyIcon`, `SaveIcon`, `FolderIcon`, `FileTextIcon`, `ImageIcon`, `SearchIcon`, `CloseIcon`, `XIcon`, `SettingsIcon`, `PlayIcon`, `ExternalLinkIcon`, `ChevronLeftIcon`, `EditIcon`, `AlertTriangleIcon`, `AlertCircleIcon`, `MusicIcon`, `TerminalIcon`, `SlidersIcon`, `InfoIcon`, `ChevronUpIcon`, `ChevronDownIcon`, `ZapIcon`, `CheckIcon`, `PauseIcon`, `RotateCcwIcon`, `DownloadIcon`, `HelpCircleIcon`, `FlagIcon`
 
 ## Invariants
 

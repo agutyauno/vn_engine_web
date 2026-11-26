@@ -14,7 +14,6 @@ import { useDiagnosticsStore } from '../../src/core/stores/diagnosticsStore';
 import type { HotReloadPayload } from '../../src/core/stores/livePreviewStore';
 import type { PreviewBridge } from '../../src/core/services/previewBridge';
 import type { CompilerService, CompileOutput } from '../../src/core/services/compilerService';
-import * as reconciliationModule from '../../src/core/services/reconciliation';
 import { setupTestStore } from '../testStoreHelpers';
 
 describe('useCompilerPipeline Hook (Phase 2)', () => {
@@ -194,9 +193,7 @@ describe('useCompilerPipeline Hook (Phase 2)', () => {
     expect(mockPreviewBridge.hotReload).not.toHaveBeenCalled();
   });
 
-  it('TC-PIPE-01 (Atomic Batching from Worker Reconciliation): updates diagnosticsStore via setAllDiagnostics with worker reconciliation without calling synchronous generateDiagnostics', async () => {
-    const generateDiagnosticsSpy = vi.spyOn(reconciliationModule, 'generateDiagnostics');
-
+  it('TC-PIPE-01 (Atomic Batching from Worker Reconciliation): updates diagnosticsStore via setAllDiagnostics with worker reconciliation', async () => {
     const sampleCompilerError: EngineDiagnostic = {
       id: 'err-compile',
       timestamp: 1000,
@@ -249,9 +246,6 @@ describe('useCompilerPipeline Hook (Phase 2)', () => {
         [sampleWorkerReconWarning],
       );
     });
-
-    // 2. Synchronous regex scanning on main thread must NOT be called for compilation
-    expect(generateDiagnosticsSpy).not.toHaveBeenCalled();
   });
 
   it('dispatches hotReload with project title and titleSettings when project has branding settings, omitting startMode', async () => {
