@@ -622,3 +622,18 @@ scene chapter2_climax {
     });
   });
 });
+
+describe('TASK-GAME-ID TC-02: published bundle identity', () => {
+  const build = (project: Project) =>
+    buildPublishedGameZip({ project, program: [], getAssetBlob: async () => null });
+
+  it('uses the game id so saves survive restore and duplication', async () => {
+    const result = await build(createMockProject({ id: 'proj-new', gameId: 'game-original' }));
+    expect(result.bundle.projectId).toBe('game-original');
+  });
+
+  it('falls back to the project id when there is no game id', async () => {
+    const result = await build(createMockProject({ id: 'proj-legacy' }));
+    expect(result.bundle.projectId).toBe('proj-legacy');
+  });
+});

@@ -482,4 +482,16 @@ describe('TASK-BACKUP B0: asset files are stored per project', () => {
     expect(await repo.getProject('half-written')).toBeNull();
     expect(await read('half-written')).toBeNull();
   });
+
+  it('TASK-GAME-ID TC-03: duplicates keep the game id of the original', async () => {
+    const original = await repo.createProject({ title: 'Game', displaySettings });
+
+    const first = await repo.duplicateProject(original.id, 'First copy');
+    expect(first.id).not.toBe(original.id);
+    expect(first.gameId).toBe(original.id);
+
+    const second = await repo.duplicateProject(first.id, 'Second copy');
+    expect(second.gameId).toBe(original.id);
+    expect((await repo.getProject(second.id))?.gameId).toBe(original.id);
+  });
 });

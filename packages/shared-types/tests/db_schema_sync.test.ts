@@ -38,6 +38,7 @@ const PROJECT_COLUMNS: Record<keyof ProjectMetadata | keyof Pick<Project, 'varia
   gameplaySettings: 'gameplay_settings',
   editorSettings: 'editor_settings',
   publishedGameId: 'published_game_id',
+  gameId: 'game_id',
   titleSettings: 'title_settings',
   variables: 'variables',
 };
