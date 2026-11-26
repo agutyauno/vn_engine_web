@@ -162,7 +162,7 @@ describe('L3 Integration Tests: StudioWorkspacePage Export Flow', () => {
     expect(downloadEntry.blob?.type).toBe('application/zip');
   });
 
-  it('downloads raw project snapshot ending with _backup.json with type application/json when target is backup', async () => {
+  it('TC-12: downloads a _backup.zip with the project and no stale JSON backup', async () => {
     render(
       <StudioWorkspacePage
         projectId={sampleProject.id}
@@ -171,40 +171,27 @@ describe('L3 Integration Tests: StudioWorkspacePage Export Flow', () => {
       />,
     );
 
-    // 1. Open Export Wizard modal from StudioHeader
-    const exportBtn = screen.getByTestId('btn-header-export');
-    fireEvent.click(exportBtn);
+    fireEvent.click(screen.getByTestId('btn-header-export'));
+    const card = screen.getByTestId('export-target-backup');
+    expect(card).toHaveTextContent(/Project Backup \(\.zip\)/);
+    fireEvent.click(card);
+    fireEvent.click(screen.getByTestId('btn-export-download'));
 
-    expect(screen.getByTestId('modal-export-wizard')).toBeInTheDocument();
-
-    // 2. Select Backup target
-    const backupTargetOption = screen.getByTestId('export-target-backup');
-    fireEvent.click(backupTargetOption);
-
-    // 3. Trigger Download
-    const downloadBtn = screen.getByTestId('btn-export-download');
-    fireEvent.click(downloadBtn);
-
-    // 4. Await download completion and assert file extension & JSON payload
     await waitFor(() => {
       expect(capturedDownloads.length).toBeGreaterThan(0);
     });
 
-    const downloadEntry = capturedDownloads[capturedDownloads.length - 1];
-    expect(downloadEntry).toBeDefined();
-    if (!downloadEntry) throw new Error('Download entry missing');
-
-    expect(downloadEntry.download.endsWith('_backup.json')).toBe(true);
-    expect(downloadEntry.blob).toBeDefined();
-    expect(downloadEntry.blob?.type).toBe('application/json');
-
-    if (downloadEntry.blob) {
-      const text = await downloadEntry.blob.text();
-      const parsed = JSON.parse(text) as Project;
-      expect(parsed.id).toBe(sampleProject.id);
-      expect(parsed.title).toBe(sampleProject.title);
-    }
+    const entry = capturedDownloads[capturedDownloads.length - 1];
+    expect(entry?.download.endsWith('_backup.zip')).toBe(true);
+    expect(entry?.blob?.type).toBe('application/zip');
+    if (!entry?.blob) throw new Error('ZIP blob missing');
+    const unzipped = unzipSync(new Uint8Array(await entry.blob.arrayBuffer()));
+    const project = JSON.parse(strFromU8(unzipped['project.json'] ?? new Uint8Array())) as Project;
+    expect(project.id).toBe(sampleProject.id);
+    expect(project.files[0]?.content).toBe(sampleProject.files[0]?.content);
+    expect(unzipped['manifest.json']).toBeDefined();
   });
+
   it('never downloads a _desktop.json file when the desktop card is clicked (TASK-EXP-DESKTOP)', async () => {
     render(
       <StudioWorkspacePage
@@ -279,6 +266,66 @@ describe('L3 Integration Tests: StudioWorkspacePage Export Flow', () => {
 
       const alert = await screen.findByRole('alert');
       expect(alert).toHaveTextContent(/runtime/i);
+      expect(capturedDownloads).toHaveLength(0);
+    });
+  });
+
+  describe('TC-15: export problems are shown to the author', () => {
+    const missingAssetProject: Project = {
+      ...sampleProject,
+      assets: [
+        {
+          id: 'bg_lost',
+          name: 'lost.png',
+          type: 'image',
+          category: 'background',
+          storageUrl: '',
+          sizeBytes: 10,
+        },
+      ],
+    };
+
+    it('keeps the wizard open and names assets left out of the web package', async () => {
+      serveRuntime(
+        { formatVersion: 1, files: ['index.html'] },
+        { 'index.html': '<!DOCTYPE html><html><head></head></html>' },
+      );
+      await repo.updateProject(missingAssetProject);
+      render(
+        <StudioWorkspacePage
+          projectId={sampleProject.id}
+          repository={repo}
+          initialProject={missingAssetProject}
+        />,
+      );
+
+      fireEvent.click(screen.getByTestId('btn-header-export'));
+      fireEvent.click(screen.getByTestId('export-target-web'));
+      fireEvent.click(screen.getByTestId('btn-export-download'));
+
+      const notice = await screen.findByTestId('export-notice');
+      expect(notice).toHaveTextContent('bg_lost');
+      expect(notice).toHaveTextContent(/omitted/i);
+      expect(screen.getByTestId('modal-export-wizard')).toBeInTheDocument();
+      expect(capturedDownloads).toHaveLength(1);
+    });
+
+    it('shows an error and downloads nothing when the backup could not be restored', async () => {
+      const untitled: Project = { ...sampleProject, title: '' };
+      await repo.updateProject(untitled);
+      render(
+        <StudioWorkspacePage
+          projectId={sampleProject.id}
+          repository={repo}
+          initialProject={untitled}
+        />,
+      );
+
+      fireEvent.click(screen.getByTestId('btn-header-export'));
+      fireEvent.click(screen.getByTestId('export-target-backup'));
+      fireEvent.click(screen.getByTestId('btn-export-download'));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/could not be restored/i);
       expect(capturedDownloads).toHaveLength(0);
     });
   });

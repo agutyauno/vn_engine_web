@@ -14,15 +14,18 @@ Data access and persistence implementations for TaleForge Studio. Provides the c
   - `updateProject(project: Project): Promise<void>`
   - `deleteProject(id: string): Promise<void>`
   - `duplicateProject(id: string, newTitle: string): Promise<Project>`
-  - `getAssetBlob(assetId: string): Promise<Blob | null>`
-  - `saveAssetBlob(assetId: string, blob: Blob): Promise<void>`
-  - `deleteAssetBlob(assetId: string): Promise<void>`
+  - `getAssetBlob(projectId: string, assetId: string): Promise<Blob | null>`
+  - `saveAssetBlob(projectId: string, assetId: string, blob: Blob): Promise<void>`
+  - `deleteAssetBlob(projectId: string, assetId: string): Promise<void>`
+  - `createProjectWithAssets(project: Project, blobs: ReadonlyMap<string, Blob>): Promise<void>`: Writes a new project and its files in one transaction; rejects an existing id and writes nothing on failure
   - `getStorageUsage(): Promise<StorageEstimate>`
   - `close(): Promise<void>`
 
 ## Invariants
 
-- Database schema contains two object stores: `projects` (keyPath: `id`) and `asset_blobs` (keyPath: `id`).
+- Database version 2 contains two object stores: `projects` (keyPath: `id`) and `project_asset_blobs` (keyPath: `[projectId, assetId]`). Two projects may use the same asset id without sharing a file.
+- Upgrading from version 1 (global `asset_blobs` keyed by asset id) copies each file to every project that references it, drops unreferenced files and deletes the old store. A connection closes itself on `versionchange`; a blocked upgrade rejects with a message asking to close other tabs.
+- `duplicateProject` copies the files of the source project and `deleteProject` removes only that project's files, each in the same transaction as the project record.
 - Project updates automatically refresh `updatedAt` with the current millisecond timestamp.
 - Projects are listed sorted by `updatedAt` descending.
 

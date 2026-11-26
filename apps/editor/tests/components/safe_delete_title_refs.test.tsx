@@ -121,6 +121,7 @@ function createMockRepository(): ProjectRepository {
     getAssetBlob: vi.fn().mockResolvedValue(new Blob(['test'], { type: 'image/png' })),
     saveAssetBlob: vi.fn().mockResolvedValue(undefined),
     deleteAssetBlob: vi.fn().mockResolvedValue(undefined),
+    createProjectWithAssets: vi.fn().mockResolvedValue(undefined),
   };
 }
 

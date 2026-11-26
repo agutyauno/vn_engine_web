@@ -60,6 +60,7 @@ describe('PreviewBridge (Phase 3 Two-Way Live Preview Bus)', () => {
       previewOrigin: TEST_PREVIEW_ORIGIN,
       localOrigin: TEST_LOCAL_ORIGIN,
       repository: mockRepository as ProjectRepository,
+      getProjectId: () => 'proj-bridge',
       watchdogTimeoutMs: 3000,
       ...options,
     });
@@ -371,7 +372,7 @@ describe('PreviewBridge (Phase 3 Two-Way Live Preview Bus)', () => {
 
       await activeBridge.handleMessage(requestEvent);
 
-      expect(mockRepository.getAssetBlob).toHaveBeenCalledWith('asset-bg-classroom');
+      expect(mockRepository.getAssetBlob).toHaveBeenCalledWith('proj-bridge', 'asset-bg-classroom');
       expect(mockTargetWindow.postMessage).toHaveBeenCalledWith(
         {
           type: 'ASSET_BLOB_RESPONSE',
@@ -382,6 +383,28 @@ describe('PreviewBridge (Phase 3 Two-Way Live Preview Bus)', () => {
         },
         TEST_PREVIEW_ORIGIN,
         [arrayBuffer],
+      );
+    });
+
+    it('TC-05: answers NOT_FOUND without reading storage when no project is open', async () => {
+      const activeBridge = createBridge({ getProjectId: () => undefined });
+
+      await activeBridge.handleMessage(
+        new MessageEvent('message', {
+          origin: TEST_PREVIEW_ORIGIN,
+          data: { type: 'GET_ASSET_BLOB', assetId: 'bg_room', requestId: 'req-none' },
+        }),
+      );
+
+      expect(mockRepository.getAssetBlob).not.toHaveBeenCalled();
+      expect(mockTargetWindow.postMessage).toHaveBeenCalledWith(
+        {
+          type: 'ASSET_BLOB_RESPONSE',
+          assetId: 'bg_room',
+          requestId: 'req-none',
+          error: 'NOT_FOUND',
+        },
+        TEST_PREVIEW_ORIGIN,
       );
     });
 
@@ -401,7 +424,7 @@ describe('PreviewBridge (Phase 3 Two-Way Live Preview Bus)', () => {
 
       await activeBridge.handleMessage(requestEvent);
 
-      expect(mockRepository.getAssetBlob).toHaveBeenCalledWith('missing-asset');
+      expect(mockRepository.getAssetBlob).toHaveBeenCalledWith('proj-bridge', 'missing-asset');
       expect(mockTargetWindow.postMessage).toHaveBeenCalledWith(
         {
           type: 'ASSET_BLOB_RESPONSE',

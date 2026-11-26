@@ -8,7 +8,70 @@ import type {
 } from '../contracts/repository';
 
 const DEFAULT_DB_NAME = 'vn_engine_studio_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
+const PROJECTS = 'projects';
+/** v2: khoá [projectId, assetId]. */
+const ASSET_BLOBS = 'project_asset_blobs';
+/** v1: khoá chỉ theo assetId, làm các project ghi đè file của nhau. */
+const LEGACY_ASSET_BLOBS = 'asset_blobs';
+
+interface LegacyAssetBlobRecord {
+  id: string;
+  blob: Blob;
+  sizeBytes: number;
+  mimeType: string;
+  updatedAt: number;
+}
+
+/** Mọi khoá [projectId, *] của một project. */
+function projectBlobRange(projectId: string): IDBKeyRange {
+  return IDBKeyRange.bound([projectId], [projectId, []]);
+}
+
+function toBlobRecord(projectId: string, assetId: string, blob: Blob): AssetBlobRecord {
+  return {
+    projectId,
+    assetId,
+    blob,
+    sizeBytes: blob.size,
+    mimeType: blob.type || 'application/octet-stream',
+    updatedAt: Date.now(),
+  };
+}
+
+function transactionDone(tx: IDBTransaction, message: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error || new Error(message));
+    tx.onerror = () => reject(tx.error || new Error(message));
+  });
+}
+
+/**
+ * Chạy trong transaction nâng cấp: chép file của store v1 sang từng project đang tham chiếu rồi
+ * xoá store cũ. Blob không project nào dùng bị bỏ. Lỗi giữa chừng làm cả lần nâng cấp bị huỷ.
+ */
+function migrateLegacyAssetBlobs(db: IDBDatabase, tx: IDBTransaction): void {
+  const projectsRequest = tx.objectStore(PROJECTS).getAll();
+  projectsRequest.onsuccess = () => {
+    const blobsRequest = tx.objectStore(LEGACY_ASSET_BLOBS).getAll();
+    blobsRequest.onsuccess = () => {
+      const legacy = new Map(
+        (blobsRequest.result as LegacyAssetBlobRecord[]).map(record => [record.id, record]),
+      );
+      const target = tx.objectStore(ASSET_BLOBS);
+      for (const project of projectsRequest.result as Project[]) {
+        for (const asset of project.assets || []) {
+          const record = legacy.get(asset.id);
+          if (record?.blob) {
+            target.put(toBlobRecord(project.id, asset.id, record.blob));
+          }
+        }
+      }
+      db.deleteObjectStore(LEGACY_ASSET_BLOBS);
+    };
+  };
+}
 
 export class IndexedDBProjectRepository implements ProjectRepository {
   private dbName: string;
@@ -29,24 +92,42 @@ export class IndexedDBProjectRepository implements ProjectRepository {
       request.onupgradeneeded = event => {
         const db = (event.target as IDBOpenDBRequest).result;
 
-        if (!db.objectStoreNames.contains('projects')) {
-          const projectStore = db.createObjectStore('projects', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains(PROJECTS)) {
+          const projectStore = db.createObjectStore(PROJECTS, { keyPath: 'id' });
           projectStore.createIndex('by_title', 'title', { unique: false });
           projectStore.createIndex('by_updatedAt', 'updatedAt', { unique: false });
         }
 
-        if (!db.objectStoreNames.contains('asset_blobs')) {
-          db.createObjectStore('asset_blobs', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains(ASSET_BLOBS)) {
+          db.createObjectStore(ASSET_BLOBS, { keyPath: ['projectId', 'assetId'] });
+        }
+
+        if (db.objectStoreNames.contains(LEGACY_ASSET_BLOBS) && request.transaction) {
+          migrateLegacyAssetBlobs(db, request.transaction);
         }
       };
 
       request.onsuccess = () => {
-        this.dbInstance = request.result;
-        resolve(request.result);
+        const db = request.result;
+        // Tab khác cần nâng cấp: đóng kết nối này để không chặn họ, lần gọi sau sẽ mở lại
+        db.onversionchange = () => {
+          db.close();
+          if (this.dbInstance === db) this.dbInstance = null;
+        };
+        this.dbInstance = db;
+        resolve(db);
       };
 
       request.onerror = () => {
         reject(request.error || new Error('Failed to open IndexedDB'));
+      };
+
+      request.onblocked = () => {
+        reject(
+          new Error(
+            'Project storage needs an upgrade. Close other TaleForge Studio tabs and reload.',
+          ),
+        );
       };
     });
   }
@@ -116,14 +197,14 @@ export class IndexedDBProjectRepository implements ProjectRepository {
 
     // Automatically hydrate storageUrl for local assets with binary blobs in asset_blobs
     try {
-      const tx = db.transaction('asset_blobs', 'readonly');
-      const blobStore = tx.objectStore('asset_blobs');
+      const tx = db.transaction(ASSET_BLOBS, 'readonly');
+      const blobStore = tx.objectStore(ASSET_BLOBS);
 
       await Promise.all(
         project.assets.map(async asset => {
           try {
             const blobRecord = await new Promise<AssetBlobRecord | undefined>(resolve => {
-              const req = blobStore.get(asset.id);
+              const req = blobStore.get([project.id, asset.id]);
               req.onsuccess = () => resolve(req.result as AssetBlobRecord | undefined);
               req.onerror = () => resolve(undefined);
             });
@@ -239,19 +320,11 @@ export class IndexedDBProjectRepository implements ProjectRepository {
 
   async deleteProject(id: string): Promise<void> {
     const db = await this.getDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('projects', 'readwrite');
-      const store = tx.objectStore('projects');
-      const request = store.delete(id);
-
-      request.onsuccess = () => {
-        resolve();
-      };
-
-      request.onerror = () => {
-        reject(request.error || new Error(`Failed to delete project ${id}`));
-      };
-    });
+    const tx = db.transaction([PROJECTS, ASSET_BLOBS], 'readwrite');
+    const done = transactionDone(tx, `Failed to delete project ${id}`);
+    tx.objectStore(PROJECTS).delete(id);
+    tx.objectStore(ASSET_BLOBS).delete(projectBlobRange(id));
+    return done;
   }
 
   async duplicateProject(id: string, newTitle: string): Promise<Project> {
@@ -284,27 +357,44 @@ export class IndexedDBProjectRepository implements ProjectRepository {
     };
 
     const db = await this.getDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('projects', 'readwrite');
-      const store = tx.objectStore('projects');
-      const request = store.put(clonedProject);
-
-      request.onsuccess = () => {
-        resolve(clonedProject);
-      };
-
-      request.onerror = () => {
-        reject(request.error || new Error(`Failed to duplicate project ${id}`));
-      };
-    });
+    const tx = db.transaction([PROJECTS, ASSET_BLOBS], 'readwrite');
+    const done = transactionDone(tx, `Failed to duplicate project ${id}`);
+    tx.objectStore(PROJECTS).put(clonedProject);
+    const blobStore = tx.objectStore(ASSET_BLOBS);
+    const blobsRequest = blobStore.getAll(projectBlobRange(id));
+    blobsRequest.onsuccess = () => {
+      for (const record of blobsRequest.result as AssetBlobRecord[]) {
+        blobStore.put({ ...record, projectId: newId });
+      }
+    };
+    await done;
+    return clonedProject;
   }
 
-  async getAssetBlob(assetId: string): Promise<Blob | null> {
+  async createProjectWithAssets(project: Project, blobs: ReadonlyMap<string, Blob>): Promise<void> {
+    const db = await this.getDB();
+    const tx = db.transaction([PROJECTS, ASSET_BLOBS], 'readwrite');
+    const done = transactionDone(tx, `Failed to create project ${project.id}`);
+    try {
+      // add() thất bại nếu ID đã tồn tại, nên không bao giờ ghi đè project có sẵn
+      tx.objectStore(PROJECTS).add(project);
+      const blobStore = tx.objectStore(ASSET_BLOBS);
+      for (const [assetId, blob] of blobs) {
+        blobStore.put(toBlobRecord(project.id, assetId, blob));
+      }
+    } catch (err) {
+      done.catch(() => undefined);
+      tx.abort();
+      throw err;
+    }
+    return done;
+  }
+
+  async getAssetBlob(projectId: string, assetId: string): Promise<Blob | null> {
     const db = await this.getDB();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction('asset_blobs', 'readonly');
-      const store = tx.objectStore('asset_blobs');
-      const request = store.get(assetId);
+      const tx = db.transaction(ASSET_BLOBS, 'readonly');
+      const request = tx.objectStore(ASSET_BLOBS).get([projectId, assetId]);
 
       request.onsuccess = () => {
         const record = request.result as AssetBlobRecord | undefined;
@@ -317,46 +407,20 @@ export class IndexedDBProjectRepository implements ProjectRepository {
     });
   }
 
-  async saveAssetBlob(assetId: string, blob: Blob): Promise<void> {
+  async saveAssetBlob(projectId: string, assetId: string, blob: Blob): Promise<void> {
     const db = await this.getDB();
-    const record: AssetBlobRecord = {
-      id: assetId,
-      blob,
-      sizeBytes: blob.size,
-      mimeType: blob.type || 'application/octet-stream',
-      updatedAt: Date.now(),
-    };
-
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('asset_blobs', 'readwrite');
-      const store = tx.objectStore('asset_blobs');
-      const request = store.put(record);
-
-      request.onsuccess = () => {
-        resolve();
-      };
-
-      request.onerror = () => {
-        reject(request.error || new Error(`Failed to save blob ${assetId}`));
-      };
-    });
+    const tx = db.transaction(ASSET_BLOBS, 'readwrite');
+    const done = transactionDone(tx, `Failed to save blob ${assetId}`);
+    tx.objectStore(ASSET_BLOBS).put(toBlobRecord(projectId, assetId, blob));
+    return done;
   }
 
-  async deleteAssetBlob(assetId: string): Promise<void> {
+  async deleteAssetBlob(projectId: string, assetId: string): Promise<void> {
     const db = await this.getDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('asset_blobs', 'readwrite');
-      const store = tx.objectStore('asset_blobs');
-      const request = store.delete(assetId);
-
-      request.onsuccess = () => {
-        resolve();
-      };
-
-      request.onerror = () => {
-        reject(request.error || new Error(`Failed to delete blob ${assetId}`));
-      };
-    });
+    const tx = db.transaction(ASSET_BLOBS, 'readwrite');
+    const done = transactionDone(tx, `Failed to delete blob ${assetId}`);
+    tx.objectStore(ASSET_BLOBS).delete([projectId, assetId]);
+    return done;
   }
 
   async getStorageUsage(): Promise<StorageEstimate> {
@@ -380,8 +444,8 @@ export class IndexedDBProjectRepository implements ProjectRepository {
     try {
       const db = await this.getDB();
       blobsBytes = await new Promise<number>(resolve => {
-        const tx = db.transaction('asset_blobs', 'readonly');
-        const store = tx.objectStore('asset_blobs');
+        const tx = db.transaction(ASSET_BLOBS, 'readonly');
+        const store = tx.objectStore(ASSET_BLOBS);
         const req = store.getAll();
         req.onsuccess = () => {
           const records = (req.result || []) as AssetBlobRecord[];

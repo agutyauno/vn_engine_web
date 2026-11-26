@@ -28,6 +28,8 @@ import { buildHotReloadPayload } from '../../core/services/hotReloadPayload';
 import { type EditorDiagnostic } from '../../core/services/reconciliation';
 import { buildPublishedGameZip } from '../../core/services/publishedBundle';
 import { loadRuntimeFiles } from '../../core/services/runtimePackage';
+import { buildProjectBackup } from '../../core/services/projectBackup';
+import { backupFileName, fileSlug, triggerFileDownload } from '../../core/utils/download';
 
 export interface StudioWorkspacePageProps {
   projectId: string;
@@ -41,15 +43,6 @@ export interface StudioWorkspacePageProps {
 }
 
 let lastLoadedProjectId: string | null = null;
-
-function triggerFileDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
 
 export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   projectId,
@@ -161,6 +154,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         },
         previewOrigin: '*',
         repository,
+        getProjectId: () => useProjectStore.getState().project?.id,
         getProgramPayload: () => {
           const activeProgram = compilerService.getLatestProgram?.();
           const proj = useProjectStore.getState().project;
@@ -670,7 +664,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       const activeProject = project ?? currentProject;
       if (!activeProject) return;
 
-      const slug = activeProject.title.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+      const slug = fileSlug(activeProject.title);
 
       if (target === 'web') {
         setIsExporting(true);
@@ -703,19 +697,16 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
           const { zip, warnings, includesRuntime, limitWarnings } = await buildPublishedGameZip({
             project: activeProject,
             program: compileResult.bytecode,
-            getAssetBlob: id => repository.getAssetBlob(id),
+            getAssetBlob: id => repository.getAssetBlob(activeProject.id, id),
             runtimeFiles: runtime.kind === 'ok' ? runtime.files : undefined,
           });
-
-          for (const warning of warnings) {
-            console.warn('[Export Web]', warning);
-          }
 
           const zipBlob = new Blob([new Uint8Array(zip)], { type: 'application/zip' });
           triggerFileDownload(zipBlob, `${slug}_web.zip`);
           setExportErrorMessage(undefined);
 
-          const notices: string[] = [];
+          // Asset bị bỏ khỏi gói phải được báo cho tác giả, không chỉ ghi console
+          const notices: string[] = [...warnings];
           if (!includesRuntime) {
             notices.push(
               'Runtime not bundled. Run `pnpm build` to include the player. This ZIP only contains project.json and game-assets/.',
@@ -742,15 +733,29 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       }
 
       if (target === 'backup') {
+        setIsExporting(true);
+        setExportErrorMessage(undefined);
+        setExportNoticeMessage(undefined);
         try {
-          const jsonString = JSON.stringify(activeProject, null, 2);
-          const blob = new Blob([jsonString], { type: 'application/json' });
-          triggerFileDownload(blob, `${slug}_backup.json`);
-          setExportErrorMessage(undefined);
-          setIsExportOpen(false);
+          const { zip, warnings } = await buildProjectBackup({
+            project: activeProject,
+            getAssetBlob: id => repository.getAssetBlob(activeProject.id, id),
+          });
+          triggerFileDownload(
+            new Blob([new Uint8Array(zip)], { type: 'application/zip' }),
+            backupFileName(activeProject.title),
+          );
+          if (warnings.length > 0) {
+            // Giữ wizard mở để người dùng đọc cảnh báo; file ZIP vẫn đã được tải về
+            setExportNoticeMessage(warnings.join('\n'));
+          } else {
+            setIsExportOpen(false);
+          }
         } catch (err) {
           console.error('Failed to export backup:', err);
           setExportErrorMessage(err instanceof Error ? err.message : 'Failed to export backup.');
+        } finally {
+          setIsExporting(false);
         }
         return;
       }

@@ -227,10 +227,10 @@ describe('E-Phase 1: Storage & Repository Layer (IndexedDBProjectRepository)', (
     const blob = new Blob([blobData], { type: 'image/png' });
 
     // 1. Save blob
-    await repository.saveAssetBlob('asset-voice-01', blob);
+    await repository.saveAssetBlob('proj-blob', 'asset-voice-01', blob);
 
     // 2. Retrieve blob
-    const retrieved = await repository.getAssetBlob('asset-voice-01');
+    const retrieved = await repository.getAssetBlob('proj-blob', 'asset-voice-01');
     expect(retrieved).not.toBeNull();
     expect(retrieved?.size).toBe(blob.size);
     expect(retrieved?.type).toBe('image/png');
@@ -239,23 +239,23 @@ describe('E-Phase 1: Storage & Repository Layer (IndexedDBProjectRepository)', (
     expect(retrievedText).toBe(blobData);
 
     // 3. Non-existent blob returns null
-    const missing = await repository.getAssetBlob('non-existent-asset');
+    const missing = await repository.getAssetBlob('proj-blob', 'non-existent-asset');
     expect(missing).toBeNull();
 
     // 4. Replace blob keeping assetId intact (UT-EDT-06 pattern)
     const updatedData = 'updated-binary-content-different-length';
     const updatedBlob = new Blob([updatedData], { type: 'image/png' });
-    await repository.saveAssetBlob('asset-voice-01', updatedBlob);
+    await repository.saveAssetBlob('proj-blob', 'asset-voice-01', updatedBlob);
 
-    const replaced = await repository.getAssetBlob('asset-voice-01');
+    const replaced = await repository.getAssetBlob('proj-blob', 'asset-voice-01');
     expect(replaced).not.toBeNull();
     expect(replaced?.size).toBe(updatedBlob.size);
     const replacedText = await replaced?.text();
     expect(replacedText).toBe(updatedData);
 
     // 5. Delete blob
-    await repository.deleteAssetBlob('asset-voice-01');
-    const deleted = await repository.getAssetBlob('asset-voice-01');
+    await repository.deleteAssetBlob('proj-blob', 'asset-voice-01');
+    const deleted = await repository.getAssetBlob('proj-blob', 'asset-voice-01');
     expect(deleted).toBeNull();
   });
 
@@ -293,13 +293,13 @@ describe('E-Phase 1: Storage & Repository Layer (IndexedDBProjectRepository)', (
 
       // Add a blob
       const assetBlob = new Blob(['hello-audio-waveform-bytes-1234567890'], { type: 'audio/mp3' });
-      await repository.saveAssetBlob('ast-audio-1', assetBlob);
+      await repository.saveAssetBlob(proj.id, 'ast-audio-1', assetBlob);
 
       const afterBlobUsage = await repository.getStorageUsage();
       expect(afterBlobUsage.usedBytes).toBe(afterProjUsage.usedBytes + assetBlob.size);
 
       // Delete blob
-      await repository.deleteAssetBlob('ast-audio-1');
+      await repository.deleteAssetBlob(proj.id, 'ast-audio-1');
       const afterDeleteBlobUsage = await repository.getStorageUsage();
       expect(afterDeleteBlobUsage.usedBytes).toBe(afterProjUsage.usedBytes);
 
@@ -368,5 +368,118 @@ describe('E-Phase 1: Storage & Repository Layer (IndexedDBProjectRepository)', (
     const loaded = await repository.getProject(project.id);
     expect(loaded).toBeDefined();
     expect(loaded?.title).toBe('Sprite Only Project');
+  });
+});
+
+describe('TASK-BACKUP B0: asset files are stored per project', () => {
+  let repo: IndexedDBProjectRepository;
+
+  const displaySettings = {
+    width: 1920,
+    height: 1080,
+    orientation: 'landscape' as const,
+    lockAspectRatio: true,
+  };
+  const asset = {
+    id: 'bg_room',
+    name: 'room.png',
+    type: 'image' as const,
+    category: 'background' as const,
+    storageUrl: '',
+    sizeBytes: 3,
+  };
+
+  beforeEach(() => {
+    repo = new IndexedDBProjectRepository(`test_blob_scope_${Date.now()}_${Math.random()}`);
+  });
+
+  afterEach(async () => {
+    await repo.close();
+  });
+
+  const makeProject = async (title: string, content: string) => {
+    const project = await repo.createProject({ title, displaySettings });
+    await repo.updateProject({ ...project, assets: [asset] });
+    await repo.saveAssetBlob(project.id, asset.id, new Blob([content], { type: 'image/png' }));
+    return project;
+  };
+
+  const read = async (projectId: string) =>
+    (await repo.getAssetBlob(projectId, asset.id))?.text() ?? null;
+
+  it('TC-01: keeps separate files for the same asset id in two projects', async () => {
+    const a = await makeProject('A', 'AAA');
+    const b = await makeProject('B', 'BBB');
+
+    expect(await read(a.id)).toBe('AAA');
+    expect(await read(b.id)).toBe('BBB');
+
+    await repo.deleteAssetBlob(a.id, asset.id);
+    expect(await read(a.id)).toBeNull();
+    expect(await read(b.id)).toBe('BBB');
+  });
+
+  it('TC-02: duplicating a project copies its asset files', async () => {
+    const original = await makeProject('Original', 'ONE');
+
+    const copy = await repo.duplicateProject(original.id, 'Copy');
+    expect(await read(copy.id)).toBe('ONE');
+
+    await repo.saveAssetBlob(copy.id, asset.id, new Blob(['TWO'], { type: 'image/png' }));
+    expect(await read(original.id)).toBe('ONE');
+    expect(await read(copy.id)).toBe('TWO');
+  });
+
+  it('TC-03: deleting a project removes only its own asset files', async () => {
+    const a = await makeProject('A', 'AAA');
+    const b = await makeProject('B', 'BBB');
+
+    await repo.deleteProject(a.id);
+
+    expect(await read(a.id)).toBeNull();
+    expect(await read(b.id)).toBe('BBB');
+  });
+
+  it('TC-10: createProjectWithAssets writes the project and its files together', async () => {
+    const source = await makeProject('Source', 'SRC');
+
+    await repo.createProjectWithAssets(
+      { ...source, id: 'restored-1', title: 'Restored', assets: [asset] },
+      new Map([[asset.id, new Blob(['NEW'], { type: 'image/png' })]]),
+    );
+
+    expect((await repo.getProject('restored-1'))?.title).toBe('Restored');
+    expect(await read('restored-1')).toBe('NEW');
+  });
+
+  it('TC-10: createProjectWithAssets refuses an existing id and changes nothing', async () => {
+    const existing = await makeProject('Keep me', 'KEEP');
+
+    await expect(
+      repo.createProjectWithAssets(
+        { ...existing, title: 'Overwrite' },
+        new Map([[asset.id, new Blob(['BAD'], { type: 'image/png' })]]),
+      ),
+    ).rejects.toThrow();
+
+    expect((await repo.getProject(existing.id))?.title).toBe('Keep me');
+    expect(await read(existing.id)).toBe('KEEP');
+  });
+
+  it('TC-10: createProjectWithAssets leaves nothing behind when a file cannot be stored', async () => {
+    const source = await makeProject('Source', 'SRC');
+    // Giá trị chứa hàm không structured-clone được nên lệnh ghi thứ hai thất bại giữa transaction.
+    const unstorable: unknown = { size: 1, type: 'x', broken: () => 1 };
+    const blobs = new Map<string, Blob>([
+      [asset.id, new Blob(['ok'])],
+      ['second', unstorable as Blob],
+    ]);
+
+    await expect(
+      repo.createProjectWithAssets({ ...source, id: 'half-written' }, blobs),
+    ).rejects.toThrow();
+
+    expect(await repo.getProject('half-written')).toBeNull();
+    expect(await read('half-written')).toBeNull();
   });
 });

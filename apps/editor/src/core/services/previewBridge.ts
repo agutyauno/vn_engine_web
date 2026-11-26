@@ -9,6 +9,8 @@ export interface PreviewBridgeOptions {
   previewOrigin: string;
   localOrigin?: string;
   repository?: ProjectRepository;
+  /** Project đang mở; file asset được đọc theo project này. Không có thì trả NOT_FOUND. */
+  getProjectId?: () => string | undefined;
   watchdogTimeoutMs?: number;
   getProgramPayload?: () => HotReloadPayload | null;
 }
@@ -233,7 +235,8 @@ export class PreviewBridge {
         const target = this.options.targetWindow();
         if (!target) return;
 
-        if (!this.options.repository) {
+        const projectId = this.options.getProjectId?.();
+        if (!this.options.repository || !projectId) {
           const errorResponse: AssetBlobResponsePayload = {
             type: 'ASSET_BLOB_RESPONSE',
             assetId,
@@ -247,7 +250,7 @@ export class PreviewBridge {
         }
 
         try {
-          const blob = await this.options.repository.getAssetBlob(assetId);
+          const blob = await this.options.repository.getAssetBlob(projectId, assetId);
           if (!blob) {
             const notFoundResponse: AssetBlobResponsePayload = {
               type: 'ASSET_BLOB_RESPONSE',

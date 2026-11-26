@@ -60,7 +60,7 @@ describe('Phase 2: Editor Asset Blob Hydration & Lifecycle', () => {
 
     // 2. Save binary blob into asset_blobs store and persist project
     const fakeBlob = new Blob(['fake-image-bytes'], { type: 'image/png' });
-    await repo.saveAssetBlob('bg_forest', fakeBlob);
+    await repo.saveAssetBlob(project.id, 'bg_forest', fakeBlob);
     await repo.updateProject(project);
 
     // 3. Mock URL.createObjectURL to return a fresh hydrated blob URL

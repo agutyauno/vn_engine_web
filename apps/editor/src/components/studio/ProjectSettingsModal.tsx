@@ -50,8 +50,12 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
 
   if (!isOpen) return null;
 
+  // Project không có tiêu đề không sao lưu/khôi phục được
+  const isTitleBlank = formData.title.trim() === '';
+
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (isTitleBlank) return;
     onSave(formData);
   };
 
@@ -215,8 +219,18 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                     data-testid="input-settings-title"
                     value={formData.title}
                     onChange={e => setFormData({ ...formData, title: e.target.value })}
-                    className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-1.5 text-xs text-white focus:border-neutral-500 focus:outline-none"
+                    aria-invalid={isTitleBlank}
+                    className={`w-full rounded border bg-neutral-950 px-3 py-1.5 text-xs text-white focus:outline-none ${
+                      isTitleBlank
+                        ? 'border-red-800 focus:border-red-600'
+                        : 'border-neutral-700 focus:border-neutral-500'
+                    }`}
                   />
+                  {isTitleBlank && (
+                    <p role="alert" className="mt-1 text-[11px] text-red-400">
+                      Project title is required.
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -622,7 +636,8 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
             type="button"
             data-testid="btn-save-settings"
             onClick={handleSubmit}
-            className="flex items-center gap-1.5 rounded bg-white px-4 py-1.5 text-xs font-semibold text-neutral-950 hover:bg-neutral-200 transition"
+            disabled={isTitleBlank}
+            className="flex items-center gap-1.5 rounded bg-white px-4 py-1.5 text-xs font-semibold text-neutral-950 hover:bg-neutral-200 transition disabled:cursor-not-allowed disabled:opacity-50"
           >
             <CheckIcon size={12} />
             <span>Save Settings</span>

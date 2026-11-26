@@ -385,7 +385,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     let storageUrl = asset.storageUrl;
     if (blob) {
       if (activeRepository) {
-        await activeRepository.saveAssetBlob(asset.id, blob);
+        await activeRepository.saveAssetBlob(currentProject.id, asset.id, blob);
       }
       if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
         storageUrl = URL.createObjectURL(blob);
@@ -417,7 +417,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     if (!currentProject) return;
 
     if (activeRepository) {
-      await activeRepository.deleteAssetBlob(assetId);
+      await activeRepository.deleteAssetBlob(currentProject.id, assetId);
     }
 
     const updatedProject: Project = {

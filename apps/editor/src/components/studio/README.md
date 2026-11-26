@@ -29,6 +29,8 @@ Core visual novel authoring studio workspace. Integrates the 3-column director w
 
 ## Invariants
 
+- `ProjectSettingsModal` refuses a blank project title: the Save button is disabled, the field is `aria-invalid` and an alert explains why.
+
 - Scripts must end in `.vns` extension; forbidden filename characters (`\ / : * ? " < > |`) are rejected.
 - The entry scene script (default `main.vns`) cannot be deleted.
 - Assets referenced in script AST cannot be deleted without confirmation bypass or removing references.
@@ -38,8 +40,8 @@ Core visual novel authoring studio workspace. Integrates the 3-column director w
 - `AssetPickerField` displays 'Missing asset' when referencing a deleted or nonexistent asset ID.
 - `ProjectSettingsModal` Branding tab edits `titleSettings` (logo, background, BGM) and omits the property entirely if all entries are cleared.
 - Studio header displays `btn-preview-start-mode` toggle button only when quick play is enabled. In popout preview, `startMode: 'scene'` is sent for cursor runs, `previewStartMode` is sent on Play, and omitted on background recompiles.
-- `StudioWorkspacePage` `handlePerformExport` coordinates asynchronous export for Web target: compiles via `compilerService.compile({ forceSync: true })`, loads the bundled runtime with `loadRuntimeFiles` (same origin, `${BASE_URL}runtime/`), generates ZIP via `buildPublishedGameZip`, triggers download of `<slug>_web.zip`, and surfaces compilation or runtime-manifest errors in `ExportWizardModal` without closing the modal. When the runtime is missing (dev server without `pnpm build`) or itch.io limits are exceeded, the ZIP is still downloaded and the wizard stays open with a notice; otherwise it closes.
-- `StudioWorkspacePage` exports raw project JSON snapshot for Backup target as `<slug>_backup.json`.
+- `StudioWorkspacePage` `handlePerformExport` coordinates asynchronous export for Web target: compiles via `compilerService.compile({ forceSync: true })`, loads the bundled runtime with `loadRuntimeFiles` (same origin, `${BASE_URL}runtime/`), generates ZIP via `buildPublishedGameZip`, triggers download of `<slug>_web.zip`, and surfaces compilation or runtime-manifest errors in `ExportWizardModal` without closing the modal. When assets are omitted for lack of a stored file, the runtime is missing (dev server without `pnpm build`) or itch.io limits are exceeded, the ZIP is still downloaded and the wizard stays open with a notice; otherwise it closes.
+- `StudioWorkspacePage` exports the Backup target as `<slug>_backup.zip` via `buildProjectBackup` using the in-memory project (unsaved edits included); missing asset files keep the wizard open with a notice.
 - The Desktop Electron card in `ExportWizardModal` is shown as "Coming soon": `aria-disabled="true"`, disabled radio, no click handler, so it can never be selected and nothing downloads `_desktop.json`. Real packaging waits for `apps/desktop-shell` (ADR-003).
 
 ## Side Effects

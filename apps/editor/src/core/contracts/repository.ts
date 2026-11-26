@@ -38,7 +38,8 @@ export interface CreateProjectParams {
 }
 
 export interface AssetBlobRecord {
-  id: string;
+  projectId: string;
+  assetId: string;
   blob: Blob;
   sizeBytes: number;
   mimeType: string;
@@ -52,10 +53,14 @@ export interface ProjectRepository {
   updateProject(project: Project): Promise<void>;
   deleteProject(id: string): Promise<void>;
   duplicateProject(id: string, newTitle: string): Promise<Project>;
-  exportProjectZip?(id: string): Promise<Blob>;
-  importProjectZip?(zipFile: File | Blob): Promise<Project>;
   getStorageUsage(): Promise<StorageEstimate>;
-  getAssetBlob(assetId: string): Promise<Blob | null>;
-  saveAssetBlob(assetId: string, blob: Blob): Promise<void>;
-  deleteAssetBlob(assetId: string): Promise<void>;
+  /** File của asset được lưu riêng theo từng project: hai project dùng cùng assetId không đụng nhau. */
+  getAssetBlob(projectId: string, assetId: string): Promise<Blob | null>;
+  saveAssetBlob(projectId: string, assetId: string, blob: Blob): Promise<void>;
+  deleteAssetBlob(projectId: string, assetId: string): Promise<void>;
+  /**
+   * Ghi project mới cùng mọi file asset (khoá là assetId) trong một transaction: thất bại thì
+   * không ghi gì. Từ chối nếu ID project đã tồn tại.
+   */
+  createProjectWithAssets(project: Project, blobs: ReadonlyMap<string, Blob>): Promise<void>;
 }

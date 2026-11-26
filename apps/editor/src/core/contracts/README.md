@@ -6,7 +6,7 @@ Data contracts, repository abstractions, and interfaces for the editor core. Imp
 
 ## Interface
 
-- `ProjectRepository`: Interface defining repository operations (`listProjects`, `getProject`, `createProject`, `updateProject`, `deleteProject`, `duplicateProject`, `exportProjectZip`, `importProjectZip`, `getStorageUsage`, `getAssetBlob`, `saveAssetBlob`, `deleteAssetBlob`)
+- `ProjectRepository`: Interface defining repository operations (`listProjects`, `getProject`, `createProject`, `updateProject`, `deleteProject`, `duplicateProject`, `getStorageUsage`, `getAssetBlob`, `saveAssetBlob`, `deleteAssetBlob`, `createProjectWithAssets`). Asset files are addressed by `(projectId, assetId)`
 - `ProjectSummary`: Lightweight metadata summary for listing projects
 - `CreateProjectParams`: Input parameters for project creation
 - `StorageEstimate`: Interface for used and quota bytes in storage

@@ -140,6 +140,7 @@ describe('Integration Tests: Dock Problems Table QuickFix (TC-DRAWER-QF-01 & 02)
       getAssetBlob: vi.fn().mockResolvedValue(null),
       saveAssetBlob: vi.fn().mockResolvedValue(undefined),
       deleteAssetBlob: vi.fn().mockResolvedValue(undefined),
+      createProjectWithAssets: vi.fn().mockResolvedValue(undefined),
     };
 
     render(
