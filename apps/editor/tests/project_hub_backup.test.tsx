@@ -5,6 +5,7 @@ import '@testing-library/jest-dom/vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import 'fake-indexeddb/auto';
 import { unzipSync } from 'fflate';
+import { Blob as NodeBlob } from 'node:buffer';
 import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
 import { ProjectHubView } from '../src/components/hub/ProjectHubView';
 import { buildProjectBackup } from '../src/core/services/projectBackup';
@@ -21,6 +22,9 @@ describe('TC-11: Project Hub backup and import', () => {
   let downloads: Array<{ name: string; blob: Blob | undefined }>;
 
   beforeEach(() => {
+    // fake-indexeddb dùng structuredClone của Node: Blob của jsdom bị chép thành object rỗng,
+    // nên test này dùng Blob của Node (trình duyệt thật lưu Blob bình thường).
+    vi.stubGlobal('Blob', NodeBlob);
     repo = new IndexedDBProjectRepository(`hub-backup-${Date.now()}-${Math.random()}`);
     downloads = [];
     const blobs = new Map<string, Blob>();
@@ -49,6 +53,7 @@ describe('TC-11: Project Hub backup and import', () => {
   afterEach(async () => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     await repo.close();
   });
 
