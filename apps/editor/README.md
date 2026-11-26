@@ -2,7 +2,7 @@
 
 ## Overview
 
-TaleForge Studio web editor application package (`@vn-engine/editor`). Provides a browser-based Visual Novel authoring environment featuring a Monaco-based VNS script editor, real-time live preview sandbox player bridge, character & expression manager, asset library, and release export wizard, configured with Vite, React 19, Tailwind CSS, and Vitest.
+TaleForge Studio web editor application package (`@vn-engine/editor`). Provides a browser-based Visual Novel authoring environment featuring a Monaco-based VNS script editor, pop-out preview of the runtime player, asset library, and release export wizard, configured with Vite, React 19, Tailwind CSS, and Vitest.
 
 ## Interface
 

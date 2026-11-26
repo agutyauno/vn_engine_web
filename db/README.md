@@ -2,6 +2,8 @@
 
 ## Overview
 
+> **Deferred (cloud).** Neither application connects to this database yet: the editor stores projects in IndexedDB. The schema is kept ready for the cloud phase and has not been run against a real PostgreSQL server.
+
 The `db` package encapsulates the relational database schema, data integrity policies, and migration scripts powering the TaleForge (VN Engine Web) Studio persistence layer on Supabase PostgreSQL. It manages core domain entities including visual novel projects, chapter script files (`.vns`), multimedia asset metadata, customizable UI screens, sandbox script screens, and immutable historical resource snapshots. The schema is built to satisfy ADR-011 (Optimistic Concurrency Control), ADR-019, TAD 2.3, TAD 6.1, and PRD FR-6.8.
 
 ## Interface

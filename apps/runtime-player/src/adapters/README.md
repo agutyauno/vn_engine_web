@@ -6,7 +6,7 @@ Provides decoupled integration adapters connecting the engine kernel to browser 
 
 ## Interface
 
-- `ProjectDataAsset`, `ProjectDataCharacter`, `ProjectData`: Contract interfaces for project asset metadata.
+- `ProjectDataAsset`, `ProjectData`: Contract interfaces for project asset metadata.
 - `AssetResolverAdapter`: Resolves character sprites, props, and audio URLs; reports missing assets via `DiagnosticBus`.
 - `AudioAdapterOptions`, `AudioAdapter`: Controls audio channels, master volume, mute, voice auto-cut, voice replay, and state catch-up.
   - `playMusic(track: string, options?: { loop?: boolean; fadeInMs?: number }): Promise<void>`: Plays background music on the 'music' channel with optional loop and fade-in in milliseconds.

@@ -1,22 +1,25 @@
 # TaleForge — Web Visual Novel Engine & Studio Platform
 
-> **Nền tảng sáng tác, mô phỏng và phát hành Visual Novel thế hệ mới hoàn toàn trên trình duyệt Web.**
+> **Nền tảng sáng tác, chạy thử và xuất bản Visual Novel hoàn toàn trên trình duyệt Web.**
 
 [![CI](https://github.com/agutyauno/vn_engine_web/actions/workflows/ci.yml/badge.svg)](https://github.com/agutyauno/vn_engine_web/actions/workflows/ci.yml)
 [![Node.js](https://img.shields.io/badge/node.js-%3E%3D20-brightgreen.svg)](https://nodejs.org/)
 [![pnpm](https://img.shields.io/badge/pnpm-12.x-orange.svg)](https://pnpm.io/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ---
 
 ## 📖 Giới Thiệu Dự Án
 
-**TaleForge** là một nền tảng mã nguồn mở hiện đại, cung cấp giải pháp toàn diện từ khâu viết kịch bản, quản lý tài nguyên (hình ảnh, âm thanh, biểu cảm), chạy thử nghiệm (Live Preview) cho đến phát hành trò chơi Visual Novel:
+**TaleForge** là engine và studio visual novel chạy trên trình duyệt: viết kịch bản `.vns`, quản lý tài nguyên, chạy thử và xuất bản thành gói web chơi được:
 
-- **Không cần cài đặt phức tạp**: Mọi thao tác biên kịch, dàn dựng và trải nghiệm đều chạy trực tiếp trên nền tảng Web tiêu chuẩn.
-- **Ngôn ngữ kịch bản trực quan (VNS DSL)**: Cú pháp ngắn gọn, dễ đọc, phù hợp cho cả nhà văn, biên kịch lẫn lập trình viên.
-- **Máy ảo Bytecode xác định (Deterministic VM)**: Đảm bảo độ mượt mà cao, hỗ trợ tính năng Rollback (tua lại lời thoại) tức thì và lưu trữ Save/Load an toàn.
-- **Đồ họa PixiJS v8**: Tận dụng WebGL / WebGPU tăng tốc phần cứng, chuyển cảnh mượt mà, hỗ trợ tự động phác thảo bóng người (Silhouette) khi chưa có ảnh nhân vật.
+- **Không cần máy chủ**: editor lưu project trong IndexedDB của trình duyệt, không cần tài khoản.
+- **Ngôn ngữ kịch bản VNS**: cú pháp ngắn gọn, dễ đọc.
+- **Máy ảo bytecode**: hỗ trợ tua lại (rollback) và Save/Load.
+- **Đồ họa PixiJS v8**: tự vẽ khung thay thế khi chưa có ảnh.
+
+### Phạm vi hiện tại
+
+Giai đoạn này hoàn thiện các tính năng **chạy offline**. Các tính năng cần cloud (tài khoản, đồng bộ project, link chơi trực tuyến) được hoãn; `db/schema.sql` là bản thiết kế chuẩn bị sẵn và chưa được ứng dụng sử dụng.
 
 ---
 
@@ -25,12 +28,12 @@
 ### 1. Ngôn ngữ Kịch bản VNS DSL (Visual Novel Script)
 
 - **Kịch bản phân đoạn**: Khai báo `scene` và các sub-scene cục bộ (`scene .sub`).
-- **Thoại & Danh xưng**: Cú pháp `alice: "..."`, ghi đè tạm thời 1 dòng (`alice as "???": "..."`), hoặc lộ diện danh tính lâu dài (`reveal alice as "Alice"`).
+- **Thoại**: `alice: "..."`, tên viết trực tiếp `"???": "..."`, hoặc dẫn truyện chỉ có chuỗi `"..."`. Ẩn khung thoại bằng `hide dialogue`.
 - **Phân định phạm vi biến (Variable Scoping)**:
   - Khai báo ngoài scene (`define affection = 0`) $\rightarrow$ Biến **Global** (lưu trữ trọn đời game).
   - Khai báo trong scene (`define counter = 0`) $\rightarrow$ Biến **Local** (phạm vi riêng, reset khi vào lại scene).
   - Tái gán an toàn bằng `~ bien = gia_tri` (Strict Mode: bắt lỗi nếu biến chưa từng được `define`).
-- **Cấu trúc điều khiển**: Rẽ nhánh `if / else`, vòng lặp `while`, nhảy `goto`, gọi hàm có hồi quy `call ... return`, tạm dừng kịch bản tự động `wait <duration>`, kết thúc hạ màn `end`.
+- **Cấu trúc điều khiển**: Rẽ nhánh `if / else`, vòng lặp `while`, nhảy `goto`, gọi hàm có hồi quy `call ... return`, tạm dừng tự động `wait 0.5s`, chờ người chơi `pause`, xem cận cảnh vật phẩm `inspect`, kết thúc `end`.
 - **Lựa chọn phân nhánh (`choice`)**: Hỗ trợ lựa chọn có điều kiện lồng nhau `if`.
 
 ### 2. Nội Suy Chuỗi & Thẻ Nhịp Điệu Typewriter
@@ -59,19 +62,24 @@
   - Bộ hàm gia tốc (Easing): `linear`, `ease_in`, `ease_out`, `ease_in_out`, `bounce`, `elastic`.
 - Áp dụng đồng bộ cho cả sprite nhân vật (`show`) lẫn phông nền (`background`).
 
-### 4. Studio Biên Kịch Trực Quan (Web Editor)
+### 4. Studio Biên Kịch (Web Editor)
 
-- Tích hợp **Monaco Editor** với đầy đủ Syntax Highlighting, Autocompletion (Snippet Templates), phân tích ngữ nghĩa báo lỗi thời gian thực (Real-time Diagnostics), và **Tự động định dạng mã nguồn (Auto-Format)** qua phím tắt `Shift + Alt + F`, nút bấm `⚡ Format`, hoặc menu chuột phải.
-- **Trình quản lý Asset & Nhân vật**: Upload phông nền, âm thanh, biểu cảm sprite; cơ chế _Thêm nhanh (1-click)_ kèm màu đại diện Wireframe.
-- **Drawer Biến Watch & Biến cờ**: Theo dõi trạng thái biến Global / Local theo thời gian thực khi chạy thử kịch bản.
-- **Cửa sổ rời (Pop-out Preview)**: Mở trình phát game ở màn hình riêng biệt hoặc xem trực tiếp bên cạnh kịch bản.
+- **Monaco Editor** với tô màu cú pháp, autocomplete, báo lỗi theo thời gian thực và định dạng mã (`Shift + Alt + F` hoặc menu chuột phải).
+- **Thư viện Asset**: tải lên ảnh nền, sprite (theo `tag`/`variant`), nhạc và âm thanh; cảnh báo khi xoá asset đang được dùng.
+- **Chạy thử** trong cửa sổ rời (pop-out) kết nối qua `postMessage`; Play, Run from Cursor, tự nạp lại khi sửa kịch bản.
+- **Xuất bản**: ZIP web chạy được ngay (itch.io hoặc host tĩnh) và file JSON sao lưu project (chưa kèm dữ liệu asset, chưa nhập lại được).
 
-### 5. Máy Ảo Runtime & Trình Phát (Runtime Player)
+### 5. Trình Phát (Runtime Player)
 
-- Hệ thống **Save / Load** nhiều trang với ảnh chụp màn hình thu nhỏ (Thumbnail preview).
-- **Rollback / Roll-forward** quay ngược hoặc tiến tới từng câu thoại dựa trên cấu trúc Ring Buffer (lưu giữ trọn vẹn toàn bộ transform & vị trí ảnh).
-- **Lịch sử thoại (Backlog)**: Xem lại toàn bộ hội thoại đã qua, tự động lọc sạch thẻ điều khiển nội suy.
-- Hỗ trợ chế độ đọc tự động (**Auto**) và tua nhanh (**Skip**).
+- Màn hình tiêu đề, **Save/Load** 6 ô kèm ảnh thu nhỏ và ô lưu nhanh (F5/F9).
+- **Rollback** từng bước, **Backlog**, chế độ đọc tự động (**Auto**) và tua qua đoạn đã đọc (**Skip**).
+- Cài đặt âm lượng 4 kênh, tốc độ chữ, cỡ chữ, độ mờ khung thoại, toàn màn hình; ẩn giao diện bằng phím `H` hoặc chuột phải.
+
+### Giới hạn đã biết
+
+- Thiết lập Display và Gameplay trong Project Settings được lưu nhưng player và gói xuất bản **chưa áp dụng** (khung hình cố định 1920×1080).
+- Chưa có lệnh `input`, chưa có cú pháp gọi custom script, chưa có bản desktop.
+- Cửa sổ chạy thử đang trỏ cố định tới player ở `http://localhost:3000`.
 
 ---
 
@@ -91,7 +99,7 @@ flowchart TD
         Store --> BridgeHost
     end
 
-    subgraph SandboxedRuntime ["apps/runtime-player (Runtime Player)"]
+    subgraph SandboxedRuntime ["apps/runtime-player (pop-out preview / standalone game)"]
         BridgeClient["PreviewBridge (Client)"]
         Kernel["VNRuntimeKernel"]
         VM["@vn-engine/core-vm"]
@@ -134,13 +142,13 @@ flowchart TD
 
 - `apps`: [./apps/README.md](./apps/README.md) - Application implementations including the Web Studio Editor (`apps/editor`) and standalone Runtime Player (`apps/runtime-player`).
 - `packages`: [./packages/README.md](./packages/README.md) - Reusable engine packages: shared contracts (`shared-types`), compilation pipeline (`dsl-compiler`), headless bytecode VM (`core-vm`), hardware 2D renderer (`renderer`), and multi-channel audio (`audio`).
-- `db`: [./db/README.md](./db/README.md) - PostgreSQL database schema, Row-Level Security policies, and migration scripts for Supabase cloud persistence.
+- `db`: [./db/README.md](./db/README.md) - PostgreSQL schema for a future cloud backend. Not used by the applications yet.
 
 ---
 
 ## Global Invariants
 
-1. **Single Runtime Core**: The core execution engine (`core-vm`, `renderer`, `audio`) is singular and behaves identically across Editor Preview, Standalone Web Player, and future Desktop wrappers.
+1. **Single Runtime Core**: The core execution engine (`core-vm`, `renderer`, `audio`) is singular and behaves identically in the editor preview and the standalone web player.
 2. **Zero-Trust Content Model**: All user scripts, expressions, and UI definitions are treated as untrusted. Dynamic evaluation (`eval()`, `new Function()`) is strictly prohibited; all expressions execute through AST-evaluated sandboxes (`SandboxEvaluator`).
 3. **Decoupled Compiler & VM**: The `VisualNovelVM` consumes only pre-compiled `Instruction[]` bytecode arrays and never parses raw `.vns` text strings.
 4. **Strict Architecture Boundaries**:
@@ -153,10 +161,10 @@ flowchart TD
 
 ## Global Side Effects
 
-- **Web Storage & Database**: Manages game saves and seen dialogue in browser `localStorage` / `MemoryStorage`, local projects in IndexedDB, and remote projects in Supabase PostgreSQL.
+- **Web Storage & Database**: Manages game saves and seen dialogue in browser `localStorage` / `MemoryStorage`, and local projects and asset blobs in IndexedDB.
 - **Hardware Acceleration**: Allocates WebGL/WebGPU graphics contexts via PixiJS and Web Audio contexts via Howler.js.
 - **Worker Execution**: Offloads `.vns` lexing and compilation to Web Workers with a 2000ms watchdog guard.
-- **Cross-Frame Communication**: Communicates between Editor host and Player sandbox iframe via origin-sanitized `postMessage`.
+- **Cross-Frame Communication**: The editor talks to the player preview window via origin-checked `postMessage`.
 
 ---
 
@@ -205,7 +213,7 @@ pnpm install
 
 ### 3. Biên Dịch Các Packages Nội Bộ
 
-Build toàn bộ thư viện nền tảng (`shared-types`, `dsl-compiler`, `core-vm`, `renderer`, `audio`):
+Build toàn bộ packages và hai ứng dụng (editor build kèm runtime player để Export → Web):
 
 ```bash
 pnpm build
@@ -215,7 +223,7 @@ pnpm build
 
 Bạn có thể chạy riêng từng ứng dụng hoặc chạy song song:
 
-- **Khởi chạy Web Editor Studio** (cổng mặc định `3001`):
+- **Editor + Runtime Player song song** (editor ở cổng `3001`, cần player ở `3000` để chạy thử):
 
   ```bash
   pnpm dev
@@ -236,7 +244,7 @@ Bạn có thể chạy riêng từng ứng dụng hoặc chạy song song:
 | Lệnh                | Mô tả chức năng                                                        |
 | ------------------- | ---------------------------------------------------------------------- |
 | `pnpm build`        | Biên dịch toàn bộ các gói thư viện và build production bundle cho apps |
-| `pnpm test`         | Chạy toàn bộ 130+ bài kiểm thử tự động với Vitest                      |
+| `pnpm test`         | Chạy toàn bộ kiểm thử tự động với Vitest                               |
 | `pnpm test:smoke`   | Chạy Headless Smoke Test cho luồng chạy game hoàn chỉnh                |
 | `pnpm typecheck`    | Kiểm tra lỗi kiểu TypeScript (`tsc --noEmit`) trên toàn bộ monorepo    |
 | `pnpm lint`         | Quét kiểm tra quy chuẩn mã nguồn bằng ESLint                           |
@@ -250,7 +258,7 @@ Bạn có thể chạy riêng từng ứng dụng hoặc chạy song song:
 Dưới đây là một đoạn kịch bản `.vns` thể hiện các tính năng tiêu biểu:
 
 ```vns
-# Khai báo biến Global ở cấp độ file (top-level)
+# Biến global khai báo ở cấp file
 define player_name = "Khang"
 define gold = 150000
 define trust_score = 0
@@ -263,7 +271,7 @@ scene prologue ui: "default" {
     narrator: "Hoàng hôn buông xuống dãy hành lang vắng lặng."
 
     show alice.serious(position: "left", flipX: true, duration: 0.4s)
-    alice as "???": "{speed:slow}Này... {pause:0.6s}Cậu đang làm gì ở trước cửa phòng Hội học sinh?{speed:normal}"
+    "???": "{speed:slow}Này... {pause:0.6s}Cậu đang làm gì ở trước cửa phòng Hội học sinh?{speed:normal}"
 
     choice {
         "Tôi thấy cửa mở nên tò mò nhìn thử": goto .explain_curious
@@ -272,17 +280,16 @@ scene prologue ui: "default" {
 
     scene .explain_curious {
         ~ trust_score = 20
-        reveal alice as "Alice"
         show alice.happy(position: "center", scale: 1.2, transition: "hop", duration: 0.5s)
         wait 0.5s
-        alice: "Chào {player_name}! Điểm tin cậy của bạn hiện tại là {color:#38bdf8}{trust_score}%{/color}."
-        alice: "Số tiền bạn đang mang theo: {gold:comma} vàng."
+        "Alice": "Chào {player_name}! Điểm tin cậy của bạn là {color:#38bdf8}{trust_score}%{/color}."
+        "Alice": "Số tiền bạn đang mang theo: {gold:comma} vàng."
         goto chapter1_investigation
     }
 
     scene .explain_passby {
         show alice.surprised(rotate: -10, transition: "shake", easing: "elastic", duration: 0.5s)
-        alice as "???": "Đáng ngờ thật đấy. Tạm biệt!"
+        "???": "Đáng ngờ thật đấy. Tạm biệt!"
         end
     }
 }
@@ -311,4 +318,4 @@ scene chapter1_investigation {
 
 ## 📄 Bản Quyền
 
-Dự án được phát hành theo giấy phép [MIT License](LICENSE).
+Dự án chưa kèm file giấy phép (`LICENSE`).
