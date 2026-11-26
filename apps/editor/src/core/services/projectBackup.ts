@@ -81,14 +81,23 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
     .join('');
 }
 
+const notRestorable = (reason: string): Error =>
+  new Error(`This backup could not be restored later, so it was not saved. ${reason}`);
+
+/**
+ * Tạo file sao lưu. File được đọc lại bằng chính bộ kiểm tra của phần nhập trước khi trả về, nên
+ * không bao giờ giao cho người dùng một bản sao lưu mà Import sẽ từ chối (ném Error nêu lý do).
+ */
 export async function buildProjectBackup({
   project,
   getAssetBlob,
   now = Date.now(),
+  limits = BACKUP_LIMITS,
 }: {
   project: Project;
   getAssetBlob: (assetId: string) => Promise<Blob | null>;
   now?: number;
+  limits?: BackupLimits;
 }): Promise<{ zip: Uint8Array; warnings: string[] }> {
   const warnings: string[] = [];
   const manifest: BackupManifest = {
@@ -109,6 +118,11 @@ export async function buildProjectBackup({
 
     const blob = await getAssetBlob(asset.id);
     if (blob) {
+      if (blob.size > limits.maxFileBytes) {
+        throw notRestorable(
+          `The file of asset "${asset.id}" (${asset.name}) is too large for a backup.`,
+        );
+      }
       const bytes = new Uint8Array(await blob.arrayBuffer());
       const sha256 = await sha256Hex(bytes);
       const file = `assets/${sha256}`;
@@ -139,6 +153,15 @@ export async function buildProjectBackup({
     [PROJECT_PATH]: strToU8(JSON.stringify({ ...project, assets }, null, 2)),
     ...files,
   });
+
+  const check = await parseProjectBackup(zip, {
+    newProjectId: project.id,
+    existingTitles: [],
+    limits,
+  });
+  if (!check.ok) {
+    throw notRestorable(check.message);
+  }
 
   return { zip, warnings };
 }

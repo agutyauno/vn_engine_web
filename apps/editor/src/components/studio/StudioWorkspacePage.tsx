@@ -701,15 +701,12 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
             runtimeFiles: runtime.kind === 'ok' ? runtime.files : undefined,
           });
 
-          for (const warning of warnings) {
-            console.warn('[Export Web]', warning);
-          }
-
           const zipBlob = new Blob([new Uint8Array(zip)], { type: 'application/zip' });
           triggerFileDownload(zipBlob, `${slug}_web.zip`);
           setExportErrorMessage(undefined);
 
-          const notices: string[] = [];
+          // Asset bị bỏ khỏi gói phải được báo cho tác giả, không chỉ ghi console
+          const notices: string[] = [...warnings];
           if (!includesRuntime) {
             notices.push(
               'Runtime not bundled. Run `pnpm build` to include the player. This ZIP only contains project.json and game-assets/.',
