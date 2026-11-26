@@ -8,11 +8,11 @@ Centralized state management stores built with Zustand. Manages active project d
 
 - `useProjectStore`: Zustand store for project model, files, characters, assets, and dirty state
 - `ProjectStoreState`: State and actions interface for projectStore
-- `useEditorUIStore`, `useUIStore`: Zustand store for layout panel dimensions, active tabs, and modals
+- `useEditorUIStore`: Zustand store for layout panel dimensions, active tabs, and modals
 - `EditorUIStoreState`, `PendingNavigationTarget`: State and actions interface for uiStore (including `previewStartMode` and `setPreviewStartMode`)
 - `useDiagnosticsStore`: Zustand store for compiler, reconciliation, and runtime diagnostics
 - `DiagnosticsStoreState`: State and actions interface for diagnosticsStore
-- `usePreviewStore`, `useLivePreviewStore`: Zustand store for live preview playback and variables
+- `usePreviewStore`: Zustand store for live preview playback and variables
 - `LivePreviewStoreState`, `HotReloadPayload`: State and actions interface for previewStore (with branding `title`, `titleSettings`, `startMode`, and the resolved `entryScene`)
 
 ## Invariants

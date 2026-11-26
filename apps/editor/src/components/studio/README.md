@@ -2,7 +2,7 @@
 
 ## Overview
 
-Core visual novel authoring studio workspace. Integrates the 3-column director workspace comprising activity navigation, script file management, Monaco script editor, diagnostics & AST problems drawer, live preview iframe bridge, asset library, settings, and release export wizard.
+Core visual novel authoring studio workspace. Integrates the 3-column director workspace comprising activity navigation, script file management, Monaco script editor, diagnostics & AST problems drawer, pop-out preview bridge, asset library, settings, and release export wizard.
 
 ## Interface
 
@@ -10,7 +10,7 @@ Core visual novel authoring studio workspace. Integrates the 3-column director w
 - `StudioWorkspacePageProps`: Props interface (`projectId`, `repository`, `initialProject`, `onBackToHub`, `onQuickPlay`, `onOpenSettings`, `onExport`)
 - `ActivityBar`: Leftmost icon navigation bar (`ActivityBarProps`, `StudioTab`)
 - `FileExplorerPane`: VNS file explorer pane (`FileExplorerPaneProps`, `cleanChapterName`, `normalizeScriptName`, `validateFileName`, `generateDefaultScriptName`)
-- `StudioHeader`: Top header with title editing, save status indicator, and quick actions (`StudioHeaderProps`, `getAspectRatioBadge`, preview start mode toggle)
+- `StudioHeader`: Top header with title editing, save status indicator, and quick actions (`StudioHeaderProps`, preview start mode toggle)
 - `AssetLibraryPane`: Asset manager pane with category filter, preview, replace, and safe deletion (`AssetLibraryPaneProps`)
 - `CreateAssetModal`: Modal for uploading/configuring new assets (`CreateAssetModalProps`)
 - `SafeDeleteModal`: Dependency-aware asset deletion guard modal displaying script references and non-blocking title screen role warnings (`SafeDeleteModalProps`)
@@ -18,7 +18,7 @@ Core visual novel authoring studio workspace. Integrates the 3-column director w
 - `MonacoEditorContainer`: Monaco editor wrapper with VNS syntax highlighting and marker synchronization (`MonacoEditorContainerProps`)
 - `DockDrawer`: Resizable bottom dock drawer (`DockDrawerProps`, `DrawerTab`)
 - `DockProblemsTable`: Interactive diagnostics problems table with quick fixes (`DockProblemsTableProps`, `DiagnosticItem`)
-- `PreviewDock`: Live sandbox player dock (`PreviewDockProps`, `formatAspectRatioString`, `isAllowedPreviewOrigin`, `buildPreviewUrl`)
+- `RuntimeCheatInjector`, `ConsoleLogStream`: Variable injection panel and runtime log view. Tested but **not mounted** in `StudioWorkspacePage` yet
 - `ProjectSettingsModal`: Comprehensive project configuration modal managing General, Branding (`titleSettings`), Display, Editor, and Gameplay tabs (`ProjectSettingsModalProps`, `SettingsTab`)
 - `ExportWizardModal`: Release packaging modal for Web and backup formats (`ExportWizardModalProps`, `ExportTarget = 'web' | 'backup'`, supporting `errorMessage` alert, `noticeMessage` (`role="status"`, `data-testid="export-notice"`, one notice per line) and `isExporting` pending state)
 - `ColumnSplitter`: Resizable drag handle splitter for workspace panels (`ColumnSplitterProps`)
@@ -45,7 +45,7 @@ Core visual novel authoring studio workspace. Integrates the 3-column director w
 ## Side Effects
 
 - Spawns compiler Web Worker and terminates it on unmount.
-- Posts messages (`postMessage`) to iframe or popout window via `PreviewBridge`.
+- Posts messages (`postMessage`) to the pop-out preview window via `PreviewBridge`.
 - Reads and writes to `localStorage` for layout panel dimensions and selected asset category.
 - Asynchronously loads and persists project state through `ProjectRepository`.
 

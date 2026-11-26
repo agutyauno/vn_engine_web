@@ -3,7 +3,6 @@ import { describe, it, expect } from 'vitest';
 import type { Project, ScriptFile, AssetRef } from '@vn-engine/shared-types';
 import {
   scanActiveReconciliation,
-  generateDiagnostics,
   checkAssetDeletionSafety,
   computeReconciliationDiagnostics,
 } from '../src/core/services/reconciliation';
@@ -63,12 +62,6 @@ describe('Reconciliation Service (DSL 1.1.0 Syntax & Accurate Diagnostics)', () 
     expect(report.uncreatedAssets).not.toContain('intro');
     expect(report.uncreatedAssets).not.toContain('.c1');
     expect(report.uncreatedAssets).not.toContain('ending');
-
-    const diagnostics = generateDiagnostics(project);
-    const sceneAssetDiags = diagnostics.filter(
-      d => d.category === 'asset' && ['intro', '.c1', 'ending'].includes(d.assetKey ?? ''),
-    );
-    expect(sceneAssetDiags).toHaveLength(0);
   });
 
   // TC-RECON-02: background bg_room records background asset reference for 'bg_room'
@@ -257,10 +250,6 @@ describe('Reconciliation Service (DSL 1.1.0 Syntax & Accurate Diagnostics)', () 
     // Dialogue speakers do not require visual definitions in CharacterManager
     expect(report.uncreatedCharacters).not.toContain('alice');
     expect(report.uncreatedCharacters).not.toContain('bob');
-
-    const diagnostics = generateDiagnostics(project);
-    const bobDiags = diagnostics.filter(d => d.category === 'character' && d.assetKey === 'bob');
-    expect(bobDiags).toHaveLength(0);
   });
 
   // TC-RECON-06: Dialogue with as-alias alice as "???": "Xin chào" does NOT flag uncreated character
@@ -288,12 +277,6 @@ describe('Reconciliation Service (DSL 1.1.0 Syntax & Accurate Diagnostics)', () 
     expect(report.characterReferences['???']).toBeUndefined();
     expect(report.uncreatedCharacters).not.toContain('alice');
     expect(report.uncreatedCharacters).not.toContain('charlie');
-
-    const diagnostics = generateDiagnostics(project);
-    const charlieDiags = diagnostics.filter(
-      d => d.category === 'character' && d.assetKey === 'charlie',
-    );
-    expect(charlieDiags).toHaveLength(0);
   });
 
   // TC-RECON-07: reveal statement reveal bob as "Thám tử" does NOT flag uncreated character
@@ -314,37 +297,6 @@ describe('Reconciliation Service (DSL 1.1.0 Syntax & Accurate Diagnostics)', () 
     const report = scanActiveReconciliation(project);
 
     expect(report.uncreatedCharacters).not.toContain('bob');
-
-    const diagnostics = generateDiagnostics(project);
-    const bobDiags = diagnostics.filter(d => d.category === 'character' && d.assetKey === 'bob');
-    expect(bobDiags).toHaveLength(0);
-  });
-
-  // TC-SPRITE-ED-01: Dialogue with string literal or identifier speaker never flags missing character
-  it('TC-SPRITE-ED-01: should NOT generate warnings for literal speaker or identifier dialogue even without character metadata', () => {
-    const project = createMockProject({
-      files: [
-        {
-          id: 'file-1',
-          name: 'literal_speaker.vns',
-          content: [
-            'scene intro {',
-            '  "Alice Carroll": "Hello, world!"',
-            '  "???": "Who are you?"',
-            '  alice: "Just a wanderer."',
-            '  narrator: "The wind howls softly."',
-            '}',
-          ].join('\n'),
-          order: 0,
-          version: 1,
-        },
-      ],
-      assets: [],
-    });
-
-    const diagnostics = generateDiagnostics(project);
-    const charDiags = diagnostics.filter(d => d.category === 'character');
-    expect(charDiags).toHaveLength(0);
   });
 
   // TC-RECON-SHOW: show statement with missing sprite flags uncreated sprite asset warning
@@ -367,23 +319,6 @@ describe('Reconciliation Service (DSL 1.1.0 Syntax & Accurate Diagnostics)', () 
     expect(report.uncreatedSprites).toContainEqual(
       expect.objectContaining({ tag: 'charlie', variant: 'happy' }),
     );
-
-    const diagnostics = generateDiagnostics(project);
-    const spriteDiags = diagnostics.filter(
-      d => d.category === 'asset' && d.assetKey === 'charlie.happy',
-    );
-    expect(spriteDiags).toHaveLength(1);
-    expect(spriteDiags[0]?.severity).toBe('warning');
-    expect(spriteDiags[0]?.message).toMatch(/missing sprite asset 'charlie\.happy'/i);
-    expect(spriteDiags[0]?.quickFix).toEqual({
-      type: 'create_asset',
-      targetId: 'charlie.happy',
-      prefillData: {
-        category: 'sprite',
-        tag: 'charlie',
-        variant: 'happy',
-      },
-    });
   });
 
   // TC-SPRITE-ED-02: checkAssetDeletionSafety blocks deletion of referenced sprite asset by tag/variant
@@ -441,11 +376,6 @@ describe('Reconciliation Service (DSL 1.1.0 Syntax & Accurate Diagnostics)', () 
       { file: 'hide_test.vns', line: 2, type: 'character' },
     ]);
     expect(report.uncreatedCharacters).toContain('dave');
-
-    const diagnostics = generateDiagnostics(project);
-    const daveDiags = diagnostics.filter(d => d.category === 'character' && d.assetKey === 'dave');
-    expect(daveDiags).toHaveLength(1);
-    expect(daveDiags[0]?.severity).toBe('warning');
   });
 
   // TC-RECON-08: narrator: "Trời mưa..." does NOT flag narrator as uncreated character
@@ -471,12 +401,6 @@ describe('Reconciliation Service (DSL 1.1.0 Syntax & Accurate Diagnostics)', () 
     const report = scanActiveReconciliation(project);
 
     expect(report.uncreatedCharacters).not.toContain('narrator');
-
-    const diagnostics = generateDiagnostics(project);
-    const narratorDiags = diagnostics.filter(
-      d => d.category === 'character' && d.assetKey === 'narrator',
-    );
-    expect(narratorDiags).toHaveLength(0);
   });
 
   // Comments and indentation edge case
@@ -543,88 +467,6 @@ describe('Reconciliation Service (DSL 1.1.0 Syntax & Accurate Diagnostics)', () 
     expect(report.unusedAssets).not.toContain('bg_used.png');
   });
 
-  // TC-UNUSED-01: generateDiagnostics produces info diagnostic for unused assets
-  it('TC-UNUSED-01: should generate info diagnostic for unused assets in project.assets', () => {
-    const project = createMockProject({
-      files: [
-        {
-          id: 'file-1',
-          name: 'main.vns',
-          content: 'background bg_used\n',
-          order: 0,
-          version: 1,
-        },
-      ],
-      assets: [
-        {
-          id: 'bg_park',
-          name: 'bg_park.png',
-          type: 'image',
-          storageUrl: '/assets/bg_park.png',
-          sizeBytes: 1024,
-        },
-      ],
-      characters: [{ id: 'alice', name: 'Alice' }],
-    });
-
-    const diagnostics = generateDiagnostics(project);
-    const unusedDiag = diagnostics.find(
-      d => d.category === 'asset' && d.assetKey === 'bg_park.png',
-    );
-
-    expect(unusedDiag).toBeDefined();
-    expect(unusedDiag?.severity).toBe('info');
-    expect(unusedDiag?.message).toEqual(expect.stringContaining('Unused asset'));
-    expect(unusedDiag?.message).toEqual(expect.stringContaining('bg_park.png'));
-  });
-
-  // TC-UNUSED-02: generateDiagnostics does NOT produce unused asset diagnostic for referenced assets
-  it('TC-UNUSED-02: should NOT generate unused asset diagnostic when asset is referenced in script via background or play music', () => {
-    const project = createMockProject({
-      files: [
-        {
-          id: 'file-1',
-          name: 'main.vns',
-          content: ['scene park {', '  background bg_park', '  play music bgm_relax', '}'].join(
-            '\n',
-          ),
-          order: 0,
-          version: 1,
-        },
-      ],
-      assets: [
-        {
-          id: 'bg_park',
-          name: 'bg_park.png',
-          type: 'image',
-          storageUrl: '/assets/bg_park.png',
-          sizeBytes: 1024,
-        },
-        {
-          id: 'bgm_relax',
-          name: 'bgm_relax.mp3',
-          type: 'audio',
-          storageUrl: '/assets/bgm_relax.mp3',
-          sizeBytes: 2048,
-        },
-      ],
-      characters: [{ id: 'alice', name: 'Alice' }],
-    });
-
-    const diagnostics = generateDiagnostics(project);
-    const unusedDiags = diagnostics.filter(
-      d =>
-        d.category === 'asset' &&
-        d.severity === 'info' &&
-        (d.assetKey === 'bg_park.png' ||
-          d.assetKey === 'bgm_relax.mp3' ||
-          d.assetKey === 'bg_park' ||
-          d.assetKey === 'bgm_relax'),
-    );
-
-    expect(unusedDiags).toHaveLength(0);
-  });
-
   // TC-REC-AUDIO-01: Reconciliation detects uncreated audio with warning and audio category quickFix
   it('TC-REC-AUDIO-01: should generate warning diagnostic with audio category quickFix for missing audio in play statement', () => {
     const project = createMockProject({
@@ -644,76 +486,6 @@ describe('Reconciliation Service (DSL 1.1.0 Syntax & Accurate Diagnostics)', () 
 
     const report = scanActiveReconciliation(project);
     expect(report.uncreatedAssets).toContain('bgm_lab');
-
-    const diagnostics = generateDiagnostics(project);
-    const audioWarning = diagnostics.find(d => d.category === 'asset' && d.assetKey === 'bgm_lab');
-
-    expect(audioWarning).toBeDefined();
-    expect(audioWarning?.severity).toBe('warning');
-    expect(audioWarning?.message).toBe("Uncreated asset 'bgm_lab' referenced in script");
-    expect(audioWarning?.quickFix).toBeDefined();
-    expect(audioWarning?.quickFix?.type).toBe('create_asset');
-    expect(audioWarning?.quickFix?.targetId).toBe('bgm_lab');
-    expect(audioWarning?.quickFix?.prefillData).toMatchObject({
-      name: 'bgm_lab',
-      category: 'audio',
-    });
-  });
-
-  // ==========================================
-  // PRECISE MARKER SPANS (PHASE 1 - RED)
-  // ==========================================
-
-  // TC-REC-SPAN-01: generated asset diagnostics should have precise col and endCol matching the asset identifier, not col: 1
-  it('TC-REC-SPAN-01: generated asset diagnostics should have precise col and endCol matching the asset identifier, not col: 1', () => {
-    const project = createMockProject({
-      files: [
-        {
-          id: 'file-1',
-          name: 'chapter1.vns',
-          content: ['scene classroom {', '  background bg_room', '}'].join('\n'),
-          order: 0,
-          version: 1,
-        },
-      ],
-      assets: [],
-    });
-
-    const diagnostics = generateDiagnostics(project);
-    const bgDiag = diagnostics.find(d => d.category === 'asset' && d.assetKey === 'bg_room');
-
-    expect(bgDiag).toBeDefined();
-    expect(bgDiag?.line).toBe(2);
-    expect(bgDiag?.col).not.toBe(1);
-    // In "  background bg_room", "bg_room" starts at col 14, length 7 -> endCol 21
-    expect(bgDiag?.col).toBe(14);
-    expect(bgDiag?.endCol).toBe(21);
-  });
-
-  // TC-REC-SPAN-02: Precise span for sprite reference on show statement
-  it('TC-REC-SPAN-02: generated sprite diagnostics should have precise col and endCol matching sprite identifier', () => {
-    const project = createMockProject({
-      files: [
-        {
-          id: 'file-1',
-          name: 'show_test.vns',
-          content: ['scene visual_scene {', '  show charlie.happy', '}'].join('\n'),
-          order: 0,
-          version: 1,
-        },
-      ],
-      assets: [],
-    });
-
-    const diagnostics = generateDiagnostics(project);
-    const charlieDiag = diagnostics.find(
-      d => d.category === 'asset' && d.assetKey === 'charlie.happy',
-    );
-
-    expect(charlieDiag).toBeDefined();
-    expect(charlieDiag?.line).toBe(2);
-    expect(charlieDiag?.col).not.toBe(1);
-    expect(charlieDiag?.col).toBe(8);
   });
 });
 

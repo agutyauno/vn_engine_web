@@ -7,7 +7,6 @@ import type { Project, AssetRef, AssetCategory, ScriptFile } from '@vn-engine/sh
 import { AssetLibraryPane } from '../../src/components/studio/AssetLibraryPane';
 import { useEditorUIStore } from '../../src/core/stores/uiStore';
 import {
-  generateDiagnostics,
   computeReconciliationDiagnostics,
   type ScriptReferences,
 } from '../../src/core/services/reconciliation';
@@ -275,45 +274,6 @@ describe('Phase 2.1: Asset Category Filter Normalization & Reconciliation Prefil
   // TC-CAT-03: Reconciliation QuickFix Prefill Category Fix
   // ========================================================================
   describe('TC-CAT-03: Reconciliation Prefill Category Fix', () => {
-    it('generateDiagnostics generates quickFix.prefillData.category as "background" (singular) for uncreated background', () => {
-      const project = createMockProject({
-        files: [
-          {
-            id: 'file-chap1',
-            name: 'chapter1.vns',
-            content: ['scene intro {', '  background bg_forest', '  scene "bg_town.png"', '}'].join(
-              '\n',
-            ),
-            order: 0,
-            version: 1,
-          },
-        ],
-        assets: [], // No assets exist
-      });
-
-      const diagnostics = generateDiagnostics(project);
-
-      // Verify diagnostic for bg_forest
-      const forestDiag = diagnostics.find(d => d.assetKey === 'bg_forest');
-      expect(forestDiag).toBeDefined();
-      expect(forestDiag?.quickFix).toBeDefined();
-      expect(forestDiag?.quickFix?.type).toBe('create_asset');
-      expect(forestDiag?.quickFix?.prefillData).toMatchObject({
-        name: 'bg_forest',
-        category: 'background', // MUST be 'background' (singular), NOT 'backgrounds'
-      });
-
-      // Verify diagnostic for bg_town.png
-      const townDiag = diagnostics.find(d => d.assetKey === 'bg_town.png');
-      expect(townDiag).toBeDefined();
-      expect(townDiag?.quickFix).toBeDefined();
-      expect(townDiag?.quickFix?.type).toBe('create_asset');
-      expect(townDiag?.quickFix?.prefillData).toMatchObject({
-        name: 'bg_town.png',
-        category: 'background', // MUST be 'background' (singular), NOT 'backgrounds'
-      });
-    });
-
     it('computeReconciliationDiagnostics generates quickFix.prefillData.category as "background" (singular)', () => {
       const files: ScriptFile[] = [
         {

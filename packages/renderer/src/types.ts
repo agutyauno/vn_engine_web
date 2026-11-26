@@ -169,21 +169,3 @@ export function resolveSpritePlacement(
 
   return { x, y, anchorX, anchorY };
 }
-
-export function resolveCharacterPlacement(
-  instr: {
-    position?: NamedPosition | CoordinatePosition;
-    x?: number;
-    y?: number;
-    offsetX?: number;
-    offsetY?: number;
-    anchorX?: number;
-    anchorY?: number;
-  },
-  baseWidth = 1920,
-  baseHeight = 1080,
-  _isProp = false,
-): CharacterPlacement {
-  const p = resolveSpritePlacement(instr, baseWidth, baseHeight);
-  return { x: p.x, y: p.y };
-}

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { HotReloadPayload } from '../../src/core/stores/livePreviewStore';
-import { usePreviewStore, useLivePreviewStore } from '../../src/core/stores/livePreviewStore';
+import { usePreviewStore } from '../../src/core/stores/livePreviewStore';
 import { setupTestStore } from '../testStoreHelpers';
 
 describe('livePreviewStore', () => {
@@ -19,10 +19,6 @@ describe('livePreviewStore', () => {
     projectId: 'proj-1',
     assets: [],
   };
-
-  it('exports both usePreviewStore and useLivePreviewStore as aliases', () => {
-    expect(usePreviewStore).toBe(useLivePreviewStore);
-  });
 
   it('initializes with default standby state and paused playback', () => {
     const state = usePreviewStore.getState();

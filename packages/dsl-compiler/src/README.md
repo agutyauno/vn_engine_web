@@ -20,7 +20,7 @@ Multi-stage DSL compilation pipeline converting high-level Visual Novel Script (
 - `validateSemantics(ast, options)`: Semantic validator checking variables, transitions, easings, audio assets, and dangling goto/call targets
 - `CodeGenerator`, `generateBytecode(ast, characters)`: Stage 5 emitter producing linear `Instruction[]` IR
 - `formatLexerError`, `formatParserError`, `cleanMessage`, `VNS_ERROR_CODES`: User-friendly diagnostic formatter producing structured errors
-- `formatVnsScript(source, options)`: Automated code formatter for `.vns` scripts preserving indentation and trailing comments
+- `formatVns(source, options)`: Automated code formatter for `.vns` scripts preserving indentation and trailing comments
 
 ## Invariants
 

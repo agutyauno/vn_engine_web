@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   resolveCharacterCoordinates,
-  resolveCharacterPlacement,
   resolveSpritePlacement,
   EASING_FUNCTIONS,
   type ManagedSprite,
@@ -51,17 +50,17 @@ describe('@vn-engine/renderer - Coordinate Resolution & GameRenderer Setup', () 
     expect(renderer.app).toBeDefined();
   });
 
-  it('nên phân giải chính xác tọa độ tỉ lệ và pixel offset trong resolveCharacterPlacement', () => {
+  it('nên phân giải chính xác tọa độ tỉ lệ và pixel offset trong resolveSpritePlacement', () => {
     const baseW = 1280;
     const baseH = 720;
 
     // Tọa độ tỉ lệ 0.0 - 1.0
-    const ratioPos = resolveCharacterPlacement({ x: 0.3, y: 0.8 }, baseW, baseH);
+    const ratioPos = resolveSpritePlacement({ x: 0.3, y: 0.8 }, baseW, baseH);
     expect(ratioPos.x).toBeCloseTo(1280 * 0.3);
     expect(ratioPos.y).toBeCloseTo(720 * 0.8);
 
     // Kèm offset pixel
-    const withOffset = resolveCharacterPlacement(
+    const withOffset = resolveSpritePlacement(
       { position: 'center', offsetX: 25, offsetY: -50 },
       baseW,
       baseH,

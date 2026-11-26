@@ -7,7 +7,6 @@
 ## Interface
 
 - `GameRenderer`: PixiJS rendering coordinator (`init(containerElement, options)`, `resizeToContainer(container)`, `setBackground(assetIdOrInstr, transition, assetResolver)`, `showCharacter(instr, assetResolver, isProp)`, `hideCharacter(characterId, durationSec)`, `syncStateCatchUp(catchUp, assetResolver, isPropChecker)`, `captureThumbnail(targetWidth, targetHeight)`, `getCurrentBackgroundId()`, `hasCharacter(characterId)`, `destroy()`)
-- `resolveCharacterPlacement(instr, baseWidth, baseHeight, isProp)`: Calculates absolute pixel placement combining named positions, coordinates, and offsets
 - `resolveCharacterCoordinates(pos, baseWidth, baseHeight)`: Maps named presets (`left`, `center`, `right`) and fractional coordinates to pixel offsets
 - `computeTargetScale(scale, scaleX, scaleY, flipX, flipY)`: Resolves compound scale factors and flip inversions
 - `computeTargetRotation(rotateDeg)`: Converts degrees to radians

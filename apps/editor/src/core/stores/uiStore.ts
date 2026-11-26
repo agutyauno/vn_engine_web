@@ -319,5 +319,3 @@ export const useEditorUIStore = create<EditorUIStoreState>((set, get) => ({
   triggerUnsavedGuard: target => set({ pendingNavigationTarget: target, isUnsavedModalOpen: true }),
   resolveUnsavedGuard: () => set({ pendingNavigationTarget: null, isUnsavedModalOpen: false }),
 }));
-
-export const useUIStore = useEditorUIStore;

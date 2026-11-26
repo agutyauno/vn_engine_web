@@ -75,5 +75,3 @@ export const usePreviewStore = create<LivePreviewStoreState>(set => ({
 
   syncVariables: vars => set({ watchedVariables: vars }),
 }));
-
-export const useLivePreviewStore = usePreviewStore;
