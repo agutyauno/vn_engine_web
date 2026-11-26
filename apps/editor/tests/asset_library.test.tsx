@@ -226,17 +226,17 @@ play music "bg_rain.mp3"
 
       // Save initial blob
       const originalBlob = new Blob(['original-audio-content'], { type: 'audio/mp3' });
-      await repo.saveAssetBlob(originalId, originalBlob);
+      await repo.saveAssetBlob(created.id, originalId, originalBlob);
 
-      const fetchedBlobBefore = await repo.getAssetBlob(originalId);
+      const fetchedBlobBefore = await repo.getAssetBlob(created.id, originalId);
       expect(fetchedBlobBefore).not.toBeNull();
 
       // Replace with new blob
       const newBlob = new Blob(['new-remastered-audio-content'], { type: 'audio/mp3' });
-      await repo.saveAssetBlob(originalId, newBlob);
+      await repo.saveAssetBlob(created.id, originalId, newBlob);
 
       // Verify blob content updated under the SAME asset ID
-      const fetchedBlobAfter = await repo.getAssetBlob(originalId);
+      const fetchedBlobAfter = await repo.getAssetBlob(created.id, originalId);
       expect(fetchedBlobAfter).not.toBeNull();
 
       // Update project asset metadata (e.g. sizeBytes)

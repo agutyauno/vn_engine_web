@@ -78,6 +78,7 @@ function createMockRepository(): ProjectRepository {
     getAssetBlob: vi.fn().mockResolvedValue(new Blob(['test'], { type: 'image/png' })),
     saveAssetBlob: vi.fn().mockResolvedValue(undefined),
     deleteAssetBlob: vi.fn().mockResolvedValue(undefined),
+    createProjectWithAssets: vi.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -234,11 +235,18 @@ describe('projectStore', () => {
       blob,
     );
 
-    expect(mockRepo.saveAssetBlob).toHaveBeenCalledWith('bg-forest', blob);
+    expect(mockRepo.saveAssetBlob).toHaveBeenCalledWith(
+      useProjectStore.getState().project?.id,
+      'bg-forest',
+      blob,
+    );
     expect(useProjectStore.getState().project?.assets.some(a => a.id === 'bg-forest')).toBe(true);
 
     await useProjectStore.getState().deleteAsset('bg-forest');
-    expect(mockRepo.deleteAssetBlob).toHaveBeenCalledWith('bg-forest');
+    expect(mockRepo.deleteAssetBlob).toHaveBeenCalledWith(
+      useProjectStore.getState().project?.id,
+      'bg-forest',
+    );
     expect(useProjectStore.getState().project?.assets.some(a => a.id === 'bg-forest')).toBe(false);
   });
 
