@@ -9,7 +9,7 @@ Core application services powering compilation, sandboxed runtime communication,
 - `CompilerService`: Web Worker and synchronous fallback DSL compilation coordinator with sequence guards and a 2000ms watchdog timer (`compile`, `terminate`, `getLatestRequestId`)
 - `CompilerWorkerRequest`, `CompilerWorkerResponse`: Message contracts for worker compilation
 - `CompileExecutionOptions`, `CompileOutput`: Public compilation interfaces
-- `PreviewBridge`: Bidirectional `postMessage` bridge between Editor and the pop-out player window (`probeReady`, `hotReload`, `sendVariable`, `handleMessage`, `dispose`, `buildPreviewUrl`, `isAllowedPreviewOrigin`)
+- `PreviewBridge` (asset requests are answered for `getProjectId()` only, `NOT_FOUND` without an open project): Bidirectional `postMessage` bridge between Editor and the pop-out player window (`probeReady`, `hotReload`, `sendVariable`, `handleMessage`, `dispose`, `buildPreviewUrl`, `isAllowedPreviewOrigin`)
 - `scanActiveReconciliation(project: Project): ReconciliationReport`: Scans scripts for uncreated/unused assets and characters. Sprite assets (`category: 'sprite'` or with `tag`) count as used when a `show tag[.variant]` ref matches `tag` (case-insensitive) and `variant || 'default'`
 - `computeReconciliationDiagnostics(files, options?: { characters?, assets?: Array<{ id; name?; type?; category?; tag?; variant? }> }, cache): GeneratedEditorDiagnostic[]`: Cached AST reconciliation. A sprite ref is satisfied by id/name/stem or by a sprite asset with matching `tag` + `variant || 'default'`; missing ones report `Missing sprite asset '<tag>[.<variant>]'`
 - `checkAssetDeletionSafety(assetIdOrName: string, project: Project): DeletionSafetyResult`: Assesses safety of asset deletion
@@ -20,6 +20,8 @@ Core application services powering compilation, sandboxed runtime communication,
 - `resolveEntrySceneName(project: Project, program: Instruction[]): string | undefined`: Resolves entry scene name against compiled program or first declared scene in matching VNS file
 - `buildPublishedGameZip(options: BuildPublishedGameZipOptions): Promise<BuildPublishedGameZipResult>`: Generates the published ZIP: `project.json`, hashed asset files in `game-assets/` (`GAME_ASSETS_DIR`) and, when `runtimeFiles` is given, the runtime player (`index.html` with the published marker, `assets/`) plus `README.txt`. The result reports `includesRuntime` and itch.io `limitWarnings`.
 - `runtimePackage.ts`: `loadRuntimeFiles({ fetchFn, baseUrl })` reads `public/runtime/manifest.json` and every listed file (`ok` / `missing` / `error`), `parseRuntimeManifest`, `injectPublishedMarker`, `checkPublishedPackageLimits` with `ITCH_HTML5_LIMITS` (1000 files, 500 MB extracted, 200 MB per file, 240-character paths), `PUBLISHED_PACKAGE_README`.
+
+- `projectBackup.ts`: `buildProjectBackup({ project, getAssetBlob })` writes `manifest.json`, `project.json` and content-addressed `assets/<sha256>` (warns about missing files, keeps `http(s)`/`data:` URLs, never stores `blob:` URLs). `parseProjectBackup(data, { newProjectId, existingTitles, limits? })` treats the file as untrusted: only those paths, `BACKUP_LIMITS` checked before inflating, size and SHA-256 verified per file, `Project` rebuilt from known keys only, new identity and an "(imported)" title suffix. Returns `{ ok: false, error: BackupError, message }` instead of writing anything.
 
 ## Invariants
 

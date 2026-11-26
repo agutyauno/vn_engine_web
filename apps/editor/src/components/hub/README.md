@@ -2,7 +2,7 @@
 
 ## Overview
 
-Project Hub subsystem for TaleForge Studio. Serves as the landing view for managing multiple visual novel projects, browsing projects with search filtering, tracking IndexedDB storage quota usage, creating new projects with canvas aspect ratio presets, duplicating projects, and safe project deletion with typed title verification.
+Project Hub subsystem for TaleForge Studio. Serves as the landing view for managing multiple visual novel projects, browsing projects with search filtering, tracking IndexedDB storage quota usage, creating new projects with canvas aspect ratio presets, duplicating projects, backing up and importing projects as ZIP files, and safe project deletion with typed title verification.
 
 ## Interface
 
@@ -21,6 +21,8 @@ Project Hub subsystem for TaleForge Studio. Serves as the landing view for manag
 
 ## Invariants
 
+- Import (`btn-import-project`, `input-import-project`) always creates a new project and never changes an existing one; invalid files show an English message in `role="alert"`, warnings and success in `role="status"`.
+- The card action `onExportZip` is labelled "Back up project" and downloads `<slug>_backup.zip`.
 - Project deletion requires typing the exact project title before confirmation is enabled.
 - Project name must be between 1 and 60 characters and non-empty.
 - Custom canvas resolutions must enforce minimum dimensions (320x240) and maximum limits (3840x2160).

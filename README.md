@@ -67,7 +67,8 @@ Giai đoạn này hoàn thiện các tính năng **chạy offline**. Các tính 
 - **Monaco Editor** với tô màu cú pháp, autocomplete, báo lỗi theo thời gian thực và định dạng mã (`Shift + Alt + F` hoặc menu chuột phải).
 - **Thư viện Asset**: tải lên ảnh nền, sprite (theo `tag`/`variant`), nhạc và âm thanh; cảnh báo khi xoá asset đang được dùng.
 - **Chạy thử** trong cửa sổ rời (pop-out) kết nối qua `postMessage`; Play, Run from Cursor, tự nạp lại khi sửa kịch bản.
-- **Xuất bản**: ZIP web chạy được ngay (itch.io hoặc host tĩnh) và file JSON sao lưu project (chưa kèm dữ liệu asset, chưa nhập lại được).
+- **Xuất bản**: ZIP web chạy được ngay (itch.io hoặc host tĩnh).
+- **Sao lưu và khôi phục**: tải project thành một ZIP kèm toàn bộ asset (từ thẻ project hoặc Export), nhập lại bằng nút Import ở Hub.
 
 ### 5. Trình Phát (Runtime Player)
 
