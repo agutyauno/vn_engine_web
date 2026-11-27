@@ -22,6 +22,7 @@ Core application services powering compilation, sandboxed runtime communication,
 - `runtimePackage.ts`: `loadRuntimeFiles({ fetchFn, baseUrl })` reads `public/runtime/manifest.json` and every listed file (`ok` / `missing` / `error`), `parseRuntimeManifest`, `injectPublishedMarker`, `checkPublishedPackageLimits` with `ITCH_HTML5_LIMITS` (1000 files, 500 MB extracted, 200 MB per file, 240-character paths), `PUBLISHED_PACKAGE_README`.
 
 - `projectBackup.ts`: `buildProjectBackup({ project, getAssetBlob })` writes `manifest.json`, `project.json` and content-addressed `assets/<sha256>` (warns about missing files, keeps `http(s)`/`data:` URLs, never stores `blob:` URLs). It re-reads the finished archive with `parseProjectBackup` and throws, with the reason, instead of returning a backup that Import would refuse (blank title, over `limits`, ...). `parseProjectBackup(data, { newProjectId, existingTitles, limits? })` treats the file as untrusted: only those paths, `BACKUP_LIMITS` checked before inflating, size and SHA-256 verified per file, `Project` rebuilt from known keys only, new project identity and an "(imported)" title suffix, while `gameId` is kept from the file (or derived from the old `id` for earlier backups) so player saves still match. Returns `{ ok: false, error: BackupError, message }` instead of writing anything.
+- `storagePersistence.ts`: `PersistenceStatus = 'persisted' | 'denied' | 'unsupported'`, `PersistableStorage` (optional `persisted` / `persist`), `getPersistentStorageStatus(storage?)` and `requestPersistentStorage(storage?)`. Without an argument both read `navigator.storage` at call time.
 
 ## Invariants
 
@@ -36,6 +37,8 @@ Core application services powering compilation, sandboxed runtime communication,
 - `buildPublishedGameZip` omits `entryScene` if unresolvable and omits `titleSettings` if absent from project.
 - Runtime manifest is untrusted: every path must be relative POSIX made of `[A-Za-z0-9._-]` segments (no `.`/`..`, `\`, `:`, empty segments), unique, must include `index.html`, and must not touch the reserved paths `project.json`, `README.txt`, `manifest.json`, `game-assets/`. Any bad entry rejects the whole manifest (`error`), so nothing is exported. A missing manifest (404, network error, or the dev server's `text/html` fallback) is `missing`, and the caller exports a game-only ZIP.
 - `buildPublishedGameZip` throws if `runtimeFiles` lacks `index.html` or uses a reserved path. Limit warnings never block the export.
+- `getPersistentStorageStatus` only calls `persisted()` and never `persist()`, so it never prompts. `requestPersistentStorage` calls `persisted()` first and `persist()` only when not yet persisted (`'persisted'` when granted, `'denied'` otherwise).
+- Neither storage persistence function throws: no `navigator`/`navigator.storage`, a missing method or a rejected promise all resolve to `'unsupported'`.
 
 ## Side Effects
 
@@ -43,6 +46,7 @@ Core application services powering compilation, sandboxed runtime communication,
 - Sends and receives `window.postMessage` events across origins.
 - Interacts with `useDiagnosticsStore` and `usePreviewStore`.
 - Mutates Monaco editor model markers via `monaco.editor.setModelMarkers`.
+- `requestPersistentStorage` may call `navigator.storage.persist()`, which can show a browser permission prompt.
 
 ## Verification
 

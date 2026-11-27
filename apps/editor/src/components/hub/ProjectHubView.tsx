@@ -11,6 +11,10 @@ import {
   parseProjectBackup,
 } from '../../core/services/projectBackup';
 import { backupFileName, triggerFileDownload } from '../../core/utils/download';
+import {
+  getPersistentStorageStatus,
+  type PersistenceStatus,
+} from '../../core/services/storagePersistence';
 import { ProjectCard } from './ProjectCard';
 import { NewProjectModal } from './NewProjectModal';
 import { DeleteConfirmModal } from './DeleteConfirmModal';
@@ -74,6 +78,7 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({ repository, onOp
     usedBytes: number;
     quotaBytes?: number;
   } | null>(null);
+  const [persistenceStatus, setPersistenceStatus] = useState<PersistenceStatus>('unsupported');
 
   // Modals state
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
@@ -89,8 +94,13 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({ repository, onOp
       setLoading(true);
       const list = await repository.listProjects();
       setProjects(list);
-      const usage = await repository.getStorageUsage();
+      // getPersistentStorageStatus never throws, so it cannot break the project list.
+      const [usage, persistence] = await Promise.all([
+        repository.getStorageUsage(),
+        getPersistentStorageStatus(),
+      ]);
       setStorageUsage(usage);
+      setPersistenceStatus(persistence);
     } finally {
       setLoading(false);
     }
@@ -232,6 +242,24 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({ repository, onOp
                         ? ` / ${formatBytes(storageUsage.quotaBytes)} (${Math.round(quota.percentage)}%)`
                         : ''}
                     </span>
+                    {persistenceStatus !== 'unsupported' && (
+                      <span
+                        data-testid="hub-persistence-status"
+                        data-persistence={persistenceStatus}
+                        title={
+                          persistenceStatus === 'persisted'
+                            ? 'The browser will not clear project data automatically.'
+                            : 'The browser may clear project data when storage runs low. Back up projects as ZIP regularly.'
+                        }
+                        className={`border-l border-current/30 pl-1.5 ${
+                          persistenceStatus === 'persisted' ? 'text-neutral-300' : 'text-amber-400'
+                        }`}
+                      >
+                        {persistenceStatus === 'persisted'
+                          ? 'Persistent storage: on'
+                          : 'Persistent storage: off'}
+                      </span>
+                    )}
                   </div>
                 );
               })()}

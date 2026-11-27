@@ -22,6 +22,7 @@ import { useDiagnosticsStore } from '../../core/stores/diagnosticsStore';
 import { usePreviewStore } from '../../core/stores/livePreviewStore';
 import { useCompilerPipeline } from '../../hooks/useCompilerPipeline';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
+import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
 import { CompilerService } from '../../core/services/compilerService';
 import { PreviewBridge, buildPreviewUrl } from '../../core/services/previewBridge';
 import { buildHotReloadPayload } from '../../core/services/hotReloadPayload';
@@ -29,6 +30,7 @@ import { type EditorDiagnostic } from '../../core/services/reconciliation';
 import { buildPublishedGameZip } from '../../core/services/publishedBundle';
 import { loadRuntimeFiles } from '../../core/services/runtimePackage';
 import { buildProjectBackup } from '../../core/services/projectBackup';
+import { requestPersistentStorage } from '../../core/services/storagePersistence';
 import { backupFileName, fileSlug, triggerFileDownload } from '../../core/utils/download';
 
 export interface StudioWorkspacePageProps {
@@ -311,6 +313,18 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     enabled: true,
   });
 
+  // Native "Leave site?" prompt on close/reload while changes are unsaved
+  useUnsavedChangesGuard();
+
+  // Project id for which persistent storage was already requested in this mount, so a
+  // StrictMode double-run of the load effect asks only once per project open.
+  const persistRequestedForRef = useRef<string | null>(null);
+  const requestPersistenceOnce = useCallback((id: string) => {
+    if (persistRequestedForRef.current === id) return;
+    persistRequestedForRef.current = id;
+    void requestPersistentStorage();
+  }, []);
+
   // Mount & Load Project
   useEffect(() => {
     if (lastLoadedProjectId !== projectId) {
@@ -330,6 +344,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         });
       }
       setLoading(false);
+      requestPersistenceOnce(projectId);
       return;
     }
 
@@ -349,6 +364,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
               isDrawerOpen: true,
             });
           }
+          requestPersistenceOnce(projectId);
         } else {
           setError(`Project not found: ${projectId}`);
         }
@@ -364,7 +380,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [projectId, repository, initialProject]);
+  }, [projectId, repository, initialProject, requestPersistenceOnce]);
 
   // Safe Navigation Guard
   const handleBackToHub = useCallback(() => {
