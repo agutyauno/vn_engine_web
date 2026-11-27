@@ -148,8 +148,18 @@ window.addEventListener('DOMContentLoaded', async () => {
     },
   });
 
-  const gameRenderer = new GameRenderer();
+  // Bundle: renderer dựng theo kích thước dự án; preview/dev dùng mặc định 1920×1080.
+  const initialDisplay = projectSettings?.display;
+  const gameRenderer = new GameRenderer(
+    initialDisplay ? { width: initialDisplay.width, height: initialDisplay.height } : undefined,
+  );
   await gameRenderer.init();
+  /** Co canvas theo container hiện tại (sau khi đổi độ phân giải) nếu canvas đã gắn. */
+  const resizeCanvasToStage = () => {
+    const canvas = gameRenderer.app.canvas;
+    const container = canvas?.parentElement;
+    if (container) gameRenderer.resizeToContainer(container);
+  };
   const rendererAdapter = new RendererAdapter(gameRenderer, {
     assetGraphicResolver: assetResolver.getAssetGraphicResolver(),
   });
@@ -226,6 +236,16 @@ window.addEventListener('DOMContentLoaded', async () => {
         kernel.setEntryScene(opts?.entryScene);
         const { displaySettings, gameplaySettings, ...loadOpts } = opts ?? {};
         // Áp cài đặt dự án trước loadProgram để lượt catch-up dùng giá trị mới.
+        if (
+          displaySettings !== undefined &&
+          (displaySettings.width !== gameRenderer.baseWidth ||
+            displaySettings.height !== gameRenderer.baseHeight)
+        ) {
+          // Đổi độ phân giải trước loadProgram để catch-up vẽ lại theo kích thước mới.
+          gameRenderer.setResolution(displaySettings.width, displaySettings.height);
+          // Stage DOM đổi kích thước sau khi Preact render lại, nên đo lại ở frame sau.
+          requestAnimationFrame(resizeCanvasToStage);
+        }
         if (displaySettings !== undefined || gameplaySettings !== undefined) {
           kernel.setProjectSettings({ display: displaySettings, gameplay: gameplaySettings });
         }

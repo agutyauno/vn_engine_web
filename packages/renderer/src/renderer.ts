@@ -105,7 +105,40 @@ export class GameRenderer {
   }
 
   /**
-   * Co giãn canvas theo tỷ lệ 16:9 để vừa vặn container cha (Responsive Letterboxing)
+   * Đổi độ phân giải gốc của sân khấu (kích thước dự án).
+   * - Cùng kích thước hiện tại: không làm gì.
+   * - Đã init: resize renderer Pixi. Chưa init: init sau đó dùng kích thước mới.
+   * - Bỏ cache texture placeholder nền của kích thước cũ và buộc lần setBackground
+   *   kế tiếp (thường là catch-up) dựng lại nền theo kích thước mới.
+   */
+  public setResolution(width: number, height: number): void {
+    if (width === this.baseWidth && height === this.baseHeight) return;
+
+    this.baseWidth = width;
+    this.baseHeight = height;
+    this.options.width = width;
+    this.options.height = height;
+
+    if (this.isInitialized) {
+      this.app.renderer.resize(width, height);
+    }
+
+    const inUse = this.currentBackgroundSprite?.texture;
+    for (const [key, tex] of this.placeholderTextures.entries()) {
+      if (!key.startsWith('bg_')) continue;
+      this.placeholderTextures.delete(key);
+      if (tex === inUse) continue;
+      try {
+        tex.destroy(true);
+      } catch {
+        // Bỏ qua lỗi destroy trên texture đã được giải phóng
+      }
+    }
+    this.currentBackgroundId = null;
+  }
+
+  /**
+   * Co giãn canvas theo tỷ lệ baseWidth:baseHeight để vừa vặn container cha (Responsive Letterboxing)
    */
   public resizeToContainer(container: HTMLElement): void {
     const canvas = this.app.canvas;

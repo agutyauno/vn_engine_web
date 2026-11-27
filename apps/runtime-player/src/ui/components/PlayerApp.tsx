@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { DEFAULT_PLAYER_DISPLAY } from '../../core/contracts';
 import { usePlayerState } from '../context/PlayerUIContext';
 import { PreviewStandbyScreen } from './PreviewStandbyScreen';
 import { TitleScreen } from './TitleScreen';
@@ -11,21 +12,34 @@ import { InspectModal } from './InspectModal';
 import { DesyncModal } from './modals/DesyncModal';
 import { ToastNotification } from './ToastNotification';
 
+interface StageScale {
+  x: number;
+  y: number;
+}
+
 export function PlayerApp(): JSX.Element {
   const state = usePlayerState();
   const containerRef = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState<number>(1);
+  const display = state.display ?? DEFAULT_PLAYER_DISPLAY;
+  const { width: stageWidth, height: stageHeight, lockAspectRatio } = display;
+  const [scale, setScale] = useState<StageScale>({ x: 1, y: 1 });
 
   useEffect(() => {
     const updateScale = () => {
       const parent = containerRef.current?.parentElement || document.body;
-      const width = parent?.clientWidth || window.innerWidth || 1920;
-      const height = parent?.clientHeight || window.innerHeight || 1080;
-      if (width > 0 && height > 0) {
-        const newScale = Math.min(width / 1920, height / 1080);
-        setScale(newScale);
+      const width = parent?.clientWidth || window.innerWidth || stageWidth;
+      const height = parent?.clientHeight || window.innerHeight || stageHeight;
+      if (width > 0 && height > 0 && stageWidth > 0 && stageHeight > 0) {
+        const sx = width / stageWidth;
+        const sy = height / stageHeight;
+        if (lockAspectRatio) {
+          const uniform = Math.min(sx, sy);
+          setScale({ x: uniform, y: uniform });
+        } else {
+          setScale({ x: sx, y: sy });
+        }
       } else {
-        setScale(1);
+        setScale({ x: 1, y: 1 });
       }
     };
 
@@ -41,22 +55,31 @@ export function PlayerApp(): JSX.Element {
       cleanup = () => window.removeEventListener('resize', updateScale);
     }
     return cleanup;
-  }, []);
+  }, [stageWidth, stageHeight, lockAspectRatio]);
+
+  // Lock bật: scale đồng nhất (viền đen). Lock tắt: kéo giãn theo từng trục để lấp đầy.
+  const transform = lockAspectRatio ? `scale(${scale.x})` : `scale(${scale.x}, ${scale.y})`;
+  // --stage-scale giữ nghĩa cũ (một số) cho CSS: hệ số nhỏ hơn của hai trục.
+  const stageScale = Math.min(scale.x, scale.y);
 
   return (
     <div
       id="player-container"
       ref={containerRef}
       className="player-viewport-container"
-      style={{ '--stage-scale': scale.toString() } as JSX.CSSProperties}
+      style={{ '--stage-scale': stageScale.toString() } as JSX.CSSProperties}
     >
       <main
         id="game-stage"
         className="game-stage"
-        style={{
-          transform: `scale(${scale})`,
-          transformOrigin: 'center center',
-        }}
+        style={
+          {
+            '--stage-width': `${stageWidth}px`,
+            '--stage-height': `${stageHeight}px`,
+            transform,
+            transformOrigin: 'center center',
+          } as JSX.CSSProperties
+        }
       >
         {state.mode === 'STANDBY' && <PreviewStandbyScreen />}
         {state.mode === 'TITLE' && <TitleScreen />}

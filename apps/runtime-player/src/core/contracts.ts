@@ -23,7 +23,7 @@ export type UnmetChoiceDisplay = ProjectGameplaySettings['unmetChoiceDisplay'];
  * Gameplay là mặc định của player; lựa chọn của người chơi (overrides) vẫn thắng.
  */
 export interface ProjectRuntimeSettings {
-  /** Pha 3 mới dùng; Pha 2 chỉ nhận và giữ. */
+  /** Kích thước sân khấu và khoá tỷ lệ (Pha 3); `orientation` không được đọc. */
   display?: ProjectDisplaySettings;
   gameplay?: ProjectGameplaySettings;
 }
@@ -40,6 +40,20 @@ export interface PlayerSettingsData {
   boxOpacity: number;
   stageScaleMode: 'auto' | 'native';
 }
+
+/** Kích thước sân khấu player đang áp dụng (TASK-APPLY-SETTINGS Pha 3, AC-12). */
+export interface PlayerDisplayState {
+  width: number;
+  height: number;
+  lockAspectRatio: boolean;
+}
+
+/** Sân khấu mặc định khi dự án không gửi display: 1920×1080, giữ tỷ lệ. */
+export const DEFAULT_PLAYER_DISPLAY: Readonly<PlayerDisplayState> = Object.freeze({
+  width: 1920,
+  height: 1080,
+  lockAspectRatio: true,
+});
 
 export const DEFAULT_PLAYER_SETTINGS: PlayerSettingsData = {
   masterVolume: 1.0,
@@ -203,6 +217,11 @@ export interface PlayerViewState {
   saveSlots: Array<SaveSlotData | null>;
   quickSaveSlot: SaveSlotData | null;
   desyncData?: DesyncModalData;
+  /**
+   * Kích thước sân khấu theo dự án (AC-12). Kernel luôn đặt giá trị; tuỳ chọn trong
+   * kiểu để state dựng tay thiếu trường vẫn hợp lệ, khi đó UI dùng DEFAULT_PLAYER_DISPLAY.
+   */
+  display?: PlayerDisplayState;
 }
 
 export interface KernelAdapters {

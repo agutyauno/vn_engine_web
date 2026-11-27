@@ -9,6 +9,7 @@ import { VisualNovelVM } from '@vn-engine/core-vm';
 import type {
   DialogueFontSize,
   KernelAdapters,
+  PlayerDisplayState,
   PlayerSettingsData,
   PlayerViewState,
   ProjectRuntimeSettings,
@@ -20,7 +21,12 @@ import type {
   ToastTone,
 } from './contracts';
 import { stripControlTags, stripRhythmTags } from './typewriter';
-import { DEFAULT_PLAYER_SETTINGS, StorageQuotaError, gameplayToPlayerDefaults } from './contracts';
+import {
+  DEFAULT_PLAYER_DISPLAY,
+  DEFAULT_PLAYER_SETTINGS,
+  StorageQuotaError,
+  gameplayToPlayerDefaults,
+} from './contracts';
 
 const TOAST_DURATION_MS = 2500;
 
@@ -111,9 +117,11 @@ export class VNRuntimeKernel {
       saveSlots: initialSlots,
       quickSaveSlot: initialQuickSave,
       desyncData: undefined,
+      display: { ...DEFAULT_PLAYER_DISPLAY },
     };
 
     this.projectSettings = { ...options?.projectSettings };
+    this.applyProjectDisplay();
     this.playerOverrides = this.readStoredOverrides();
     this.applyEffectiveSettings();
   }
@@ -149,8 +157,21 @@ export class VNRuntimeKernel {
    */
   public setProjectSettings(settings: ProjectRuntimeSettings): void {
     this.projectSettings = { ...settings };
+    this.applyProjectDisplay();
     this.applyEffectiveSettings();
     this.emit();
+  }
+
+  /**
+   * Gán object display mới từ projectSettings.display (thiếu thì mặc định) để snapshot
+   * cũ không đổi. `display` đã được sanitize ở adapter; `orientation` bị bỏ qua.
+   */
+  private applyProjectDisplay(): void {
+    const display = this.projectSettings.display;
+    const next: PlayerDisplayState = display
+      ? { width: display.width, height: display.height, lockAspectRatio: display.lockAspectRatio }
+      : { ...DEFAULT_PLAYER_DISPLAY };
+    this.state.display = next;
   }
 
   private refreshHasSaveData(): void {
