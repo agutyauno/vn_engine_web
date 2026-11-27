@@ -495,3 +495,53 @@ describe('TASK-BACKUP B0: asset files are stored per project', () => {
     expect((await repo.getProject(second.id))?.gameId).toBe(original.id);
   });
 });
+
+describe('TASK-APPLY-SETTINGS TC-07: createProject uses the §4 defaults (AC-02)', () => {
+  let repo: IndexedDBProjectRepository;
+
+  beforeEach(() => {
+    repo = new IndexedDBProjectRepository('test_apply_settings_db_' + Date.now());
+  });
+
+  afterEach(async () => {
+    await repo.close();
+  });
+
+  // Giá trị literal của §4, cố ý không import hằng mặc định.
+  const SPEC_GAMEPLAY_DEFAULTS = {
+    unmetChoiceDisplay: 'disabled',
+    textSpeed: 40,
+    autoForwardDelay: 2000,
+    defaultVolumes: { master: 1, bgm: 0.8, sfx: 0.9, voice: 1 },
+  };
+
+  const SPEC_DISPLAY_DEFAULTS = {
+    width: 1920,
+    height: 1080,
+    orientation: 'landscape' as const,
+    lockAspectRatio: true,
+  };
+
+  it('TC-07: a new project without gameplay settings gets the §4 gameplay defaults', async () => {
+    const project = await repo.createProject({
+      title: 'Defaults',
+      displaySettings: SPEC_DISPLAY_DEFAULTS,
+    });
+
+    expect(project.gameplaySettings).toEqual(SPEC_GAMEPLAY_DEFAULTS);
+    expect(project.displaySettings).toEqual(SPEC_DISPLAY_DEFAULTS);
+
+    const stored = await repo.getProject(project.id);
+    expect(stored?.gameplaySettings).toEqual(SPEC_GAMEPLAY_DEFAULTS);
+  });
+
+  it('TC-07: a partial gameplay override keeps the §4 defaults for every other field', async () => {
+    const project = await repo.createProject({
+      title: 'Partial',
+      displaySettings: SPEC_DISPLAY_DEFAULTS,
+      gameplaySettings: { textSpeed: 60 },
+    });
+
+    expect(project.gameplaySettings).toEqual({ ...SPEC_GAMEPLAY_DEFAULTS, textSpeed: 60 });
+  });
+});

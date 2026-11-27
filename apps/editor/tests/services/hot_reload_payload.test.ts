@@ -180,4 +180,82 @@ describe('buildHotReloadPayload (TASK-editor-title-branding E5)', () => {
       expect(payload.line).toBe(3);
     });
   });
+
+  describe('TASK-APPLY-SETTINGS TC-08: project settings travel with the payload (AC-03)', () => {
+    it('TC-08: legacy delay 3 (seconds) is sent as normalized 3000 ms', () => {
+      const payload = buildHotReloadPayload(
+        {
+          ...baseProject,
+          displaySettings: {
+            width: 1080.6,
+            height: 1920,
+            orientation: 'landscape',
+            lockAspectRatio: false,
+          },
+          gameplaySettings: {
+            unmetChoiceDisplay: 'hidden',
+            textSpeed: 5,
+            autoForwardDelay: 3,
+            defaultVolumes: { master: 100, bgm: 80, sfx: 0.5, voice: 1 },
+          },
+        },
+        sampleProgram,
+      );
+
+      expect(payload).toMatchObject({
+        gameplaySettings: {
+          unmetChoiceDisplay: 'hidden',
+          textSpeed: 20,
+          autoForwardDelay: 3000,
+          defaultVolumes: { master: 1, bgm: 0.8, sfx: 0.5, voice: 1 },
+        },
+        displaySettings: {
+          width: 1081,
+          height: 1920,
+          orientation: 'portrait',
+          lockAspectRatio: false,
+        },
+      });
+    });
+
+    it('TC-08: a project without settings still gets the §4 defaults in the payload', () => {
+      const payload = buildHotReloadPayload(baseProject, sampleProgram);
+
+      expect(payload).toHaveProperty('gameplaySettings');
+      expect(payload).toHaveProperty('displaySettings');
+      expect(payload).toMatchObject({
+        gameplaySettings: {
+          unmetChoiceDisplay: 'disabled',
+          textSpeed: 40,
+          autoForwardDelay: 2000,
+          defaultVolumes: { master: 1, bgm: 0.8, sfx: 0.9, voice: 1 },
+        },
+        displaySettings: {
+          width: 1920,
+          height: 1080,
+          orientation: 'landscape',
+          lockAspectRatio: true,
+        },
+      });
+    });
+
+    it('TC-08: the payload settings are copies, not the project objects', () => {
+      const project: Project = {
+        ...baseProject,
+        gameplaySettings: {
+          unmetChoiceDisplay: 'disabled',
+          textSpeed: 40,
+          autoForwardDelay: 2000,
+          defaultVolumes: { master: 1, bgm: 0.8, sfx: 0.9, voice: 1 },
+        },
+      };
+      const payload = buildHotReloadPayload(project, sampleProgram) as unknown as Record<
+        string,
+        unknown
+      >;
+
+      expect(payload.gameplaySettings).toEqual(project.gameplaySettings);
+      expect(payload.gameplaySettings).not.toBe(project.gameplaySettings);
+    });
+  });
 });
