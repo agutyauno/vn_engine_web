@@ -3,6 +3,7 @@ import type {
   DialogueInstruction,
   ChoiceInstruction,
   PauseInstruction,
+  InputInstruction,
   PlayInstruction,
 } from '@vn-engine/shared-types';
 import { VisualNovelVM } from '@vn-engine/core-vm';
@@ -89,6 +90,7 @@ export class VNRuntimeKernel {
         speakerColorHex: undefined,
       },
       activeChoices: null,
+      activeInput: null,
       activeInspectModal: null,
       activeModal: 'none',
       settings: {
@@ -303,6 +305,7 @@ export class VNRuntimeKernel {
     this.vm = new VisualNovelVM(this.program);
     this.state.backlog = [];
     this.state.activeChoices = null;
+    this.state.activeInput = null;
     this.state.dialogue = {
       isVisible: false,
       rawText: '',
@@ -333,6 +336,7 @@ export class VNRuntimeKernel {
     this.state.isAwaitingPauseAdvance = false;
     this.state.dialogue.isVisible = false;
     this.state.activeChoices = null;
+    this.state.activeInput = null;
     this.state.activeModal = 'none';
     this.state.pendingConfirm = null;
     this.emit();
@@ -352,7 +356,13 @@ export class VNRuntimeKernel {
   }
 
   public async advance(): Promise<void> {
-    if (this.state.mode !== 'GAMEPLAY' || this.isAdvancing) return;
+    if (
+      this.state.mode !== 'GAMEPLAY' ||
+      this.isAdvancing ||
+      (this.state.activeInput !== null && this.state.activeInput !== undefined)
+    ) {
+      return;
+    }
     this.isAdvancing = true;
     try {
       this.state.isAwaitingPauseAdvance = false;
@@ -413,6 +423,36 @@ export class VNRuntimeKernel {
     }
   }
 
+  public async submitInput(value: string): Promise<void> {
+    if (
+      this.state.mode !== 'GAMEPLAY' ||
+      this.state.activeInput === null ||
+      this.state.activeInput === undefined ||
+      this.isAdvancing
+    ) {
+      return;
+    }
+    this.isAdvancing = true;
+
+    try {
+      this.clearTimers();
+      this.adapters.audio?.stopVoice();
+
+      this.vm.submitInput(value);
+      this.state.activeInput = null;
+      this.emit();
+
+      if (this.isAutoPaused) {
+        this.state.playbackMode = 'AUTO';
+        this.isAutoPaused = false;
+      }
+
+      await this.runForward();
+    } finally {
+      this.isAdvancing = false;
+    }
+  }
+
   public rollback(): boolean {
     this.clearTimers();
     const result = this.vm.rollback();
@@ -422,7 +462,7 @@ export class VNRuntimeKernel {
 
     this.adapters.audio?.stopVoice();
     this.applyCatchUpSync();
-    this.syncChoicesFromVm();
+    this.syncInteractiveStateFromVm();
 
     // Chỉ pop backlog khi tương tác bị hoàn tác là thoại
     if (result.poppedInteractionType === 'DIALOGUE' && this.state.backlog.length > 0) {
@@ -497,6 +537,8 @@ export class VNRuntimeKernel {
       this.handleWait(step.duration);
     } else if (step.type === 'SUSPEND_PAUSE') {
       this.handlePause(step.instruction);
+    } else if (step.type === 'SUSPEND_INPUT') {
+      this.handleInput(step.instruction);
     } else if (step.type === 'HALTED') {
       this.state.mode = 'HALTED';
       this.state.dialogue.isVisible = false;
@@ -557,16 +599,42 @@ export class VNRuntimeKernel {
   }
 
   /**
-   * Tính lại menu lựa chọn từ VM sau khi khôi phục (load, rollback, desync): đang dừng ở CHOICE thì
-   * dựng lại `activeChoices` như lúc VM vừa tới đó, ngược lại xoá menu cũ còn sót.
+   * Đồng bộ trạng thái tương tác (CHOICE và INPUT) từ VM sau khi khôi phục (load, rollback,
+   * desync): dựng lại `activeChoices`/`activeInput` nếu VM đang dừng ở đó, ngược lại xoá.
    */
-  private syncChoicesFromVm(): void {
+  private syncInteractiveStateFromVm(): void {
     const activeInstr = this.vm.getActiveInstruction();
     if (activeInstr?.type === 'CHOICE') {
       this.handleChoice(activeInstr);
     } else {
       this.state.activeChoices = null;
     }
+
+    const activeInput = this.vm.getActiveInput();
+    if (activeInput) {
+      this.applyInputSuspend(activeInput);
+    } else {
+      this.state.activeInput = null;
+    }
+  }
+
+  private applyInputSuspend(input: { prompt: string; defaultValue?: string }): void {
+    if (this.state.playbackMode === 'AUTO') {
+      this.isAutoPaused = true;
+    }
+    if (this.state.playbackMode === 'SKIP') {
+      this.state.playbackMode = 'NORMAL';
+    }
+    this.state.activeInput = {
+      prompt: input.prompt,
+      defaultValue: input.defaultValue ?? '',
+    };
+  }
+
+  private handleInput(instruction: InputInstruction): void {
+    this.clearTimers();
+    this.applyInputSuspend(instruction);
+    this.emit();
   }
 
   private handleChoice(_instruction: ChoiceInstruction): void {
@@ -988,7 +1056,7 @@ export class VNRuntimeKernel {
 
     this.clearTimers();
     this.applyCatchUpSync();
-    this.syncChoicesFromVm();
+    this.syncInteractiveStateFromVm();
 
     const activeInstr = this.vm.getActiveInstruction();
     if (activeInstr && activeInstr.type === 'PAUSE') {
@@ -1017,7 +1085,7 @@ export class VNRuntimeKernel {
       }
       this.clearTimers();
       this.applyCatchUpSync();
-      this.syncChoicesFromVm();
+      this.syncInteractiveStateFromVm();
       const activeInstr = this.vm.getActiveInstruction();
       if (activeInstr && activeInstr.type === 'PAUSE') {
         this.state.isAwaitingPauseAdvance = true;
@@ -1037,7 +1105,7 @@ export class VNRuntimeKernel {
     } else if (choice === 'continue') {
       this.clearTimers();
       this.applyCatchUpSync();
-      this.syncChoicesFromVm();
+      this.syncInteractiveStateFromVm();
       const activeInstr = this.vm.getActiveInstruction();
       if (activeInstr && activeInstr.type === 'PAUSE') {
         this.state.isAwaitingPauseAdvance = true;
@@ -1063,6 +1131,7 @@ export class VNRuntimeKernel {
       }
       this.clearTimers();
       this.applyCatchUpSync();
+      this.state.activeInput = null;
       this.state.isAwaitingPauseAdvance = false;
       this.state.mode = 'GAMEPLAY';
       this.state.activeModal = 'none';
@@ -1088,6 +1157,7 @@ export class VNRuntimeKernel {
     this.program = program;
     this.clearTimers();
     this.state.isAwaitingPauseAdvance = false;
+    this.state.activeInput = null;
 
     const isCurrentlyGameplay = this.state.mode === 'GAMEPLAY';
     const shouldPreserve = options?.preserveState ?? isCurrentlyGameplay;

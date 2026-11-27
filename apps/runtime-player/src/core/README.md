@@ -9,7 +9,7 @@ Houses the runtime player orchestration kernel (`VNRuntimeKernel`), typewriter p
 - Types & Contracts:
   - `PlayerMode`: Player lifecycle mode (`TITLE`, `GAMEPLAY`, `INSPECT`, `STANDBY`, `HALTED`).
   - `TextPlaybackMode`: Playback rate mode (`NORMAL`, `AUTO`, `SKIP`).
-  - `StepResult`: Discriminated union of VM step suspension types.
+  - `StepResult`: Re-exported from `@vn-engine/shared-types` (discriminated union of VM step suspension types, including `SUSPEND_INPUT`).
   - `DialogueFontSize` (`small` | `medium` | `large`), `PlayerSettingsData`, `DEFAULT_PLAYER_SETTINGS`: Persisted player settings (volumes, `isMuted`, `textSpeed`, `autoDelayMs`, `fontSize`, `boxOpacity`, `stageScaleMode`) and their defaults. `KernelAdapters.storage` optionally exposes `getSettings`/`getSettingsOverrides`/`saveSettings`/`clearSettings`.
   - `ProjectRuntimeSettings` (`{ display?, gameplay? }`), `VNRuntimeKernelOptions.projectSettings?`, `UnmetChoiceDisplay`, `ProjectControlledPlayerSettings`, `gameplayToPlayerDefaults(g)`: Project settings that act as player defaults (TASK-APPLY-SETTINGS). `display` drives the stage size (Pha 3; `orientation` is ignored).
   - `PlayerDisplayState` (`{ width, height, lockAspectRatio }`), `DEFAULT_PLAYER_DISPLAY` (1920x1080, lock on), `PlayerViewState.display?`: Stage size the player applies.
@@ -20,9 +20,9 @@ Houses the runtime player orchestration kernel (`VNRuntimeKernel`), typewriter p
   - `ToastTone` (`success` | `info` | `error`).
   - `KernelAdapters.storage` optionally exposes `deleteSlot(slotIndex)` and `getMostRecentSave()`. `KernelAdapters.audio` and `AudioAdapterContract` optionally expose `playMusic(track, { loop?, fadeInMs? })` and `stopMusic(fadeOutMs?)` (milliseconds).
   - `PlayerViewState.settings`: `{ textSpeed, autoDelayMs, fontSize: DialogueFontSize, boxOpacity, unmetChoiceDisplay?: 'hidden' | 'disabled' }` (the kernel always sets `unmetChoiceDisplay`, from the project or `'disabled'`).
-  - `PlayerViewState`: State snapshot exposing `mode`, `playbackMode`, `dialogue`, `settings`, `audio`, `backlog`, `saveSlots`, `quickSaveSlot`, `titleConfig: TitleScreenConfig`, `hasSaveData: boolean`, `pendingConfirm: 'quick_load_overwrite' | null`, and `activeToast: { message: string; id: number; tone: ToastTone } | null`.
+  - `PlayerViewState`: State snapshot exposing `mode`, `playbackMode`, `dialogue`, `activeChoices`, `activeInput?: { prompt: string; defaultValue: string } | null`, `settings`, `audio`, `backlog`, `saveSlots`, `quickSaveSlot`, `titleConfig: TitleScreenConfig`, `hasSaveData: boolean`, `pendingConfirm: 'quick_load_overwrite' | null`, and `activeToast: { message: string; id: number; tone: ToastTone } | null`.
   - `PlayerUIActions` settings actions: `setAudioVolume`, `toggleMute`, `setTextSpeed`, `setAutoDelay`, `setFontSize(size)`, `setBoxOpacity(opacity)`, `restoreDefaultSettings()`.
-  - `PlayerUIActions` lifecycle & quick actions: `continueGame(): Promise<void>`, `deleteSlot(slotIndex: number): Promise<void>`, `confirmPending(): Promise<void>`, `cancelPending(): void`, `unlockAudio(): void`, `showToast(message: string, tone?: ToastTone): void`.
+  - `PlayerUIActions` lifecycle & quick actions: `continueGame(): Promise<void>`, `submitInput?: (value: string) => void`, `deleteSlot(slotIndex: number): Promise<void>`, `confirmPending(): Promise<void>`, `cancelPending(): void`, `unlockAudio(): void`, `showToast(message: string, tone?: ToastTone): void`.
 - Functions:
   - `stripControlTags(rawText: string): string`: Removes formatting tags for clean backlog display.
   - `parseTypewriterSegments(rawText: string): TypewriterSegment[]`: Splits dialogue text into segments with pause, speed, and color metadata.
@@ -31,12 +31,13 @@ Houses the runtime player orchestration kernel (`VNRuntimeKernel`), typewriter p
   - `VNRuntimeKernel`: Engine kernel coordinating VM execution, timer management, adapters, and UI subscription.
     Settings methods: `setAudioVolume(channel, volume)` (`master` plus aliases `sfx` -> `sound`, `bgm` -> `music`), `toggleMute()`, `setTextSpeed()`, `setAutoDelay()`, `setFontSize()`, `setBoxOpacity()`, `restoreDefaultSettings()`. Each setter persists only its own key through `storage.saveSettings` and emits once. `restoreDefaultSettings()` calls `storage.clearSettings()` and re-applies the effective values (project values) without `saveSettings`.
     `setProjectSettings(settings: ProjectRuntimeSettings)`: Replaces the project settings (hot reload), recomputes and applies the effective values to state and the audio adapter, does not persist, and emits once. It also replaces `state.display` with a new object from `settings.display` (default when absent).
-    Lifecycle & quick methods: `startNewGame()`, `continueGame()`, `returnToTitle()`, `unlockAudio()`, `saveSlot()`, `loadSlot()`, `deleteSlot()`, `quickSave()`, `quickLoad()`, `confirmPending()`, `cancelPending()`, `setTitleConfig(config: Partial<TitleScreenConfig>): void`, `setEntryScene(scene?: string): void`.
+    Lifecycle & quick methods: `startNewGame()`, `continueGame()`, `returnToTitle()`, `unlockAudio()`, `submitInput(value: string): Promise<void>`, `saveSlot()`, `loadSlot()`, `deleteSlot()`, `quickSave()`, `quickLoad()`, `confirmPending()`, `cancelPending()`, `setTitleConfig(config: Partial<TitleScreenConfig>): void`, `setEntryScene(scene?: string): void`.
 
 ## Invariants
 
-- Deterministic voice cut: Active voice channel stops immediately on advance, rollback, or choice selection.
-- Choice state follows the VM after every restore: `rollback()`, `loadSlot()`/`quickLoad()`/`continueGame()` and both `resolveDesync('continue' | 'cancel')` paths call `syncChoicesFromVm()`, which rebuilds `activeChoices` (pausing AUTO, leaving SKIP) when the VM stops at a `CHOICE`, and sets it to `null` otherwise. A save made at the choice menu therefore reopens the menu on load. The rollback history is not part of a save, so `rollback()` right after a load returns `false`.
+- Deterministic voice cut: Active voice channel stops immediately on advance, rollback, choice selection, or input submission.
+- Choice and input state follow the VM after every restore: `rollback()`, `loadSlot()`/`quickLoad()`/`continueGame()` and both `resolveDesync('continue' | 'cancel')` paths call `syncInteractiveStateFromVm()`. It rebuilds `activeChoices` (pausing AUTO, canceling SKIP to `NORMAL`) when stopped at `CHOICE` or sets it to `null` otherwise, and reads `vm.getActiveInput()` (read-only by `instructionPointer`) to rebuild `activeInput` (pausing AUTO, canceling SKIP to `NORMAL`) or clear it to `null`. `resolveDesync('restart')`, `startNewGame()`, `returnToTitle()`, and `loadProgram()` clear `activeInput` to `null` before continuing. A save made at a choice menu or input prompt therefore reopens it on load. The rollback history is not part of a save, so `rollback()` right after a load returns `false`.
+- Input overlay blocking & submission guard: While `activeInput` is non-null, `advance()` exits immediately without modifying state, clearing timers, or stopping voice. `submitInput(value)` runs only when `mode === 'GAMEPLAY'`, `activeInput` is non-null, and `!isAdvancing`; it clears `activeInput`, emits state immediately before advancing, resumes AUTO if `isAutoPaused` was set, and continues execution.
 - Skip mode cancels immediately upon hitting unread (unseen) dialogue.
 - Choice selection verifies that condition requirements are satisfied before dispatching to VM.
 - State emissions through `subscribe()` deliver immutable state snapshots.
