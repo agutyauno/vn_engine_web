@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom';
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import type { Project } from '@vn-engine/shared-types';
 import { StudioWorkspacePage } from '../src/components/studio/StudioWorkspacePage';
 import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
@@ -123,10 +123,6 @@ describe('Decoupled Studio Preview Runner (TASK-decouple-preview-and-hotreload)'
   });
 
   it('TC-RUN-01: resets connectionStatus to standby when opening a new popout window', () => {
-    // Simulate connectionStatus had previously been connected
-    usePreviewStore.getState().setConnectionStatus('connected');
-    expect(usePreviewStore.getState().connectionStatus).toBe('connected');
-
     render(
       <StudioWorkspacePage
         projectId={testProject.id}
@@ -134,6 +130,13 @@ describe('Decoupled Studio Preview Runner (TASK-decouple-preview-and-hotreload)'
         initialProject={testProject}
       />,
     );
+
+    // TC-19 (TASK-studio-cheat-injector-console): Studio resets the preview store on mount
+    // (AC-10), so the previously-connected state must be simulated after render.
+    act(() => {
+      usePreviewStore.getState().setConnectionStatus('connected');
+    });
+    expect(usePreviewStore.getState().connectionStatus).toBe('connected');
 
     const playBtn = screen.getByTestId('btn-header-play');
     fireEvent.click(playBtn);
