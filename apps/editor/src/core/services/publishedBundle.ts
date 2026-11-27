@@ -10,6 +10,7 @@ import {
   type PackageLimitWarning,
 } from './runtimePackage';
 import { resolveGameId } from '../utils/gameId';
+import { normalizeDisplaySettings, normalizeGameplaySettings } from '../utils/projectSettings';
 
 export { GAME_ASSETS_DIR };
 
@@ -196,6 +197,8 @@ export async function buildPublishedGameZip({
     program,
     assets: bundleAssets,
     publishedAt: now,
+    displaySettings: normalizeDisplaySettings(project.displaySettings),
+    gameplaySettings: normalizeGameplaySettings(project.gameplaySettings),
   };
 
   if (project.titleSettings) {

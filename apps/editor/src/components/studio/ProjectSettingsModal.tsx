@@ -9,6 +9,10 @@ import type {
 import { XIcon, SettingsIcon, CheckIcon } from '../common/Icons';
 import { AssetPickerField } from './AssetPickerField';
 import { normalizeProjectTitleSettings } from '../../core/utils/titleSettings';
+import {
+  DEFAULT_PROJECT_DISPLAY_SETTINGS,
+  normalizeGameplaySettings,
+} from '../../core/utils/projectSettings';
 
 export interface ProjectSettingsModalProps {
   isOpen: boolean;
@@ -16,6 +20,18 @@ export interface ProjectSettingsModalProps {
   onClose: () => void;
   onSave: (updatedSettings: Project) => void;
 }
+
+type VolumeChannel = keyof ProjectGameplaySettings['defaultVolumes'];
+
+const VOLUME_SLIDERS: ReadonlyArray<{ channel: VolumeChannel; id: string; label: string }> = [
+  { channel: 'master', id: 'defaultVolumeMaster', label: 'Master Volume' },
+  { channel: 'bgm', id: 'defaultVolumeBgm', label: 'Music (BGM) Volume' },
+  { channel: 'sfx', id: 'defaultVolumeSfx', label: 'Sound Effects Volume' },
+  { channel: 'voice', id: 'defaultVolumeVoice', label: 'Voice Volume' },
+];
+
+/** 0–1 → phần trăm nguyên, tránh sai số dấu phẩy động (0.9 * 100). */
+const toPercent = (volume: number): number => Math.round(volume * 100);
 
 export type SettingsTab = 'general' | 'display' | 'editor' | 'gameplay' | 'branding';
 
@@ -60,10 +76,12 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
   };
 
   const currentDisplay: ProjectDisplaySettings = {
-    width: formData.displaySettings?.width ?? 1920,
-    height: formData.displaySettings?.height ?? 1080,
-    orientation: formData.displaySettings?.orientation ?? 'landscape',
-    lockAspectRatio: formData.displaySettings?.lockAspectRatio ?? true,
+    width: formData.displaySettings?.width ?? DEFAULT_PROJECT_DISPLAY_SETTINGS.width,
+    height: formData.displaySettings?.height ?? DEFAULT_PROJECT_DISPLAY_SETTINGS.height,
+    orientation:
+      formData.displaySettings?.orientation ?? DEFAULT_PROJECT_DISPLAY_SETTINGS.orientation,
+    lockAspectRatio:
+      formData.displaySettings?.lockAspectRatio ?? DEFAULT_PROJECT_DISPLAY_SETTINGS.lockAspectRatio,
   };
 
   const currentEditor: ProjectEditorSettings = {
@@ -71,16 +89,23 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
     autoSaveDebounceMs: formData.editorSettings?.autoSaveDebounceMs ?? 1000,
   };
 
-  const currentGameplay: ProjectGameplaySettings = {
-    unmetChoiceDisplay: formData.gameplaySettings?.unmetChoiceDisplay ?? 'hidden',
-    textSpeed: formData.gameplaySettings?.textSpeed ?? 30,
-    autoForwardDelay: formData.gameplaySettings?.autoForwardDelay ?? 2,
-    defaultVolumes: {
-      master: formData.gameplaySettings?.defaultVolumes?.master ?? 100,
-      bgm: formData.gameplaySettings?.defaultVolumes?.bgm ?? 80,
-      sfx: formData.gameplaySettings?.defaultVolumes?.sfx ?? 100,
-      voice: formData.gameplaySettings?.defaultVolumes?.voice ?? 100,
-    },
+  // Dựng từ dữ liệu đã chuẩn hoá: dự án cũ (giây, phần trăm) hiển thị và lưu theo đơn vị chuẩn.
+  const currentGameplay: ProjectGameplaySettings = normalizeGameplaySettings(
+    formData.gameplaySettings,
+  );
+  const autoForwardDelaySeconds = currentGameplay.autoForwardDelay / 1000;
+
+  const updateGameplay = (patch: Partial<ProjectGameplaySettings>) => {
+    setFormData({
+      ...formData,
+      gameplaySettings: { ...currentGameplay, ...patch },
+    });
+  };
+
+  const updateVolume = (channel: VolumeChannel, percent: number) => {
+    updateGameplay({
+      defaultVolumes: { ...currentGameplay.defaultVolumes, [channel]: percent / 100 },
+    });
   };
 
   const setResolutionPreset = (w: number, h: number, orient: 'landscape' | 'portrait') => {
@@ -544,12 +569,8 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                     data-testid="select-settings-unmet-choice"
                     value={currentGameplay.unmetChoiceDisplay}
                     onChange={e =>
-                      setFormData({
-                        ...formData,
-                        gameplaySettings: {
-                          ...currentGameplay,
-                          unmetChoiceDisplay: e.target.value as 'hidden' | 'disabled',
-                        },
+                      updateGameplay({
+                        unmetChoiceDisplay: e.target.value === 'hidden' ? 'hidden' : 'disabled',
                       })
                     }
                     className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-1.5 text-xs text-white focus:outline-none"
@@ -563,28 +584,21 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                   <div className="flex justify-between text-xs mb-1">
                     <span className="font-medium text-neutral-300">Typewriter Text Speed</span>
                     <span className="font-mono text-neutral-400">
-                      {currentGameplay.textSpeed} ms/char
+                      {`${currentGameplay.textSpeed} chars/s`}
                     </span>
                   </div>
                   <input
                     type="range"
-                    min={5}
+                    min={20}
                     max={100}
+                    step={1}
                     data-testid="slider-settings-text-speed"
                     value={currentGameplay.textSpeed}
-                    onChange={e =>
-                      setFormData({
-                        ...formData,
-                        gameplaySettings: {
-                          ...currentGameplay,
-                          textSpeed: Number(e.target.value),
-                        },
-                      })
-                    }
+                    onChange={e => updateGameplay({ textSpeed: Number(e.target.value) })}
                     className="w-full accent-neutral-300"
                   />
                   <span className="text-[10px] text-neutral-500 mt-0.5 block font-mono">
-                    Speed per character typed: 5ms to 100ms.
+                    Characters typed per second: 20 to 100. Players can still change it.
                   </span>
                 </div>
 
@@ -592,29 +606,57 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                   <div className="flex justify-between text-xs mb-1">
                     <span className="font-medium text-neutral-300">Auto-forward Delay</span>
                     <span className="font-mono text-neutral-400">
-                      {currentGameplay.autoForwardDelay} s
+                      {`${autoForwardDelaySeconds} s`}
                     </span>
                   </div>
                   <input
                     type="range"
-                    min={1}
-                    max={10}
+                    min={0.5}
+                    max={5}
                     step={0.5}
                     data-testid="slider-settings-autoforward-delay"
-                    value={currentGameplay.autoForwardDelay}
+                    value={autoForwardDelaySeconds}
                     onChange={e =>
-                      setFormData({
-                        ...formData,
-                        gameplaySettings: {
-                          ...currentGameplay,
-                          autoForwardDelay: Number(e.target.value),
-                        },
+                      updateGameplay({
+                        autoForwardDelay: Math.round(Number(e.target.value) * 1000),
                       })
                     }
                     className="w-full accent-neutral-300"
                   />
                   <span className="text-[10px] text-neutral-500 mt-0.5 block font-mono">
-                    Delay in seconds before advancing dialog in auto mode.
+                    Delay in seconds before advancing dialog in auto mode: 0.5 s to 5 s.
+                  </span>
+                </div>
+
+                <div className="space-y-3 border-t border-neutral-800 pt-4">
+                  <span className="block text-xs font-medium text-neutral-300">
+                    Default Volumes
+                  </span>
+                  {VOLUME_SLIDERS.map(({ channel, id, label }) => {
+                    const percent = toPercent(currentGameplay.defaultVolumes[channel]);
+                    return (
+                      <div key={channel}>
+                        <div className="flex justify-between text-xs mb-1">
+                          <label htmlFor={id} className="text-neutral-300">
+                            {label}
+                          </label>
+                          <span className="font-mono text-neutral-400">{`${percent}%`}</span>
+                        </div>
+                        <input
+                          type="range"
+                          id={id}
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={percent}
+                          onChange={e => updateVolume(channel, Number(e.target.value))}
+                          className="w-full accent-neutral-300"
+                        />
+                      </div>
+                    );
+                  })}
+                  <span className="text-[10px] text-neutral-500 block font-mono">
+                    Starting volumes for new players. Players can still change them.
                   </span>
                 </div>
               </div>

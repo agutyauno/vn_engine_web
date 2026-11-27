@@ -10,6 +10,10 @@ import type {
 import type { ProjectRepository } from '../contracts/repository';
 import { useDiagnosticsStore } from './diagnosticsStore';
 import { removeAssetFromTitleSettings } from '../utils/titleSettings';
+import {
+  DEFAULT_PROJECT_DISPLAY_SETTINGS,
+  DEFAULT_PROJECT_GAMEPLAY_SETTINGS,
+} from '../utils/projectSettings';
 
 export interface ProjectStoreState {
   project: Project | null;
@@ -65,25 +69,6 @@ export const initialProjectState: Omit<
 // Module-scoped state for non-serializable objects and timer handles
 let activeRepository: ProjectRepository | null = null;
 let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
-
-const DEFAULT_DISPLAY_SETTINGS: ProjectDisplaySettings = {
-  width: 1920,
-  height: 1080,
-  orientation: 'landscape',
-  lockAspectRatio: true,
-};
-
-const DEFAULT_GAMEPLAY_SETTINGS: ProjectGameplaySettings = {
-  unmetChoiceDisplay: 'disabled',
-  textSpeed: 30,
-  autoForwardDelay: 2000,
-  defaultVolumes: {
-    master: 1,
-    bgm: 0.8,
-    sfx: 0.8,
-    voice: 1,
-  },
-};
 
 const DEFAULT_EDITOR_SETTINGS: ProjectEditorSettings = {
   autoSave: true,
@@ -244,7 +229,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     const currentProject = get().project;
     if (!currentProject) return;
 
-    const baseDisplay = currentProject.displaySettings ?? DEFAULT_DISPLAY_SETTINGS;
+    const baseDisplay = currentProject.displaySettings ?? DEFAULT_PROJECT_DISPLAY_SETTINGS;
     set({
       project: {
         ...currentProject,
@@ -262,7 +247,10 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     const currentProject = get().project;
     if (!currentProject) return;
 
-    const baseGameplay = currentProject.gameplaySettings ?? DEFAULT_GAMEPLAY_SETTINGS;
+    const baseGameplay = currentProject.gameplaySettings ?? {
+      ...DEFAULT_PROJECT_GAMEPLAY_SETTINGS,
+      defaultVolumes: { ...DEFAULT_PROJECT_GAMEPLAY_SETTINGS.defaultVolumes },
+    };
     set({
       project: {
         ...currentProject,

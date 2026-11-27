@@ -1,5 +1,11 @@
 import { create } from 'zustand';
-import type { Instruction, AssetRef, ProjectTitleSettings } from '@vn-engine/shared-types';
+import type {
+  Instruction,
+  AssetRef,
+  ProjectDisplaySettings,
+  ProjectGameplaySettings,
+  ProjectTitleSettings,
+} from '@vn-engine/shared-types';
 
 export interface HotReloadPayload {
   program: Instruction[];
@@ -13,6 +19,10 @@ export interface HotReloadPayload {
   startMode?: 'title' | 'scene';
   /** Tên scene bắt đầu New Game (đã phân giải từ project.entryScene). */
   entryScene?: string;
+  /** Display của dự án, đã chuẩn hoá (TASK-APPLY-SETTINGS AC-03). */
+  displaySettings?: ProjectDisplaySettings;
+  /** Gameplay của dự án, đã chuẩn hoá (TASK-APPLY-SETTINGS AC-03). */
+  gameplaySettings?: ProjectGameplaySettings;
 }
 
 export interface LivePreviewStoreState {

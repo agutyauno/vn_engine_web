@@ -1,6 +1,7 @@
 import type { Project, Instruction } from '@vn-engine/shared-types';
 import type { HotReloadPayload } from '../stores/livePreviewStore';
 import { resolveEntrySceneName } from './publishedBundle';
+import { normalizeDisplaySettings, normalizeGameplaySettings } from '../utils/projectSettings';
 
 export interface HotReloadPayloadExtra {
   scene?: string;
@@ -19,6 +20,8 @@ export function buildHotReloadPayload(
     projectId: project.id,
     assets: project.assets,
     title: project.title,
+    displaySettings: normalizeDisplaySettings(project.displaySettings),
+    gameplaySettings: normalizeGameplaySettings(project.gameplaySettings),
   };
 
   if (project.titleSettings !== undefined) {
