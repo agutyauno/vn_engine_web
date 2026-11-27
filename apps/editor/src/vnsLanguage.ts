@@ -48,6 +48,7 @@ export function registerVnsLanguage(): void {
       'while',
       'wait',
       'pause',
+      'input',
       'dialogue',
       'inspect',
       'title',
@@ -87,6 +88,7 @@ export function registerVnsLanguage(): void {
       'alpha',
       'opacity',
       'easing',
+      'default',
     ],
 
     tokenizer: {
