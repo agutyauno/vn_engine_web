@@ -3,6 +3,7 @@ import type {
   ProjectDisplaySettings,
   ProjectGameplaySettings,
   ProjectEditorSettings,
+  ScriptFile,
 } from '@vn-engine/shared-types';
 
 export type { Project, ProjectDisplaySettings, ProjectGameplaySettings, ProjectEditorSettings };
@@ -63,4 +64,22 @@ export interface ProjectRepository {
    * không ghi gì. Từ chối nếu ID project đã tồn tại.
    */
   createProjectWithAssets(project: Project, blobs: ReadonlyMap<string, Blob>): Promise<void>;
+}
+
+export interface DraftSnapshot {
+  projectId: string;
+  /** Bản sao project.files tại lúc chụp. */
+  files: ScriptFile[];
+  /** project.updatedAt trong store tại lúc chụp (thời điểm sửa gần nhất). */
+  projectUpdatedAt: number;
+  /** Date.now() lúc chụp; chỉ để hiển thị. */
+  capturedAt: number;
+}
+
+export interface DraftSnapshotRepository {
+  getSnapshot(projectId: string): Promise<DraftSnapshot | null>;
+  /** Ghi đè nháp hiện có của cùng projectId. */
+  saveSnapshot(snapshot: DraftSnapshot): Promise<void>;
+  /** Không lỗi khi không có nháp. */
+  deleteSnapshot(projectId: string): Promise<void>;
 }

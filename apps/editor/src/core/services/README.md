@@ -23,6 +23,7 @@ Core application services powering compilation, sandboxed runtime communication,
 
 - `projectBackup.ts`: `buildProjectBackup({ project, getAssetBlob })` writes `manifest.json`, `project.json` and content-addressed `assets/<sha256>` (warns about missing files, keeps `http(s)`/`data:` URLs, never stores `blob:` URLs). It re-reads the finished archive with `parseProjectBackup` and throws, with the reason, instead of returning a backup that Import would refuse (blank title, over `limits`, ...). `parseProjectBackup(data, { newProjectId, existingTitles, limits? })` treats the file as untrusted: only those paths, `BACKUP_LIMITS` checked before inflating, size and SHA-256 verified per file, `Project` rebuilt from known keys only, new project identity and an "(imported)" title suffix, while `gameId` is kept from the file (or derived from the old `id` for earlier backups) so player saves still match. Returns `{ ok: false, error: BackupError, message }` instead of writing anything.
 - `storagePersistence.ts`: `PersistenceStatus = 'persisted' | 'denied' | 'unsupported'`, `PersistableStorage` (optional `persisted` / `persist`), `getPersistentStorageStatus(storage?)` and `requestPersistentStorage(storage?)`. Without an argument both read `navigator.storage` at call time.
+- `draftSnapshot.ts`: Pure emergency draft snapshot helpers: `DRAFT_SNAPSHOT_DEBOUNCE_MS` (`1000`), `buildDraftSnapshot(project, now?)`, `shouldOfferDraft(saved, snapshot)`, and `changedDraftFileIds(savedFiles, draftFiles)`.
 
 ## Invariants
 
@@ -40,6 +41,9 @@ Core application services powering compilation, sandboxed runtime communication,
 - `buildPublishedGameZip` throws if `runtimeFiles` lacks `index.html` or uses a reserved path. Limit warnings never block the export.
 - `getPersistentStorageStatus` only calls `persisted()` and never `persist()`, so it never prompts. `requestPersistentStorage` calls `persisted()` first and `persist()` only when not yet persisted (`'persisted'` when granted, `'denied'` otherwise).
 - Neither storage persistence function throws: no `navigator`/`navigator.storage`, a missing method or a rejected promise all resolve to `'unsupported'`.
+- `buildDraftSnapshot` copies `project.files` element-by-element (`{ ...f }`) and falls back `projectUpdatedAt` to `now` when `project.updatedAt` is absent.
+- `shouldOfferDraft` returns `true` only when `snapshot.projectId === saved.id`, `snapshot.projectUpdatedAt > (saved.updatedAt ?? 0)`, and the file sets differ by `id`, `name`, or `content` (ignoring array order, `version`, and `order`).
+- `changedDraftFileIds` returns IDs of files in `draftFiles` that are new or have different `name` or `content` compared to `savedFiles`.
 
 ## Side Effects
 
@@ -48,6 +52,7 @@ Core application services powering compilation, sandboxed runtime communication,
 - Interacts with `useDiagnosticsStore` and `usePreviewStore`.
 - Mutates Monaco editor model markers via `monaco.editor.setModelMarkers`.
 - `requestPersistentStorage` may call `navigator.storage.persist()`, which can show a browser permission prompt.
+- `draftSnapshot.ts` is pure and performs no I/O or store mutations.
 
 ## Verification
 

@@ -20,6 +20,12 @@ Data access and persistence implementations for TaleForge Studio. Provides the c
   - `createProjectWithAssets(project: Project, blobs: ReadonlyMap<string, Blob>): Promise<void>`: Writes a new project and its files in one transaction; rejects an existing id and writes nothing on failure
   - `getStorageUsage(): Promise<StorageEstimate>`
   - `close(): Promise<void>`
+- `IndexedDBDraftSnapshotRepository`: Concrete class implementing `DraftSnapshotRepository`
+  - `constructor(dbName?: string)`: Initializes draft repository with database name (default: `vn_engine_studio_drafts`)
+  - `getSnapshot(projectId: string): Promise<DraftSnapshot | null>`
+  - `saveSnapshot(snapshot: DraftSnapshot): Promise<void>`
+  - `deleteSnapshot(projectId: string): Promise<void>`
+  - `close(): Promise<void>`
 
 ## Invariants
 
@@ -30,6 +36,7 @@ Data access and persistence implementations for TaleForge Studio. Provides the c
 - `createProject` fills `gameplaySettings` from `DEFAULT_PROJECT_GAMEPLAY_SETTINGS` (copied) and then merges the caller's partial `gameplaySettings` over it.
 - Project updates automatically refresh `updatedAt` with the current millisecond timestamp.
 - Projects are listed sorted by `updatedAt` descending.
+- `IndexedDBDraftSnapshotRepository` uses a separate database (`vn_engine_studio_drafts`, version 1) with object store `draft_snapshots` (keyPath: `projectId`), closes and resets on `versionchange`, returns `null` when absent, and resolves `saveSnapshot`/`deleteSnapshot` only after the transaction completes.
 
 ## Side Effects
 
