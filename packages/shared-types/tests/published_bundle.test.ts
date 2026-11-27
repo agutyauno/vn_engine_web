@@ -3,6 +3,8 @@ import {
   PUBLISHED_BUNDLE_FORMAT_VERSION,
   type PublishedGameBundle,
   type ProjectTitleSettings,
+  type ProjectDisplaySettings,
+  type ProjectGameplaySettings,
   type Instruction,
   type AssetRef,
 } from '../src';
@@ -20,6 +22,8 @@ describe('PublishedGameBundle contract', () => {
       title: string;
       titleSettings?: ProjectTitleSettings;
       entryScene?: string;
+      displaySettings?: ProjectDisplaySettings;
+      gameplaySettings?: ProjectGameplaySettings;
       program: Instruction[];
       assets: AssetRef[];
       publishedAt: number;
@@ -32,6 +36,12 @@ describe('PublishedGameBundle contract', () => {
       ProjectTitleSettings | undefined
     >();
     expectTypeOf<PublishedGameBundle['entryScene']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<PublishedGameBundle['displaySettings']>().toEqualTypeOf<
+      ProjectDisplaySettings | undefined
+    >();
+    expectTypeOf<PublishedGameBundle['gameplaySettings']>().toEqualTypeOf<
+      ProjectGameplaySettings | undefined
+    >();
     expectTypeOf<PublishedGameBundle['program']>().toEqualTypeOf<Instruction[]>();
     expectTypeOf<PublishedGameBundle['assets']>().toEqualTypeOf<AssetRef[]>();
     expectTypeOf<PublishedGameBundle['publishedAt']>().toEqualTypeOf<number>();
