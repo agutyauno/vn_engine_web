@@ -3,6 +3,7 @@ import { useEffect } from 'preact/hooks';
 import { usePlayerState, usePlayerActions } from '../context/PlayerUIContext';
 import { DialogueGroup } from './DialogueGroup';
 import { ChoiceOverlay } from './ChoiceOverlay';
+import { InputOverlay } from './InputOverlay';
 
 export function GameplayOverlay(): JSX.Element {
   const state = usePlayerState();
@@ -37,6 +38,7 @@ export function GameplayOverlay(): JSX.Element {
       const activeModal = state?.activeModal ?? 'none';
       const pendingConfirm = state?.pendingConfirm ?? null;
       const choices = state?.activeChoices ?? [];
+      const activeInput = state?.activeInput ?? null;
       const isDialogueComplete = state?.dialogue?.isComplete ?? false;
 
       if (e.key === 'F5') {
@@ -77,8 +79,8 @@ export function GameplayOverlay(): JSX.Element {
         return;
       }
 
-      if (choices.length > 0) {
-        // Đang chờ chọn: không tiến thoại, nhưng vẫn lùi, mở Settings và Backlog được
+      if (choices.length > 0 || activeInput !== null) {
+        // Đang chờ chọn hoặc nhập liệu: không tiến thoại, nhưng vẫn lùi, mở Settings và Backlog được
         if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
           e.preventDefault();
           actions.rollback();
@@ -153,6 +155,7 @@ export function GameplayOverlay(): JSX.Element {
     state?.activeModal,
     state?.pendingConfirm,
     state?.activeChoices?.length,
+    state?.activeInput,
     state?.dialogue?.isComplete,
     actions,
   ]);
@@ -168,6 +171,7 @@ export function GameplayOverlay(): JSX.Element {
 
     const choices = state?.activeChoices ?? [];
     if (choices.length > 0) return;
+    if ((state?.activeInput ?? null) !== null) return;
 
     const isVisible = state?.dialogue?.isVisible ?? false;
     const isComplete = state?.dialogue?.isComplete ?? false;
@@ -181,6 +185,9 @@ export function GameplayOverlay(): JSX.Element {
 
   const isAwaitingPauseAdvance = state?.isAwaitingPauseAdvance ?? false;
   const isFullScreenClick = !state?.dialogue?.isVisible || isAwaitingPauseAdvance;
+  const inputKey = state?.activeInput
+    ? `${state.activeInput.prompt}\u0000${state.activeInput.defaultValue}`
+    : 'none';
 
   return (
     <div
@@ -198,6 +205,7 @@ export function GameplayOverlay(): JSX.Element {
       />
       <ChoiceOverlay />
       <DialogueGroup />
+      <InputOverlay key={inputKey} />
       {state?.pendingConfirm === 'quick_load_overwrite' && (
         <div
           id="quickload-confirm"

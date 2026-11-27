@@ -1598,6 +1598,68 @@ body.is-embedded #game-stage {
   cursor: not-allowed;
 }
 
+.input-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.72);
+  z-index: 22;
+  pointer-events: auto;
+}
+
+.input-dialog {
+  width: 85%;
+  max-width: 540px;
+  background: var(--vn-panel-bg);
+  border: var(--vn-border-width) solid var(--vn-border-primary);
+  border-radius: var(--vn-radius-base);
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: var(--vn-text-primary);
+}
+
+.input-prompt {
+  font-family: var(--vn-font-body);
+  font-size: var(--vn-font-size-dialogue);
+  line-height: var(--vn-line-height-dialogue);
+  color: var(--vn-text-primary);
+  word-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.input-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.input-field {
+  width: 100%;
+  background: #000000;
+  color: var(--vn-text-primary);
+  border: var(--vn-border-width) solid var(--vn-border-secondary);
+  border-radius: var(--vn-radius-base);
+  padding: 10px 14px;
+  font-family: var(--vn-font-body);
+  font-size: 16px;
+  outline: none;
+  user-select: text;
+  transition: border-color var(--vn-transition-fast);
+}
+
+.input-field:focus {
+  border-color: var(--vn-border-active);
+}
+
+.input-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .emergency-rollback-btn {
   margin-top: 16px;
   background: #7f1d1d;

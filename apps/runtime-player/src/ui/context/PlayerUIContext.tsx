@@ -49,6 +49,11 @@ export function PlayerUIProvider({
           console.error('[VNRuntimeKernel] selectChoice error:', err);
         });
       },
+      submitInput: (value: string) => {
+        void kernel.submitInput(value).catch(err => {
+          console.error('[VNRuntimeKernel] submitInput error:', err);
+        });
+      },
       rollback: () => kernel.rollback(),
       toggleAuto: () => kernel.toggleAuto(),
       toggleSkip: () => kernel.toggleSkip(),
