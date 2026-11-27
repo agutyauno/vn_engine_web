@@ -1,4 +1,4 @@
-// TASK-dsl-input-command, Pha 6: overlay nhập chuỗi (AC-12, TC-21 → TC-23).
+// TASK-dsl-input-command, Pha 6: overlay nhập chuỗi (AC-12, TC-21 → TC-23, TC-25).
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, fireEvent, cleanup, screen } from '@testing-library/preact';
 import type { PlayerViewState, PlayerUIActions } from '../src/core/contracts';
@@ -235,6 +235,32 @@ describe('Input overlay (TASK-dsl-input-command, Pha 6)', () => {
       fireEvent.keyDown(window, { key: 'Escape' });
 
       expect(actions.openModal).toHaveBeenCalledWith('settings');
+    });
+  });
+
+  describe('TC-25: two consecutive INPUT instructions', () => {
+    it('TC-25: switching activeInput to a new prompt without going through null resets the box to the new defaultValue and refocuses it', () => {
+      const actions = createMockActions();
+      const { container, rerender } = renderOverlay({ activeInput: ACTIVE_INPUT }, actions);
+      typeInto(getTextInput(container), 'Kai');
+
+      rerender(
+        <PlayerUIProvider
+          state={createMockState({ activeInput: { prompt: 'Mật mã?', defaultValue: '0000' } })}
+          actions={actions}
+        >
+          <GameplayOverlay />
+        </PlayerUIProvider>,
+      );
+
+      const overlay = container.querySelector('#input-overlay');
+      expect(overlay).not.toBeNull();
+      expect(overlay?.textContent).toContain('Mật mã?');
+
+      const input = getTextInput(container);
+      expect(input.value).toBe('0000');
+      expect(input.value).not.toBe('Kai');
+      expect(document.activeElement).toBe(input);
     });
   });
 });
