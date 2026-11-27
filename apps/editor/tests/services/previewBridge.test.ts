@@ -4,6 +4,7 @@ import {
   PreviewBridge,
   isAllowedPreviewOrigin,
   buildPreviewUrl,
+  resolvePreviewUrl,
   type PreviewBridgeOptions,
 } from '../../src/core/services/previewBridge';
 import { usePreviewStore, type HotReloadPayload } from '../../src/core/stores/livePreviewStore';
@@ -58,7 +59,6 @@ describe('PreviewBridge (Phase 3 Two-Way Live Preview Bus)', () => {
     bridge = new PreviewBridge({
       targetWindow: () => mockTargetWindow as unknown as Window,
       previewOrigin: TEST_PREVIEW_ORIGIN,
-      localOrigin: TEST_LOCAL_ORIGIN,
       repository: mockRepository as ProjectRepository,
       getProjectId: () => 'proj-bridge',
       watchdogTimeoutMs: 3000,
@@ -71,16 +71,64 @@ describe('PreviewBridge (Phase 3 Two-Way Live Preview Bus)', () => {
   // 1. SECURITY & ORIGIN VALIDATION
   // ==========================================
   describe('1. Security & Origin Validation', () => {
-    it('TC-SEC-01: accepts messages from valid allowed preview origins', () => {
-      expect(isAllowedPreviewOrigin('http://localhost:3000', TEST_PREVIEW_ORIGIN)).toBe(true);
-      expect(isAllowedPreviewOrigin('http://127.0.0.1:3000', TEST_PREVIEW_ORIGIN)).toBe(true);
+    it('TC-SEC-01: accepts only the exact configured preview origin', () => {
+      expect(isAllowedPreviewOrigin(TEST_PREVIEW_ORIGIN, TEST_PREVIEW_ORIGIN)).toBe(true);
+      expect(isAllowedPreviewOrigin('http://localhost:3000', 'http://localhost:3000')).toBe(true);
+    });
+
+    it('TC-SEC-07: rejects every origin other than the configured preview origin', () => {
+      expect(isAllowedPreviewOrigin('http://localhost:3000', TEST_PREVIEW_ORIGIN)).toBe(false);
+      expect(isAllowedPreviewOrigin('http://127.0.0.1:3000', TEST_PREVIEW_ORIGIN)).toBe(false);
       expect(
         isAllowedPreviewOrigin('https://tenant-1.usercontent-platform.com', TEST_PREVIEW_ORIGIN),
-      ).toBe(true);
-      expect(isAllowedPreviewOrigin(TEST_PREVIEW_ORIGIN, TEST_PREVIEW_ORIGIN)).toBe(true);
-      expect(
-        isAllowedPreviewOrigin(TEST_LOCAL_ORIGIN, TEST_PREVIEW_ORIGIN, TEST_LOCAL_ORIGIN),
-      ).toBe(true);
+      ).toBe(false);
+      // Origin của chính editor cũng không được coi là player.
+      expect(isAllowedPreviewOrigin('http://localhost:3001', 'http://localhost:3000')).toBe(false);
+      expect(isAllowedPreviewOrigin('http://localhost:3000/', 'http://localhost:3000')).toBe(false);
+    });
+
+    it('TC-SEC-08: a wildcard preview origin accepts nothing', () => {
+      expect(isAllowedPreviewOrigin('http://localhost:3000', '*')).toBe(false);
+      expect(isAllowedPreviewOrigin('*', '*')).toBe(false);
+    });
+
+    it("TC-SEC-09: ignores messages from the default player host and from the editor's own origin when another preview origin is configured", async () => {
+      const activeBridge = createBridge();
+
+      await activeBridge.handleMessage(
+        new MessageEvent('message', {
+          origin: 'http://localhost:3000',
+          data: { type: 'PREVIEW_STATE_UPDATE', variables: { spoofed: 1 } },
+        }),
+      );
+      await activeBridge.handleMessage(
+        new MessageEvent('message', {
+          origin: TEST_LOCAL_ORIGIN,
+          data: { type: 'PLAYER_READY' },
+        }),
+      );
+
+      expect(usePreviewStore.getState().watchedVariables).toEqual({});
+      expect(usePreviewStore.getState().connectionStatus).not.toBe('connected');
+      expect(mockTargetWindow.postMessage).not.toHaveBeenCalled();
+    });
+
+    it('TC-SEC-10: every outbound message targets the configured preview origin, never "*"', async () => {
+      const activeBridge = createBridge();
+      activeBridge.probeReady();
+      await activeBridge.handleMessage(
+        new MessageEvent('message', {
+          origin: TEST_PREVIEW_ORIGIN,
+          data: { type: 'PLAYER_READY' },
+        }),
+      );
+      activeBridge.hotReload(samplePayload1);
+      activeBridge.sendVariable('gold', 5);
+
+      expect(mockTargetWindow.postMessage.mock.calls.length).toBeGreaterThanOrEqual(3);
+      for (const call of mockTargetWindow.postMessage.mock.calls) {
+        expect(call[1]).toBe(TEST_PREVIEW_ORIGIN);
+      }
     });
 
     it('TC-SEC-02: rejects and ignores messages from unauthorized or malicious origins', async () => {
@@ -517,6 +565,42 @@ describe('PreviewBridge (Phase 3 Two-Way Live Preview Bus)', () => {
       expect(url).toContain('popout=true');
       expect(url).toContain('projectId=proj_beta');
       expect(url).not.toContain('embedded=true');
+    });
+  });
+
+  describe('resolvePreviewUrl (VITE_PREVIEW_URL)', () => {
+    it('TC-URL-01: defaults to the player dev server when the value is unset or blank', () => {
+      expect(resolvePreviewUrl(undefined)).toEqual({
+        url: 'http://localhost:3000',
+        origin: 'http://localhost:3000',
+      });
+      expect(resolvePreviewUrl('   ')).toEqual({
+        url: 'http://localhost:3000',
+        origin: 'http://localhost:3000',
+      });
+    });
+
+    it('TC-URL-02: uses a configured http(s) URL and derives its origin', () => {
+      expect(resolvePreviewUrl('https://preview.example.com:8443/player/')).toEqual({
+        url: 'https://preview.example.com:8443/player/',
+        origin: 'https://preview.example.com:8443',
+      });
+      expect(resolvePreviewUrl(' http://127.0.0.1:4173 ')).toEqual({
+        url: 'http://127.0.0.1:4173',
+        origin: 'http://127.0.0.1:4173',
+      });
+    });
+
+    it('TC-URL-03: falls back to the default and warns when the value is not an http(s) URL', () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      for (const bad of ['not a url', 'javascript:alert(1)', 'ftp://example.com', '*']) {
+        expect(resolvePreviewUrl(bad)).toEqual({
+          url: 'http://localhost:3000',
+          origin: 'http://localhost:3000',
+        });
+      }
+      expect(warnSpy).toHaveBeenCalledTimes(4);
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain('VITE_PREVIEW_URL');
     });
   });
 });

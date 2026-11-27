@@ -9,7 +9,7 @@ Core application services powering compilation, sandboxed runtime communication,
 - `CompilerService`: Web Worker and synchronous fallback DSL compilation coordinator with sequence guards and a 2000ms watchdog timer (`compile`, `terminate`, `getLatestRequestId`)
 - `CompilerWorkerRequest`, `CompilerWorkerResponse`: Message contracts for worker compilation
 - `CompileExecutionOptions`, `CompileOutput`: Public compilation interfaces
-- `PreviewBridge` (asset requests are answered for `getProjectId()` only, `NOT_FOUND` without an open project): Bidirectional `postMessage` bridge between Editor and the pop-out player window (`probeReady`, `hotReload`, `sendVariable`, `handleMessage`, `dispose`, `buildPreviewUrl`, `isAllowedPreviewOrigin`); records connection, variable injection/queuing, watchdog timeout, and `ENGINE_DIAGNOSTIC` events to `usePreviewStore.consoleLogs`
+- `PreviewBridge` (asset requests are answered for `getProjectId()` only, `NOT_FOUND` without an open project): Bidirectional `postMessage` bridge between Editor and the pop-out player window (`probeReady`, `hotReload`, `sendVariable`, `handleMessage`, `dispose`, `buildPreviewUrl`, `resolvePreviewUrl`, `isAllowedPreviewOrigin`); records connection, variable injection/queuing, watchdog timeout, and `ENGINE_DIAGNOSTIC` events to `usePreviewStore.consoleLogs`
 - `scanActiveReconciliation(project: Project): ReconciliationReport`: Scans scripts for uncreated/unused assets and characters. Sprite assets (`category: 'sprite'` or with `tag`) count as used when a `show tag[.variant]` ref matches `tag` (case-insensitive) and `variant || 'default'`
 - `computeReconciliationDiagnostics(files, options?: { characters?, assets?: Array<{ id; name?; type?; category?; tag?; variant? }> }, cache): GeneratedEditorDiagnostic[]`: Cached AST reconciliation. A sprite ref is satisfied by id/name/stem or by a sprite asset with matching `tag` + `variant || 'default'`; missing ones report `Missing sprite asset '<tag>[.<variant>]'`
 - `checkAssetDeletionSafety(assetIdOrName: string, project: Project): DeletionSafetyResult`: Assesses safety of asset deletion
@@ -29,7 +29,8 @@ Core application services powering compilation, sandboxed runtime communication,
 
 - `CompilerService` sequence guard discards responses with `requestId < latestRequestId` to prevent race conditions.
 - `CompilerService` enforces a 2000ms watchdog timer terminating the worker if unresponsive.
-- `PreviewBridge` enforces zero-trust origin verification via `isAllowedPreviewOrigin` rejecting untrusted message origins.
+- `PreviewBridge` accepts a message only when `event.origin` equals the configured `previewOrigin` exactly, and posts every message to that origin. `'*'` matches nothing, and there is no extra allowlist (not the editor's own origin, not `localhost`/`127.0.0.1`). `event.source` is not checked, so `PLAYER_READY` can still reconnect through it when `targetWindow()` is null.
+- `resolvePreviewUrl(import.meta.env.VITE_PREVIEW_URL)` returns `{ url, origin }`: `DEFAULT_PREVIEW_URL` (`http://localhost:3000`) when unset or blank; a value that is not an http(s) URL logs `console.warn` and also falls back to the default.
 - `checkAssetDeletionSafety` flags any asset referenced by background/audio/inspect AST statements as unsafe to delete.
 - `buildHotReloadPayload` omits `titleSettings` when undefined and omits `startMode` during automatic compilation to avoid resetting runtime player state to Title screen.
 - `buildHotReloadPayload` adds `entryScene` (resolved with `resolveEntrySceneName`: an entry file becomes the first scene declared in it) on every hot reload, and omits it when the project has no entry or it cannot be resolved.

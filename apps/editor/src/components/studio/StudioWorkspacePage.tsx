@@ -32,7 +32,11 @@ import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
 import { useDraftSnapshot } from '../../hooks/useDraftSnapshot';
 import { CompilerService } from '../../core/services/compilerService';
-import { PreviewBridge, buildPreviewUrl } from '../../core/services/previewBridge';
+import {
+  PreviewBridge,
+  buildPreviewUrl,
+  resolvePreviewUrl,
+} from '../../core/services/previewBridge';
 import { buildHotReloadPayload } from '../../core/services/hotReloadPayload';
 import { type EditorDiagnostic } from '../../core/services/reconciliation';
 import { buildPublishedGameZip } from '../../core/services/publishedBundle';
@@ -167,6 +171,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
 
   // --- Compiler Service & Preview Bridge Instances ---
   const compilerService = useMemo(() => new CompilerService(), []);
+  const previewTarget = useMemo(() => resolvePreviewUrl(import.meta.env.VITE_PREVIEW_URL), []);
   const previewBridge = useMemo(
     () =>
       new PreviewBridge({
@@ -182,7 +187,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
           }
           return null;
         },
-        previewOrigin: '*',
+        previewOrigin: previewTarget.origin,
         repository,
         getProjectId: () => useProjectStore.getState().project?.id,
         getProgramPayload: () => {
@@ -194,7 +199,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
           return null;
         },
       }),
-    [repository],
+    [repository, previewTarget],
   );
 
   useEffect(() => {
@@ -266,7 +271,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const openOrFocusPopout = useCallback(
     async (targetOptions?: { scene?: string; line?: number }) => {
       if (!currentProject) return;
-      const url = buildPreviewUrl('http://localhost:3000', currentProject.id, {
+      const url = buildPreviewUrl(previewTarget.url, currentProject.id, {
         isPopout: true,
         editorOrigin: typeof window !== 'undefined' ? window.location.origin : undefined,
       });
@@ -316,7 +321,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         );
       }
     },
-    [currentProject, compilerService, previewBridge, setIsPlaying, previewStartMode],
+    [currentProject, compilerService, previewBridge, previewTarget, setIsPlaying, previewStartMode],
   );
 
   const handleQuickPlayAction = useCallback(() => {

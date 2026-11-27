@@ -52,7 +52,7 @@ Core visual novel authoring studio workspace. Integrates the 3-column director w
 ## Side Effects
 
 - Spawns compiler Web Worker and terminates it on unmount.
-- Posts messages (`postMessage`) to the pop-out preview window via `PreviewBridge`.
+- Posts messages (`postMessage`) to the pop-out preview window via `PreviewBridge`. The pop-out URL and the bridge's `previewOrigin` both come from `resolvePreviewUrl(import.meta.env.VITE_PREVIEW_URL)` (default `http://localhost:3000`).
 - Reads and writes to `localStorage` for layout panel dimensions and selected asset category.
 - Asynchronously loads and persists project state through `ProjectRepository`.
 - Adds a `beforeunload` listener on `window` while mounted.
