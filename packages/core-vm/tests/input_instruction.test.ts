@@ -398,6 +398,28 @@ describe('INPUT instruction in the VM (TASK-dsl-input-command, Phase 4)', () => 
       expect(vm.getActiveInput()).toBeNull();
     });
 
+    it('TC-15b: null on the dialogue right before INPUT, even though the pointer already points at INPUT', () => {
+      const { program } = buildInputProgram();
+
+      // Đang hiện D1: con trỏ lệnh đã tăng tới INPUT nhưng VM chưa dừng ở INPUT.
+      const atD1 = new VisualNovelVM(program);
+      expect(asDialogue(atD1.runUntilInteractive().stepResult).text).toBe('D1');
+      expect(atD1.getActiveInput()).toBeNull();
+
+      // Rollback từ INPUT về D1.
+      const rolled = new VisualNovelVM(program);
+      expect(runToInput(rolled).type).toBe('SUSPEND_INPUT');
+      const result = rolled.rollback();
+      expect(result.success).toBe(true);
+      expect(result.restoredInteractionType).toBe('DIALOGUE');
+      expect(rolled.getActiveInput()).toBeNull();
+
+      // Save tại D1 rồi restore.
+      const restored = new VisualNovelVM(program);
+      restored.restore(atD1.serialize());
+      expect(restored.getActiveInput()).toBeNull();
+    });
+
     it('TC-15: at INPUT returns the interpolated prompt and defaultValue', () => {
       const { program } = buildInputProgram();
       const vm = new VisualNovelVM(program);
