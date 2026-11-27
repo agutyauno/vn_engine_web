@@ -11,6 +11,8 @@ Data contracts, repository abstractions, and interfaces for the editor core. Imp
 - `CreateProjectParams`: Input parameters for project creation
 - `StorageEstimate`: Interface for used and quota bytes in storage
 - `AssetBlobRecord`: Binary asset storage record structure
+- `DraftSnapshot`: Emergency draft record holding `projectId`, copied script `files`, `projectUpdatedAt`, and `capturedAt`
+- `DraftSnapshotRepository`: Interface defining emergency draft operations (`getSnapshot`, `saveSnapshot`, `deleteSnapshot`) keyed by `projectId`
 - Re-exported shared types: `Project`, `ProjectDisplaySettings`, `ProjectGameplaySettings`, `ProjectEditorSettings`, `DisplaySettings`, `GameplaySettings`, `EditorSettings`
 
 ## Invariants
@@ -18,6 +20,7 @@ Data contracts, repository abstractions, and interfaces for the editor core. Imp
 - `ProjectRepository` implementations must guarantee that `getProject` returns full project data or `null` when not found.
 - `listProjects` summaries must accurately reflect script, character, and asset counts.
 - Asset blobs must be indexed and retrieved by their exact string `assetId`.
+- `DraftSnapshotRepository` implementations must store at most one snapshot per `projectId` (`saveSnapshot` overwrites), return `null` from `getSnapshot` when absent, and resolve `deleteSnapshot` without error when absent.
 
 ## Side Effects
 

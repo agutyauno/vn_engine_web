@@ -6,6 +6,7 @@ import type {
   ProjectGameplaySettings,
   ProjectEditorSettings,
   AssetRef,
+  ScriptFile,
 } from '@vn-engine/shared-types';
 import type { ProjectRepository } from '../contracts/repository';
 import { useDiagnosticsStore } from './diagnosticsStore';
@@ -14,6 +15,7 @@ import {
   DEFAULT_PROJECT_DISPLAY_SETTINGS,
   DEFAULT_PROJECT_GAMEPLAY_SETTINGS,
 } from '../utils/projectSettings';
+import { changedDraftFileIds } from '../services/draftSnapshot';
 
 export interface ProjectStoreState {
   project: Project | null;
@@ -36,6 +38,7 @@ export interface ProjectStoreState {
   createFile: (name: string) => void;
   renameFile: (fileId: string, newName: string) => void;
   deleteFile: (fileId: string) => void;
+  restoreDraftFiles: (files: ScriptFile[]) => void;
 
   saveAsset: (asset: AssetRef, blob?: Blob) => Promise<void>;
   deleteAsset: (assetId: string) => Promise<void>;
@@ -55,6 +58,7 @@ export const initialProjectState: Omit<
   | 'createFile'
   | 'renameFile'
   | 'deleteFile'
+  | 'restoreDraftFiles'
   | 'saveCharacter'
   | 'deleteCharacter'
   | 'saveAsset'
@@ -363,6 +367,22 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       },
       dirtyFileIds,
       isDirty: true,
+    });
+  },
+
+  restoreDraftFiles: files => {
+    const currentProject = get().project;
+    if (!currentProject) return;
+
+    const copiedFiles = files.map(f => ({ ...f }));
+    set({
+      project: {
+        ...currentProject,
+        files: copiedFiles,
+        updatedAt: Date.now(),
+      },
+      isDirty: true,
+      dirtyFileIds: changedDraftFileIds(currentProject.files, copiedFiles),
     });
   },
 

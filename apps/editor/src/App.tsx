@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import type { ProjectRepository } from './core/contracts/repository';
 import { IndexedDBProjectRepository } from './core/repositories/IndexedDBProjectRepository';
+import { IndexedDBDraftSnapshotRepository } from './core/repositories/IndexedDBDraftSnapshotRepository';
 import { ProjectHubView } from './components/hub/ProjectHubView';
 import { StudioWorkspacePage } from './components/studio/StudioWorkspacePage';
 
@@ -26,6 +27,7 @@ export interface AppProps {
 
 export const App: React.FC<AppProps> = ({ repository: customRepo, initialRoute }) => {
   const repo = useMemo(() => customRepo ?? new IndexedDBProjectRepository(), [customRepo]);
+  const draftRepo = useMemo(() => new IndexedDBDraftSnapshotRepository(), []);
 
   const [currentRoute, setCurrentRoute] = useState<AppRoute>(() => {
     if (initialRoute) {
@@ -74,6 +76,7 @@ export const App: React.FC<AppProps> = ({ repository: customRepo, initialRoute }
         <StudioWorkspacePage
           projectId={currentRoute.projectId}
           repository={repo}
+          draftSnapshotRepository={draftRepo}
           onBackToHub={navigateToHub}
         />
       ) : (

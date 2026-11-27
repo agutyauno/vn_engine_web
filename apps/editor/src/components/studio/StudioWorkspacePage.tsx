@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type { AssetRef, AssetCategory, Project } from '@vn-engine/shared-types';
-import type { ProjectRepository } from '../../core/contracts/repository';
+import type {
+  DraftSnapshot,
+  DraftSnapshotRepository,
+  ProjectRepository,
+} from '../../core/contracts/repository';
 import { ActivityBar, type StudioTab } from './ActivityBar';
 import { FileExplorerPane, generateDefaultScriptName } from './FileExplorerPane';
 import { StudioHeader } from './StudioHeader';
@@ -15,6 +19,7 @@ import { ProjectSettingsModal } from './ProjectSettingsModal';
 import { ExportWizardModal, type ExportTarget } from './ExportWizardModal';
 import { ColumnSplitter } from './ColumnSplitter';
 import { UnsavedChangesModal } from './UnsavedChangesModal';
+import { DraftRecoveryModal } from './DraftRecoveryModal';
 import { ShortcutsHelpModal } from './ShortcutsHelpModal';
 import { useProjectStore } from '../../core/stores/projectStore';
 import { useEditorUIStore } from '../../core/stores/uiStore';
@@ -23,6 +28,7 @@ import { usePreviewStore } from '../../core/stores/livePreviewStore';
 import { useCompilerPipeline } from '../../hooks/useCompilerPipeline';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
+import { useDraftSnapshot } from '../../hooks/useDraftSnapshot';
 import { CompilerService } from '../../core/services/compilerService';
 import { PreviewBridge, buildPreviewUrl } from '../../core/services/previewBridge';
 import { buildHotReloadPayload } from '../../core/services/hotReloadPayload';
@@ -31,11 +37,13 @@ import { buildPublishedGameZip } from '../../core/services/publishedBundle';
 import { loadRuntimeFiles } from '../../core/services/runtimePackage';
 import { buildProjectBackup } from '../../core/services/projectBackup';
 import { requestPersistentStorage } from '../../core/services/storagePersistence';
+import { shouldOfferDraft } from '../../core/services/draftSnapshot';
 import { backupFileName, fileSlug, triggerFileDownload } from '../../core/utils/download';
 
 export interface StudioWorkspacePageProps {
   projectId: string;
   repository: ProjectRepository;
+  draftSnapshotRepository?: DraftSnapshotRepository;
   initialProject?: Project;
   onBackToHub?: () => void;
   onQuickPlay?: () => void;
@@ -49,6 +57,7 @@ let lastLoadedProjectId: string | null = null;
 export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   projectId,
   repository,
+  draftSnapshotRepository,
   initialProject,
   onBackToHub,
   onQuickPlay,
@@ -124,6 +133,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     tag?: string;
     variant?: string;
   } | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<DraftSnapshot | null>(null);
 
   // Pop-out Window Reference
   const popoutWindowRef = useRef<Window | null>(null);
@@ -315,6 +325,10 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
 
   // Native "Leave site?" prompt on close/reload while changes are unsaved
   useUnsavedChangesGuard();
+  useDraftSnapshot(draftSnapshotRepository);
+
+  const draftRepoRef = useRef(draftSnapshotRepository);
+  draftRepoRef.current = draftSnapshotRepository;
 
   // Project id for which persistent storage was already requested in this mount, so a
   // StrictMode double-run of the load effect asks only once per project open.
@@ -327,6 +341,8 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
 
   // Mount & Load Project
   useEffect(() => {
+    setPendingDraft(null);
+
     if (lastLoadedProjectId !== projectId) {
       lastLoadedProjectId = projectId;
       if (useEditorUIStore.getState().activeTab !== null) {
@@ -365,6 +381,21 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
             });
           }
           requestPersistenceOnce(projectId);
+
+          const draftRepo = draftRepoRef.current;
+          if (draftRepo) {
+            void draftRepo
+              .getSnapshot(projectId)
+              .catch(() => null)
+              .then(snapshot => {
+                if (!isMounted || !snapshot) return;
+                if (shouldOfferDraft(loaded, snapshot)) {
+                  setPendingDraft(snapshot);
+                } else {
+                  void draftRepo.deleteSnapshot(projectId).catch(() => {});
+                }
+              });
+          }
         } else {
           setError(`Project not found: ${projectId}`);
         }
@@ -381,6 +412,25 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       isMounted = false;
     };
   }, [projectId, repository, initialProject, requestPersistenceOnce]);
+
+  const handleRestoreDraft = useCallback(() => {
+    if (!pendingDraft) return;
+    const files = pendingDraft.files;
+    useProjectStore.getState().restoreDraftFiles(files);
+    useEditorUIStore.setState({
+      openFileIds: files.map(f => f.id),
+      activeFileId: files[0]?.id ?? null,
+    });
+    setPendingDraft(null);
+  }, [pendingDraft]);
+
+  const handleDiscardDraft = useCallback(() => {
+    const draftRepo = draftRepoRef.current;
+    if (draftRepo) {
+      void draftRepo.deleteSnapshot(projectId).catch(() => {});
+    }
+    setPendingDraft(null);
+  }, [projectId]);
 
   // Safe Navigation Guard
   const handleBackToHub = useCallback(() => {
@@ -1014,6 +1064,14 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         onSaveAndContinue={handleSaveAndContinue}
         onDiscardAndContinue={handleDiscardAndContinue}
         onCancel={handleCancelUnsaved}
+      />
+
+      {/* Emergency Draft Recovery Modal */}
+      <DraftRecoveryModal
+        isOpen={pendingDraft !== null}
+        capturedAt={pendingDraft?.capturedAt ?? 0}
+        onRestore={handleRestoreDraft}
+        onDiscard={handleDiscardDraft}
       />
 
       {/* Shortcuts Help Modal Dialog */}

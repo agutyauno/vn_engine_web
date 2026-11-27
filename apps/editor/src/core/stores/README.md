@@ -7,7 +7,7 @@ Centralized state management stores built with Zustand. Manages active project d
 ## Interface
 
 - `useProjectStore`: Zustand store for project model, files, characters, assets, and dirty state
-- `ProjectStoreState`: State and actions interface for projectStore
+- `ProjectStoreState`: State and actions interface for projectStore (including `restoreDraftFiles`)
 - `useEditorUIStore`: Zustand store for layout panel dimensions, active tabs, and modals
 - `EditorUIStoreState`, `PendingNavigationTarget`: State and actions interface for uiStore (including `previewStartMode` and `setPreviewStartMode`)
 - `useDiagnosticsStore`: Zustand store for compiler, reconciliation, and runtime diagnostics
@@ -21,6 +21,7 @@ Centralized state management stores built with Zustand. Manages active project d
 - `deleteAsset` in `useProjectStore` purges deleted asset references from `project.titleSettings` via `removeAssetFromTitleSettings`, dropping the `titleSettings` property if no roles remain.
 - `updateDisplaySettings` / `updateGameplaySettings` merge the patch over the project's current settings, or over `DEFAULT_PROJECT_DISPLAY_SETTINGS` / `DEFAULT_PROJECT_GAMEPLAY_SETTINGS` (copied) when the project has none.
 - `saveProject` uses snapshot subtraction: only file IDs captured at save start are marked clean upon success, preserving edits made during an in-flight save.
+- `restoreDraftFiles` replaces `project.files` with shallow-copied draft files, bumps `updatedAt`, marks `isDirty: true`, and computes `dirtyFileIds` via `changedDraftFileIds` without scheduling auto-save or calling `ProjectRepository`.
 - Navigation panel and preview panel widths are clamped to composite window bounds (`getMaxCombinedWidth`).
 - Layout dimensions and last selected asset category are persisted to `localStorage`.
 - `previewStartMode` defaults to `'scene'` and is kept in transient store state without reset on dimension changes.
