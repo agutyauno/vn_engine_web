@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS public.projects (
     entry_scene TEXT NULL,
     version INTEGER NOT NULL DEFAULT 1, -- Project metadata version only (ADR-011)
     published_game_id TEXT NULL,
+    game_id TEXT NULL, -- Mã game gắn với save của người chơi; NULL thì dùng id
     variables JSONB DEFAULT '[]'::jsonb,
     display_settings JSONB NULL, -- ProjectDisplaySettings
     gameplay_settings JSONB NULL, -- ProjectGameplaySettings
@@ -197,6 +198,7 @@ ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS display_settings JSONB NULL
 ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS gameplay_settings JSONB NULL;
 ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS editor_settings JSONB NULL;
 ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS title_settings JSONB NULL;
+ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS game_id TEXT NULL;
 
 -- Cột projects.characters đã bỏ khỏi contract (bảng characters gỡ ở refactor Unified Sprite).
 -- Không tự xoá để tránh mất dữ liệu; nếu database cũ còn cột này, người vận hành tự xoá sau khi sao lưu.

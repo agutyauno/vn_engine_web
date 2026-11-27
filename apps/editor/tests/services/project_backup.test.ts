@@ -197,6 +197,7 @@ describe('parseProjectBackup', () => {
     expect(result.project).toEqual({
       ...kept,
       id: 'proj-new',
+      gameId: 'proj-original',
       version: 1,
       ownerId: 'local-author',
       updatedAt: 9000,
@@ -365,5 +366,45 @@ describe('TC-13: a backup that could not be imported is never produced', () => {
     await expect(build(sampleProject(), { ...BACKUP_LIMITS, ...override })).rejects.toThrow(
       /could not be restored.*too large|too many/i,
     );
+  });
+});
+
+describe('TASK-GAME-ID: game id in backups', () => {
+  const restoredGameId = async (data: Uint8Array) => {
+    const result = await parse(data);
+    expect(result.ok).toBe(true);
+    return result.ok ? result.project.gameId : undefined;
+  };
+
+  it('TC-04: keeps the game id stored in the backup', async () => {
+    const zip = (await buildSample({ ...sampleProject(), gameId: 'game-abc_123' })).zip;
+    expect(await restoredGameId(zip)).toBe('game-abc_123');
+  });
+
+  it('TC-04: derives it from the old project id and keeps it across a second round trip', async () => {
+    const first = await parse((await buildSample()).zip);
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    expect(first.project.gameId).toBe('proj-original');
+
+    const again = await buildProjectBackup({
+      project: first.project,
+      getAssetBlob: async id => first.blobs.get(id) ?? null,
+    });
+    expect(await restoredGameId(again.zip)).toBe('proj-original');
+  });
+
+  it.each(['', 'has space', '../up', 'x'.repeat(65), 42])(
+    'TC-05: rejects the game id %j',
+    async gameId => {
+      await expectError(await tamperProject(p => (p.gameId = gameId)), 'invalid_project');
+    },
+  );
+
+  it('TC-05: ignores an old project id that cannot be a game id', async () => {
+    expect(await restoredGameId(await tamperProject(p => (p.id = 'not a valid id')))).toBe(
+      undefined,
+    );
+    expect(await restoredGameId(await tamperProject(p => delete p.id))).toBe(undefined);
   });
 });

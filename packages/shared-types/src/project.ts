@@ -50,6 +50,11 @@ export interface ProjectMetadata {
   editorSettings?: ProjectEditorSettings;
   publishedGameId?: string; // Lưu game-id trên Cloudflare R2 khi publish (TAD 7.1, ADR-019)
   titleSettings?: ProjectTitleSettings; // optional nên project cũ không cần migrate
+  /**
+   * Mã game mà save của người chơi gắn vào; giữ nguyên khi nhân bản và khôi phục sao lưu.
+   * Không có thì dùng `id` (TASK-GAME-ID).
+   */
+  gameId?: string;
 }
 
 export interface Project extends ProjectMetadata {

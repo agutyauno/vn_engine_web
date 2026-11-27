@@ -38,6 +38,7 @@ const PROJECT_COLUMNS: Record<keyof ProjectMetadata | keyof Pick<Project, 'varia
   gameplaySettings: 'gameplay_settings',
   editorSettings: 'editor_settings',
   publishedGameId: 'published_game_id',
+  gameId: 'game_id',
   titleSettings: 'title_settings',
   variables: 'variables',
 };
@@ -118,6 +119,7 @@ describe('TASK-DB-SYNC: db/schema.sql matches shared-types contracts', () => {
       'gameplay_settings',
       'editor_settings',
       'title_settings',
+      'game_id',
     ];
     expect(migratedColumns('assets').sort()).toEqual([...newAssetColumns].sort());
     expect(migratedColumns('projects').sort()).toEqual([...newProjectColumns].sort());

@@ -6,6 +6,7 @@ import type {
   StorageEstimate,
   AssetBlobRecord,
 } from '../contracts/repository';
+import { resolveGameId } from '../utils/gameId';
 
 const DEFAULT_DB_NAME = 'vn_engine_studio_db';
 const DB_VERSION = 2;
@@ -342,6 +343,8 @@ export class IndexedDBProjectRepository implements ProjectRepository {
     const clonedProject: Project = {
       ...original,
       id: newId,
+      // Bản sao vẫn là cùng một game: giữ mã để save của người chơi tiếp tục dùng được
+      gameId: resolveGameId(original),
       title: newTitle,
       updatedAt: now,
       version: 1,

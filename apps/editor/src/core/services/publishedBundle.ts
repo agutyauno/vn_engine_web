@@ -9,6 +9,7 @@ import {
   isReservedPackagePath,
   type PackageLimitWarning,
 } from './runtimePackage';
+import { resolveGameId } from '../utils/gameId';
 
 export { GAME_ASSETS_DIR };
 
@@ -190,7 +191,7 @@ export async function buildPublishedGameZip({
 
   const bundle: PublishedGameBundle = {
     formatVersion: PUBLISHED_BUNDLE_FORMAT_VERSION,
-    projectId: project.id,
+    projectId: resolveGameId(project),
     title: project.title,
     program,
     assets: bundleAssets,

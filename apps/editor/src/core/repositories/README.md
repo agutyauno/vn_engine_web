@@ -25,6 +25,7 @@ Data access and persistence implementations for TaleForge Studio. Provides the c
 
 - Database version 2 contains two object stores: `projects` (keyPath: `id`) and `project_asset_blobs` (keyPath: `[projectId, assetId]`). Two projects may use the same asset id without sharing a file.
 - Upgrading from version 1 (global `asset_blobs` keyed by asset id) copies each file to every project that references it, drops unreferenced files and deletes the old store. A connection closes itself on `versionchange`; a blocked upgrade rejects with a message asking to close other tabs.
+- A duplicate keeps the game id of its source, so both count as the same game for player saves.
 - `duplicateProject` copies the files of the source project and `deleteProject` removes only that project's files, each in the same transaction as the project record.
 - Project updates automatically refresh `updatedAt` with the current millisecond timestamp.
 - Projects are listed sorted by `updatedAt` descending.
