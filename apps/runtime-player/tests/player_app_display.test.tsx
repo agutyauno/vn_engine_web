@@ -12,7 +12,7 @@
 // ============================================================================
 
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/preact';
 import type { PlayerViewState, PlayerUIActions } from '../src/core/contracts';
@@ -245,10 +245,7 @@ describe('TASK-APPLY-SETTINGS Pha 3b: UI scales with the stage (short side = 108
   });
 
   it('TC-29: .dialogue-group width is capped by the stage, not a fixed 1520px', () => {
-    const css = readFileSync(
-      fileURLToPath(new URL('../src/wireframe.css', import.meta.url)),
-      'utf-8',
-    );
+    const css = readFileSync(resolve(__dirname, '../src/wireframe.css'), 'utf-8');
     const block = /\.dialogue-group\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
 
     expect(block).not.toMatch(/(^|[\s;])width:\s*1520px/);
