@@ -1,12 +1,8 @@
 import React from 'react';
 import { TrashIcon, TerminalIcon } from '../common/Icons';
+import type { ConsoleLogEntry } from '../../core/stores/livePreviewStore';
 
-export interface ConsoleLogEntry {
-  id?: string;
-  timestamp: number;
-  level: 'info' | 'warn' | 'error' | 'debug';
-  message: string;
-}
+export type { ConsoleLogEntry };
 
 export interface ConsoleLogStreamProps {
   logs: ConsoleLogEntry[];

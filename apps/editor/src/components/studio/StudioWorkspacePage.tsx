@@ -13,8 +13,10 @@ import { CreateAssetModal } from './CreateAssetModal';
 import { calculateVariableInsertion } from '../../core/services/quickFixService';
 import { EditorTabBar } from './EditorTabBar';
 import { MonacoEditorContainer, type MonacoEditorHandle } from './MonacoEditorContainer';
-import { DockDrawer } from './DockDrawer';
+import { DockDrawer, type DrawerTab } from './DockDrawer';
 import { DockProblemsTable, type DiagnosticItem } from './DockProblemsTable';
+import { RuntimeCheatInjector } from './RuntimeCheatInjector';
+import { ConsoleLogStream } from './ConsoleLogStream';
 import { ProjectSettingsModal } from './ProjectSettingsModal';
 import { ExportWizardModal, type ExportTarget } from './ExportWizardModal';
 import { ColumnSplitter } from './ColumnSplitter';
@@ -51,6 +53,21 @@ export interface StudioWorkspacePageProps {
   onOpenSettings?: () => void;
   onExport?: () => void;
 }
+
+interface StudioWatchPanelProps {
+  onInjectVariable: (name: string, value: unknown) => void;
+}
+
+const StudioWatchPanel: React.FC<StudioWatchPanelProps> = ({ onInjectVariable }) => {
+  const watchedVariables = usePreviewStore(s => s.watchedVariables);
+  return <RuntimeCheatInjector variables={watchedVariables} onInjectVariable={onInjectVariable} />;
+};
+
+const StudioConsolePanel: React.FC = () => {
+  const consoleLogs = usePreviewStore(s => s.consoleLogs);
+  const clearConsoleLogs = usePreviewStore(s => s.clearConsoleLogs);
+  return <ConsoleLogStream logs={consoleLogs} onClearLogs={clearConsoleLogs} />;
+};
 
 let lastLoadedProjectId: string | null = null;
 
@@ -134,6 +151,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     variant?: string;
   } | null>(null);
   const [pendingDraft, setPendingDraft] = useState<DraftSnapshot | null>(null);
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>('problems');
 
   // Pop-out Window Reference
   const popoutWindowRef = useRef<Window | null>(null);
@@ -185,6 +203,15 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       previewBridge.dispose();
     };
   }, [compilerService, previewBridge]);
+
+  useEffect(() => {
+    usePreviewStore.getState().resetPreviewSession();
+  }, [projectId]);
+
+  const handleInjectVariable = useCallback(
+    (name: string, value: unknown) => previewBridge.sendVariable(name, value),
+    [previewBridge],
+  );
 
   // Mount compiler pipeline
   useCompilerPipeline({
@@ -994,20 +1021,27 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
               onReset={() => setDrawerHeight(200)}
             />
 
-            {/* Bottom Diagnostics Problems Drawer */}
+            {/* Bottom Diagnostics & Devtools Drawer */}
             <DockDrawer
               isOpen={isDrawerOpen}
-              activeTab="problems"
+              activeTab={drawerTab}
               errorCount={errorCount}
               warningCount={warningCount}
               height={drawerHeight}
               onToggleDrawer={toggleDrawer}
+              onSelectTab={setDrawerTab}
             >
-              <DockProblemsTable
-                diagnostics={allDiagnostics}
-                onDiagnosticClick={handleDiagnosticClick}
-                onQuickFix={handleQuickFix}
-              />
+              {drawerTab === 'problems' && (
+                <DockProblemsTable
+                  diagnostics={allDiagnostics}
+                  onDiagnosticClick={handleDiagnosticClick}
+                  onQuickFix={handleQuickFix}
+                />
+              )}
+              {drawerTab === 'cheats' && (
+                <StudioWatchPanel onInjectVariable={handleInjectVariable} />
+              )}
+              {drawerTab === 'console' && <StudioConsolePanel />}
             </DockDrawer>
           </div>
         </main>

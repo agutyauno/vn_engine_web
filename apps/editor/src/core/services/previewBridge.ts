@@ -1,5 +1,5 @@
 import type { EngineDiagnostic } from '@vn-engine/shared-types';
-import type { HotReloadPayload } from '../stores/livePreviewStore';
+import type { ConsoleLogLevel, HotReloadPayload } from '../stores/livePreviewStore';
 import { usePreviewStore } from '../stores/livePreviewStore';
 import { useDiagnosticsStore } from '../stores/diagnosticsStore';
 import type { ProjectRepository } from '../contracts/repository';
@@ -89,6 +89,12 @@ export function buildPreviewUrl(
   return `${cleanBase}/?${params.toString()}`;
 }
 
+function mapDiagnosticSeverityToLogLevel(severity: unknown): ConsoleLogLevel {
+  if (severity === 'error') return 'error';
+  if (severity === 'warning') return 'warn';
+  return 'info';
+}
+
 export class PreviewBridge {
   private options: PreviewBridgeOptions;
   private messageListener: ((event: MessageEvent) => void) | null = null;
@@ -118,8 +124,10 @@ export class PreviewBridge {
 
     const timeoutMs = this.options.watchdogTimeoutMs ?? 3000;
     this.watchdogTimer = setTimeout(() => {
-      if (usePreviewStore.getState().connectionStatus !== 'connected') {
-        usePreviewStore.getState().setConnectionStatus('disconnected');
+      const store = usePreviewStore.getState();
+      if (store.connectionStatus !== 'connected') {
+        store.setConnectionStatus('disconnected');
+        store.appendConsoleLog('warn', `Player did not respond within ${timeoutMs} ms`);
       }
       this.watchdogTimer = null;
     }, timeoutMs);
@@ -143,7 +151,8 @@ export class PreviewBridge {
   }
 
   public sendVariable(name: string, value: unknown): void {
-    const isConnected = usePreviewStore.getState().connectionStatus === 'connected';
+    const previewStore = usePreviewStore.getState();
+    const isConnected = previewStore.connectionStatus === 'connected';
     const target = this.options.targetWindow();
 
     if (isConnected && target) {
@@ -155,8 +164,13 @@ export class PreviewBridge {
         },
         this.options.previewOrigin,
       );
+      previewStore.appendConsoleLog('info', `Set variable ${name} = ${JSON.stringify(value)}`);
     } else {
-      usePreviewStore.getState().setVariableOverride(name, value);
+      previewStore.setVariableOverride(name, value);
+      previewStore.appendConsoleLog(
+        'info',
+        `Queued variable ${name} = ${JSON.stringify(value)} (player not connected)`,
+      );
     }
   }
 
@@ -186,7 +200,12 @@ export class PreviewBridge {
         }
 
         const previewStore = usePreviewStore.getState();
+        // Đọc trạng thái trước khi cập nhật để tránh log lặp khi PLAYER_READY đến nhiều lần
+        const wasConnected = previewStore.connectionStatus === 'connected';
         previewStore.setConnectionStatus('connected');
+        if (!wasConnected) {
+          previewStore.appendConsoleLog('info', 'Player connected');
+        }
 
         // 1. Flush pendingProgram or fallback to getProgramPayload
         const programToSend =
@@ -206,8 +225,8 @@ export class PreviewBridge {
         const overrides = previewStore.pendingVariableOverrides;
         const entries = Object.entries(overrides);
         if (entries.length > 0) {
-          for (const [name, value] of entries) {
-            if (target) {
+          if (target) {
+            for (const [name, value] of entries) {
               target.postMessage(
                 {
                   type: 'SET_VM_VARIABLE',
@@ -217,6 +236,7 @@ export class PreviewBridge {
                 this.options.previewOrigin,
               );
             }
+            previewStore.appendConsoleLog('info', `Applied ${entries.length} queued variable(s)`);
           }
           previewStore.clearVariableOverrides();
         }
@@ -299,7 +319,10 @@ export class PreviewBridge {
 
       case 'ENGINE_DIAGNOSTIC': {
         if (data.diagnostic && typeof data.diagnostic === 'object') {
-          useDiagnosticsStore.getState().addRuntimeDiagnostic(data.diagnostic as EngineDiagnostic);
+          const diag = data.diagnostic as EngineDiagnostic;
+          useDiagnosticsStore.getState().addRuntimeDiagnostic(diag);
+          const level = mapDiagnosticSeverityToLogLevel(diag.severity);
+          usePreviewStore.getState().appendConsoleLog(level, `${diag.category}: ${diag.message}`);
         }
         break;
       }

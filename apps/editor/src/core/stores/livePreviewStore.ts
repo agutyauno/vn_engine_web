@@ -25,12 +25,26 @@ export interface HotReloadPayload {
   gameplaySettings?: ProjectGameplaySettings;
 }
 
+export type ConsoleLogLevel = 'info' | 'warn' | 'error' | 'debug';
+
+export interface ConsoleLogEntry {
+  id?: string;
+  timestamp: number;
+  level: ConsoleLogLevel;
+  message: string;
+}
+
+export const MAX_CONSOLE_LOGS = 500;
+
+let consoleLogSeq = 0;
+
 export interface LivePreviewStoreState {
   isPlaying: boolean;
   connectionStatus: 'standby' | 'connected' | 'disconnected';
   pendingProgram: HotReloadPayload | null;
   pendingVariableOverrides: Record<string, unknown>;
   watchedVariables: Record<string, unknown>;
+  consoleLogs: ConsoleLogEntry[];
 
   setIsPlaying: (isPlaying: boolean) => void;
   togglePlay: () => void;
@@ -40,6 +54,11 @@ export interface LivePreviewStoreState {
   setVariableOverride: (name: string, value: unknown) => void;
   clearVariableOverrides: () => void;
   syncVariables: (vars: Record<string, unknown>) => void;
+  /** Thêm một dòng log (id, timestamp tự sinh); giữ tối đa MAX_CONSOLE_LOGS dòng mới nhất. */
+  appendConsoleLog: (level: ConsoleLogLevel, message: string) => void;
+  clearConsoleLogs: () => void;
+  /** Đưa toàn bộ state về initialPreviewState (AC-10). */
+  resetPreviewSession: () => void;
 }
 
 export const initialPreviewState: Omit<
@@ -52,12 +71,16 @@ export const initialPreviewState: Omit<
   | 'setVariableOverride'
   | 'clearVariableOverrides'
   | 'syncVariables'
+  | 'appendConsoleLog'
+  | 'clearConsoleLogs'
+  | 'resetPreviewSession'
 > = {
   isPlaying: false,
   connectionStatus: 'standby',
   pendingProgram: null,
   pendingVariableOverrides: {},
   watchedVariables: {},
+  consoleLogs: [],
 };
 
 export const usePreviewStore = create<LivePreviewStoreState>(set => ({
@@ -84,4 +107,30 @@ export const usePreviewStore = create<LivePreviewStoreState>(set => ({
   clearVariableOverrides: () => set({ pendingVariableOverrides: {} }),
 
   syncVariables: vars => set({ watchedVariables: vars }),
+
+  appendConsoleLog: (level, message) =>
+    set(state => {
+      const timestamp = Date.now();
+      const entry: ConsoleLogEntry = {
+        id: `log-${timestamp}-${++consoleLogSeq}`,
+        timestamp,
+        level,
+        message,
+      };
+      const next = [...state.consoleLogs, entry];
+      return {
+        consoleLogs:
+          next.length > MAX_CONSOLE_LOGS ? next.slice(next.length - MAX_CONSOLE_LOGS) : next,
+      };
+    }),
+
+  clearConsoleLogs: () => set({ consoleLogs: [] }),
+
+  resetPreviewSession: () =>
+    set({
+      ...initialPreviewState,
+      pendingVariableOverrides: {},
+      watchedVariables: {},
+      consoleLogs: [],
+    }),
 }));

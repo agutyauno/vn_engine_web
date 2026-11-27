@@ -1,5 +1,11 @@
 import React, { useEffect } from 'react';
-import { AlertCircleIcon, ChevronDownIcon, ChevronUpIcon } from '../common/Icons';
+import {
+  AlertCircleIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  SlidersIcon,
+  TerminalIcon,
+} from '../common/Icons';
 
 export type DrawerTab = 'problems' | 'cheats' | 'console';
 
@@ -16,6 +22,7 @@ export interface DockDrawerProps {
 
 export const DockDrawer: React.FC<DockDrawerProps> = ({
   isOpen,
+  activeTab = 'problems',
   errorCount,
   warningCount = 0,
   height = 180,
@@ -38,6 +45,18 @@ export const DockDrawer: React.FC<DockDrawerProps> = ({
 
   const effectiveHeight = isOpen ? `${height}px` : '30px';
 
+  const handleTabClick = (tab: DrawerTab) => {
+    if (!isOpen) onToggleDrawer();
+    onSelectTab?.(tab);
+  };
+
+  const tabClassName = (tab: DrawerTab) =>
+    `flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium transition rounded-t ${
+      activeTab === tab
+        ? 'bg-neutral-900 text-white border-b-2 border-amber-500'
+        : 'text-neutral-400 hover:text-white border-b-2 border-transparent'
+    }`;
+
   return (
     <div
       data-testid="dock-drawer"
@@ -46,16 +65,15 @@ export const DockDrawer: React.FC<DockDrawerProps> = ({
     >
       {/* Drawer Header Bar */}
       <div className="flex h-[30px] items-center justify-between border-b border-neutral-800 px-3 bg-neutral-950">
-        <div className="flex items-center gap-1">
+        <div role="tablist" className="flex items-center gap-1">
           {/* Problems Tab */}
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'problems'}
             data-testid="tab-drawer-problems"
-            onClick={() => {
-              if (!isOpen) onToggleDrawer();
-              onSelectTab?.('problems');
-            }}
-            className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium transition rounded-t bg-neutral-900 text-white border-b-2 border-amber-500"
+            onClick={() => handleTabClick('problems')}
+            className={tabClassName('problems')}
           >
             <AlertCircleIcon
               size={12}
@@ -78,6 +96,32 @@ export const DockDrawer: React.FC<DockDrawerProps> = ({
                 {warningCount}
               </span>
             )}
+          </button>
+
+          {/* Watch Tab */}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'cheats'}
+            data-testid="tab-drawer-cheats"
+            onClick={() => handleTabClick('cheats')}
+            className={tabClassName('cheats')}
+          >
+            <SlidersIcon size={12} />
+            <span>Watch</span>
+          </button>
+
+          {/* Console Tab */}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'console'}
+            data-testid="tab-drawer-console"
+            onClick={() => handleTabClick('console')}
+            className={tabClassName('console')}
+          >
+            <TerminalIcon size={12} />
+            <span>Console</span>
           </button>
         </div>
 
