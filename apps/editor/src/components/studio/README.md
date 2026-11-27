@@ -7,7 +7,7 @@ Core visual novel authoring studio workspace. Integrates the 3-column director w
 ## Interface
 
 - `StudioWorkspacePage`: Top-level director workspace page coordinating stores and modals
-- `StudioWorkspacePageProps`: Props interface (`projectId`, `repository`, `initialProject`, `onBackToHub`, `onQuickPlay`, `onOpenSettings`, `onExport`)
+- `StudioWorkspacePageProps`: Props interface (`projectId`, `repository`, `draftSnapshotRepository`, `initialProject`, `onBackToHub`, `onQuickPlay`, `onOpenSettings`, `onExport`)
 - `ActivityBar`: Leftmost icon navigation bar (`ActivityBarProps`, `StudioTab`)
 - `FileExplorerPane`: VNS file explorer pane (`FileExplorerPaneProps`, `cleanChapterName`, `normalizeScriptName`, `validateFileName`, `generateDefaultScriptName`)
 - `StudioHeader`: Top header with title editing, save status indicator, and quick actions (`StudioHeaderProps`, preview start mode toggle)
@@ -23,6 +23,7 @@ Core visual novel authoring studio workspace. Integrates the 3-column director w
 - `ExportWizardModal`: Release packaging modal for Web and backup formats (`ExportWizardModalProps`, `ExportTarget = 'web' | 'backup'`, supporting `errorMessage` alert, `noticeMessage` (`role="status"`, `data-testid="export-notice"`, one notice per line) and `isExporting` pending state)
 - `ColumnSplitter`: Resizable drag handle splitter for workspace panels (`ColumnSplitterProps`)
 - `UnsavedChangesModal`: Navigation guard modal preventing data loss (`UnsavedChangesModalProps`)
+- `DraftRecoveryModal`: Recovery prompt modal for restoring or discarding an emergency script draft (`DraftRecoveryModalProps`)
 - `ShortcutsHelpModal`: Keyboard shortcuts modal (`ShortcutsHelpModalProps`)
 - `AssetSelectorModal`: Reusable modal for browsing and selecting assets (`AssetSelectorModalProps`)
 - `AssetPickerField`: Form field for selecting and clearing an asset with thumbnail preview and missing-state fallback (`AssetPickerFieldProps`)
@@ -37,6 +38,7 @@ Core visual novel authoring studio workspace. Integrates the 3-column director w
 - Assets referenced in `titleSettings` display a non-blocking warning (`safe-delete-title-warning`) indicating removal from title screen roles upon deletion.
 - Navigation away from dirty workspace triggers unsaved changes modal guard.
 - While `StudioWorkspacePage` is mounted, closing or reloading the tab with `isDirty` or `isSaving` shows the browser's "Leave site?" prompt (`useUnsavedChangesGuard`).
+- When `draftSnapshotRepository` is provided, `StudioWorkspacePage` debounces emergency script drafts in Manual Save mode (`useDraftSnapshot`), checks for a newer differing draft after loading from `repository`, surfaces `DraftRecoveryModal`, and deletes stale or discarded drafts.
 - `StudioWorkspacePage` calls `requestPersistentStorage()` exactly once per project open, after the project loads (from `initialProject` or `repository.getProject`); never when loading fails or the project is not found. A ref keyed by `projectId` keeps a StrictMode double effect from asking twice. The result is ignored here; the Hub shows the status.
 - `AssetSelectorModal` filters assets strictly by type (`accept`) and performs case-insensitive name filtering.
 - `AssetPickerField` displays 'Missing asset' when referencing a deleted or nonexistent asset ID.
