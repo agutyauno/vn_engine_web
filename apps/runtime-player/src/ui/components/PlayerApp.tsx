@@ -17,11 +17,30 @@ interface StageScale {
   y: number;
 }
 
+/** HUD được thiết kế cho cạnh ngắn 1080px (sân khấu 1920×1080). */
+const UI_REFERENCE_SHORT_SIDE = 1080;
+
+/**
+ * Kích thước logic của sân khấu HTML: giữ tỷ lệ dự án nhưng cạnh ngắn luôn là 1080,
+ * để HUD dùng px cố định co giãn đều theo độ phân giải (TASK-APPLY-SETTINGS AC-14).
+ * Renderer vẫn vẽ ở độ phân giải thật.
+ */
+function toLogicalStageSize(width: number, height: number): { width: number; height: number } {
+  const shortSide = Math.min(width, height);
+  if (shortSide <= 0) return { width, height };
+  const factor = UI_REFERENCE_SHORT_SIDE / shortSide;
+  return { width: Math.round(width * factor), height: Math.round(height * factor) };
+}
+
 export function PlayerApp(): JSX.Element {
   const state = usePlayerState();
   const containerRef = useRef<HTMLDivElement>(null);
   const display = state.display ?? DEFAULT_PLAYER_DISPLAY;
-  const { width: stageWidth, height: stageHeight, lockAspectRatio } = display;
+  const { lockAspectRatio } = display;
+  const { width: stageWidth, height: stageHeight } = toLogicalStageSize(
+    display.width,
+    display.height,
+  );
   const [scale, setScale] = useState<StageScale>({ x: 1, y: 1 });
 
   useEffect(() => {
