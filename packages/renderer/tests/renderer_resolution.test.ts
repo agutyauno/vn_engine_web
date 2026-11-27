@@ -7,8 +7,7 @@
 // một renderer giả chỉ có resize() để quan sát lời gọi.
 // ============================================================================
 
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import type { Application } from 'pixi.js';
+import { describe, it, expect, vi, afterEach, type MockInstance } from 'vitest';
 import { GameRenderer } from '../src/renderer';
 
 interface FakePixiRenderer {
@@ -18,10 +17,10 @@ interface FakePixiRenderer {
 /** Stub app.init: không tạo WebGL, gắn renderer giả và ghi lại options init. */
 function stubAppInit(renderer: GameRenderer): {
   fakeRenderer: FakePixiRenderer;
-  initSpy: ReturnType<typeof vi.spyOn>;
+  initSpy: MockInstance<GameRenderer['app']['init']>;
 } {
   const fakeRenderer: FakePixiRenderer = { resize: vi.fn() };
-  const app = renderer.app as unknown as Application & { renderer: unknown };
+  const app = renderer.app as unknown as { renderer: unknown };
   const initSpy = vi.spyOn(renderer.app, 'init').mockImplementation(async () => {
     app.renderer = fakeRenderer;
   });
