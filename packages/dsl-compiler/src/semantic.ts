@@ -382,6 +382,16 @@ export function validateSemantics(
             targetId: va.variable,
           });
         }
+      } else if (stmt.type === 'InputStatement') {
+        if (!globals.has(stmt.variable) && !sceneLocals.has(stmt.variable)) {
+          errors.push({
+            code: VNS_ERROR_CODES.ERR_SEMANTIC_UNDEFINED_VAR,
+            message: `Variable '${stmt.variable}' must be declared before input in scene '${sceneName}'. Please use 'define ${stmt.variable} = ...' first.`,
+            loc: stmt.loc,
+            targetId: stmt.variable,
+          });
+        }
+        checkInterpolatedVariables(stmt.prompt, globals, sceneLocals, sceneName, stmt.loc, errors);
       } else if (stmt.type === 'IfStatement') {
         const ifStmt = stmt as IfStatement;
         validateExpressionAST(

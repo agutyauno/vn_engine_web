@@ -17,16 +17,17 @@ Multi-stage DSL compilation pipeline converting high-level Visual Novel Script (
 - `runMergePass(ast)`: Stage 0 pass resolving local sub-scenes (`.sub`) into flat canonical scenes and inheriting UI screens
 - `resolveLocalSceneName(parentScene, localName)`: Helper resolving local dot-prefixed scene names
 - `validateSceneStructure(ast)`: Semantic check enforcing 1-level sub-scene nesting (ADR-015)
-- `validateSemantics(ast, options)`: Semantic validator checking variables, transitions, easings, audio assets, and dangling goto/call targets
-- `CodeGenerator`, `generateBytecode(ast, characters)`: Stage 5 emitter producing linear `Instruction[]` IR
+- `validateSemantics(ast, options)`: Semantic validator checking declared variables (including `input` targets and `{var}` prompt interpolation), transitions, easings, audio assets, and dangling goto/call targets
+- `CodeGenerator`, `generateBytecode(ast, characters)`: Stage 5 emitter producing linear `Instruction[]` IR (including `INPUT` emitted from `input` statements)
 - `formatLexerError`, `formatParserError`, `cleanMessage`, `VNS_ERROR_CODES`: User-friendly diagnostic formatter producing structured errors
-- `formatVns(source, options)`: Automated code formatter for `.vns` scripts preserving indentation and trailing comments
+- `formatVns(source, options)`: Automated code formatter for `.vns` scripts normalizing statement spacing (including `input <var> "<prompt>" [default: "<val>"]`) while preserving indentation, string contents, and trailing comments
 
 ## Invariants
 
 - Pure computation: No DOM or browser API dependencies. Runs identically in Node.js, Web Worker, or main thread.
 - Zero-Trust expressions: Expressions are parsed strictly into safe AST (`Literal`, `Identifier`, `BinaryExpression`, `UnaryExpression`, `CallExpression`); no `eval` or dynamic code execution.
 - Sub-scene nesting limit: Local sub-scenes (`.name`) are strictly limited to at most 1 level of nesting inside top-level global scenes (ADR-015).
+- `input` statement contract: Requires a pre-declared target variable (global or scene-local, validated by `validateSemantics`) and emits `INPUT` with resolved `scope` (`global` | `local`), raw `{var}` prompt for runtime interpolation, and optional literal `defaultValue`.
 - Strict dependency: Only depends on `@vn-engine/shared-types`, `chevrotain`, and `jsep`.
 
 ## Side Effects

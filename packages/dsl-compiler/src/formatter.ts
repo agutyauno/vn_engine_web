@@ -354,6 +354,20 @@ function formatStatement(trimmedCode: string): string {
   if (trimmedCode === 'pause') return 'pause';
   if (trimmedCode === '}') return '}';
 
+  // 10b. Input statement: input <var> "<prompt>" [default: "<val>"]
+  const inputMatch = trimmedCode.match(
+    /^input\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+((?!""")"(?:[^"\\]|\\.)*")(?:\s+default\s*:\s*((?!""")"(?:[^"\\]|\\.)*"))?$/,
+  );
+  if (inputMatch && inputMatch[1] && inputMatch[2]) {
+    const variable = inputMatch[1];
+    const prompt = inputMatch[2];
+    const defaultVal = inputMatch[3];
+    if (defaultVal !== undefined) {
+      return `input ${variable} ${prompt} default: ${defaultVal}`;
+    }
+    return `input ${variable} ${prompt}`;
+  }
+
   // 11. Visual & Audio Media statements
   // Hide
   const hideMatch = trimmedCode.match(/^hide\s+([a-zA-Z0-9_]+)$/);
