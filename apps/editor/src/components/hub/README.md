@@ -23,6 +23,8 @@ Project Hub subsystem for TaleForge Studio. Serves as the landing view for manag
 
 - Import (`btn-import-project`, `input-import-project`) always creates a new project and never changes an existing one; invalid files show an English message in `role="alert"`, warnings and success in `role="status"`.
 - The card action `onExportZip` is labelled "Back up project" and downloads `<slug>_backup.zip`.
+- The quota badge (`hub-quota-badge`) contains `hub-persistence-status` (`data-persistence="persisted" | "denied"`, text `Persistent storage: on` / `Persistent storage: off`, with an explanatory `title`; the off title recommends regular ZIP backups). It is not rendered when the status is `'unsupported'`.
+- The Hub only reads the persistence status (`getPersistentStorageStatus`) in parallel with `getStorageUsage()` and never calls `persist()`; that read never throws, so it cannot break the project list.
 - Project deletion requires typing the exact project title before confirmation is enabled.
 - Project name must be between 1 and 60 characters and non-empty.
 - Custom canvas resolutions must enforce minimum dimensions (320x240) and maximum limits (3840x2160).
@@ -31,6 +33,7 @@ Project Hub subsystem for TaleForge Studio. Serves as the landing view for manag
 
 - Asynchronously queries and mutates projects and storage usage via `ProjectRepository` (IndexedDB).
 - Interacts with browser storage quota API via `repository.getStorageUsage()`.
+- Reads `navigator.storage.persisted()` on every project list load.
 
 ## Verification
 

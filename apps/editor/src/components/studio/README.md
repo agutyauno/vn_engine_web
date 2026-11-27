@@ -36,6 +36,8 @@ Core visual novel authoring studio workspace. Integrates the 3-column director w
 - Assets referenced in script AST cannot be deleted without confirmation bypass or removing references.
 - Assets referenced in `titleSettings` display a non-blocking warning (`safe-delete-title-warning`) indicating removal from title screen roles upon deletion.
 - Navigation away from dirty workspace triggers unsaved changes modal guard.
+- While `StudioWorkspacePage` is mounted, closing or reloading the tab with `isDirty` or `isSaving` shows the browser's "Leave site?" prompt (`useUnsavedChangesGuard`).
+- `StudioWorkspacePage` calls `requestPersistentStorage()` exactly once per project open, after the project loads (from `initialProject` or `repository.getProject`); never when loading fails or the project is not found. A ref keyed by `projectId` keeps a StrictMode double effect from asking twice. The result is ignored here; the Hub shows the status.
 - `AssetSelectorModal` filters assets strictly by type (`accept`) and performs case-insensitive name filtering.
 - `AssetPickerField` displays 'Missing asset' when referencing a deleted or nonexistent asset ID.
 - `ProjectSettingsModal` Branding tab edits `titleSettings` (logo, background, BGM) and omits the property entirely if all entries are cleared.
@@ -50,6 +52,8 @@ Core visual novel authoring studio workspace. Integrates the 3-column director w
 - Posts messages (`postMessage`) to the pop-out preview window via `PreviewBridge`.
 - Reads and writes to `localStorage` for layout panel dimensions and selected asset category.
 - Asynchronously loads and persists project state through `ProjectRepository`.
+- Adds a `beforeunload` listener on `window` while mounted.
+- May call `navigator.storage.persist()` (browser permission prompt) after a project loads.
 
 ## Verification
 
