@@ -35,11 +35,13 @@ const PROGRAM: Instruction[] = [
 
 const STORAGE_OPTIONS = { projectId: 'p1' } as const;
 
+// TASK-APPLY-SETTINGS AC-09: state.settings có thêm unmetChoiceDisplay (mặc định 'disabled').
 const DEFAULT_VIEW_SETTINGS: PlayerViewState['settings'] = {
   textSpeed: 40,
   autoDelayMs: 1500,
   fontSize: 'medium',
   boxOpacity: 0.85,
+  unmetChoiceDisplay: 'disabled',
 };
 
 const STORED: PlayerSettingsData = {
@@ -187,6 +189,7 @@ describe('VNRuntimeKernel settings (TASK-player-settings-modal S2)', () => {
         autoDelayMs: 3000,
         fontSize: 'large',
         boxOpacity: 0.7,
+        unmetChoiceDisplay: 'disabled',
       });
       expect(state.audio.masterVolume).toBe(0.5);
       expect(state.audio.isMuted).toBe(true);
@@ -349,7 +352,9 @@ describe('VNRuntimeKernel settings (TASK-player-settings-modal S2)', () => {
   // §3.5.2 restoreDefaultSettings, §2.2.1 goal 3
   // --------------------------------------------------------------------------
   describe('restoreDefaultSettings', () => {
-    it('returns state, adapter and storage to DEFAULT_PLAYER_SETTINGS, leaving ambience untouched', () => {
+    // TASK-APPLY-SETTINGS AC-08: không persist mặc định nữa mà xoá overrides
+    // (không có dự án thì giá trị hiệu lực là DEFAULT_PLAYER_SETTINGS).
+    it('returns state and adapter to DEFAULT_PLAYER_SETTINGS, clears stored overrides, leaving ambience untouched', () => {
       const storage = newStorage();
       const { kernel, audio } = newKernel(storage);
 
@@ -389,6 +394,8 @@ describe('VNRuntimeKernel settings (TASK-player-settings-modal S2)', () => {
 
       storage.flushSettings();
       expect(readPersisted()).toEqual(DEFAULT_PLAYER_SETTINGS);
+      expect(newStorage().getSettingsOverrides()).toStrictEqual({});
+      expect(localStorage.getItem('vn_engine_player_p1_settings') ?? '{}').toBe('{}');
     });
   });
 
@@ -419,6 +426,7 @@ describe('VNRuntimeKernel settings (TASK-player-settings-modal S2)', () => {
         autoDelayMs: 2500,
         fontSize: 'small',
         boxOpacity: 0.95,
+        unmetChoiceDisplay: 'disabled',
       });
       expect(state.audio.masterVolume).toBe(0.45);
       expect(state.audio.isMuted).toBe(true);
@@ -470,6 +478,7 @@ describe('VNRuntimeKernel settings (TASK-player-settings-modal S2)', () => {
         autoDelayMs: 1500,
         fontSize: 'small',
         boxOpacity: 0.7,
+        unmetChoiceDisplay: 'disabled',
       });
     });
 

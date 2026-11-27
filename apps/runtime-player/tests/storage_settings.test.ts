@@ -348,7 +348,8 @@ describe('[S1] StorageAdapter.getSettings (§3.4)', () => {
       expect(result.textSpeed).toBe(60);
     });
 
-    it('flushing after reading a polluted payload writes only known keys', () => {
+    // TASK-APPLY-SETTINGS AC-06: storage chỉ ghi overrides, nên chỉ còn key đã đổi.
+    it('flushing after reading a polluted payload writes only the changed known key', () => {
       localStorage.setItem(P1_KEY, '{"__proto__": {"polluted": true}, "extra": 1}');
       const adapter = newAdapter();
       adapter.saveSettings({ textSpeed: 61 });
@@ -356,7 +357,7 @@ describe('[S1] StorageAdapter.getSettings (§3.4)', () => {
 
       const stored = readStored();
       expect(stored).not.toBeNull();
-      expect(Object.keys(stored ?? {}).sort()).toEqual(EXPECTED_KEYS);
+      expect(Object.keys(stored ?? {}).sort()).toEqual(['textSpeed']);
       expect('polluted' in {}).toBe(false);
     });
   });
@@ -370,7 +371,8 @@ describe('[S1] StorageAdapter.saveSettings debounce (§3.4, §2.4 risk 1)', () =
     vi.useFakeTimers();
   });
 
-  it('does not write before 200ms and writes merged settings at 200ms', () => {
+  // TASK-APPLY-SETTINGS AC-06: chỉ ghi overrides (key đã đổi), không ghi cả object.
+  it('does not write before 200ms and writes only the changed key at 200ms', () => {
     const writes = spySettingsWrites();
     const adapter = newAdapter();
 
@@ -381,7 +383,7 @@ describe('[S1] StorageAdapter.saveSettings debounce (§3.4, §2.4 risk 1)', () =
 
     vi.advanceTimersByTime(1);
     expect(writes()).toBe(1);
-    expect(readStored()).toStrictEqual({ ...EXPECTED_DEFAULTS, textSpeed: 70 });
+    expect(readStored()).toStrictEqual({ textSpeed: 70 });
   });
 
   it('merges the partial with current stored settings', () => {
@@ -413,8 +415,8 @@ describe('[S1] StorageAdapter.saveSettings debounce (§3.4, §2.4 risk 1)', () =
 
     vi.advanceTimersByTime(50);
     expect(writes()).toBe(1);
+    // TASK-APPLY-SETTINGS AC-06: chỉ các key đã đổi.
     expect(readStored()).toStrictEqual({
-      ...EXPECTED_DEFAULTS,
       masterVolume: 0.2,
       isMuted: true,
       boxOpacity: 0.7,
@@ -449,7 +451,8 @@ describe('[S1] StorageAdapter.saveSettings debounce (§3.4, §2.4 risk 1)', () =
     expect(writes()).toBe(1);
     vi.advanceTimersByTime(1);
     expect(writes()).toBe(2);
-    expect(readStored()).toStrictEqual({ ...EXPECTED_DEFAULTS, textSpeed: 20 });
+    // TASK-APPLY-SETTINGS AC-06: chỉ key đã đổi.
+    expect(readStored()).toStrictEqual({ textSpeed: 20 });
   });
 });
 
@@ -466,7 +469,8 @@ describe('[S1] StorageAdapter.flushSettings (§3.4, §7.5)', () => {
     adapter.flushSettings();
 
     expect(writes()).toBe(1);
-    expect(readStored()).toStrictEqual({ ...EXPECTED_DEFAULTS, voiceVolume: 0.3 });
+    // TASK-APPLY-SETTINGS AC-06: chỉ key đã đổi.
+    expect(readStored()).toStrictEqual({ voiceVolume: 0.3 });
   });
 
   it('clears the debounce timer: advancing time afterwards causes no extra write', () => {
@@ -560,5 +564,164 @@ describe('[S1] settings persistence round trip', () => {
     vi.advanceTimersByTime(200);
 
     expect(newAdapter().getSettings()).toStrictEqual({ ...EXPECTED_DEFAULTS, textSpeed: 12 });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// TASK-APPLY-SETTINGS Pha 2, AC-06: storage chỉ lưu các mục người chơi đã đổi.
+// Spec: docs/tasks/TASK-apply-project-settings.md §5 Pha 2 (AC-06, TC-13, TC-14).
+// ---------------------------------------------------------------------------
+describe('TASK-APPLY-SETTINGS: StorageAdapter settings overrides (AC-06)', () => {
+  it('TC-13: KernelAdapters.storage exposes optional getSettingsOverrides/clearSettings', () => {
+    type StorageContract = NonNullable<KernelAdapters['storage']>;
+    expectTypeOf<NonNullable<StorageContract['getSettingsOverrides']>>().toEqualTypeOf<
+      () => Partial<PlayerSettingsData>
+    >();
+    expectTypeOf<NonNullable<StorageContract['clearSettings']>>().toEqualTypeOf<() => void>();
+
+    const storage: StorageContract = newAdapter();
+    expect(typeof storage.getSettingsOverrides).toBe('function');
+    expect(typeof storage.clearSettings).toBe('function');
+  });
+
+  it('TC-13: nothing stored -> overrides are {}', () => {
+    expect(newAdapter().getSettingsOverrides()).toStrictEqual({});
+  });
+
+  it('TC-13: saveSettings({textSpeed:70}) then flush -> overrides only {textSpeed:70}', () => {
+    const adapter = newAdapter();
+    adapter.saveSettings({ textSpeed: 70 });
+    adapter.flushSettings();
+
+    expect(adapter.getSettingsOverrides()).toStrictEqual({ textSpeed: 70 });
+    expect(newAdapter().getSettingsOverrides()).toStrictEqual({ textSpeed: 70 });
+    expect(readStored()).toStrictEqual({ textSpeed: 70 });
+  });
+
+  it('TC-13: pending (not yet flushed) patches are visible as overrides', () => {
+    const adapter = newAdapter();
+    adapter.saveSettings({ textSpeed: 70 });
+    adapter.saveSettings({ musicVolume: 0.3 });
+
+    expect(adapter.getSettingsOverrides()).toStrictEqual({ textSpeed: 70, musicVolume: 0.3 });
+    adapter.flushSettings();
+  });
+
+  it('TC-13: saveSettings merges the patch into existing overrides', () => {
+    storeRaw({ fontSize: 'large' });
+    const adapter = newAdapter();
+    adapter.saveSettings({ textSpeed: 70 });
+    adapter.flushSettings();
+
+    expect(newAdapter().getSettingsOverrides()).toStrictEqual({ fontSize: 'large', textSpeed: 70 });
+  });
+
+  it('TC-13: getSettings still returns DEFAULT_PLAYER_SETTINGS + overrides', () => {
+    storeRaw({ textSpeed: 70 });
+    const result = newAdapter().getSettings();
+    expect(result).toStrictEqual({ ...EXPECTED_DEFAULTS, textSpeed: 70 });
+  });
+
+  it('TC-13: overrides returns a copy', () => {
+    storeRaw({ textSpeed: 70 });
+    const adapter = newAdapter();
+    const first = adapter.getSettingsOverrides();
+    first.textSpeed = 1;
+    expect(adapter.getSettingsOverrides()).toStrictEqual({ textSpeed: 70 });
+  });
+
+  it('TC-14: legacy full object counts as overrides of every key', () => {
+    const legacy: PlayerSettingsData = {
+      masterVolume: 0.5,
+      musicVolume: 0.3,
+      sfxVolume: 0.2,
+      voiceVolume: 0.9,
+      isMuted: true,
+      textSpeed: 75,
+      autoDelayMs: 3000,
+      fontSize: 'large',
+      boxOpacity: 0.7,
+      stageScaleMode: 'native',
+    };
+    storeRaw(legacy);
+
+    const overrides = newAdapter().getSettingsOverrides();
+    expect(overrides).toStrictEqual(legacy);
+    expect(Object.keys(overrides).sort()).toEqual(EXPECTED_KEYS);
+  });
+
+  it('TC-14: legacy autoDelay key is read as an autoDelayMs override', () => {
+    storeRaw({ autoDelay: 2000 });
+    expect(newAdapter().getSettingsOverrides()).toStrictEqual({ autoDelayMs: 2000 });
+  });
+
+  it('TC-14: keys with a wrong type are dropped, valid keys are sanitized', () => {
+    storeRaw({
+      textSpeed: '70',
+      musicVolume: 3,
+      isMuted: 'yes',
+      fontSize: 'huge',
+      boxOpacity: null,
+      stageScaleMode: 'stretch',
+      autoDelayMs: 4000,
+      extra: 1,
+    });
+
+    expect(newAdapter().getSettingsOverrides()).toStrictEqual({
+      musicVolume: 1,
+      autoDelayMs: 4000,
+    });
+  });
+
+  it('TC-14: unknown keys and __proto__ never become overrides', () => {
+    localStorage.setItem(P1_KEY, '{"__proto__": {"polluted": true}, "extra": 1, "textSpeed": 60}');
+    const overrides = newAdapter().getSettingsOverrides();
+    expect(overrides).toStrictEqual({ textSpeed: 60 });
+    expect('polluted' in {}).toBe(false);
+  });
+
+  it.each([
+    ['corrupt JSON', '{not json'],
+    ['JSON null', 'null'],
+    ['array', '[1,2,3]'],
+    ['string', '"hello"'],
+  ])('TC-14: corrupt payload (%s) -> overrides {}', (_label, raw) => {
+    localStorage.setItem(P1_KEY, raw);
+    expect(newAdapter().getSettingsOverrides()).toStrictEqual({});
+  });
+
+  it('TC-14: clearSettings removes stored overrides', () => {
+    storeRaw({ textSpeed: 70, fontSize: 'large' });
+    const adapter = newAdapter();
+
+    adapter.clearSettings();
+
+    expect(adapter.getSettingsOverrides()).toStrictEqual({});
+    expect(newAdapter().getSettingsOverrides()).toStrictEqual({});
+    expect(newAdapter().getSettings()).toStrictEqual(EXPECTED_DEFAULTS);
+  });
+
+  it('TC-14: clearSettings drops a pending debounced patch', () => {
+    vi.useFakeTimers();
+    const adapter = newAdapter();
+    adapter.saveSettings({ textSpeed: 70 });
+
+    adapter.clearSettings();
+    vi.advanceTimersByTime(1000);
+    adapter.flushSettings();
+
+    expect(adapter.getSettingsOverrides()).toStrictEqual({});
+    expect(newAdapter().getSettingsOverrides()).toStrictEqual({});
+  });
+
+  it('TC-14: clearSettings only affects its own partitioned key', () => {
+    storeRaw({ textSpeed: 70 }, 'vn_engine_player_p1_settings');
+    storeRaw({ textSpeed: 30 }, 'vn_engine_preview_p1_settings');
+
+    newAdapter().clearSettings();
+
+    expect(new StorageAdapter({ projectId: 'p1', isPreview: true }).getSettingsOverrides()).toEqual(
+      { textSpeed: 30 },
+    );
   });
 });
