@@ -38,9 +38,9 @@ const SETTINGS_DEBOUNCE_MS = 200;
 
 const FONT_SIZES: readonly DialogueFontSize[] = ['small', 'medium', 'large'];
 
-/** Số hữu hạn thì kẹp vào [min, max]; mọi kiểu khác (chuỗi, boolean, null...) dùng fallback. */
-function clampNumber(val: unknown, min: number, max: number, fallback: number): number {
-  if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+/** Số hữu hạn thì kẹp vào [min, max]; mọi kiểu khác (chuỗi, boolean, null...) trả undefined. */
+function clampNumber(val: unknown, min: number, max: number): number | undefined {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return undefined;
   return Math.min(max, Math.max(min, val));
 }
 
@@ -48,29 +48,57 @@ function isFontSize(val: unknown): val is DialogueFontSize {
   return FONT_SIZES.some(size => size === val);
 }
 
-/**
- * Dựng object settings mới chỉ từ các key đã biết (không spread input),
- * nên key lạ hay `__proto__` không lọt vào kết quả.
- */
-function sanitizeSettings(input: Record<string, unknown>): PlayerSettingsData {
-  const d = DEFAULT_PLAYER_SETTINGS;
-  return {
-    masterVolume: clampNumber(input.masterVolume, 0, 1, d.masterVolume),
-    musicVolume: clampNumber(input.musicVolume, 0, 1, d.musicVolume),
-    sfxVolume: clampNumber(input.sfxVolume, 0, 1, d.sfxVolume),
-    voiceVolume: clampNumber(input.voiceVolume, 0, 1, d.voiceVolume),
-    isMuted: typeof input.isMuted === 'boolean' ? input.isMuted : d.isMuted,
-    textSpeed: clampNumber(input.textSpeed, 1, 100, d.textSpeed),
-    // `autoDelay` là tên cũ trước khi đổi sang `autoDelayMs`.
-    autoDelayMs: clampNumber(input.autoDelayMs ?? input.autoDelay, 500, 5000, d.autoDelayMs),
-    fontSize: isFontSize(input.fontSize) ? input.fontSize : d.fontSize,
-    boxOpacity: clampNumber(input.boxOpacity, 0.6, 1.0, d.boxOpacity),
-    stageScaleMode: input.stageScaleMode === 'native' ? 'native' : 'auto',
-  };
-}
-
 function isRecord(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val);
+}
+
+/** Chỉ đọc own property, nên `__proto__` hay key kế thừa không lọt vào. */
+function readOwn(record: Record<string, unknown>, key: string): unknown {
+  return Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
+}
+
+/**
+ * Dựng overrides mới chỉ từ các key đã biết (không spread input): từng key được kiểm
+ * tra và kẹp riêng, key sai kiểu bị bỏ, nên key lạ hay `__proto__` không lọt vào kết quả.
+ */
+function sanitizeOverrides(input: Record<string, unknown>): Partial<PlayerSettingsData> {
+  const out: Partial<PlayerSettingsData> = {};
+
+  const masterVolume = clampNumber(readOwn(input, 'masterVolume'), 0, 1);
+  if (masterVolume !== undefined) out.masterVolume = masterVolume;
+  const musicVolume = clampNumber(readOwn(input, 'musicVolume'), 0, 1);
+  if (musicVolume !== undefined) out.musicVolume = musicVolume;
+  const sfxVolume = clampNumber(readOwn(input, 'sfxVolume'), 0, 1);
+  if (sfxVolume !== undefined) out.sfxVolume = sfxVolume;
+  const voiceVolume = clampNumber(readOwn(input, 'voiceVolume'), 0, 1);
+  if (voiceVolume !== undefined) out.voiceVolume = voiceVolume;
+
+  const isMuted = readOwn(input, 'isMuted');
+  if (typeof isMuted === 'boolean') out.isMuted = isMuted;
+
+  const textSpeed = clampNumber(readOwn(input, 'textSpeed'), 1, 100);
+  if (textSpeed !== undefined) out.textSpeed = textSpeed;
+
+  // `autoDelay` là tên cũ trước khi đổi sang `autoDelayMs`.
+  const autoDelayMs = clampNumber(
+    readOwn(input, 'autoDelayMs') ?? readOwn(input, 'autoDelay'),
+    500,
+    5000,
+  );
+  if (autoDelayMs !== undefined) out.autoDelayMs = autoDelayMs;
+
+  const fontSize = readOwn(input, 'fontSize');
+  if (isFontSize(fontSize)) out.fontSize = fontSize;
+
+  const boxOpacity = clampNumber(readOwn(input, 'boxOpacity'), 0.6, 1.0);
+  if (boxOpacity !== undefined) out.boxOpacity = boxOpacity;
+
+  const stageScaleMode = readOwn(input, 'stageScaleMode');
+  if (stageScaleMode === 'auto' || stageScaleMode === 'native') {
+    out.stageScaleMode = stageScaleMode;
+  }
+
+  return out;
 }
 
 class MemoryStorage {
@@ -100,7 +128,8 @@ export class StorageAdapter {
   private quickKey: string;
   private seenKey: string;
   private settingsKey: string;
-  private pendingSettings: PlayerSettingsData | null = null;
+  /** Overrides đang chờ ghi (debounce); null khi không có gì chờ. */
+  private pendingOverrides: Partial<PlayerSettingsData> | null = null;
   private settingsTimer: ReturnType<typeof setTimeout> | null = null;
   private memoryStorage = new MemoryStorage();
   private useMemoryFallback = false;
@@ -331,44 +360,63 @@ export class StorageAdapter {
   }
 
   /**
-   * Đọc settings đã lưu (hoặc giá trị đang chờ ghi), luôn trả về bản sao đã kiểm tra
-   * và kẹp giá trị. Dữ liệu hỏng hoặc sai kiểu thì dùng DEFAULT_PLAYER_SETTINGS.
+   * Chỉ các mục người chơi đã đổi (TASK-APPLY-SETTINGS AC-06), gồm cả patch đang chờ ghi.
+   * Dữ liệu cũ dạng object đầy đủ được coi là overrides của mọi key. Luôn trả bản sao;
+   * dữ liệu hỏng thì `{}`.
    */
-  public getSettings(): PlayerSettingsData {
-    if (this.pendingSettings) {
-      return { ...this.pendingSettings };
+  public getSettingsOverrides(): Partial<PlayerSettingsData> {
+    if (this.pendingOverrides) {
+      return { ...this.pendingOverrides };
     }
     const raw = this.safeGet(this.settingsKey);
-    if (!raw) return { ...DEFAULT_PLAYER_SETTINGS };
+    if (!raw) return {};
     try {
       const parsed: unknown = JSON.parse(raw);
       if (isRecord(parsed)) {
-        return sanitizeSettings(parsed);
+        return sanitizeOverrides(parsed);
       }
     } catch {
       // Dữ liệu hỏng
     }
-    return { ...DEFAULT_PLAYER_SETTINGS };
+    return {};
   }
 
-  /** Gộp partial vào settings hiện tại và ghi sau SETTINGS_DEBOUNCE_MS (gọi lại thì đặt lại timer). */
+  /** Object settings đầy đủ: DEFAULT_PLAYER_SETTINGS + overrides (bản sao mới). */
+  public getSettings(): PlayerSettingsData {
+    return { ...DEFAULT_PLAYER_SETTINGS, ...this.getSettingsOverrides() };
+  }
+
+  /**
+   * Gộp patch vào overrides hiện tại và ghi sau SETTINGS_DEBOUNCE_MS (gọi lại thì đặt lại
+   * timer). Chỉ các key đã đổi được ghi xuống storage.
+   */
   public saveSettings(settings: Partial<PlayerSettingsData>): void {
-    this.pendingSettings = sanitizeSettings({ ...this.getSettings(), ...settings });
+    this.pendingOverrides = sanitizeOverrides({ ...this.getSettingsOverrides(), ...settings });
     if (this.settingsTimer !== null) {
       clearTimeout(this.settingsTimer);
     }
     this.settingsTimer = setTimeout(() => this.flushSettings(), SETTINGS_DEBOUNCE_MS);
   }
 
-  /** Ghi ngay settings đang chờ (nếu có) và hủy timer debounce. */
+  /** Xoá mọi overrides (cả patch đang chờ ghi) của đúng khoá phân vùng này. */
+  public clearSettings(): void {
+    if (this.settingsTimer !== null) {
+      clearTimeout(this.settingsTimer);
+      this.settingsTimer = null;
+    }
+    this.pendingOverrides = null;
+    this.safeRemove(this.settingsKey);
+  }
+
+  /** Ghi ngay overrides đang chờ (nếu có) và hủy timer debounce. */
   public flushSettings(): void {
     if (this.settingsTimer !== null) {
       clearTimeout(this.settingsTimer);
       this.settingsTimer = null;
     }
-    const pending = this.pendingSettings;
+    const pending = this.pendingOverrides;
     if (!pending) return;
-    this.pendingSettings = null;
+    this.pendingOverrides = null;
     try {
       this.safeSet(this.settingsKey, JSON.stringify(pending));
     } catch (err) {

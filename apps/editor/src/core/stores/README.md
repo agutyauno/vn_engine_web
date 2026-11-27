@@ -13,12 +13,13 @@ Centralized state management stores built with Zustand. Manages active project d
 - `useDiagnosticsStore`: Zustand store for compiler, reconciliation, and runtime diagnostics
 - `DiagnosticsStoreState`: State and actions interface for diagnosticsStore
 - `usePreviewStore`: Zustand store for live preview playback and variables
-- `LivePreviewStoreState`, `HotReloadPayload`: State and actions interface for previewStore (with branding `title`, `titleSettings`, `startMode`, and the resolved `entryScene`)
+- `LivePreviewStoreState`, `HotReloadPayload`: State and actions interface for previewStore (with branding `title`, `titleSettings`, `startMode`, the resolved `entryScene`, and the normalized `displaySettings` / `gameplaySettings`)
 
 ## Invariants
 
 - `isDirty` in `useProjectStore` accurately tracks whether unsaved modifications exist in scripts or metadata.
 - `deleteAsset` in `useProjectStore` purges deleted asset references from `project.titleSettings` via `removeAssetFromTitleSettings`, dropping the `titleSettings` property if no roles remain.
+- `updateDisplaySettings` / `updateGameplaySettings` merge the patch over the project's current settings, or over `DEFAULT_PROJECT_DISPLAY_SETTINGS` / `DEFAULT_PROJECT_GAMEPLAY_SETTINGS` (copied) when the project has none.
 - `saveProject` uses snapshot subtraction: only file IDs captured at save start are marked clean upon success, preserving edits made during an in-flight save.
 - Navigation panel and preview panel widths are clamped to composite window bounds (`getMaxCombinedWidth`).
 - Layout dimensions and last selected asset category are persisted to `localStorage`.

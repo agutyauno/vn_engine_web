@@ -6,6 +6,8 @@ Core utility functions for asset validation, slugification, and file extension c
 
 ## Interface
 
+- `DEFAULT_PROJECT_DISPLAY_SETTINGS`, `DEFAULT_PROJECT_GAMEPLAY_SETTINGS` (`projectSettings.ts`): The single source of project Display/Gameplay defaults (1920×1080 landscape, lock on; `'disabled'`, 40 chars/s, 2000 ms, volumes master 1 / bgm 0.8 / sfx 0.9 / voice 1). Frozen.
+- `normalizeDisplaySettings(input?: unknown): ProjectDisplaySettings`, `normalizeGameplaySettings(input?: unknown): ProjectGameplaySettings`: Normalize stored settings to the canonical units (textSpeed chars/s 20–100, autoForwardDelay ms 500–5000, volumes 0–1, width 320–3840 / height 240–2160 rounded). Legacy values are converted first: a finite delay `<= 10` is seconds (×1000), a volume `> 1` is percent (÷100). Missing, wrong-typed or non-finite fields take that field's default; `orientation` is recomputed (`height > width` → portrait).
 - `resolveGameId(project)`, `GAME_ID_PATTERN`: Effective game id (`gameId ?? id`) used as the published bundle identity
 - `fileSlug(title)`, `backupFileName(title)`, `triggerFileDownload(blob, filename)`: Download helpers shared by the Hub and the Studio
 - `validateAssetFile(file: File, activeTab?: string): AssetFileValidationResult`: Validates MIME type and file extension, determining asset category and suggested identifier
@@ -26,6 +28,7 @@ Core utility functions for asset validation, slugification, and file extension c
 
 - Generated asset IDs must begin with a letter or underscore and contain only lowercase alphanumeric characters and underscores (`/^[a-zA-Z_][a-zA-Z0-9_]*$/`).
 - Unsupported file types immediately fail validation with user-friendly error messages.
+- `normalizeDisplaySettings` / `normalizeGameplaySettings` never throw, never mutate their input, read only own known keys (unknown keys and `__proto__` are dropped) and always return a fresh object, including a fresh `defaultVolumes`.
 - `removeAssetFromTitleSettings` and `normalizeProjectTitleSettings` return new immutable project instances and never assign `undefined` to `titleSettings` (property is completely dropped if empty).
 
 ## Side Effects

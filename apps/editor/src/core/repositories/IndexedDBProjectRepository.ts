@@ -7,6 +7,7 @@ import type {
   AssetBlobRecord,
 } from '../contracts/repository';
 import { resolveGameId } from '../utils/gameId';
+import { DEFAULT_PROJECT_GAMEPLAY_SETTINGS } from '../utils/projectSettings';
 
 const DEFAULT_DB_NAME = 'vn_engine_studio_db';
 const DB_VERSION = 2;
@@ -259,15 +260,8 @@ export class IndexedDBProjectRepository implements ProjectRepository {
       updatedAt: now,
       displaySettings: params.displaySettings,
       gameplaySettings: {
-        unmetChoiceDisplay: 'disabled',
-        textSpeed: 45,
-        autoForwardDelay: 2000,
-        defaultVolumes: {
-          master: 0.8,
-          bgm: 0.7,
-          sfx: 0.9,
-          voice: 0.85,
-        },
+        ...DEFAULT_PROJECT_GAMEPLAY_SETTINGS,
+        defaultVolumes: { ...DEFAULT_PROJECT_GAMEPLAY_SETTINGS.defaultVolumes },
         ...params.gameplaySettings,
       },
       editorSettings: {

@@ -637,3 +637,72 @@ describe('TASK-GAME-ID TC-02: published bundle identity', () => {
     expect(result.bundle.projectId).toBe('proj-legacy');
   });
 });
+
+describe('TASK-APPLY-SETTINGS TC-09: project.json carries normalized settings (AC-04)', () => {
+  const readProjectJson = (zip: Uint8Array): Record<string, unknown> => {
+    const bytes = unzipSync(zip)['project.json'];
+    if (!bytes) throw new Error('project.json missing in zip');
+    return JSON.parse(strFromU8(bytes)) as Record<string, unknown>;
+  };
+
+  it('TC-09: legacy units are normalized in project.json', async () => {
+    const project = createMockProject({
+      displaySettings: {
+        width: 100,
+        height: 5000,
+        orientation: 'landscape',
+        lockAspectRatio: false,
+      },
+      gameplaySettings: {
+        unmetChoiceDisplay: 'hidden',
+        textSpeed: 500,
+        autoForwardDelay: 2.5,
+        defaultVolumes: { master: 100, bgm: 80, sfx: 0.5, voice: -1 },
+      },
+    });
+
+    const { zip } = await buildPublishedGameZip({
+      project,
+      program: [{ type: 'HALT' }],
+      getAssetBlob: vi.fn().mockResolvedValue(null),
+    });
+
+    const json = readProjectJson(zip);
+    expect(json.displaySettings).toEqual({
+      width: 320,
+      height: 2160,
+      orientation: 'portrait',
+      lockAspectRatio: false,
+    });
+    expect(json.gameplaySettings).toEqual({
+      unmetChoiceDisplay: 'hidden',
+      textSpeed: 100,
+      autoForwardDelay: 2500,
+      defaultVolumes: { master: 1, bgm: 0.8, sfx: 0.5, voice: 0 },
+    });
+  });
+
+  it('TC-09: a project without settings still writes the §4 defaults', async () => {
+    const project = createMockProject({ displaySettings: undefined, gameplaySettings: undefined });
+
+    const { zip } = await buildPublishedGameZip({
+      project,
+      program: [{ type: 'HALT' }],
+      getAssetBlob: vi.fn().mockResolvedValue(null),
+    });
+
+    const json = readProjectJson(zip);
+    expect(json.displaySettings).toEqual({
+      width: 1920,
+      height: 1080,
+      orientation: 'landscape',
+      lockAspectRatio: true,
+    });
+    expect(json.gameplaySettings).toEqual({
+      unmetChoiceDisplay: 'disabled',
+      textSpeed: 40,
+      autoForwardDelay: 2000,
+      defaultVolumes: { master: 1, bgm: 0.8, sfx: 0.9, voice: 1 },
+    });
+  });
+});

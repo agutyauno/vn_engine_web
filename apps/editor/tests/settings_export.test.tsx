@@ -203,7 +203,8 @@ describe('Milestone 9: Project Settings & Export Wizard', () => {
         expect.objectContaining({
           gameplaySettings: expect.objectContaining({
             textSpeed: 45,
-            autoForwardDelay: 4,
+            // TASK-APPLY-SETTINGS AC-05: slider hiển thị giây nhưng lưu ms.
+            autoForwardDelay: 4000,
             unmetChoiceDisplay: 'disabled',
           }),
         }),

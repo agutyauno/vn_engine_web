@@ -8,8 +8,11 @@ import type {
   Instruction,
   EngineDiagnostic,
   AssetRef,
+  ProjectDisplaySettings,
+  ProjectGameplaySettings,
   ProjectTitleSettings,
 } from '@vn-engine/shared-types';
+import { sanitizeProjectDisplay, sanitizeProjectGameplay } from './projectSettings';
 
 export function isAllowedEditorOrigin(
   origin: string,
@@ -47,6 +50,10 @@ export interface HotReloadOptions {
   titleSettings?: ProjectTitleSettings;
   startMode?: 'title' | 'scene';
   entryScene?: string;
+  /** Đã sanitize theo §4 (TASK-APPLY-SETTINGS AC-10). */
+  displaySettings?: ProjectDisplaySettings;
+  /** Đã sanitize theo §4 (TASK-APPLY-SETTINGS AC-10). */
+  gameplaySettings?: ProjectGameplaySettings;
 }
 
 export interface PreviewBridgeOptions {
@@ -140,6 +147,12 @@ export class PreviewBridgeAdapter {
         const rawEntryScene = payload?.entryScene ?? data.entryScene;
         const entryScene =
           typeof rawEntryScene === 'string' && rawEntryScene !== '' ? rawEntryScene : undefined;
+        const displaySettings = sanitizeProjectDisplay(
+          payload?.displaySettings ?? data.displaySettings,
+        );
+        const gameplaySettings = sanitizeProjectGameplay(
+          payload?.gameplaySettings ?? data.gameplaySettings,
+        );
 
         if (program) {
           const opts: HotReloadOptions = {};
@@ -152,6 +165,8 @@ export class PreviewBridgeAdapter {
           if (titleSettings !== undefined) opts.titleSettings = titleSettings;
           if (startMode !== undefined) opts.startMode = startMode;
           if (entryScene !== undefined) opts.entryScene = entryScene;
+          if (displaySettings !== undefined) opts.displaySettings = displaySettings;
+          if (gameplaySettings !== undefined) opts.gameplaySettings = gameplaySettings;
           this.options.onHotReload?.(program, Object.keys(opts).length > 0 ? opts : undefined);
         }
         break;

@@ -27,6 +27,7 @@ Data access and persistence implementations for TaleForge Studio. Provides the c
 - Upgrading from version 1 (global `asset_blobs` keyed by asset id) copies each file to every project that references it, drops unreferenced files and deletes the old store. A connection closes itself on `versionchange`; a blocked upgrade rejects with a message asking to close other tabs.
 - A duplicate keeps the game id of its source, so both count as the same game for player saves.
 - `duplicateProject` copies the files of the source project and `deleteProject` removes only that project's files, each in the same transaction as the project record.
+- `createProject` fills `gameplaySettings` from `DEFAULT_PROJECT_GAMEPLAY_SETTINGS` (copied) and then merges the caller's partial `gameplaySettings` over it.
 - Project updates automatically refresh `updatedAt` with the current millisecond timestamp.
 - Projects are listed sorted by `updatedAt` descending.
 

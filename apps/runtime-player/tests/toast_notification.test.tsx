@@ -33,6 +33,7 @@ function createMockState(overrides: Partial<PlayerViewState> = {}): PlayerViewSt
       autoDelayMs: 1500,
       fontSize: 'medium',
       boxOpacity: 0.85,
+      unmetChoiceDisplay: 'disabled',
     },
     activeToast: null,
     titleConfig: { title: 'Visual Novel' },

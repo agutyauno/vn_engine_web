@@ -814,3 +814,106 @@ describe('parseGameBundle', () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// TASK-APPLY-SETTINGS Pha 2, AC-10: bundle đọc displaySettings/gameplaySettings qua sanitize*.
+// Spec: docs/tasks/TASK-apply-project-settings.md §4, §5 Pha 2 (TC-21), §6.
+// ---------------------------------------------------------------------------
+describe('TASK-APPLY-SETTINGS: project settings in the bundle (AC-10)', () => {
+  it('TC-21: valid gameplaySettings and displaySettings are kept', () => {
+    const raw = createValidBundleRaw();
+    raw.gameplaySettings = {
+      unmetChoiceDisplay: 'hidden',
+      textSpeed: 80,
+      autoForwardDelay: 3000,
+      defaultVolumes: { master: 1, bgm: 0.5, sfx: 0.9, voice: 1 },
+    };
+    raw.displaySettings = {
+      width: 1280,
+      height: 720,
+      orientation: 'landscape',
+      lockAspectRatio: false,
+    };
+
+    const result = parseGameBundle(raw);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.bundle.gameplaySettings).toStrictEqual({
+        unmetChoiceDisplay: 'hidden',
+        textSpeed: 80,
+        autoForwardDelay: 3000,
+        defaultVolumes: { master: 1, bgm: 0.5, sfx: 0.9, voice: 1 },
+      });
+      expect(result.bundle.displaySettings).toStrictEqual({
+        width: 1280,
+        height: 720,
+        orientation: 'landscape',
+        lockAspectRatio: false,
+      });
+    }
+  });
+
+  it('TC-21: gameplaySettings are normalized (legacy seconds and percent, clamping, unknown keys)', () => {
+    const raw = createValidBundleRaw();
+    raw.gameplaySettings = {
+      unmetChoiceDisplay: 'foo',
+      textSpeed: 500,
+      autoForwardDelay: 2,
+      defaultVolumes: { master: 80, bgm: 0.5, sfx: -1, voice: 'x' },
+      extra: true,
+    };
+    raw.displaySettings = { width: 1080.6, height: 1920, extra: 1 };
+
+    const result = parseGameBundle(raw);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.bundle.gameplaySettings).toStrictEqual({
+        unmetChoiceDisplay: 'disabled',
+        textSpeed: 100,
+        autoForwardDelay: 2000,
+        defaultVolumes: { master: 0.8, bgm: 0.5, sfx: 0, voice: 1 },
+      });
+      expect(result.bundle.displaySettings).toStrictEqual({
+        width: 1081,
+        height: 1920,
+        orientation: 'portrait',
+        lockAspectRatio: true,
+      });
+    }
+  });
+
+  it.each([
+    ['string', 'fast'],
+    ['number', 42],
+    ['array', [{ textSpeed: 80 }]],
+    ['null', null],
+  ])(
+    'TC-21: invalid gameplaySettings/displaySettings (%s) are dropped and the bundle stays valid',
+    (_label, value) => {
+      const raw = createValidBundleRaw();
+      raw.gameplaySettings = value;
+      raw.displaySettings = value;
+
+      const result = parseGameBundle(raw);
+
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.bundle).not.toHaveProperty('gameplaySettings');
+        expect(result.bundle).not.toHaveProperty('displaySettings');
+        expect(result.bundle.projectId).toBe('demo-project-id');
+        expect(result.bundle.title).toBe('Demo Project Title');
+      }
+    },
+  );
+
+  it('TC-21: a bundle without settings has no settings fields', () => {
+    const result = parseGameBundle(createValidBundleRaw());
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.bundle).not.toHaveProperty('gameplaySettings');
+      expect(result.bundle).not.toHaveProperty('displaySettings');
+    }
+  });
+});

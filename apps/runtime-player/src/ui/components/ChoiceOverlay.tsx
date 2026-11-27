@@ -1,22 +1,49 @@
 import type { JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import type { PlayerViewState } from '../../core/contracts';
 import { usePlayerState, usePlayerActions } from '../context/PlayerUIContext';
 
+type ActiveChoice = NonNullable<PlayerViewState['activeChoices']>[number];
+
+/** Lựa chọn được render, kèm chỉ số gốc trong activeChoices để gửi selectChoice. */
+interface VisibleChoice {
+  choice: ActiveChoice;
+  originalIndex: number;
+}
+
 export function ChoiceOverlay(): JSX.Element | null {
-  const { activeChoices, isControlsHidden, activeModal, pendingConfirm } = usePlayerState();
+  const { activeChoices, isControlsHidden, activeModal, pendingConfirm, settings } =
+    usePlayerState();
   // Khi modal (Save/Load/Settings/Backlog) hoặc hộp xác nhận đang mở, phím không được chọn lựa chọn
   const isBlockedByOverlay =
     (activeModal ?? 'none') !== 'none' || (pendingConfirm ?? null) !== null;
   const actions = usePlayerActions();
   const [focusedIndex, setFocusedIndex] = useState<number>(0);
+  // 'hidden' (TASK-APPLY-SETTINGS AC-09): bỏ lựa chọn không đủ điều kiện khỏi danh sách,
+  // badge, phím số và focus đều theo vị trí hiển thị.
+  const hideUnmet = settings?.unmetChoiceDisplay === 'hidden';
+
+  const visibleChoices = useMemo<VisibleChoice[]>(() => {
+    if (!activeChoices) return [];
+    const all = activeChoices.map((choice, originalIndex) => ({ choice, originalIndex }));
+    return hideUnmet ? all.filter(entry => entry.choice.isSatisfied) : all;
+  }, [activeChoices, hideUnmet]);
 
   useEffect(() => {
     setFocusedIndex(0);
   }, [activeChoices]);
 
   useEffect(() => {
-    if (!activeChoices || activeChoices.length === 0) return undefined;
+    if (visibleChoices.length === 0) return undefined;
     if (isBlockedByOverlay) return undefined;
+    const count = visibleChoices.length;
+
+    const selectVisible = (position: number) => {
+      const entry = visibleChoices[position];
+      if (entry?.choice.isSatisfied) {
+        actions.selectChoice(entry.originalIndex);
+      }
+    };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -31,31 +58,26 @@ export function ChoiceOverlay(): JSX.Element | null {
 
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setFocusedIndex(prev => (prev + 1) % activeChoices.length);
+        setFocusedIndex(prev => (prev + 1) % count);
         return;
       }
 
       if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setFocusedIndex(prev => (prev - 1 + activeChoices.length) % activeChoices.length);
+        setFocusedIndex(prev => (prev - 1 + count) % count);
         return;
       }
 
       if (e.key === 'Enter') {
         e.preventDefault();
-        if (activeChoices[focusedIndex]?.isSatisfied) {
-          actions.selectChoice(focusedIndex);
-        }
+        selectVisible(focusedIndex);
         return;
       }
 
       const num = parseInt(e.key, 10);
-      if (!isNaN(num) && num >= 1 && num <= activeChoices.length) {
+      if (!isNaN(num) && num >= 1 && num <= count) {
         e.preventDefault();
-        const choiceIdx = num - 1;
-        if (activeChoices[choiceIdx]?.isSatisfied) {
-          actions.selectChoice(choiceIdx);
-        }
+        selectVisible(num - 1);
         return;
       }
     };
@@ -64,7 +86,7 @@ export function ChoiceOverlay(): JSX.Element | null {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [activeChoices, focusedIndex, actions, isBlockedByOverlay]);
+  }, [visibleChoices, focusedIndex, actions, isBlockedByOverlay]);
 
   if (!activeChoices || activeChoices.length === 0) return null;
   const allUnsatisfied = activeChoices.every(choice => !choice.isSatisfied);
@@ -72,16 +94,16 @@ export function ChoiceOverlay(): JSX.Element | null {
   return (
     <div id="choice-overlay" className="choice-overlay">
       <div id="choice-buttons-list" className="choice-buttons-list">
-        {activeChoices.map((choice, index) => {
+        {visibleChoices.map(({ choice, originalIndex }, position) => {
           const isDisabled = !choice.isSatisfied;
-          const isFocused = index === focusedIndex;
+          const isFocused = position === focusedIndex;
           return (
             <button
-              key={index}
+              key={originalIndex}
               className={`choice-button ${isDisabled ? 'disabled' : ''} ${isFocused ? 'focused' : ''}`}
               disabled={isDisabled}
               onClick={() => {
-                if (!isDisabled) actions.selectChoice(index);
+                if (!isDisabled) actions.selectChoice(originalIndex);
               }}
               aria-disabled={isDisabled}
             >
@@ -89,7 +111,7 @@ export function ChoiceOverlay(): JSX.Element | null {
                 className={`choice-badge ${isControlsHidden ? 'hidden' : ''}`}
                 style={isControlsHidden ? { display: 'none' } : undefined}
               >
-                [{index + 1}]
+                [{position + 1}]
               </span>
               <span className="choice-text">{choice.text}</span>
             </button>

@@ -457,4 +457,89 @@ describe('PreviewBridgeAdapter', () => {
       expect(onHotReload).toHaveBeenNthCalledWith(2, testProgram, undefined);
     });
   });
+
+  // TASK-APPLY-SETTINGS Pha 2, AC-10: chuyển displaySettings/gameplaySettings (đã sanitize)
+  // vào HotReloadOptions cùng tên với payload (spec §6).
+  describe('HOT_RELOAD_PROGRAM project settings forwarding (TASK-APPLY-SETTINGS)', () => {
+    const sendReload = (adapter: PreviewBridgeAdapter, payload: Record<string, unknown>) => {
+      adapter.handleMessage(
+        new MessageEvent('message', {
+          origin: 'http://localhost:3000',
+          data: { type: 'HOT_RELOAD_PROGRAM', payload },
+        }),
+      );
+    };
+
+    const newAdapter = (onHotReload: ReturnType<typeof vi.fn>) => {
+      const adapter = new PreviewBridgeAdapter({
+        targetWindow: () => mockTargetWindow,
+        editorOrigin: 'http://localhost:3000',
+        onHotReload,
+      });
+      adapter.init();
+      return adapter;
+    };
+
+    const testProgram: Instruction[] = [{ type: 'SCENE', name: 'main' }];
+
+    it('TC-22: forwards gameplaySettings and displaySettings to onHotReload opts', () => {
+      const onHotReload = vi.fn();
+      const adapter = newAdapter(onHotReload);
+      const gameplaySettings = {
+        unmetChoiceDisplay: 'hidden',
+        textSpeed: 80,
+        autoForwardDelay: 3000,
+        defaultVolumes: { master: 1, bgm: 0.5, sfx: 0.9, voice: 1 },
+      };
+      const displaySettings = {
+        width: 1080,
+        height: 1920,
+        orientation: 'portrait',
+        lockAspectRatio: true,
+      };
+
+      sendReload(adapter, { program: testProgram, gameplaySettings, displaySettings });
+
+      expect(onHotReload).toHaveBeenCalledWith(testProgram, {
+        gameplaySettings,
+        displaySettings,
+      });
+    });
+
+    it('TC-22: forwarded settings are sanitized (legacy delay 3 -> 3000, unknown keys dropped)', () => {
+      const onHotReload = vi.fn();
+      const adapter = newAdapter(onHotReload);
+
+      sendReload(adapter, {
+        program: testProgram,
+        gameplaySettings: { autoForwardDelay: 3, defaultVolumes: { bgm: 50 }, extra: 1 },
+      });
+
+      const opts = onHotReload.mock.calls[0]?.[1];
+      expect(opts?.gameplaySettings).toStrictEqual({
+        unmetChoiceDisplay: 'disabled',
+        textSpeed: 40,
+        autoForwardDelay: 3000,
+        defaultVolumes: { master: 1, bgm: 0.5, sfx: 0.9, voice: 1 },
+      });
+      expect(opts).not.toHaveProperty('displaySettings');
+    });
+
+    it('TC-22: drops non-record settings and omits the keys', () => {
+      const onHotReload = vi.fn();
+      const adapter = newAdapter(onHotReload);
+
+      sendReload(adapter, {
+        program: testProgram,
+        scene: 'main',
+        gameplaySettings: 'fast',
+        displaySettings: [1920, 1080],
+      });
+
+      expect(onHotReload).toHaveBeenCalledWith(testProgram, { scene: 'main' });
+      const opts = onHotReload.mock.calls[0]?.[1];
+      expect(opts).not.toHaveProperty('gameplaySettings');
+      expect(opts).not.toHaveProperty('displaySettings');
+    });
+  });
 });

@@ -5,6 +5,8 @@ import type {
   PauseInstruction,
   Instruction,
   PlayInstruction,
+  ProjectDisplaySettings,
+  ProjectGameplaySettings,
 } from '@vn-engine/shared-types';
 import type { CatchUpVisualState } from '@vn-engine/renderer';
 
@@ -12,6 +14,19 @@ export type PlayerMode = 'TITLE' | 'GAMEPLAY' | 'INSPECT' | 'STANDBY' | 'HALTED'
 export type TextPlaybackMode = 'NORMAL' | 'AUTO' | 'SKIP';
 
 export type DialogueFontSize = 'small' | 'medium' | 'large';
+
+/** Cách hiện lựa chọn không đủ điều kiện (TASK-APPLY-SETTINGS AC-09). */
+export type UnmetChoiceDisplay = ProjectGameplaySettings['unmetChoiceDisplay'];
+
+/**
+ * Cài đặt dự án player nhận từ bundle hoặc hot reload (đã sanitize).
+ * Gameplay là mặc định của player; lựa chọn của người chơi (overrides) vẫn thắng.
+ */
+export interface ProjectRuntimeSettings {
+  /** Kích thước sân khấu và khoá tỷ lệ (Pha 3); `orientation` không được đọc. */
+  display?: ProjectDisplaySettings;
+  gameplay?: ProjectGameplaySettings;
+}
 
 export interface PlayerSettingsData {
   masterVolume: number;
@@ -26,6 +41,20 @@ export interface PlayerSettingsData {
   stageScaleMode: 'auto' | 'native';
 }
 
+/** Kích thước sân khấu player đang áp dụng (TASK-APPLY-SETTINGS Pha 3, AC-12). */
+export interface PlayerDisplayState {
+  width: number;
+  height: number;
+  lockAspectRatio: boolean;
+}
+
+/** Sân khấu mặc định khi dự án không gửi display: 1920×1080, giữ tỷ lệ. */
+export const DEFAULT_PLAYER_DISPLAY: Readonly<PlayerDisplayState> = Object.freeze({
+  width: 1920,
+  height: 1080,
+  lockAspectRatio: true,
+});
+
 export const DEFAULT_PLAYER_SETTINGS: PlayerSettingsData = {
   masterVolume: 1.0,
   musicVolume: 0.8,
@@ -38,6 +67,26 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerSettingsData = {
   boxOpacity: 0.85,
   stageScaleMode: 'auto',
 };
+
+/** Các key PlayerSettingsData mà cài đặt dự án điều khiển (TASK-APPLY-SETTINGS). */
+export type ProjectControlledPlayerSettings = Pick<
+  PlayerSettingsData,
+  'textSpeed' | 'autoDelayMs' | 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'voiceVolume'
+>;
+
+/** Mặc định player cho các trường dự án điều khiển (đầu vào đã sanitize). */
+export function gameplayToPlayerDefaults(
+  g: ProjectGameplaySettings,
+): ProjectControlledPlayerSettings {
+  return {
+    textSpeed: g.textSpeed,
+    autoDelayMs: g.autoForwardDelay,
+    masterVolume: g.defaultVolumes.master,
+    musicVolume: g.defaultVolumes.bgm,
+    sfxVolume: g.defaultVolumes.sfx,
+    voiceVolume: g.defaultVolumes.voice,
+  };
+}
 
 /** Cấu hình title đã được phân giải thành URL/key, kernel không biết gì về AssetRef. */
 export interface TitleScreenConfig {
@@ -149,6 +198,11 @@ export interface PlayerViewState {
     autoDelayMs: number;
     fontSize: DialogueFontSize;
     boxOpacity: number;
+    /**
+     * Lấy từ dự án (AC-09). Kernel luôn đặt giá trị; tuỳ chọn trong kiểu để state dựng
+     * tay (test, UI cũ) thiếu trường vẫn hợp lệ, khi đó coi như 'disabled'.
+     */
+    unmetChoiceDisplay?: UnmetChoiceDisplay;
   };
   activeToast: {
     message: string;
@@ -163,6 +217,11 @@ export interface PlayerViewState {
   saveSlots: Array<SaveSlotData | null>;
   quickSaveSlot: SaveSlotData | null;
   desyncData?: DesyncModalData;
+  /**
+   * Kích thước sân khấu theo dự án (AC-12). Kernel luôn đặt giá trị; tuỳ chọn trong
+   * kiểu để state dựng tay thiếu trường vẫn hợp lệ, khi đó UI dùng DEFAULT_PLAYER_DISPLAY.
+   */
+  display?: PlayerDisplayState;
 }
 
 export interface KernelAdapters {
@@ -190,8 +249,14 @@ export interface KernelAdapters {
     getQuickSave?: () => SaveSlotData | null;
     saveSlot?: (data: SaveSlotData) => Promise<void>;
     loadSlot?: (slotIndex: number) => Promise<SaveSlotData | null>;
+    /** Object đầy đủ (mặc định + overrides); kernel chỉ dùng khi thiếu getSettingsOverrides. */
     getSettings?: () => PlayerSettingsData;
+    /** Chỉ các mục người chơi đã đổi. */
+    getSettingsOverrides?: () => Partial<PlayerSettingsData>;
+    /** Gộp patch vào overrides. */
     saveSettings?: (settings: Partial<PlayerSettingsData>) => void;
+    /** Xoá mọi overrides (Restore Defaults). */
+    clearSettings?: () => void;
     deleteSlot?: (slotIndex: number) => Promise<void>;
     getMostRecentSave?: () => SaveSlotData | null;
   };
@@ -244,6 +309,8 @@ export interface VNRuntimeKernelOptions {
   entryScene?: string;
   /** Resolve an asset key (e.g. an inspect image) to a displayable URL. */
   assetGraphicResolver?: (key: string, variant?: string) => string | undefined;
+  /** Cài đặt dự án (đã sanitize) làm mặc định cho settings của player. */
+  projectSettings?: ProjectRuntimeSettings;
 }
 
 export interface LoadProgramOptions {

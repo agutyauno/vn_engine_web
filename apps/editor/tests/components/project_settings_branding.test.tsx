@@ -76,15 +76,16 @@ const createTestProject = (overrides?: Partial<Project>): Project => {
       orientation: 'landscape',
       lockAspectRatio: true,
     },
+    // Đơn vị chuẩn TASK-APPLY-SETTINGS §4 (ms, 0–1): chuẩn hoá không làm đổi giá trị.
     gameplaySettings: {
       unmetChoiceDisplay: 'hidden',
       textSpeed: 30,
-      autoForwardDelay: 2,
+      autoForwardDelay: 2000,
       defaultVolumes: {
-        master: 100,
-        bgm: 80,
-        sfx: 100,
-        voice: 100,
+        master: 1,
+        bgm: 0.8,
+        sfx: 1,
+        voice: 1,
       },
     },
     editorSettings: {

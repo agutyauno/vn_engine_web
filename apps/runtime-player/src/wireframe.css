@@ -1347,10 +1347,11 @@ body.is-embedded .public-footer {
 #game-stage,
 .game-stage {
   position: relative;
-  width: 1920px;
-  height: 1080px;
-  min-width: 1920px;
-  min-height: 1080px;
+  /* Kích thước dự án do PlayerApp đặt qua biến inline; fallback 1920×1080. */
+  width: var(--stage-width, 1920px);
+  height: var(--stage-height, 1080px);
+  min-width: var(--stage-width, 1920px);
+  min-height: var(--stage-height, 1080px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1426,8 +1427,8 @@ body.is-embedded #game-stage {
   bottom: 28px;
   left: 50%;
   transform: translateX(-50%);
-  width: 1520px;
-  max-width: 1520px;
+  /* Không vượt khỏi sân khấu hẹp (màn dọc, 4:3); lề 40px mỗi bên. */
+  width: min(1520px, calc(100% - 80px));
   display: flex;
   flex-direction: column;
   z-index: 20;

@@ -52,6 +52,7 @@ function createMockState(overrides: Partial<PlayerViewState> = {}): PlayerViewSt
       autoDelayMs: 1500,
       fontSize: 'medium',
       boxOpacity: 0.85,
+      unmetChoiceDisplay: 'disabled',
     },
     activeToast: null,
     titleConfig: { title: 'Visual Novel' },
@@ -244,7 +245,13 @@ describe('GameSettingsModal (S3 split-view)', () => {
   describe('SET-04: text speed and live typewriter preview', () => {
     it('#slider-text-speed dispatches setTextSpeed(int) and renders "N chars/s"', () => {
       const { container, actions } = renderModal({
-        settings: { textSpeed: 55, autoDelayMs: 1500, fontSize: 'medium', boxOpacity: 0.85 },
+        settings: {
+          textSpeed: 55,
+          autoDelayMs: 1500,
+          fontSize: 'medium',
+          boxOpacity: 0.85,
+          unmetChoiceDisplay: 'disabled',
+        },
       });
       openTab(container, 'text');
       expect(q(container, '#pane-text').textContent).toContain('55 chars/s');
@@ -262,7 +269,13 @@ describe('GameSettingsModal (S3 split-view)', () => {
       const speed = 20; // 50ms per char
       const interval = 1000 / speed;
       const { container } = renderModal({
-        settings: { textSpeed: speed, autoDelayMs: 1500, fontSize: 'medium', boxOpacity: 0.85 },
+        settings: {
+          textSpeed: speed,
+          autoDelayMs: 1500,
+          fontSize: 'medium',
+          boxOpacity: 0.85,
+          unmetChoiceDisplay: 'disabled',
+        },
       });
       openTab(container, 'text');
 
@@ -322,7 +335,13 @@ describe('GameSettingsModal (S3 split-view)', () => {
   describe('SET-05: auto forward delay', () => {
     it('#slider-auto-delay dispatches setAutoDelay(int) and formats seconds', () => {
       const { container, actions } = renderModal({
-        settings: { textSpeed: 40, autoDelayMs: 2000, fontSize: 'medium', boxOpacity: 0.85 },
+        settings: {
+          textSpeed: 40,
+          autoDelayMs: 2000,
+          fontSize: 'medium',
+          boxOpacity: 0.85,
+          unmetChoiceDisplay: 'disabled',
+        },
       });
       openTab(container, 'text');
       expect(q(container, '#pane-text').textContent).toContain('2.0s');
@@ -348,7 +367,13 @@ describe('GameSettingsModal (S3 split-view)', () => {
 
     it('marks only the current font size button as .active', () => {
       const { container } = renderModal({
-        settings: { textSpeed: 40, autoDelayMs: 1500, fontSize: 'large', boxOpacity: 0.85 },
+        settings: {
+          textSpeed: 40,
+          autoDelayMs: 1500,
+          fontSize: 'large',
+          boxOpacity: 0.85,
+          unmetChoiceDisplay: 'disabled',
+        },
       });
       openTab(container, 'display');
       expect(q(container, '#btn-font-large').classList.contains('active')).toBe(true);
@@ -504,8 +529,10 @@ describe('GameSettingsModal (S3 split-view)', () => {
   });
 
   describe('SET-09 (UI part): restore defaults', () => {
-    it('#btn-restore-defaults calls restoreDefaultSettings', () => {
+    // TASK-APPLY-SETTINGS AC-08: giữ nút và tên action, chỉ đổi hành vi ở kernel.
+    it('TC-18: #btn-restore-defaults "Restore Defaults" calls restoreDefaultSettings', () => {
       const { container, actions } = renderModal();
+      expect(q(container, '#btn-restore-defaults').textContent).toBe('Restore Defaults');
       fireEvent.click(q(container, '#btn-restore-defaults'));
       expect(actions.restoreDefaultSettings).toHaveBeenCalledTimes(1);
       expect(actions.closeModal).not.toHaveBeenCalled();

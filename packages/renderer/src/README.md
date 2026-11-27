@@ -6,7 +6,7 @@
 
 ## Interface
 
-- `GameRenderer`: PixiJS rendering coordinator (`init(containerElement, options)`, `resizeToContainer(container)`, `setBackground(assetIdOrInstr, transition, assetResolver)`, `showCharacter(instr, assetResolver, isProp)`, `hideCharacter(characterId, durationSec)`, `syncStateCatchUp(catchUp, assetResolver, isPropChecker)`, `captureThumbnail(targetWidth, targetHeight)`, `getCurrentBackgroundId()`, `hasCharacter(characterId)`, `destroy()`)
+- `GameRenderer`: PixiJS rendering coordinator (`init(containerElement, options)`, `resizeToContainer(container)`, `setResolution(width, height)`, `setBackground(assetIdOrInstr, transition, assetResolver)`, `showCharacter(instr, assetResolver, isProp)`, `hideCharacter(characterId, durationSec)`, `syncStateCatchUp(catchUp, assetResolver, isPropChecker)`, `captureThumbnail(targetWidth, targetHeight)`, `getCurrentBackgroundId()`, `hasCharacter(characterId)`, `destroy()`)
 - `resolveCharacterCoordinates(pos, baseWidth, baseHeight)`: Maps named presets (`left`, `center`, `right`) and fractional coordinates to pixel offsets
 - `computeTargetScale(scale, scaleX, scaleY, flipX, flipY)`: Resolves compound scale factors and flip inversions
 - `computeTargetRotation(rotateDeg)`: Converts degrees to radians
@@ -18,7 +18,8 @@
 - `showSprite`/`showCharacter` and `syncStateCatchUp` read only `targetId` and `variant`; the removed legacy fields `character`/`sprite` are ignored.
 - Unidirectional data flow: Consumes instructions and catch-up states (`CatchUpVisualState`) emitted by the VM; never mutates internal VMState directly.
 - Missing asset resiliency: If graphic assets fail to resolve, automatically generates Swiss-style wireframe placeholder textures with asset label text, preventing engine crashes.
-- Aspect ratio preservation: Maintains 16:9 base aspect ratio (default 1920x1080) through letterbox/pillarbox responsive scaling.
+- Aspect ratio preservation: Maintains the `baseWidth:baseHeight` aspect ratio (default 1920x1080, set by constructor `{ width, height }` or `setResolution`) through letterbox/pillarbox responsive scaling.
+- `setResolution(width, height)`: no-op for the current size; otherwise updates `baseWidth/baseHeight`, calls `app.renderer.resize` when initialized (before `init`, `init` uses the new size), drops size-dependent background placeholder textures (`bg_*`) and clears the current background id so the next `setBackground`/catch-up rebuilds the background at the new size. Sprites are re-laid out by the next catch-up.
 
 ## Side Effects
 

@@ -1,5 +1,10 @@
 import type { Instruction } from './instruction';
-import type { AssetRef, ProjectTitleSettings } from './project';
+import type {
+  AssetRef,
+  ProjectDisplaySettings,
+  ProjectGameplaySettings,
+  ProjectTitleSettings,
+} from './project';
 
 export const PUBLISHED_BUNDLE_FORMAT_VERSION = 1 as const;
 
@@ -13,6 +18,10 @@ export interface PublishedGameBundle {
   title: string;
   titleSettings?: ProjectTitleSettings;
   entryScene?: string;
+  /** Cài đặt Display của dự án, đã chuẩn hoá khi build (TASK-APPLY-SETTINGS). */
+  displaySettings?: ProjectDisplaySettings;
+  /** Cài đặt Gameplay của dự án, đã chuẩn hoá khi build (TASK-APPLY-SETTINGS). */
+  gameplaySettings?: ProjectGameplaySettings;
   program: Instruction[];
   assets: AssetRef[];
   publishedAt: number;
