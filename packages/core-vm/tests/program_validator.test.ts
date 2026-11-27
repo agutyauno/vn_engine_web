@@ -9,7 +9,7 @@ import type { Instruction } from '@vn-engine/shared-types';
 
 describe('TDD: Bytecode Program & Instruction Validator (Zero-Trust Input Boundary)', () => {
   describe('VALID_INSTRUCTION_TYPES', () => {
-    it('contains all 25 official IR instruction types defined in shared-types', () => {
+    it('contains all 26 official IR instruction types defined in shared-types', () => {
       expect(VALID_INSTRUCTION_TYPES).toContain('SCENE');
       expect(VALID_INSTRUCTION_TYPES).toContain('DIALOGUE');
       expect(VALID_INSTRUCTION_TYPES).toContain('CHOICE');
@@ -35,7 +35,8 @@ describe('TDD: Bytecode Program & Instruction Validator (Zero-Trust Input Bounda
       expect(VALID_INSTRUCTION_TYPES).toContain('RUN_SCRIPT');
       expect(VALID_INSTRUCTION_TYPES).toContain('SPAWN_SCRIPT');
       expect(VALID_INSTRUCTION_TYPES).toContain('SCENE_END');
-      expect(VALID_INSTRUCTION_TYPES.length).toBe(25);
+      expect(VALID_INSTRUCTION_TYPES).toContain('INPUT');
+      expect(VALID_INSTRUCTION_TYPES.length).toBe(26);
     });
   });
 

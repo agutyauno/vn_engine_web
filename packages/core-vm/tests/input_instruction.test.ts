@@ -250,7 +250,9 @@ describe('INPUT instruction in the VM (TASK-dsl-input-command, Phase 4)', () => 
 
       vm.submitInput('');
       expect(vm.getState().variables.name).toBe('');
-      expect(asDialogue(vm.runUntilInteractive().stepResult).text).toBe('Chào ');
+      // interpolate() coi '' như giá trị thiếu: không có fallback `??` thì giữ nguyên `{name}`
+      // (quy tắc có sẵn trong src/interpolation.ts; writer dùng `{name ?? "..."}`).
+      expect(asDialogue(vm.runUntilInteractive().stepResult).text).toBe('Chào {name}');
     });
   });
 
