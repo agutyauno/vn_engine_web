@@ -249,4 +249,54 @@ describe('Decoupled Studio Preview Runner (TASK-decouple-preview-and-hotreload)'
       expect(pending).toHaveProperty('startMode', 'scene');
     });
   });
+  describe('Preview origin (fix/preview-bridge-origin)', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    function popoutPostMessage(): ReturnType<typeof vi.fn> {
+      const popout = openSpy.mock.results[0]?.value as { postMessage: ReturnType<typeof vi.fn> };
+      return popout.postMessage;
+    }
+
+    it('TC-ORG-01: Play opens the default player URL and probes it with its exact origin, not "*"', () => {
+      render(
+        <StudioWorkspacePage
+          projectId={testProject.id}
+          repository={repo}
+          initialProject={testProject}
+        />,
+      );
+
+      fireEvent.click(screen.getByTestId('btn-header-play'));
+
+      expect(String(openSpy.mock.calls[0]?.[0])).toMatch(/^http:\/\/localhost:3000\/\?/);
+      expect(popoutPostMessage()).toHaveBeenCalledWith(
+        { type: 'QUERY_READY' },
+        'http://localhost:3000',
+      );
+      for (const call of popoutPostMessage().mock.calls) {
+        expect(call[1]).not.toBe('*');
+      }
+    });
+
+    it('TC-ORG-02: VITE_PREVIEW_URL sets both the popout URL and the bridge origin', () => {
+      vi.stubEnv('VITE_PREVIEW_URL', 'http://127.0.0.1:4173/');
+      render(
+        <StudioWorkspacePage
+          projectId={testProject.id}
+          repository={repo}
+          initialProject={testProject}
+        />,
+      );
+
+      fireEvent.click(screen.getByTestId('btn-header-play'));
+
+      expect(String(openSpy.mock.calls[0]?.[0])).toMatch(/^http:\/\/127\.0\.0\.1:4173\/\?/);
+      expect(popoutPostMessage()).toHaveBeenCalledWith(
+        { type: 'QUERY_READY' },
+        'http://127.0.0.1:4173',
+      );
+    });
+  });
 });

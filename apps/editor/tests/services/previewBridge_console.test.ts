@@ -65,7 +65,6 @@ describe('PreviewBridge console logging (TASK-STUDIO-CHEAT-INJECTOR-CONSOLE Phas
     bridge = new PreviewBridge({
       targetWindow: () => targetWindow,
       previewOrigin: PLAYER_ORIGIN,
-      localOrigin: 'http://localhost:3001',
       getProjectId: () => 'proj-console',
       watchdogTimeoutMs: 3000,
       ...options,

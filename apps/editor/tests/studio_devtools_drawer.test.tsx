@@ -211,7 +211,7 @@ describe('TASK-studio-cheat-injector-console Phase 2: Watch and Console drawer t
 
       expect(postMessageSpy).toHaveBeenCalledWith(
         { type: 'SET_VM_VARIABLE', name: 'affection', value: 99 },
-        '*',
+        'http://localhost:3000',
       );
     });
 

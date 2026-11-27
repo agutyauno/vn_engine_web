@@ -6,8 +6,8 @@ import type { ProjectRepository } from '../contracts/repository';
 
 export interface PreviewBridgeOptions {
   targetWindow: () => Window | null;
+  /** Origin cụ thể của player (ví dụ `resolvePreviewUrl(...).origin`), không dùng `'*'`. */
   previewOrigin: string;
-  localOrigin?: string;
   repository?: ProjectRepository;
   /** Project đang mở; file asset được đọc theo project này. Không có thì trả NOT_FOUND. */
   getProjectId?: () => string | undefined;
@@ -42,27 +42,46 @@ export type OutboundPreviewMessage =
   | { type: 'SET_VM_VARIABLE'; name: string; value: unknown }
   | AssetBlobResponsePayload;
 
-export function isAllowedPreviewOrigin(
-  origin: string,
-  previewOrigin: string,
-  localOrigin: string = typeof window !== 'undefined' ? window.location.origin : '',
-): boolean {
-  if (previewOrigin === '*') {
-    return true;
-  }
-  const allowedOrigins = [
-    'http://localhost:3000',
-    'http://127.0.0.1:3000',
-    previewOrigin,
-    localOrigin,
-  ];
+/** Player dev server, dùng khi `VITE_PREVIEW_URL` không được đặt hoặc không hợp lệ. */
+export const DEFAULT_PREVIEW_URL = 'http://localhost:3000';
 
-  if (allowedOrigins.includes(origin)) {
-    return true;
-  }
+export interface PreviewTarget {
+  /** URL gốc mở player (cửa sổ pop-out hoặc iframe). */
+  url: string;
+  /** Origin của player; bridge chỉ nhận và gửi tin với đúng origin này. */
+  origin: string;
+}
 
-  const userContentRegex = /^https?:\/\/([a-zA-Z0-9-]+\.)*usercontent-platform\.com(:\d+)?$/;
-  return userContentRegex.test(origin);
+/**
+ * Đọc URL preview từ cấu hình (`VITE_PREVIEW_URL`). Rỗng thì dùng `DEFAULT_PREVIEW_URL`;
+ * không phải URL http(s) hợp lệ thì cảnh báo trên console và cũng dùng mặc định.
+ */
+export function resolvePreviewUrl(raw: string | undefined): PreviewTarget {
+  const fallback: PreviewTarget = {
+    url: DEFAULT_PREVIEW_URL,
+    origin: new URL(DEFAULT_PREVIEW_URL).origin,
+  };
+  const value = raw?.trim() ?? '';
+  if (!value) {
+    return fallback;
+  }
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return { url: value, origin: parsed.origin };
+    }
+  } catch {
+    // rơi xuống cảnh báo bên dưới
+  }
+  console.warn(
+    `[PreviewBridge] VITE_PREVIEW_URL "${value}" is not a valid http(s) URL; using ${DEFAULT_PREVIEW_URL}.`,
+  );
+  return fallback;
+}
+
+/** Chỉ chấp nhận đúng origin của player đã cấu hình; `'*'` không khớp với origin nào. */
+export function isAllowedPreviewOrigin(origin: string, previewOrigin: string): boolean {
+  return previewOrigin !== '*' && origin === previewOrigin;
 }
 
 export function buildPreviewUrl(
@@ -175,9 +194,7 @@ export class PreviewBridge {
   }
 
   public async handleMessage(event: MessageEvent): Promise<void> {
-    if (
-      !isAllowedPreviewOrigin(event.origin, this.options.previewOrigin, this.options.localOrigin)
-    ) {
+    if (!isAllowedPreviewOrigin(event.origin, this.options.previewOrigin)) {
       return;
     }
 
