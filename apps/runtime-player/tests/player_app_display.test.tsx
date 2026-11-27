@@ -11,6 +11,8 @@
 // spread nên không phụ thuộc kiểu đã có field hay chưa.
 // ============================================================================
 
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/preact';
 import type { PlayerViewState, PlayerUIActions } from '../src/core/contracts';
@@ -217,5 +219,39 @@ describe('TASK-APPLY-SETTINGS Pha 3: PlayerApp applies project display settings'
       expect(values).toHaveLength(1);
       expect(values[0]).toBeCloseTo(1000 / 1920, 3);
     });
+  });
+});
+
+describe('TASK-APPLY-SETTINGS Pha 3b: UI scales with the stage (short side = 1080)', () => {
+  it('TC-27: 1280x720 lays the stage out at 1920x1080 logical px and scales it to the parent', () => {
+    const stage = renderApp({ width: 1280, height: 720, lockAspectRatio: true });
+
+    expect(stage.style.getPropertyValue('--stage-width').trim()).toBe('1920px');
+    expect(stage.style.getPropertyValue('--stage-height').trim()).toBe('1080px');
+    const values = parseScale(stage.style.transform);
+    expect(values).toHaveLength(1);
+    expect(values[0]).toBeCloseTo(1000 / 1920, 3);
+  });
+
+  it.each([
+    [720, 1280, '1080px', '1920px'],
+    [1024, 768, '1440px', '1080px'],
+    [3840, 2160, '1920px', '1080px'],
+  ])('TC-28: %dx%d → logical stage %s x %s', (width, height, expectedW, expectedH) => {
+    const stage = renderApp({ width, height, lockAspectRatio: true });
+
+    expect(stage.style.getPropertyValue('--stage-width').trim()).toBe(expectedW);
+    expect(stage.style.getPropertyValue('--stage-height').trim()).toBe(expectedH);
+  });
+
+  it('TC-29: .dialogue-group width is capped by the stage, not a fixed 1520px', () => {
+    const css = readFileSync(
+      fileURLToPath(new URL('../src/wireframe.css', import.meta.url)),
+      'utf-8',
+    );
+    const block = /\.dialogue-group\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+
+    expect(block).not.toMatch(/(^|[\s;])width:\s*1520px/);
+    expect(block).toMatch(/width:\s*min\(\s*1520px\s*,/);
   });
 });
