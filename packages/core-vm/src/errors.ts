@@ -25,6 +25,13 @@ export class InvalidChoiceError extends VMRuntimeError {
   }
 }
 
+export class InvalidInputError extends VMRuntimeError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InvalidInputError';
+  }
+}
+
 export class SceneNotFoundError extends VMRuntimeError {
   constructor(sceneName: string) {
     super(`Target scene does not exist in script program: "${sceneName}".`);

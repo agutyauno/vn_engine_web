@@ -6,18 +6,19 @@ Headless runtime virtual machine executing compiled Bytecode IR (`Instruction[]`
 
 ## Interface
 
-- `VisualNovelVM`: Core runtime state machine (`constructor(program, initialState, options)`, `step()`, `runUntilInteractive(maxSteps)`, `choose(choiceIndex)`, `getAvailableChoices()`, `rollback()`, `rollforward()`, `canRollback()`, `canRollforward()`, `getStateCatchUp()`, `serialize(options)`, `restore(json)`, `getState()`, `startAt(target)`, `jumpToScene(targetScene, options)`, `jumpToLine(line, fileId, options)`, `getScriptHash()`, `getCurrentDialogueKey()`, `getDialogueKey(instructionIndex)`, `setVariable(name, value, scope)`, `getEvaluator()`, `getActiveExecutingPc()`)
+- `VisualNovelVM`: Core runtime state machine (`constructor(program, initialState, options)`, `step()`, `runUntilInteractive(maxSteps)`, `choose(choiceIndex)`, `getAvailableChoices()`, `submitInput(value)`, `getActiveInput()`, `rollback()`, `rollforward()`, `canRollback()`, `canRollforward()`, `getStateCatchUp()`, `serialize(options)`, `restore(json)`, `getState()`, `startAt(target)`, `jumpToScene(targetScene, options)`, `jumpToLine(line, fileId, options)`, `getScriptHash()`, `getCurrentDialogueKey()`, `getDialogueKey(instructionIndex)`, `setVariable(name, value, scope)`, `getEvaluator()`, `getActiveExecutingPc()`)
 - `computeScriptHash(program)`: Deterministic FNV-1a 32-bit hash generator for program instructions
 - `SandboxEvaluator`: Zero-trust AST expression evaluator (`evaluate(node, variables)`, `registerFunction(name, fn)`)
 - `SnapshotRingBuffer`: Fixed-capacity circular rollback history with forward-stack navigation (`push`, `rollback`, `rollforward`, `canRollback`, `canRollforward`, `clearForward`, `peek`, `size`, `clear`, `getHistory`)
 - `interpolate(text, context, evaluator)`: Single-pass string interpolation engine supporting variables, fallback (`??`), filters (`:comma`, `:upper`, etc.), and typewriter control tags
 - `migrateSaveData(data, targetVersion)`, `registerSaveMigration(from, to, migrator)`, `validateVMState(state)`: Save file schema validator and migration pipeline
 - `isValidInstruction(item)`, `isValidProgram(program)`, `validateProgram(program)`: ADR-021 instruction and program boundary type guards
-- Error classes: `VMRuntimeError`, `InstructionBudgetExceededError`, `InvalidChoiceError`, `SceneNotFoundError`, `VariableNotFoundError`, `FunctionNotAllowedError`, `PrototypePollutionError`, `EmptyCallStackError`, `InvalidSaveDataError`
+- Error classes: `VMRuntimeError`, `InstructionBudgetExceededError`, `InvalidChoiceError`, `InvalidInputError`, `SceneNotFoundError`, `VariableNotFoundError`, `FunctionNotAllowedError`, `PrototypePollutionError`, `EmptyCallStackError`, `InvalidSaveDataError`
 
 ## Invariants
 
 - `SHOW`/`HIDE` are keyed only by `targetId` (state `activeSprites`, catch-up map); the removed legacy fields `character`/`sprite` are ignored, and `isValidInstruction` rejects SHOW/HIDE without a string `targetId`. Saves are not migrated for this (no shipped games yet).
+- `INPUT` suspension (like `CHOICE`) keeps `instructionPointer` stationary on the `INPUT` instruction and captures a deduplicated rollback snapshot; `instructionPointer` advances only when `submitInput(value)` writes the variable and clears the roll-forward stack.
 - Headless & Pure TypeScript: Absolute ban on DOM/browser global APIs (`window`, `document`, `HTMLCanvasElement`, `AudioContext`). Operates purely in memory.
 - Zero-Trust evaluation: Expression evaluation blocks prototype pollution (`__proto__`, `constructor`, `prototype`) and requires identifier whitelisting for custom functions.
 - Deterministic state: All state stored in `VMState` is pure JSON-serializable data. State catch-up and snapshot rollback produce idempotent snapshots.
