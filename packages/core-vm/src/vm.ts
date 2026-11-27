@@ -861,10 +861,15 @@ export class VisualNovelVM {
   }
 
   /**
-   * Lấy thông tin INPUT đang chờ tại instructionPointer hiện tại (chỉ đọc, không đổi state)
+   * Lấy thông tin INPUT đang chờ khi VM thực sự dừng tại instructionPointer hiện tại
+   * (activeExecutingPc === instructionPointer; chỉ đọc, không đổi state)
    */
   public getActiveInput(): { prompt: string; defaultValue: string } | null {
-    if (this.state.instructionPointer >= this.program.length) {
+    if (
+      this.state.instructionPointer < 0 ||
+      this.state.instructionPointer >= this.program.length ||
+      this.state.activeExecutingPc !== this.state.instructionPointer
+    ) {
       return null;
     }
     const currentInstr = this.program[this.state.instructionPointer];
