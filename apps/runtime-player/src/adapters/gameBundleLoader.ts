@@ -5,6 +5,7 @@ import {
   type ProjectTitleSettings,
   type PublishedGameBundle,
 } from '@vn-engine/shared-types';
+import { sanitizeProjectDisplay, sanitizeProjectGameplay } from './projectSettings';
 
 export type GameBundleError = 'not_object' | 'unsupported_version' | 'invalid_field';
 
@@ -273,6 +274,17 @@ export function parseGameBundle(raw: unknown, baseUrl?: string): GameBundleParse
   // 8. entryScene: chỉ khi là chuỗi không rỗng
   if (isNonEmptyString(raw.entryScene)) {
     bundle.entryScene = raw.entryScene;
+  }
+
+  // 9. displaySettings/gameplaySettings (TASK-APPLY-SETTINGS AC-10): chuẩn hoá theo §4;
+  // không phải record thì bỏ field, bundle vẫn hợp lệ.
+  const displaySettings = sanitizeProjectDisplay(raw.displaySettings);
+  if (displaySettings) {
+    bundle.displaySettings = displaySettings;
+  }
+  const gameplaySettings = sanitizeProjectGameplay(raw.gameplaySettings);
+  if (gameplaySettings) {
+    bundle.gameplaySettings = gameplaySettings;
   }
 
   return {

@@ -10,7 +10,7 @@ import { AudioManager } from '@vn-engine/audio';
 import type { Instruction, AssetRef, EngineDiagnostic } from '@vn-engine/shared-types';
 
 import { VNRuntimeKernel } from './core/VNRuntimeKernel';
-import type { PlayerMode, TitleScreenConfig } from './core/contracts';
+import type { PlayerMode, ProjectRuntimeSettings, TitleScreenConfig } from './core/contracts';
 import { RendererAdapter } from './adapters/RendererAdapter';
 import { AudioAdapter } from './adapters/AudioAdapter';
 import { StorageAdapter } from './adapters/StorageAdapter';
@@ -80,6 +80,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   let program: Instruction[] = [];
   let titleConfig: Partial<TitleScreenConfig> | undefined;
   let entryScene: string | undefined;
+  let projectSettings: ProjectRuntimeSettings | undefined;
 
   // 2. Nạp game bundle cho chế độ standalone (không áp dụng khi preview/embedded)
   if (!isEmbedded) {
@@ -126,6 +127,11 @@ window.addEventListener('DOMContentLoaded', async () => {
       program = bundle.program;
       titleConfig = resolveTitleConfig(bundle.title, bundle.titleSettings, bundle.assets);
       entryScene = bundle.entryScene;
+      // Đã sanitize trong loadGameBundle; Pha 2 chỉ áp dụng gameplay, display truyền qua.
+      projectSettings = {
+        display: bundle.displaySettings,
+        gameplay: bundle.gameplaySettings,
+      };
       document.title = bundle.title;
       for (const warning of warnings) {
         console.warn(warning);
@@ -176,6 +182,7 @@ window.addEventListener('DOMContentLoaded', async () => {
       titleConfig,
       entryScene,
       assetGraphicResolver: assetResolver.getAssetGraphicResolver(),
+      projectSettings,
     },
   );
 
@@ -217,9 +224,14 @@ window.addEventListener('DOMContentLoaded', async () => {
           );
         }
         kernel.setEntryScene(opts?.entryScene);
+        const { displaySettings, gameplaySettings, ...loadOpts } = opts ?? {};
+        // Áp cài đặt dự án trước loadProgram để lượt catch-up dùng giá trị mới.
+        if (displaySettings !== undefined || gameplaySettings !== undefined) {
+          kernel.setProjectSettings({ display: displaySettings, gameplay: gameplaySettings });
+        }
         const startAtTitle = opts?.startMode === 'title';
         await kernel.loadProgram(newProgram, {
-          ...opts,
+          ...loadOpts,
           assets: effectiveAssets,
           startAtTitle,
           startGameplay: opts?.startMode === 'scene',

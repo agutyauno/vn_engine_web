@@ -10,14 +10,15 @@ Houses the runtime player orchestration kernel (`VNRuntimeKernel`), typewriter p
   - `PlayerMode`: Player lifecycle mode (`TITLE`, `GAMEPLAY`, `INSPECT`, `STANDBY`, `HALTED`).
   - `TextPlaybackMode`: Playback rate mode (`NORMAL`, `AUTO`, `SKIP`).
   - `StepResult`: Discriminated union of VM step suspension types.
-  - `DialogueFontSize` (`small` | `medium` | `large`), `PlayerSettingsData`, `DEFAULT_PLAYER_SETTINGS`: Persisted player settings (volumes, `isMuted`, `textSpeed`, `autoDelayMs`, `fontSize`, `boxOpacity`, `stageScaleMode`) and their defaults. `KernelAdapters.storage` optionally exposes `getSettings`/`saveSettings`.
+  - `DialogueFontSize` (`small` | `medium` | `large`), `PlayerSettingsData`, `DEFAULT_PLAYER_SETTINGS`: Persisted player settings (volumes, `isMuted`, `textSpeed`, `autoDelayMs`, `fontSize`, `boxOpacity`, `stageScaleMode`) and their defaults. `KernelAdapters.storage` optionally exposes `getSettings`/`getSettingsOverrides`/`saveSettings`/`clearSettings`.
+  - `ProjectRuntimeSettings` (`{ display?, gameplay? }`), `VNRuntimeKernelOptions.projectSettings?`, `UnmetChoiceDisplay`, `ProjectControlledPlayerSettings`, `gameplayToPlayerDefaults(g)`: Project settings that act as player defaults (TASK-APPLY-SETTINGS). `display` is only carried in this phase.
   - `AudioChannelState`, `SaveSlotData`, `BacklogEntry`, `TypewriterSegment`, `DesyncModalData`.
   - `PlayerViewState`, `KernelAdapters`, `PlayerUIActions`, `PlayerUIContract`, `VNRuntimeKernelOptions` (`initialMode?`, `projectId?`, `titleConfig?`, `entryScene?`, `assetGraphicResolver?: (key, variant?) => string | undefined`). The kernel resolves the `INSPECT_BEGIN` / catch-up inspect `assetId` through `assetGraphicResolver` into `activeInspectModal.assetUrl`, falling back to the raw id.
   - `TitleScreenConfig` (`title`, `version?`, `backgroundUrl?`, `logoUrl?`, `bgmTrack?`): Title data already resolved to URLs/keys (the kernel never sees `AssetRef`). `VNRuntimeKernelOptions.titleConfig?: Partial<TitleScreenConfig>`.
   - `LoadProgramOptions`: Supports `scene?`, `line?`, `preserveState?`, `projectId?`, `assets?`, `startAtTitle?: boolean`, and `startGameplay?: boolean`.
   - `ToastTone` (`success` | `info` | `error`).
   - `KernelAdapters.storage` optionally exposes `deleteSlot(slotIndex)` and `getMostRecentSave()`. `KernelAdapters.audio` and `AudioAdapterContract` optionally expose `playMusic(track, { loop?, fadeInMs? })` and `stopMusic(fadeOutMs?)` (milliseconds).
-  - `PlayerViewState.settings`: `{ textSpeed, autoDelayMs, fontSize: DialogueFontSize, boxOpacity }`.
+  - `PlayerViewState.settings`: `{ textSpeed, autoDelayMs, fontSize: DialogueFontSize, boxOpacity, unmetChoiceDisplay?: 'hidden' | 'disabled' }` (the kernel always sets `unmetChoiceDisplay`, from the project or `'disabled'`).
   - `PlayerViewState`: State snapshot exposing `mode`, `playbackMode`, `dialogue`, `settings`, `audio`, `backlog`, `saveSlots`, `quickSaveSlot`, `titleConfig: TitleScreenConfig`, `hasSaveData: boolean`, `pendingConfirm: 'quick_load_overwrite' | null`, and `activeToast: { message: string; id: number; tone: ToastTone } | null`.
   - `PlayerUIActions` settings actions: `setAudioVolume`, `toggleMute`, `setTextSpeed`, `setAutoDelay`, `setFontSize(size)`, `setBoxOpacity(opacity)`, `restoreDefaultSettings()`.
   - `PlayerUIActions` lifecycle & quick actions: `continueGame(): Promise<void>`, `deleteSlot(slotIndex: number): Promise<void>`, `confirmPending(): Promise<void>`, `cancelPending(): void`, `unlockAudio(): void`, `showToast(message: string, tone?: ToastTone): void`.
@@ -27,7 +28,8 @@ Houses the runtime player orchestration kernel (`VNRuntimeKernel`), typewriter p
 - Classes:
   - `StorageQuotaError` (in `contracts.ts`): Thrown by the storage adapter when `localStorage` is full. The kernel catches it in `saveSlot`/`quickSave`, shows a toast with 'error' tone, and leaves save state unchanged. `adapters/StorageAdapter` re-exports it.
   - `VNRuntimeKernel`: Engine kernel coordinating VM execution, timer management, adapters, and UI subscription.
-    Settings methods: `setAudioVolume(channel, volume)` (`master` plus aliases `sfx` -> `sound`, `bgm` -> `music`), `toggleMute()`, `setTextSpeed()`, `setAutoDelay()`, `setFontSize()`, `setBoxOpacity()`, `restoreDefaultSettings()`. Each one persists through `storage.saveSettings` and emits once.
+    Settings methods: `setAudioVolume(channel, volume)` (`master` plus aliases `sfx` -> `sound`, `bgm` -> `music`), `toggleMute()`, `setTextSpeed()`, `setAutoDelay()`, `setFontSize()`, `setBoxOpacity()`, `restoreDefaultSettings()`. Each setter persists only its own key through `storage.saveSettings` and emits once. `restoreDefaultSettings()` calls `storage.clearSettings()` and re-applies the effective values (project values) without `saveSettings`.
+    `setProjectSettings(settings: ProjectRuntimeSettings)`: Replaces the project settings (hot reload), recomputes and applies the effective values to state and the audio adapter, does not persist, and emits once.
     Lifecycle & quick methods: `startNewGame()`, `continueGame()`, `returnToTitle()`, `unlockAudio()`, `saveSlot()`, `loadSlot()`, `deleteSlot()`, `quickSave()`, `quickLoad()`, `confirmPending()`, `cancelPending()`, `setTitleConfig(config: Partial<TitleScreenConfig>): void`, `setEntryScene(scene?: string): void`.
 
 ## Invariants
@@ -38,7 +40,7 @@ Houses the runtime player orchestration kernel (`VNRuntimeKernel`), typewriter p
 - Choice selection verifies that condition requirements are satisfied before dispatching to VM.
 - State emissions through `subscribe()` deliver immutable state snapshots.
 - Save/load performs script hash verification and invokes desync handling if hashes mismatch.
-- Settings hydrate at construction from `storage.getSettings()`, falling back to `DEFAULT_PLAYER_SETTINGS`. The kernel then pushes master/music/sound/voice volumes and mute to the audio adapter.
+- Effective settings = `DEFAULT_PLAYER_SETTINGS` <- `gameplayToPlayerDefaults(projectSettings.gameplay)` <- player overrides. Overrides hydrate at construction from `storage.getSettingsOverrides()`, or from the full `storage.getSettings()` object (every key an override) when the former is missing. The kernel keeps an in-memory copy of the overrides, updated by each setter and cleared by `restoreDefaultSettings()`, so `setProjectSettings` keeps player choices even without storage. Every recompute pushes master/music/sound/voice volumes and mute to the audio adapter; applying project values never persists.
 - Master volume lives in `audio.masterVolume`, never in `audio.channelVolumes`. Channel aliases are canonicalized before they reach state or the adapter.
 - The `ambience` channel stays at 1.0 on boot, is not persisted, and `restoreDefaultSettings()` leaves it unchanged.
 - Settings changes replace the `settings`, `audio` and `channelVolumes` objects rather than mutating them, so earlier `getState()` and subscriber snapshots keep their values.

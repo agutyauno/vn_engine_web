@@ -11,6 +11,7 @@ import type {
   KernelAdapters,
   PlayerSettingsData,
   PlayerViewState,
+  ProjectRuntimeSettings,
   SaveSlotData,
   BacklogEntry,
   VNRuntimeKernelOptions,
@@ -19,7 +20,7 @@ import type {
   ToastTone,
 } from './contracts';
 import { stripControlTags, stripRhythmTags } from './typewriter';
-import { DEFAULT_PLAYER_SETTINGS, StorageQuotaError } from './contracts';
+import { DEFAULT_PLAYER_SETTINGS, StorageQuotaError, gameplayToPlayerDefaults } from './contracts';
 
 const TOAST_DURATION_MS = 2500;
 
@@ -42,6 +43,10 @@ export class VNRuntimeKernel {
   private isAdvancing = false;
   private program: Instruction[];
   private entryScene?: string;
+  /** Cài đặt dự án hiện tại (mặc định của player, TASK-APPLY-SETTINGS AC-07). */
+  private projectSettings: ProjectRuntimeSettings = {};
+  /** Các mục người chơi đã đổi; luôn khớp với overrides trong storage. */
+  private playerOverrides: Partial<PlayerSettingsData> = {};
 
   constructor(program: Instruction[], adapters?: KernelAdapters, options?: VNRuntimeKernelOptions) {
     this.program = program;
@@ -85,6 +90,7 @@ export class VNRuntimeKernel {
         autoDelayMs: DEFAULT_PLAYER_SETTINGS.autoDelayMs,
         fontSize: DEFAULT_PLAYER_SETTINGS.fontSize,
         boxOpacity: DEFAULT_PLAYER_SETTINGS.boxOpacity,
+        unmetChoiceDisplay: 'disabled',
       },
       activeToast: null,
       titleConfig,
@@ -107,8 +113,44 @@ export class VNRuntimeKernel {
       desyncData: undefined,
     };
 
-    const stored = this.adapters.storage?.getSettings?.() ?? DEFAULT_PLAYER_SETTINGS;
-    this.applyPlayerSettings({ ...stored });
+    this.projectSettings = { ...options?.projectSettings };
+    this.playerOverrides = this.readStoredOverrides();
+    this.applyEffectiveSettings();
+  }
+
+  /**
+   * Overrides của người chơi từ storage. Storage cũ không có getSettingsOverrides thì
+   * object đầy đủ của getSettings() được coi là overrides của mọi key.
+   */
+  private readStoredOverrides(): Partial<PlayerSettingsData> {
+    const storage = this.adapters.storage;
+    if (storage?.getSettingsOverrides) return { ...storage.getSettingsOverrides() };
+    if (storage?.getSettings) return { ...storage.getSettings() };
+    return {};
+  }
+
+  /**
+   * Giá trị hiệu lực = DEFAULT_PLAYER_SETTINGS <- mặc định của dự án <- overrides,
+   * áp vào state và audio adapter. Không persist.
+   */
+  private applyEffectiveSettings(): void {
+    const gameplay = this.projectSettings.gameplay;
+    const projectDefaults = gameplay ? gameplayToPlayerDefaults(gameplay) : {};
+    this.applyPlayerSettings({
+      ...DEFAULT_PLAYER_SETTINGS,
+      ...projectDefaults,
+      ...this.playerOverrides,
+    });
+  }
+
+  /**
+   * Thay cài đặt dự án (hot reload) và tính lại giá trị hiệu lực; overrides của người
+   * chơi vẫn thắng. Không persist.
+   */
+  public setProjectSettings(settings: ProjectRuntimeSettings): void {
+    this.projectSettings = { ...settings };
+    this.applyEffectiveSettings();
+    this.emit();
   }
 
   private refreshHasSaveData(): void {
@@ -127,6 +169,7 @@ export class VNRuntimeKernel {
       autoDelayMs: settings.autoDelayMs,
       fontSize: settings.fontSize,
       boxOpacity: settings.boxOpacity,
+      unmetChoiceDisplay: this.projectSettings.gameplay?.unmetChoiceDisplay ?? 'disabled',
     };
     this.state.audio = {
       ...this.state.audio,
@@ -146,7 +189,9 @@ export class VNRuntimeKernel {
     this.adapters.audio?.setMute?.(settings.isMuted);
   }
 
+  /** Ghi riêng các key người chơi vừa đổi (patch) thành overrides. */
   private persistSettings(patch: Partial<PlayerSettingsData>): void {
+    this.playerOverrides = { ...this.playerOverrides, ...patch };
     this.adapters.storage?.saveSettings?.(patch);
   }
 
@@ -698,9 +743,11 @@ export class VNRuntimeKernel {
     this.emit();
   }
 
+  /** Xoá overrides của người chơi và về giá trị của dự án (AC-08). Không persist. */
   public restoreDefaultSettings(): void {
-    this.applyPlayerSettings({ ...DEFAULT_PLAYER_SETTINGS });
-    this.persistSettings({ ...DEFAULT_PLAYER_SETTINGS });
+    this.playerOverrides = {};
+    this.adapters.storage?.clearSettings?.();
+    this.applyEffectiveSettings();
     this.emit();
   }
 
