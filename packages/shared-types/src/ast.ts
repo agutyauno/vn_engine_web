@@ -65,6 +65,7 @@ export type StatementAST =
   | EndStatement
   | WaitStatement
   | PauseStatement
+  | InputStatement
   | IfStatement
   | WhileStatement
   | VarDefineStatement
@@ -80,6 +81,13 @@ export interface WaitStatement extends BaseASTNode {
 
 export interface PauseStatement extends BaseASTNode {
   type: 'PauseStatement';
+}
+
+export interface InputStatement extends BaseASTNode {
+  type: 'InputStatement';
+  variable: string;
+  prompt: string; // đã bỏ dấu nháy, còn nguyên {var} để VM nội suy
+  defaultValue?: string; // chuỗi literal; vắng mặt khi không khai báo default
 }
 
 export interface DialogueStatement extends BaseASTNode {

@@ -6,6 +6,7 @@ import type {
   Instruction,
   WaitInstruction,
   PauseInstruction,
+  InputInstruction,
   BackgroundInstruction,
   ShowInstruction,
   PlayInstruction,
@@ -39,20 +40,23 @@ export type StepResult =
   | { type: 'SUSPEND_CHOICE'; instruction: Instruction }
   | { type: 'SUSPEND_WAIT'; instruction: WaitInstruction; duration: number }
   | { type: 'SUSPEND_PAUSE'; instruction: PauseInstruction }
+  | { type: 'SUSPEND_INPUT'; instruction: InputInstruction }
   | { type: 'SIDE_EFFECT'; instruction: Instruction }
   | { type: 'HALTED' };
+
+export type InteractionType = 'DIALOGUE' | 'CHOICE' | 'PAUSE' | 'INPUT';
 
 export interface VMSnapshot {
   timestamp: number;
   dialogueIndex: number; // Chỉ mục câu thoại
   state: VMState; // Clone sâu (JSON pure)
-  interactionType?: 'DIALOGUE' | 'CHOICE' | 'PAUSE';
+  interactionType?: InteractionType;
 }
 
 export interface RollbackResult {
   success: boolean;
-  poppedInteractionType?: 'DIALOGUE' | 'CHOICE' | 'PAUSE';
-  restoredInteractionType?: 'DIALOGUE' | 'CHOICE' | 'PAUSE';
+  poppedInteractionType?: InteractionType;
+  restoredInteractionType?: InteractionType;
 }
 
 export const CURRENT_SAVE_VERSION = 2;
