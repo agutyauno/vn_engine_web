@@ -9,7 +9,7 @@ Core application services powering compilation, sandboxed runtime communication,
 - `CompilerService`: Web Worker and synchronous fallback DSL compilation coordinator with sequence guards and a 2000ms watchdog timer (`compile`, `terminate`, `getLatestRequestId`)
 - `CompilerWorkerRequest`, `CompilerWorkerResponse`: Message contracts for worker compilation
 - `CompileExecutionOptions`, `CompileOutput`: Public compilation interfaces
-- `PreviewBridge` (asset requests are answered for `getProjectId()` only, `NOT_FOUND` without an open project): Bidirectional `postMessage` bridge between Editor and the pop-out player window (`probeReady`, `hotReload`, `sendVariable`, `handleMessage`, `dispose`, `buildPreviewUrl`, `isAllowedPreviewOrigin`)
+- `PreviewBridge` (asset requests are answered for `getProjectId()` only, `NOT_FOUND` without an open project): Bidirectional `postMessage` bridge between Editor and the pop-out player window (`probeReady`, `hotReload`, `sendVariable`, `handleMessage`, `dispose`, `buildPreviewUrl`, `isAllowedPreviewOrigin`); records connection, variable injection/queuing, watchdog timeout, and `ENGINE_DIAGNOSTIC` events to `usePreviewStore.consoleLogs`
 - `scanActiveReconciliation(project: Project): ReconciliationReport`: Scans scripts for uncreated/unused assets and characters. Sprite assets (`category: 'sprite'` or with `tag`) count as used when a `show tag[.variant]` ref matches `tag` (case-insensitive) and `variant || 'default'`
 - `computeReconciliationDiagnostics(files, options?: { characters?, assets?: Array<{ id; name?; type?; category?; tag?; variant? }> }, cache): GeneratedEditorDiagnostic[]`: Cached AST reconciliation. A sprite ref is satisfied by id/name/stem or by a sprite asset with matching `tag` + `variant || 'default'`; missing ones report `Missing sprite asset '<tag>[.<variant>]'`
 - `checkAssetDeletionSafety(assetIdOrName: string, project: Project): DeletionSafetyResult`: Assesses safety of asset deletion
@@ -49,7 +49,7 @@ Core application services powering compilation, sandboxed runtime communication,
 
 - Spawns and terminates dedicated browser Web Workers (`compiler.worker.ts`).
 - Sends and receives `window.postMessage` events across origins.
-- Interacts with `useDiagnosticsStore` and `usePreviewStore`.
+- Interacts with `useDiagnosticsStore` and `usePreviewStore` (including appending preview console logs on `sendVariable`, `PLAYER_READY`, watchdog expiry, and `ENGINE_DIAGNOSTIC`).
 - Mutates Monaco editor model markers via `monaco.editor.setModelMarkers`.
 - `requestPersistentStorage` may call `navigator.storage.persist()`, which can show a browser permission prompt.
 - `draftSnapshot.ts` is pure and performs no I/O or store mutations.

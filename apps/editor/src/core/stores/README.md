@@ -12,8 +12,8 @@ Centralized state management stores built with Zustand. Manages active project d
 - `EditorUIStoreState`, `PendingNavigationTarget`: State and actions interface for uiStore (including `previewStartMode` and `setPreviewStartMode`)
 - `useDiagnosticsStore`: Zustand store for compiler, reconciliation, and runtime diagnostics
 - `DiagnosticsStoreState`: State and actions interface for diagnosticsStore
-- `usePreviewStore`: Zustand store for live preview playback and variables
-- `LivePreviewStoreState`, `HotReloadPayload`: State and actions interface for previewStore (with branding `title`, `titleSettings`, `startMode`, the resolved `entryScene`, and the normalized `displaySettings` / `gameplaySettings`)
+- `usePreviewStore`: Zustand store for live preview playback, variables, and preview console logs
+- `LivePreviewStoreState`, `HotReloadPayload`, `ConsoleLogLevel`, `ConsoleLogEntry`, `MAX_CONSOLE_LOGS`: State and actions interface for previewStore (with branding `title`, `titleSettings`, `startMode`, resolved `entryScene`, normalized `displaySettings` / `gameplaySettings`, plus `consoleLogs`, `appendConsoleLog`, `clearConsoleLogs`, `resetPreviewSession`)
 
 ## Invariants
 
@@ -25,12 +25,14 @@ Centralized state management stores built with Zustand. Manages active project d
 - Navigation panel and preview panel widths are clamped to composite window bounds (`getMaxCombinedWidth`).
 - Layout dimensions and last selected asset category are persisted to `localStorage`.
 - `previewStartMode` defaults to `'scene'` and is kept in transient store state without reset on dimension changes.
+- `consoleLogs` in `usePreviewStore` retains at most `MAX_CONSOLE_LOGS` (500) newest entries with generated unique `id` and `timestamp`; `resetPreviewSession` restores `initialPreviewState` with fresh empty objects/arrays.
 
 ## Side Effects
 
 - Sets and clears debounced auto-save timers (`setTimeout`).
 - Reads and writes to `localStorage` (`STORAGE_KEY`, `ASSET_CATEGORY_STORAGE_KEY`).
 - Invokes `ProjectRepository` for project and asset blob persistence.
+- `appendConsoleLog` reads `Date.now()` to timestamp preview console entries.
 
 ## Verification
 
