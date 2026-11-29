@@ -576,9 +576,8 @@ export class VNRuntimeKernel {
     } else if (step.type === 'SUSPEND_INPUT') {
       this.handleInput(step.instruction);
     } else if (step.type === 'HALTED') {
-      this.state.mode = 'HALTED';
-      this.state.dialogue.isVisible = false;
-      this.emit();
+      // Hết kịch bản: VM chỉ tới đây sau khi người chơi bấm qua câu cuối (hoặc Auto/Skip làm thay).
+      this.returnToTitle();
     }
   }
 
