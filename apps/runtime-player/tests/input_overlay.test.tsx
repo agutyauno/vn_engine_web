@@ -390,6 +390,22 @@ describe('TASK-PLAYER-INPUT-FIXES Phase 3: input overlay fixes', () => {
       expect(actions.advance).toHaveBeenCalledTimes(1);
     });
 
+    it('TASK-PLAYER-INPUT-FIXES TC-11: a key left held when the window lost focus does not block repeats after a later mouse submit', () => {
+      const actions = createMockActions();
+      const view = renderWith({ activeInput: null }, actions);
+      // Space held while reading, then the window loses focus before the key is released (no keyup)
+      fireEvent.keyDown(window, { key: ' ' });
+      fireEvent.blur(window);
+      expect(actions.advance).toHaveBeenCalledTimes(1);
+
+      rerenderWith(view, { activeInput: ACTIVE_INPUT }, actions);
+      fireEvent.click(getConfirm());
+      rerenderWith(view, { activeInput: null }, actions);
+
+      fireEvent.keyDown(window, { key: ' ', repeat: true });
+      expect(actions.advance).toHaveBeenCalledTimes(2);
+    });
+
     it('TASK-PLAYER-INPUT-FIXES TC-11: after a mouse submit, a held Enter still repeats as before', () => {
       const actions = createMockActions();
       const view = renderWith({ activeInput: ACTIVE_INPUT }, actions);
