@@ -73,6 +73,9 @@ export const initialProjectState: Omit<
 // Module-scoped state for non-serializable objects and timer handles
 let activeRepository: ProjectRepository | null = null;
 let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
+// Bumped whenever a project is (re)loaded, so an in-flight save can tell that
+// the state it would clean up has already been reset.
+let projectLoadGeneration = 0;
 
 const DEFAULT_EDITOR_SETTINGS: ProjectEditorSettings = {
   autoSave: true,
@@ -106,6 +109,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
   initProject: (project, repo) => {
     clearAutoSaveTimer();
+    projectLoadGeneration += 1;
     if (repo) {
       activeRepository = repo;
     }
@@ -119,6 +123,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
   setProject: project => {
     clearAutoSaveTimer();
+    projectLoadGeneration += 1;
     set({
       project,
       isDirty: false,
@@ -181,6 +186,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
     const repository = repo ?? activeRepository;
     const snapshottedDirtyIds = [...get().dirtyFileIds];
+    const generationAtSave = projectLoadGeneration;
 
     set({ isSaving: true });
 
@@ -189,12 +195,22 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
         await repository.updateProject(currentProject);
       }
 
-      // Snapshot subtraction: remove only the files that were snapshotted
-      const remainingDirtyIds = get().dirtyFileIds.filter(id => !snapshottedDirtyIds.includes(id));
+      // A project loaded during the save already reset the dirty state.
+      if (projectLoadGeneration !== generationAtSave) return;
+
+      // Every store mutation replaces the project object, so any difference
+      // from the saved snapshot is a change that has not been persisted yet.
+      const latestProject = get().project;
+      const savedFiles = new Map(currentProject.files.map(f => [f.id, f]));
+      const remainingDirtyIds = get().dirtyFileIds.filter(
+        id =>
+          !snapshottedDirtyIds.includes(id) ||
+          latestProject?.files.find(f => f.id === id) !== savedFiles.get(id),
+      );
 
       set({
         dirtyFileIds: remainingDirtyIds,
-        isDirty: remainingDirtyIds.length > 0,
+        isDirty: remainingDirtyIds.length > 0 || latestProject !== currentProject,
       });
     } catch (error) {
       // Retain dirtyFileIds and keep isDirty on error

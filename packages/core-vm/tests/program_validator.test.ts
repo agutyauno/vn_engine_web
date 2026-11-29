@@ -9,7 +9,7 @@ import type { Instruction } from '@vn-engine/shared-types';
 
 describe('TDD: Bytecode Program & Instruction Validator (Zero-Trust Input Boundary)', () => {
   describe('VALID_INSTRUCTION_TYPES', () => {
-    it('contains all 26 official IR instruction types defined in shared-types', () => {
+    it('contains all 27 official IR instruction types defined in shared-types', () => {
       expect(VALID_INSTRUCTION_TYPES).toContain('SCENE');
       expect(VALID_INSTRUCTION_TYPES).toContain('DIALOGUE');
       expect(VALID_INSTRUCTION_TYPES).toContain('CHOICE');
@@ -36,7 +36,8 @@ describe('TDD: Bytecode Program & Instruction Validator (Zero-Trust Input Bounda
       expect(VALID_INSTRUCTION_TYPES).toContain('SPAWN_SCRIPT');
       expect(VALID_INSTRUCTION_TYPES).toContain('SCENE_END');
       expect(VALID_INSTRUCTION_TYPES).toContain('INPUT');
-      expect(VALID_INSTRUCTION_TYPES.length).toBe(26);
+      expect(VALID_INSTRUCTION_TYPES).toContain('PAUSE');
+      expect(VALID_INSTRUCTION_TYPES.length).toBe(27);
     });
   });
 
@@ -52,6 +53,16 @@ describe('TDD: Bytecode Program & Instruction Validator (Zero-Trust Input Bounda
     it('rejects unknown instruction types', () => {
       expect(isValidInstruction({ type: 'UNKNOWN_OPCODE' })).toBe(false);
       expect(isValidInstruction({ type: 'EXECUTE_CODE' })).toBe(false);
+    });
+
+    it('accepts PAUSE instructions and programs containing them', () => {
+      expect(isValidInstruction({ type: 'PAUSE' })).toBe(true);
+      const program: Instruction[] = [
+        { type: 'SCENE', name: 'start' },
+        { type: 'PAUSE' },
+        { type: 'SCENE_END', sceneName: 'start' },
+      ];
+      expect(isValidProgram(program)).toBe(true);
     });
 
     it('validates SCENE instruction fields', () => {

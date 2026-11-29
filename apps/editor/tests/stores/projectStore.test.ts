@@ -283,6 +283,86 @@ describe('projectStore', () => {
     expect(finalState.isDirty).toBe(true);
   });
 
+  function deferSave(): { resolve: () => void } {
+    const handle = { resolve: () => {} };
+    mockRepo.updateProject = vi.fn().mockImplementation(
+      () =>
+        new Promise<void>(resolve => {
+          handle.resolve = resolve;
+        }),
+    );
+    return handle;
+  }
+
+  it('keeps a snapshotted file dirty when it is edited again while the save is in flight', async () => {
+    useProjectStore.getState().initProject(createMockProject(), mockRepo);
+    const save = deferSave();
+
+    useProjectStore.getState().updateFileContent('file-main', 'v1 content');
+    const savePromise = useProjectStore.getState().saveProject();
+
+    // Same file edited again before the save resolves: v2 is not in the saved snapshot
+    useProjectStore.getState().updateFileContent('file-main', 'v2 content');
+
+    save.resolve();
+    await savePromise;
+
+    const state = useProjectStore.getState();
+    expect(state.dirtyFileIds).toEqual(['file-main']);
+    expect(state.isDirty).toBe(true);
+  });
+
+  it('stays dirty when project settings change while the save is in flight', async () => {
+    useProjectStore.getState().initProject(createMockProject(), mockRepo);
+    const save = deferSave();
+
+    useProjectStore.getState().updateFileContent('file-main', 'v1 content');
+    const savePromise = useProjectStore.getState().saveProject();
+
+    useProjectStore.getState().updateProjectMetadata({ title: 'Renamed during save' });
+
+    save.resolve();
+    await savePromise;
+
+    const state = useProjectStore.getState();
+    expect(state.dirtyFileIds).toEqual([]);
+    expect(state.isDirty).toBe(true);
+  });
+
+  it('becomes clean when nothing changes while the save is in flight', async () => {
+    useProjectStore.getState().initProject(createMockProject(), mockRepo);
+    const save = deferSave();
+
+    useProjectStore.getState().updateFileContent('file-main', 'v1 content');
+    const savePromise = useProjectStore.getState().saveProject();
+
+    save.resolve();
+    await savePromise;
+
+    const state = useProjectStore.getState();
+    expect(state.dirtyFileIds).toEqual([]);
+    expect(state.isDirty).toBe(false);
+  });
+
+  it('leaves a project loaded during the save clean', async () => {
+    useProjectStore.getState().initProject(createMockProject(), mockRepo);
+    const save = deferSave();
+
+    useProjectStore.getState().updateFileContent('file-main', 'v1 content');
+    const savePromise = useProjectStore.getState().saveProject();
+
+    // A fresh copy is loaded (for example Studio remounts) before the save resolves
+    useProjectStore.getState().setProject({ ...createMockProject(), id: 'proj-other' });
+
+    save.resolve();
+    await savePromise;
+
+    const state = useProjectStore.getState();
+    expect(state.project?.id).toBe('proj-other');
+    expect(state.dirtyFileIds).toEqual([]);
+    expect(state.isDirty).toBe(false);
+  });
+
   it('handles storage rejection gracefully in saveProject without locking isSaving', async () => {
     const project = createMockProject();
     useProjectStore.getState().initProject(project, mockRepo);

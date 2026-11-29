@@ -17,6 +17,7 @@ export const VALID_INSTRUCTION_TYPES: readonly string[] = [
   'PLAY',
   'STOP',
   'WAIT',
+  'PAUSE',
   'GOTO',
   'CONDITIONAL_GOTO',
   'LOOP_START',
@@ -156,6 +157,7 @@ export function isValidInstruction(item: unknown): item is Instruction {
     case 'INSPECT_END':
     case 'RETURN':
     case 'HALT':
+    case 'PAUSE':
       return true;
 
     default:
