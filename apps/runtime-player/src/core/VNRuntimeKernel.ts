@@ -48,8 +48,11 @@ export class VNRuntimeKernel {
   private pendingRestoreSnapshot: string | null = null;
   private pendingDesyncSlot: SaveSlotData | null = null;
   private isAdvancing = false;
-  /** Hẹn giờ Auto/Wait/Skip đến hạn khi modal đang mở: chạy tiếp ngay khi modal đóng. */
-  private hasHeldTimedAdvance = false;
+  /**
+   * Hẹn giờ đến hạn khi modal đang mở. Khi modal đóng: Auto chờ thêm một nhịp `autoDelayMs`
+   * để câu thoại không đổi ngay trước mắt người chơi; Wait/Skip chạy tiếp ngay.
+   */
+  private heldTimedAdvance: 'auto' | 'other' | null = null;
   private program: Instruction[];
   private entryScene?: string;
   /** Cài đặt dự án hiện tại (mặc định của player, TASK-APPLY-SETTINGS AC-07). */
@@ -271,7 +274,7 @@ export class VNRuntimeKernel {
   }
 
   private clearTimers(): void {
-    this.hasHeldTimedAdvance = false;
+    this.heldTimedAdvance = null;
     if (this.autoAdvanceTimer) {
       clearTimeout(this.autoAdvanceTimer);
       this.autoAdvanceTimer = null;
@@ -290,7 +293,7 @@ export class VNRuntimeKernel {
     if (this.autoAdvanceTimer) clearTimeout(this.autoAdvanceTimer);
     this.autoAdvanceTimer = setTimeout(() => {
       this.autoAdvanceTimer = null;
-      this.advanceFromTimer();
+      this.advanceFromTimer('auto');
     }, this.state.settings.autoDelayMs);
   }
 
@@ -302,18 +305,23 @@ export class VNRuntimeKernel {
     );
   }
 
-  private advanceFromTimer(): void {
+  private advanceFromTimer(source: 'auto' | 'other' = 'other'): void {
     if (this.isInteractionBlocked()) {
-      this.hasHeldTimedAdvance = true;
+      this.heldTimedAdvance = source;
       return;
     }
     void this.advance();
   }
 
   private resumeHeldTimedAdvance(): void {
-    if (!this.hasHeldTimedAdvance || this.isInteractionBlocked()) return;
-    this.hasHeldTimedAdvance = false;
-    void this.advance();
+    const held = this.heldTimedAdvance;
+    if (held === null || this.isInteractionBlocked()) return;
+    this.heldTimedAdvance = null;
+    if (held === 'auto') {
+      this.scheduleAutoAdvance();
+    } else {
+      void this.advance();
+    }
   }
 
   private async beginGameplay(): Promise<void> {
@@ -773,6 +781,9 @@ export class VNRuntimeKernel {
       if (this.autoAdvanceTimer) {
         clearTimeout(this.autoAdvanceTimer);
         this.autoAdvanceTimer = null;
+      }
+      if (this.heldTimedAdvance === 'auto') {
+        this.heldTimedAdvance = null;
       }
       this.state.playbackMode = 'SKIP';
       if (this.state.isAwaitingPauseAdvance) {

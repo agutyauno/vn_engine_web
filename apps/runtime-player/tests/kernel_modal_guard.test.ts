@@ -176,7 +176,7 @@ describe('VNRuntimeKernel: modal guard for advance/selectChoice', () => {
     expect(kernel.getState().activeChoices).toHaveLength(2);
   });
 
-  it('an Auto advance due while a modal is open runs after the modal closes', async () => {
+  it('an Auto advance due while a modal is open waits one more auto delay after the modal closes', async () => {
     vi.useFakeTimers();
     const kernel = createKernel(buildChoiceProgram());
     await kernel.startNewGame();
@@ -188,8 +188,49 @@ describe('VNRuntimeKernel: modal guard for advance/selectChoice', () => {
     expect(text(kernel)).toBe('D1');
 
     kernel.closeModal();
-    await vi.advanceTimersByTimeAsync(0);
+    const delay = kernel.getState().settings.autoDelayMs;
+    await vi.advanceTimersByTimeAsync(delay - 10);
+    expect(text(kernel)).toBe('D1');
+
+    await vi.advanceTimersByTimeAsync(20);
     expect(text(kernel)).toBe('D2');
+  });
+
+  it('a held Auto advance is held again if a modal reopens during the extra delay', async () => {
+    vi.useFakeTimers();
+    const kernel = createKernel(buildChoiceProgram());
+    await kernel.startNewGame();
+    kernel.toggleAuto();
+    kernel.completeDialogue();
+    const delay = kernel.getState().settings.autoDelayMs;
+
+    kernel.openModal('backlog');
+    await vi.advanceTimersByTimeAsync(delay + 50);
+    kernel.closeModal();
+    await vi.advanceTimersByTimeAsync(delay / 2);
+    kernel.openModal('settings');
+    await vi.advanceTimersByTimeAsync(delay);
+    expect(text(kernel)).toBe('D1');
+
+    kernel.closeModal();
+    await vi.advanceTimersByTimeAsync(delay + 10);
+    expect(text(kernel)).toBe('D2');
+  });
+
+  it('switching AUTO to SKIP while an Auto advance is held drops it', async () => {
+    vi.useFakeTimers();
+    const kernel = createKernel(buildChoiceProgram());
+    await kernel.startNewGame();
+    kernel.toggleAuto();
+    kernel.completeDialogue();
+    const delay = kernel.getState().settings.autoDelayMs;
+
+    kernel.openModal('backlog');
+    await vi.advanceTimersByTimeAsync(delay + 50);
+    kernel.toggleSkip(); // AUTO -> SKIP while the advance is held
+    kernel.closeModal();
+    await vi.advanceTimersByTimeAsync(delay + 10);
+    expect(text(kernel)).toBe('D1');
   });
 
   it('a wait that ends while a modal is open continues after the modal closes', async () => {
@@ -208,7 +249,7 @@ describe('VNRuntimeKernel: modal guard for advance/selectChoice', () => {
     expect(text(kernel)).toBe('D2');
   });
 
-  it('an Auto advance held by the quick-load confirm runs after the confirm is cancelled', async () => {
+  it('an Auto advance held by the quick-load confirm waits one more auto delay after the confirm is cancelled', async () => {
     vi.useFakeTimers();
     const kernel = createKernel(buildChoiceProgram());
     await kernel.startNewGame();
@@ -221,7 +262,11 @@ describe('VNRuntimeKernel: modal guard for advance/selectChoice', () => {
     expect(text(kernel)).toBe('D1');
 
     kernel.cancelPending();
-    await vi.advanceTimersByTimeAsync(0);
+    const delay = kernel.getState().settings.autoDelayMs;
+    await vi.advanceTimersByTimeAsync(delay - 10);
+    expect(text(kernel)).toBe('D1');
+
+    await vi.advanceTimersByTimeAsync(20);
     expect(text(kernel)).toBe('D2');
   });
 
