@@ -20,7 +20,7 @@ Custom React hooks encapsulating the reactive compilation pipeline and global ke
 - Text input elements (`INPUT`, `TEXTAREA`, Monaco editor) suppress single-key shortcuts like `?` to prevent capturing character typing.
 - `useCompilerPipeline` constructs hot reload payloads without `startMode` so background script recompilations do not kick the player back to the Title screen.
 - `useUnsavedChangesGuard` reads `useProjectStore.getState()` when `beforeunload` fires (not at render), so toggling `isDirty`/`isSaving` needs no remount. When either is `true` it calls `preventDefault()` and sets `returnValue = ''`; otherwise it does nothing.
-- `useDraftSnapshot` is a no-op when `repository` is `undefined`, writes at most once per `DRAFT_SNAPSHOT_DEBOUNCE_MS` while dirty under Manual Save, cancels pending timers and deletes the snapshot synchronously on clean transition for the same project, and silently swallows repository errors without diagnostics.
+- `useDraftSnapshot` is a no-op when `repository` is `undefined`, writes at most once per `DRAFT_SNAPSHOT_DEBOUNCE_MS` while dirty under Manual Save, cancels pending timers and deletes the snapshot synchronously only when transitioning from dirty to clean on the exact same non-null `project` object reference (`state.project === prev.project`, so replacing `project` via `initProject`/`setProject` does not delete the draft), and silently swallows repository errors without diagnostics.
 
 ## Side Effects
 

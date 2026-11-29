@@ -91,7 +91,6 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const isDirty = useProjectStore(s => s.isDirty);
   const isSaving = useProjectStore(s => s.isSaving);
   const dirtyFileIds = useProjectStore(s => s.dirtyFileIds);
-  const setProject = useProjectStore(s => s.setProject);
   const updateFileContent = useProjectStore(s => s.updateFileContent);
   const saveProject = useProjectStore(s => s.saveProject);
   const updateProjectMetadata = useProjectStore(s => s.updateProjectMetadata);
@@ -352,7 +351,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       }
     },
     onOpenShortcuts: () => setShortcutsOpen(true),
-    enabled: true,
+    enabled: pendingDraft === null,
   });
 
   // Native "Leave site?" prompt on close/reload while changes are unsaved
@@ -732,14 +731,10 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const handleSaveSettings = useCallback(
     async (updated: Project) => {
       setSettingsOpen(false);
-      setProject(updated);
-      try {
-        await repository.updateProject(updated);
-      } catch (err) {
-        console.error('Failed to update project settings:', err);
-      }
+      useProjectStore.setState({ project: updated, isDirty: true });
+      await saveProject(repository);
     },
-    [setSettingsOpen, setProject, repository],
+    [setSettingsOpen, saveProject, repository],
   );
 
   const handleOpenExportModal = useCallback(() => {

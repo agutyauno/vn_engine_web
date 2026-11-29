@@ -40,9 +40,14 @@ export function useDraftSnapshot(repository: DraftSnapshotRepository | undefined
         return;
       }
 
-      if (prev.isDirty && !state.isDirty && prev.project && prev.project.id === state.project?.id) {
+      if (
+        prev.isDirty &&
+        !state.isDirty &&
+        state.project !== null &&
+        state.project === prev.project
+      ) {
         clearPendingTimer();
-        void repository.deleteSnapshot(prev.project.id).catch(() => {});
+        void repository.deleteSnapshot(state.project.id).catch(() => {});
       }
     });
 

@@ -198,6 +198,14 @@ export const MonacoEditorContainer = React.forwardRef<
     [file, onChange],
   );
 
+  const fileRef = useRef(file);
+  fileRef.current = file;
+
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  const isApplyingExternalValueRef = useRef(false);
+
   const onRequestCreateAssetRef = useRef(onRequestCreateAsset);
   onRequestCreateAssetRef.current = onRequestCreateAsset;
 
@@ -252,16 +260,18 @@ export const MonacoEditorContainer = React.forwardRef<
 
       const editor = monacoModule.editor.create(containerRef.current, {
         ...getMonacoEditorOptions(readOnly),
-        value: file?.content || '',
+        value: fileRef.current?.content || '',
         language: 'vns',
       });
 
       editor.onDidChangeModelContent(() => {
+        if (isApplyingExternalValueRef.current) return;
         const val = editor.getValue();
-        if (file) {
-          useProjectStore.getState().updateFileContent(file.id, val);
+        const current = fileRef.current;
+        if (current) {
+          useProjectStore.getState().updateFileContent(current.id, val);
         }
-        onChange?.(val);
+        onChangeRef.current?.(val);
       });
 
       editor.onDidChangeCursorPosition(e => {
@@ -288,10 +298,15 @@ export const MonacoEditorContainer = React.forwardRef<
   useEffect(() => {
     if (editorRef.current && file) {
       if (editorRef.current.getValue() !== file.content) {
-        editorRef.current.setValue(file.content);
+        isApplyingExternalValueRef.current = true;
+        try {
+          editorRef.current.setValue(file.content);
+        } finally {
+          isApplyingExternalValueRef.current = false;
+        }
       }
     }
-  }, [file?.id, file?.content]);
+  }, [isMonacoMounted, file?.id, file?.content]);
 
   // Synchronize Monaco Markers from DiagnosticsStore
   useEffect(() => {
