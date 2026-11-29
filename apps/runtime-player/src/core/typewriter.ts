@@ -1,3 +1,4 @@
+import { decodeLiteralBraces } from '@vn-engine/core-vm';
 import type { TypewriterSegment, BacklogTextSegment } from './contracts';
 
 export type { BacklogTextSegment } from './contracts';
@@ -8,7 +9,7 @@ export type { BacklogTextSegment } from './contracts';
  */
 export function stripControlTags(rawText: string): string {
   if (!rawText) return '';
-  return rawText.replace(/\{\s*\/?[a-zA-Z_]+(?:\s*:[^}]*)?\s*\}/g, '');
+  return decodeLiteralBraces(rawText.replace(/\{\s*\/?[a-zA-Z_]+(?:\s*:[^}]*)?\s*\}/g, ''));
 }
 
 /**
@@ -133,6 +134,10 @@ export function parseTypewriterSegments(rawText: string): TypewriterSegment[] {
     segments.push({ text: '' });
   }
 
+  for (const seg of segments) {
+    seg.text = decodeLiteralBraces(seg.text);
+  }
+
   return segments;
 }
 
@@ -191,6 +196,10 @@ export function parseBacklogSegments(rawText: string): BacklogTextSegment[] {
     } else {
       segments.push({ text: remaining, color: currentColor });
     }
+  }
+
+  for (const seg of segments) {
+    seg.text = decodeLiteralBraces(seg.text);
   }
 
   return segments;

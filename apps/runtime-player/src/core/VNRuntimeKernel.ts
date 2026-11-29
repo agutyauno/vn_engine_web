@@ -6,7 +6,7 @@ import type {
   InputInstruction,
   PlayInstruction,
 } from '@vn-engine/shared-types';
-import { VisualNovelVM } from '@vn-engine/core-vm';
+import { VisualNovelVM, decodeLiteralBraces } from '@vn-engine/core-vm';
 import type {
   DialogueFontSize,
   KernelAdapters,
@@ -546,7 +546,7 @@ export class VNRuntimeKernel {
         const inspect = sideEffect as { assetId: string; title?: string };
         this.state.activeInspectModal = {
           assetUrl: this.resolveInspectAssetUrl(inspect.assetId),
-          title: inspect.title,
+          title: inspect.title !== undefined ? decodeLiteralBraces(inspect.title) : undefined,
         };
         this.state.activeModal = 'inspect';
       } else if (sideEffect.type === 'INSPECT_END') {
@@ -662,7 +662,7 @@ export class VNRuntimeKernel {
       this.state.playbackMode = 'NORMAL';
     }
     this.state.activeInput = {
-      prompt: input.prompt,
+      prompt: decodeLiteralBraces(input.prompt),
       defaultValue: input.defaultValue ?? '',
     };
   }
@@ -683,7 +683,7 @@ export class VNRuntimeKernel {
 
     const availableChoices = this.vm.getAvailableChoices();
     this.state.activeChoices = availableChoices.map(c => ({
-      text: c.text,
+      text: decodeLiteralBraces(c.text),
       targetScene: c.targetScene,
       isSatisfied: c.enabled,
     }));
@@ -749,7 +749,10 @@ export class VNRuntimeKernel {
     if (catchUp.activeInspect) {
       this.state.activeInspectModal = {
         assetUrl: this.resolveInspectAssetUrl(catchUp.activeInspect.assetId),
-        title: catchUp.activeInspect.title,
+        title:
+          catchUp.activeInspect.title !== undefined
+            ? decodeLiteralBraces(catchUp.activeInspect.title)
+            : undefined,
       };
     } else {
       this.state.activeInspectModal = null;
@@ -920,29 +923,34 @@ export class VNRuntimeKernel {
     this.adapters.audio?.playVoice?.(assetId);
   }
 
+  private async buildSaveSlotData(slotIndex: number): Promise<SaveSlotData> {
+    const thumbnailDataUrl = (await this.adapters.renderer?.captureThumbnail?.()) ?? '';
+    const serializedState = this.vm.serialize({
+      projectId: this.options?.projectId,
+    });
+    const vmState = this.vm.getState();
+    const currentDialogue = vmState.currentDialogue;
+    const previewRawText = this.vm.getStateCatchUp().currentDialogue?.text;
+
+    return {
+      slotIndex,
+      timestamp: Date.now(),
+      thumbnailDataUrl,
+      currentScene: vmState.currentScene,
+      previewText: previewRawText ? stripControlTags(previewRawText) : '',
+      speakerName: this.resolveSpeakerName(currentDialogue),
+      dialogueCounter: vmState.instructionPointer,
+      serializedState,
+      scriptHash: this.vm.getScriptHash(),
+    };
+  }
+
   public async saveSlot(slotIndex: number): Promise<void> {
     if (slotIndex < 1 || slotIndex > 6) {
       throw new Error(`Invalid slot index: ${slotIndex}. Regular slots are 1-6.`);
     }
 
-    const thumbnailDataUrl = (await this.adapters.renderer?.captureThumbnail?.()) ?? '';
-    const serializedState = this.vm.serialize({
-      projectId: this.options?.projectId,
-    });
-    const currentScene = this.vm.getState().currentScene;
-    const currentDialogue = this.vm.getState().currentDialogue;
-
-    const slotData: SaveSlotData = {
-      slotIndex,
-      timestamp: Date.now(),
-      thumbnailDataUrl,
-      currentScene,
-      previewText: currentDialogue?.text ? stripControlTags(currentDialogue.text) : '',
-      speakerName: this.resolveSpeakerName(currentDialogue),
-      dialogueCounter: this.vm.getState().instructionPointer,
-      serializedState,
-      scriptHash: this.vm.getScriptHash(),
-    };
+    const slotData = await this.buildSaveSlotData(slotIndex);
 
     if (!(await this.persistSlot(slotData))) return;
     const nextSlots = [...this.state.saveSlots];
@@ -990,24 +998,7 @@ export class VNRuntimeKernel {
   }
 
   public async quickSave(): Promise<void> {
-    const thumbnailDataUrl = (await this.adapters.renderer?.captureThumbnail?.()) ?? '';
-    const serializedState = this.vm.serialize({
-      projectId: this.options?.projectId,
-    });
-    const currentScene = this.vm.getState().currentScene;
-    const currentDialogue = this.vm.getState().currentDialogue;
-
-    const slotData: SaveSlotData = {
-      slotIndex: 0,
-      timestamp: Date.now(),
-      thumbnailDataUrl,
-      currentScene,
-      previewText: currentDialogue?.text ? stripControlTags(currentDialogue.text) : '',
-      speakerName: this.resolveSpeakerName(currentDialogue),
-      dialogueCounter: this.vm.getState().instructionPointer,
-      serializedState,
-      scriptHash: this.vm.getScriptHash(),
-    };
+    const slotData = await this.buildSaveSlotData(0);
 
     if (!(await this.persistSlot(slotData))) return;
     this.state.quickSaveSlot = slotData;
