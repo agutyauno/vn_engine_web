@@ -1,14 +1,56 @@
 import type { JSX } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { usePlayerState, usePlayerActions } from '../context/PlayerUIContext';
 import { DialogueGroup } from './DialogueGroup';
 import { ChoiceOverlay } from './ChoiceOverlay';
 import { InputOverlay } from './InputOverlay';
 
+const ADVANCE_KEYS = new Set<string>([' ', 'Enter', 'ArrowRight']);
+
 export function GameplayOverlay(): JSX.Element {
   const state = usePlayerState();
   const { isCleanArtMode } = state;
   const actions = usePlayerActions();
+  const heldKeysRef = useRef<Set<string>>(new Set());
+  const suppressedRepeatKeysRef = useRef<Set<string>>(new Set());
+  const currentActiveInput = state?.activeInput ?? null;
+  const prevActiveInputRef = useRef<typeof currentActiveInput>(currentActiveInput);
+
+  // Ghi nhận phím đang giữ vô điều kiện (kể cả khi Clean Art hay focus trong ô nhập)
+  // để chặn phím lặp sau khi đóng input mà không ảnh hưởng giữ phím ở chỗ khác.
+  useEffect(() => {
+    const handleTrackKeyDown = (e: KeyboardEvent) => {
+      heldKeysRef.current.add(e.key);
+    };
+    const handleTrackKeyUp = (e: KeyboardEvent) => {
+      heldKeysRef.current.delete(e.key);
+      suppressedRepeatKeysRef.current.delete(e.key);
+    };
+    const handleWindowBlur = () => {
+      heldKeysRef.current.clear();
+      suppressedRepeatKeysRef.current.clear();
+    };
+    window.addEventListener('keydown', handleTrackKeyDown);
+    window.addEventListener('keyup', handleTrackKeyUp);
+    window.addEventListener('blur', handleWindowBlur);
+    return () => {
+      window.removeEventListener('keydown', handleTrackKeyDown);
+      window.removeEventListener('keyup', handleTrackKeyUp);
+      window.removeEventListener('blur', handleWindowBlur);
+    };
+  }, []);
+
+  useEffect(() => {
+    const prevInput = prevActiveInputRef.current;
+    prevActiveInputRef.current = currentActiveInput;
+    if (prevInput !== null && currentActiveInput === null) {
+      for (const key of ADVANCE_KEYS) {
+        if (heldKeysRef.current.has(key)) {
+          suppressedRepeatKeysRef.current.add(key);
+        }
+      }
+    }
+  }, [currentActiveInput]);
 
   useEffect(() => {
     if (isCleanArtMode) {
@@ -99,6 +141,9 @@ export function GameplayOverlay(): JSX.Element {
         case 'Enter':
         case 'ArrowRight': {
           e.preventDefault();
+          if (e.repeat && suppressedRepeatKeysRef.current.has(e.key)) {
+            break;
+          }
           if (!isDialogueComplete) {
             actions.completeDialogue();
           } else {
