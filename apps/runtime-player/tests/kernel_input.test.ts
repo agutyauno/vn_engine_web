@@ -404,3 +404,135 @@ describe('VNRuntimeKernel: input state (TASK-dsl-input-command, Pha 5)', () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// TASK-PLAYER-INPUT-FIXES, Phase 2 (kernel): L3 isAutoPaused, L4 desync, L5 kernel guard
+// ---------------------------------------------------------------------------
+
+/** D1 -> inspect clue { input name } -> D2. */
+function buildInspectInputProgram(): Instruction[] {
+  return [
+    { type: 'SCENE', name: 'start', loc: loc(1) },
+    { type: 'ASSIGN', variable: 'name', value: { type: 'Literal', value: '' }, loc: loc(2) },
+    { type: 'DIALOGUE', character: 'narrator', text: 'D1', loc: loc(3) },
+    { type: 'INSPECT_BEGIN', assetId: 'clue', title: 'Clue', loc: loc(4) },
+    { type: 'INPUT', variable: 'name', prompt: 'Mã?', scope: 'global', loc: loc(5) },
+    { type: 'INSPECT_END', loc: loc(6) },
+    { type: 'DIALOGUE', character: 'narrator', text: 'Mã là {name}', loc: loc(7) },
+  ];
+}
+
+/** Auto from D1 until the kernel pauses at INPUT. */
+async function reachInputInAuto(kernel: VNRuntimeKernel): Promise<void> {
+  await kernel.startNewGame();
+  kernel.toggleAuto();
+  expect(kernel.getState().playbackMode).toBe('AUTO');
+  kernel.completeDialogue();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(kernel.getState().activeInput).toEqual(EXPECTED_INPUT);
+}
+
+describe('TASK-PLAYER-INPUT-FIXES Phase 2: kernel input fixes', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('TASK-PLAYER-INPUT-FIXES TC-05: Auto paused at input, then Title and load of that save, submitInput stays NORMAL', async () => {
+    vi.useFakeTimers();
+    const kernel = createKernel(buildProgram());
+    await reachInputInAuto(kernel);
+    await kernel.saveSlot(1);
+
+    kernel.returnToTitle();
+    expect(kernel.getState().playbackMode).toBe('NORMAL');
+    await kernel.loadSlot(1);
+    expect(kernel.getState().activeInput).toEqual(EXPECTED_INPUT);
+    expect(kernel.getState().playbackMode).toBe('NORMAL');
+
+    await kernel.submitInput('Ren');
+
+    expect(kernel.getState().dialogue.rawText).toBe('Chào Ren');
+    expect(kernel.getState().playbackMode).toBe('NORMAL');
+  });
+
+  it('TASK-PLAYER-INPUT-FIXES TC-06: Auto paused at input, toggleSkip twice to NORMAL, submitInput stays NORMAL', async () => {
+    vi.useFakeTimers();
+    const kernel = createKernel(buildProgram());
+    await reachInputInAuto(kernel);
+
+    kernel.toggleSkip();
+    kernel.toggleSkip();
+    expect(kernel.getState().playbackMode).toBe('NORMAL');
+
+    await kernel.submitInput('Ren');
+
+    expect(kernel.getState().dialogue.rawText).toBe('Chào Ren');
+    expect(kernel.getState().playbackMode).toBe('NORMAL');
+  });
+
+  it('TASK-PLAYER-INPUT-FIXES TC-07: loading a desynced save while at input clears activeInput and a stray submitInput is ignored', async () => {
+    const kernelA = createKernel(buildProgram());
+    await kernelA.startNewGame();
+    await kernelA.saveSlot(1);
+
+    const kernelB = createKernel(buildProgram({ secondLine: 'Xin chào {name}' }));
+    await reachInput(kernelB);
+    expect(kernelB.getState().activeInput).toEqual(EXPECTED_INPUT);
+
+    await kernelB.loadSlot(1);
+
+    expect(kernelB.getState().activeModal).toBe('desync');
+    expect(kernelB.getState().activeInput).toBeNull();
+    expect(kernelB.getState().activeChoices).toBeNull();
+
+    await expect(kernelB.submitInput('x')).resolves.toBeUndefined();
+    expect(kernelB.getVariables().name).toBe('');
+    expect(kernelB.getState().activeModal).toBe('desync');
+  });
+
+  it('TASK-PLAYER-INPUT-FIXES TC-08: submitInput is ignored while the quick-load confirm is pending', async () => {
+    const kernel = createKernel(buildProgram());
+    await reachInput(kernel);
+    await kernel.quickSave();
+    await kernel.quickLoad();
+    expect(kernel.getState().pendingConfirm).toBe('quick_load_overwrite');
+
+    await kernel.submitInput('Ren');
+
+    expect(kernel.getVariables().name).toBe('');
+    expect(kernel.getState().activeInput).toEqual(EXPECTED_INPUT);
+  });
+
+  it('TASK-PLAYER-INPUT-FIXES TC-08: submitInput is ignored while the settings modal is open', async () => {
+    const kernel = createKernel(buildProgram());
+    await reachInput(kernel);
+    kernel.openModal('settings');
+    expect(kernel.getState().activeModal).toBe('settings');
+
+    await kernel.submitInput('Ren');
+
+    expect(kernel.getVariables().name).toBe('');
+    expect(kernel.getState().activeInput).toEqual(EXPECTED_INPUT);
+  });
+
+  it('TASK-PLAYER-INPUT-FIXES TC-08: submitInput still works for an input inside an inspect block', async () => {
+    const kernel = createKernel(buildInspectInputProgram());
+    await kernel.startNewGame();
+    expect(kernel.getState().dialogue.rawText).toBe('D1');
+    await advanceLine(kernel);
+    expect(kernel.getState().activeModal).toBe('inspect');
+    expect(kernel.getState().activeInput).toEqual({ prompt: 'Mã?', defaultValue: '' });
+
+    await kernel.submitInput('1234');
+
+    expect(kernel.getVariables().name).toBe('1234');
+    expect(kernel.getState().activeInput).toBeNull();
+  });
+});
