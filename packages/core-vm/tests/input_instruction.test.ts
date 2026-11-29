@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { VisualNovelVM, InvalidInputError, VMRuntimeError, isValidInstruction } from '../src/index';
+import { compileString } from '@vn-engine/dsl-compiler';
 import type {
   Instruction,
   InputInstruction,
@@ -454,5 +455,217 @@ describe('INPUT instruction in the VM (TASK-dsl-input-command, Phase 4)', () => 
 
       expect(countRollbacks(probed)).toBe(countRollbacks(control));
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// TASK-PLAYER-INPUT-FIXES, Phase 1 (VM): L1 rollback snapshots, L2 restore re-anchoring
+// ---------------------------------------------------------------------------
+
+function compileProgram(dsl: string, file: string): Instruction[] {
+  const compiled = compileString(dsl, file);
+  if (!compiled.success || !compiled.program) {
+    throw new Error(`Compile failed for ${file}`);
+  }
+  return compiled.program;
+}
+
+/** D "Start" -> while pass != "ok" { input pass "Mật mã?" } -> D "Done {pass}" */
+const WHILE_INPUT_DSL = `
+define pass = ""
+scene main {
+  alice: "Start"
+  while pass != "ok" {
+    input pass "Mật mã?"
+  }
+  alice: "Done {pass}"
+}
+`;
+
+const CHOICE_DSL = `
+scene main {
+  alice: "Line 1"
+  alice: "Line 2"
+  choice {
+    "Option A": goto .opt_a
+    "Option B": goto .opt_b
+  }
+  scene .opt_a {
+    alice: "Chosen A"
+  }
+  scene .opt_b {
+    alice: "Chosen B"
+  }
+}
+`;
+
+describe('TASK-PLAYER-INPUT-FIXES Phase 1: VM snapshot and restore fixes', () => {
+  // -------------------------------------------------------------------------
+  // TC-01 (AC-01, AC-02): a second stop at the same INPUT pushes its own snapshot
+  // -------------------------------------------------------------------------
+  it('TASK-PLAYER-INPUT-FIXES TC-01: rollback inside a while loop returns to the second stop at INPUT, then to the first', () => {
+    const vm = new VisualNovelVM(compileProgram(WHILE_INPUT_DSL, 'fix_tc01_while.vns'));
+
+    expect(asDialogue(vm.runUntilInteractive().stepResult).text).toBe('Start');
+    const firstStop = vm.runUntilInteractive().stepResult;
+    expect(asInput(firstStop).prompt).toBe('Mật mã?');
+    const inputIp = vm.getState().instructionPointer;
+
+    vm.submitInput('sai');
+    const secondStop = vm.runUntilInteractive().stepResult;
+    expect(secondStop.type).toBe('SUSPEND_INPUT');
+    expect(vm.getState().instructionPointer).toBe(inputIp);
+    expect(vm.getState().variables.pass).toBe('sai');
+
+    // Leave the loop, then walk back: Done -> second stop -> first stop -> Start.
+    vm.submitInput('ok');
+    expect(asDialogue(vm.runUntilInteractive().stepResult).text).toBe('Done ok');
+
+    const backToSecond = vm.rollback();
+    expect(backToSecond.success).toBe(true);
+    expect(backToSecond.restoredInteractionType).toBe('INPUT');
+    expect(vm.getActiveInput()).not.toBeNull();
+    expect(vm.getState().variables.pass).toBe('sai');
+
+    const backToFirst = vm.rollback();
+    expect(backToFirst.success).toBe(true);
+    expect(backToFirst.restoredInteractionType).toBe('INPUT');
+    expect(vm.getActiveInput()).not.toBeNull();
+    expect(vm.getState().variables.pass).toBe('');
+
+    const backToStart = vm.rollback();
+    expect(backToStart.success).toBe(true);
+    expect(backToStart.restoredInteractionType).toBe('DIALOGUE');
+    expect(vm.getState().currentDialogue?.text).toBe('Start');
+  });
+
+  // -------------------------------------------------------------------------
+  // TC-02 (AC-01): no duplicate snapshot while still suspended, including after rollback
+  // -------------------------------------------------------------------------
+  it('TASK-PLAYER-INPUT-FIXES TC-02: repeated runUntilInteractive at INPUT pushes no extra snapshot', () => {
+    const { program } = buildInputProgram();
+    const vm = new VisualNovelVM(program);
+    expect(runToInput(vm).type).toBe('SUSPEND_INPUT');
+    for (let i = 0; i < 3; i++) {
+      expect(vm.runUntilInteractive().stepResult.type).toBe('SUSPEND_INPUT');
+    }
+    const rb = vm.rollback();
+    expect(rb.success).toBe(true);
+    expect(rb.restoredInteractionType).toBe('DIALOGUE');
+    expect(vm.getState().currentDialogue?.text).toBe('D1');
+  });
+
+  it('TASK-PLAYER-INPUT-FIXES TC-02: after rolling back to INPUT, runUntilInteractive there keeps roll-forward and the next rollback reaches D1', () => {
+    const { program } = buildInputProgram();
+    const vm = new VisualNovelVM(program);
+    expect(runToInput(vm).type).toBe('SUSPEND_INPUT');
+    vm.submitInput('Ren');
+    expect(asDialogue(vm.runUntilInteractive().stepResult).text).toBe('Chào Ren');
+
+    expect(vm.rollback().restoredInteractionType).toBe('INPUT');
+    expect(vm.canRollforward()).toBe(true);
+    expect(vm.runUntilInteractive().stepResult.type).toBe('SUSPEND_INPUT');
+    expect(vm.canRollforward()).toBe(true);
+
+    const rb = vm.rollback();
+    expect(rb.success).toBe(true);
+    expect(rb.restoredInteractionType).toBe('DIALOGUE');
+    expect(vm.getState().currentDialogue?.text).toBe('D1');
+  });
+
+  it('TASK-PLAYER-INPUT-FIXES TC-02: after rolling forward to INPUT, runUntilInteractive there pushes no extra snapshot', () => {
+    const { program } = buildInputProgram();
+    const vm = new VisualNovelVM(program);
+    expect(runToInput(vm).type).toBe('SUSPEND_INPUT');
+    vm.submitInput('Ren');
+    vm.runUntilInteractive();
+
+    expect(vm.rollback().restoredInteractionType).toBe('INPUT');
+    expect(vm.rollback().restoredInteractionType).toBe('DIALOGUE');
+    expect(vm.rollforward()).toBe(true);
+    expect(vm.getActiveInput()).not.toBeNull();
+    expect(vm.runUntilInteractive().stepResult.type).toBe('SUSPEND_INPUT');
+
+    const rb = vm.rollback();
+    expect(rb.restoredInteractionType).toBe('DIALOGUE');
+    expect(vm.getState().currentDialogue?.text).toBe('D1');
+  });
+
+  it('TASK-PLAYER-INPUT-FIXES TC-02: after rolling back to CHOICE, runUntilInteractive there keeps roll-forward and the next rollback reaches Line 2', () => {
+    const vm = new VisualNovelVM(compileProgram(CHOICE_DSL, 'fix_tc02_choice.vns'));
+    expect(asDialogue(vm.runUntilInteractive().stepResult).text).toBe('Line 1');
+    expect(asDialogue(vm.runUntilInteractive().stepResult).text).toBe('Line 2');
+    expect(vm.runUntilInteractive().stepResult.type).toBe('SUSPEND_CHOICE');
+    for (let i = 0; i < 2; i++) {
+      expect(vm.runUntilInteractive().stepResult.type).toBe('SUSPEND_CHOICE');
+    }
+    vm.choose(0);
+    expect(asDialogue(vm.runUntilInteractive().stepResult).text).toBe('Chosen A');
+
+    expect(vm.rollback().restoredInteractionType).toBe('CHOICE');
+    expect(vm.runUntilInteractive().stepResult.type).toBe('SUSPEND_CHOICE');
+    expect(vm.canRollforward()).toBe(true);
+
+    const rb = vm.rollback();
+    expect(rb.success).toBe(true);
+    expect(vm.getState().currentDialogue?.text).toBe('Line 2');
+  });
+
+  // -------------------------------------------------------------------------
+  // TC-03 / TC-04 (AC-03): restore re-anchoring shifts activeExecutingPc
+  // -------------------------------------------------------------------------
+  const savedProgram: Instruction[] = [
+    { type: 'SCENE', name: 'main' },
+    { type: 'DIALOGUE', character: null, text: 'D1' },
+    { type: 'INPUT', variable: 'name', prompt: 'Tên?', defaultValue: 'Ren', scope: 'global' },
+    { type: 'DIALOGUE', character: null, text: 'Chào {name}' },
+    { type: 'HALT' },
+  ];
+
+  function saveAtInput(): string {
+    const vm = new VisualNovelVM(savedProgram);
+    expect(asDialogue(vm.runUntilInteractive().stepResult).text).toBe('D1');
+    expect(vm.runUntilInteractive().stepResult.type).toBe('SUSPEND_INPUT');
+    expect(vm.getState().instructionPointer).toBe(2);
+    return vm.serialize();
+  }
+
+  it('TASK-PLAYER-INPUT-FIXES TC-03: restore into a program with a scene inserted before main keeps the VM suspended at INPUT', () => {
+    const json = saveAtInput();
+    const editedProgram: Instruction[] = [
+      { type: 'SCENE', name: 'prologue' },
+      { type: 'DIALOGUE', character: null, text: 'Prologue line' },
+      ...savedProgram,
+    ];
+
+    const loaded = new VisualNovelVM(editedProgram);
+    const result = loaded.restore(json);
+    expect(result.desyncWarning).toBe(true);
+    expect(loaded.getState().instructionPointer).toBe(4);
+    expect(editedProgram[4]?.type).toBe('INPUT');
+    expect(loaded.getState().activeExecutingPc).toBe(loaded.getState().instructionPointer);
+    expect(loaded.getActiveInput()).toEqual({ prompt: 'Tên?', defaultValue: 'Ren' });
+  });
+
+  it('TASK-PLAYER-INPUT-FIXES TC-04: restore into the same program keeps activeExecutingPc as saved', () => {
+    const json = saveAtInput();
+    const loaded = new VisualNovelVM(savedProgram);
+    const result = loaded.restore(json);
+    expect(result.desyncWarning).toBe(false);
+    expect(loaded.getState().instructionPointer).toBe(2);
+    expect(loaded.getState().activeExecutingPc).toBe(2);
+    expect(loaded.getActiveInput()).toEqual({ prompt: 'Tên?', defaultValue: 'Ren' });
+  });
+
+  it('TASK-PLAYER-INPUT-FIXES TC-04: restore of a save taken on a dialogue keeps activeExecutingPc as saved', () => {
+    const vm = new VisualNovelVM(savedProgram);
+    expect(asDialogue(vm.runUntilInteractive().stepResult).text).toBe('D1');
+    const savedPc = vm.getState().activeExecutingPc;
+    const json = vm.serialize();
+
+    const loaded = new VisualNovelVM(savedProgram);
+    loaded.restore(json);
+    expect(loaded.getState().activeExecutingPc).toBe(savedPc);
+    expect(loaded.getActiveInput()).toBeNull();
   });
 });
