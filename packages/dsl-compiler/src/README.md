@@ -27,6 +27,7 @@ Multi-stage DSL compilation pipeline converting high-level Visual Novel Script (
 - Pure computation: No DOM or browser API dependencies. Runs identically in Node.js, Web Worker, or main thread.
 - Zero-Trust expressions: Expressions are parsed strictly into safe AST (`Literal`, `Identifier`, `BinaryExpression`, `UnaryExpression`, `CallExpression`); no `eval` or dynamic code execution.
 - Sub-scene nesting limit: Local sub-scenes (`.name`) are strictly limited to at most 1 level of nesting inside top-level global scenes (ADR-015).
+- Reserved variable names: `__proto__`, `constructor`, `prototype` (exact, case-sensitive) used as a `define`/`~`/`input` target, in an expression, or in `{...}` interpolation produce `ERR_SEMANTIC_RESERVED_VAR_NAME` (`targetId` = the name) instead of `ERR_SEMANTIC_UNDEFINED_VAR`; such names are never added to `globals`/scene locals. The list is a local constant in `semantic.ts` (the compiler must not import `core-vm`); keep it identical to `core-vm`'s `isForbiddenVariableName`.
 - `input` statement contract: Requires a pre-declared target variable (global or scene-local, validated by `validateSemantics`) and emits `INPUT` with resolved `scope` (`global` | `local`), raw `{var}` prompt for runtime interpolation, and optional literal `defaultValue`.
 - Strict dependency: Only depends on `@vn-engine/shared-types`, `chevrotain`, and `jsep`.
 
