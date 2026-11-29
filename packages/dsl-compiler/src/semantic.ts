@@ -48,6 +48,19 @@ const VALID_POSITION_SET = new Set<string>(SUPPORTED_NAMED_POSITIONS);
 
 const CONTROL_TAG_PATTERN = /^(pause|wait)\s*:|^(speed)\s*:|^(color)\s*:|^\s*\/color\s*$/i;
 const KNOWN_FILTERS = new Set(['comma', 'upper', 'lower', 'capitalize', 'round']);
+const RESERVED_VARIABLE_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * Tạo lỗi ngữ nghĩa thống nhất khi kịch bản dùng tên biến bị cấm của JavaScript.
+ */
+function createReservedVarError(name: string, loc: SourceLocation | undefined): CompileError {
+  return {
+    code: VNS_ERROR_CODES.ERR_SEMANTIC_RESERVED_VAR_NAME,
+    message: `Variable name "${name}" is reserved because it is a special JavaScript property name. Please rename it.`,
+    loc,
+    targetId: name,
+  };
+}
 
 function checkInterpolatedVariables(
   text: string,
@@ -97,7 +110,9 @@ function checkInterpolatedVariables(
         if (['true', 'false', 'null', 'undefined', 'has_item', 'get_script_result'].includes(id)) {
           continue;
         }
-        if (!globals.has(id) && !sceneLocals.has(id)) {
+        if (RESERVED_VARIABLE_NAMES.has(id)) {
+          errors.push(createReservedVarError(id, loc));
+        } else if (!globals.has(id) && !sceneLocals.has(id)) {
           errors.push({
             code: VNS_ERROR_CODES.ERR_SEMANTIC_UNDEFINED_VAR,
             message: `Variable '${id}' in string interpolation "${m[0]}" has not been defined in scene '${sceneName}'.`,
@@ -126,7 +141,9 @@ function validateExpressionAST(
   switch (expr.type) {
     case 'Identifier': {
       if (!BUILTIN_EXPR_IDENTIFIERS.has(expr.name)) {
-        if (!globals.has(expr.name) && !sceneLocals.has(expr.name)) {
+        if (RESERVED_VARIABLE_NAMES.has(expr.name)) {
+          errors.push(createReservedVarError(expr.name, loc));
+        } else if (!globals.has(expr.name) && !sceneLocals.has(expr.name)) {
           errors.push({
             code: VNS_ERROR_CODES.ERR_SEMANTIC_UNDEFINED_VAR,
             message: `Variable '${expr.name}' in expression has not been defined in scene '${sceneName}'.`,
@@ -169,7 +186,10 @@ export function buildGlobalVariableSet(ast: ProgramAST): Set<string> {
   if (ast.topLevelStatements) {
     for (const stmt of ast.topLevelStatements) {
       if (stmt.type === 'VarDefineStatement') {
-        globals.add((stmt as VarDefineStatement).variable);
+        const variable = (stmt as VarDefineStatement).variable;
+        if (!RESERVED_VARIABLE_NAMES.has(variable)) {
+          globals.add(variable);
+        }
       }
     }
   }
@@ -279,14 +299,19 @@ export function validateSemantics(
     for (const stmt of ast.topLevelStatements) {
       if (stmt.type === 'VarDefineStatement') {
         const def = stmt as VarDefineStatement;
-        if (globals.has(def.variable)) {
+        const isReserved = RESERVED_VARIABLE_NAMES.has(def.variable);
+        if (isReserved) {
+          errors.push(createReservedVarError(def.variable, def.loc));
+        } else if (globals.has(def.variable)) {
           errors.push({
             message: `Global variable "${def.variable}" is defined multiple times at top-level.`,
             loc: def.loc,
           });
         }
         validateExpressionAST(def.value, globals, new Set<string>(), 'top-level', def.loc, errors);
-        globals.add(def.variable);
+        if (!isReserved) {
+          globals.add(def.variable);
+        }
       }
     }
   }
@@ -358,7 +383,9 @@ export function validateSemantics(
       } else if (stmt.type === 'VarDefineStatement') {
         const def = stmt as VarDefineStatement;
         validateExpressionAST(def.value, globals, sceneLocals, sceneName, def.loc, errors);
-        if (globals.has(def.variable)) {
+        if (RESERVED_VARIABLE_NAMES.has(def.variable)) {
+          errors.push(createReservedVarError(def.variable, def.loc));
+        } else if (globals.has(def.variable)) {
           errors.push({
             message: `Variable '${def.variable}' is already declared as global (at top-level). Cannot reuse '${def.variable}' as a local variable in scene '${sceneName}'.`,
             loc: def.loc,
@@ -374,7 +401,9 @@ export function validateSemantics(
       } else if (stmt.type === 'VarAssignStatement') {
         const va = stmt as VarAssignStatement;
         validateExpressionAST(va.value, globals, sceneLocals, sceneName, va.loc, errors);
-        if (!globals.has(va.variable) && !sceneLocals.has(va.variable)) {
+        if (RESERVED_VARIABLE_NAMES.has(va.variable)) {
+          errors.push(createReservedVarError(va.variable, va.loc));
+        } else if (!globals.has(va.variable) && !sceneLocals.has(va.variable)) {
           errors.push({
             code: VNS_ERROR_CODES.ERR_SEMANTIC_UNDEFINED_VAR,
             message: `Variable '${va.variable}' must be declared before assignment in scene '${sceneName}'. Please use 'define ${va.variable} = ...' first.`,
@@ -383,7 +412,9 @@ export function validateSemantics(
           });
         }
       } else if (stmt.type === 'InputStatement') {
-        if (!globals.has(stmt.variable) && !sceneLocals.has(stmt.variable)) {
+        if (RESERVED_VARIABLE_NAMES.has(stmt.variable)) {
+          errors.push(createReservedVarError(stmt.variable, stmt.loc));
+        } else if (!globals.has(stmt.variable) && !sceneLocals.has(stmt.variable)) {
           errors.push({
             code: VNS_ERROR_CODES.ERR_SEMANTIC_UNDEFINED_VAR,
             message: `Variable '${stmt.variable}' must be declared before input in scene '${sceneName}'. Please use 'define ${stmt.variable} = ...' first.`,
