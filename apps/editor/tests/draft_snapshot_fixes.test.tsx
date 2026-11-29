@@ -14,7 +14,8 @@ import { useProjectStore } from '../src/core/stores/projectStore';
 import { useDiagnosticsStore } from '../src/core/stores/diagnosticsStore';
 import { setupTestStore } from './testStoreHelpers';
 
-// Spec: docs/tasks/TASK-draft-snapshot-fixes.md (Phase 1: AC-02..AC-04; TC-02..TC-05)
+// Spec: docs/tasks/TASK-draft-snapshot-fixes.md
+// Phase 1: AC-02..AC-04 (TC-02..TC-05). Phase 2: AC-05, AC-06 (TC-06, TC-07).
 
 const PROJECT_ID = 'proj-draft-fixes';
 const SAVED_UPDATED_AT = 1000;
@@ -295,5 +296,109 @@ describe('Draft snapshot fixes: Phase 1 (L1, L2, L4)', () => {
     await waitFor(() => {
       expect(draftRepo.deleteSnapshot).toHaveBeenCalledWith(PROJECT_ID);
     });
+  });
+});
+
+/**
+ * Presses Tab (or Shift+Tab) on the focused element. jsdom does not move focus on Tab by itself, so
+ * any focus change comes from the modal's handler. Returns false when the event was preventDefault-ed.
+ */
+function pressTab(shiftKey = false): boolean {
+  let notPrevented = true;
+  act(() => {
+    notPrevented = fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: 'Tab',
+      shiftKey,
+    });
+  });
+  return notPrevented;
+}
+
+function focusElement(element: HTMLElement): void {
+  act(() => {
+    element.focus();
+  });
+  expect(document.activeElement).toBe(element);
+}
+
+async function openStudioWithDraftModal(): Promise<void> {
+  const project = makeProject();
+  const repo = createMockRepository(project);
+  const draftRepo = createMockDraftRepository(async () => makeDraft());
+  renderStudio(repo, draftRepo);
+  await waitForStudioLoaded();
+  expect(await screen.findByTestId('modal-draft-recovery')).toBeInTheDocument();
+}
+
+describe('Draft snapshot fixes: Phase 2 (L5, DraftRecoveryModal focus)', () => {
+  it('TC-06: opening the recovery modal moves focus from the editor into the dialog', async () => {
+    let resolveDraft: (draft: DraftSnapshot | null) => void = () => {};
+    const pendingDraft = new Promise<DraftSnapshot | null>(resolve => {
+      resolveDraft = resolve;
+    });
+    const project = makeProject();
+    const repo = createMockRepository(project);
+    const draftRepo = createMockDraftRepository(() => pendingDraft);
+
+    renderStudio(repo, draftRepo);
+    await waitForStudioLoaded();
+    await waitFor(() => {
+      expect(draftRepo.getSnapshot).toHaveBeenCalledWith(PROJECT_ID);
+    });
+    expect(screen.queryByTestId('modal-draft-recovery')).not.toBeInTheDocument();
+
+    focusElement(screen.getByTestId('monaco-fallback-textarea'));
+
+    await act(async () => {
+      resolveDraft(makeDraft());
+      await pendingDraft;
+    });
+
+    const dialog = await screen.findByTestId('modal-draft-recovery');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(dialog);
+    });
+  });
+
+  it('TC-07: while the modal is open, Tab and Shift+Tab stay on the dialog buttons', async () => {
+    await openStudioWithDraftModal();
+    const discard = screen.getByTestId('btn-discard-draft');
+    const restore = screen.getByTestId('btn-restore-draft');
+    const editorTextarea = screen.getByTestId('monaco-fallback-textarea');
+
+    // Last button + Tab wraps to the first button.
+    focusElement(restore);
+    expect(pressTab()).toBe(false);
+    expect(document.activeElement).toBe(discard);
+
+    // First button + Shift+Tab wraps to the last button.
+    expect(pressTab(true)).toBe(false);
+    expect(document.activeElement).toBe(restore);
+
+    // Focus outside the dialog (the editor behind it) + Tab goes to the first button.
+    focusElement(editorTextarea);
+    expect(pressTab()).toBe(false);
+    expect(document.activeElement).toBe(discard);
+
+    // Focus outside the dialog + Shift+Tab goes to the last button.
+    focusElement(editorTextarea);
+    expect(pressTab(true)).toBe(false);
+    expect(document.activeElement).toBe(restore);
+  });
+
+  it('TC-07: after the modal closes, Tab is no longer trapped', async () => {
+    await openStudioWithDraftModal();
+
+    act(() => {
+      fireEvent.click(screen.getByTestId('btn-discard-draft'));
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('modal-draft-recovery')).not.toBeInTheDocument();
+    });
+
+    const editorTextarea = screen.getByTestId('monaco-fallback-textarea');
+    focusElement(editorTextarea);
+    expect(pressTab()).toBe(true);
+    expect(document.activeElement).toBe(editorTextarea);
   });
 });
