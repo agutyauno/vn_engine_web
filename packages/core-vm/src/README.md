@@ -18,7 +18,7 @@ Headless runtime virtual machine executing compiled Bytecode IR (`Instruction[]`
 ## Invariants
 
 - `SHOW`/`HIDE` are keyed only by `targetId` (state `activeSprites`, catch-up map); the removed legacy fields `character`/`sprite` are ignored, and `isValidInstruction` rejects SHOW/HIDE without a string `targetId`. Saves are not migrated for this (no shipped games yet).
-- `INPUT` suspension (like `CHOICE`) keeps `instructionPointer` stationary on the `INPUT` instruction and captures a deduplicated rollback snapshot; `instructionPointer` advances only when `submitInput(value)` writes the variable and clears the roll-forward stack.
+- `INPUT` suspension (like `CHOICE`) keeps `instructionPointer` stationary on the `INPUT` instruction and captures a per-stop deduplicated rollback snapshot (tracked via `pendingInteractiveCapture`, cleared on `choose`/`submitInput`/`jumpTo`/`restore` and synced on `rollback`/`rollforward`, so re-entering the same instruction in a loop still captures a new snapshot); `instructionPointer` advances only when `submitInput(value)` writes the variable and clears the roll-forward stack.
 - Headless & Pure TypeScript: Absolute ban on DOM/browser global APIs (`window`, `document`, `HTMLCanvasElement`, `AudioContext`). Operates purely in memory.
 - Zero-Trust evaluation: Expression evaluation blocks prototype pollution (`__proto__`, `constructor`, `prototype`) and requires identifier whitelisting for custom functions.
 - Deterministic state: All state stored in `VMState` is pure JSON-serializable data. State catch-up and snapshot rollback produce idempotent snapshots.
