@@ -48,6 +48,8 @@ export class VNRuntimeKernel {
   private pendingRestoreSnapshot: string | null = null;
   private pendingDesyncSlot: SaveSlotData | null = null;
   private isAdvancing = false;
+  /** Hẹn giờ Auto/Wait/Skip đến hạn khi modal đang mở: chạy tiếp ngay khi modal đóng. */
+  private hasHeldTimedAdvance = false;
   private program: Instruction[];
   private entryScene?: string;
   /** Cài đặt dự án hiện tại (mặc định của player, TASK-APPLY-SETTINGS AC-07). */
@@ -269,6 +271,7 @@ export class VNRuntimeKernel {
   }
 
   private clearTimers(): void {
+    this.hasHeldTimedAdvance = false;
     if (this.autoAdvanceTimer) {
       clearTimeout(this.autoAdvanceTimer);
       this.autoAdvanceTimer = null;
@@ -287,8 +290,30 @@ export class VNRuntimeKernel {
     if (this.autoAdvanceTimer) clearTimeout(this.autoAdvanceTimer);
     this.autoAdvanceTimer = setTimeout(() => {
       this.autoAdvanceTimer = null;
-      void this.advance();
+      this.advanceFromTimer();
     }, this.state.settings.autoDelayMs);
+  }
+
+  /** Modal (trừ inspect, vì khối inspect có thoại bên trong) hoặc hộp xác nhận đang mở. */
+  private isInteractionBlocked(): boolean {
+    return (
+      (this.state.activeModal !== 'none' && this.state.activeModal !== 'inspect') ||
+      this.state.pendingConfirm !== null
+    );
+  }
+
+  private advanceFromTimer(): void {
+    if (this.isInteractionBlocked()) {
+      this.hasHeldTimedAdvance = true;
+      return;
+    }
+    void this.advance();
+  }
+
+  private resumeHeldTimedAdvance(): void {
+    if (!this.hasHeldTimedAdvance || this.isInteractionBlocked()) return;
+    this.hasHeldTimedAdvance = false;
+    void this.advance();
   }
 
   private async beginGameplay(): Promise<void> {
@@ -360,7 +385,8 @@ export class VNRuntimeKernel {
     if (
       this.state.mode !== 'GAMEPLAY' ||
       this.isAdvancing ||
-      (this.state.activeInput !== null && this.state.activeInput !== undefined)
+      (this.state.activeInput !== null && this.state.activeInput !== undefined) ||
+      this.isInteractionBlocked()
     ) {
       return;
     }
@@ -385,7 +411,7 @@ export class VNRuntimeKernel {
   }
 
   public async selectChoice(index: number): Promise<void> {
-    if (!this.state.activeChoices) {
+    if (!this.state.activeChoices || this.isInteractionBlocked()) {
       return;
     }
 
@@ -429,8 +455,7 @@ export class VNRuntimeKernel {
       this.state.mode !== 'GAMEPLAY' ||
       this.state.activeInput === null ||
       this.state.activeInput === undefined ||
-      (this.state.activeModal !== 'none' && this.state.activeModal !== 'inspect') ||
-      this.state.pendingConfirm !== null ||
+      this.isInteractionBlocked() ||
       this.isAdvancing
     ) {
       return;
@@ -480,7 +505,7 @@ export class VNRuntimeKernel {
       if (this.state.playbackMode === 'AUTO') {
         this.scheduleAutoAdvance();
       } else if (this.state.playbackMode === 'SKIP') {
-        this.skipTimer = setTimeout(() => void this.advance(), 0);
+        this.skipTimer = setTimeout(() => this.advanceFromTimer(), 0);
       }
     } else {
       this.state.isAwaitingPauseAdvance = false;
@@ -661,7 +686,7 @@ export class VNRuntimeKernel {
   private handleWait(duration: number): void {
     this.clearTimers();
     this.waitTimer = setTimeout(() => {
-      void this.advance();
+      this.advanceFromTimer();
     }, duration * 1000);
   }
 
@@ -672,7 +697,7 @@ export class VNRuntimeKernel {
 
     if (this.state.playbackMode === 'SKIP') {
       this.skipTimer = setTimeout(() => {
-        void this.advance();
+        this.advanceFromTimer();
       }, 0);
     } else if (this.state.playbackMode === 'AUTO') {
       this.scheduleAutoAdvance();
@@ -745,10 +770,14 @@ export class VNRuntimeKernel {
         this.skipTimer = null;
       }
     } else {
+      if (this.autoAdvanceTimer) {
+        clearTimeout(this.autoAdvanceTimer);
+        this.autoAdvanceTimer = null;
+      }
       this.state.playbackMode = 'SKIP';
       if (this.state.isAwaitingPauseAdvance) {
         this.skipTimer = setTimeout(() => {
-          void this.advance();
+          this.advanceFromTimer();
         }, 0);
       }
     }
@@ -781,6 +810,7 @@ export class VNRuntimeKernel {
   public closeModal(): void {
     this.state.activeModal = 'none';
     this.emit();
+    this.resumeHeldTimedAdvance();
   }
 
   public closeInspect(): void {
@@ -998,6 +1028,7 @@ export class VNRuntimeKernel {
   public cancelPending(): void {
     this.state.pendingConfirm = null;
     this.emit();
+    this.resumeHeldTimedAdvance();
   }
 
   public async continueGame(): Promise<void> {
@@ -1143,6 +1174,7 @@ export class VNRuntimeKernel {
       this.isAutoPaused = false;
       this.applyCatchUpSync();
       this.state.activeInput = null;
+      this.state.activeChoices = null;
       this.state.isAwaitingPauseAdvance = false;
       this.state.mode = 'GAMEPLAY';
       this.state.activeModal = 'none';
