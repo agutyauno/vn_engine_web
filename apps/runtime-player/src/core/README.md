@@ -7,7 +7,7 @@ Houses the runtime player orchestration kernel (`VNRuntimeKernel`), typewriter p
 ## Interface
 
 - Types & Contracts:
-  - `PlayerMode`: Player lifecycle mode (`TITLE`, `GAMEPLAY`, `INSPECT`, `STANDBY`, `HALTED`).
+  - `PlayerMode`: Player lifecycle mode (`TITLE`, `GAMEPLAY`, `INSPECT`, `STANDBY`, `HALTED`). The kernel no longer enters `HALTED`: the end of the script returns to `TITLE` (see Game end).
   - `TextPlaybackMode`: Playback rate mode (`NORMAL`, `AUTO`, `SKIP`).
   - `StepResult`: Re-exported from `@vn-engine/shared-types` (discriminated union of VM step suspension types, including `SUSPEND_INPUT`).
   - `DialogueFontSize` (`small` | `medium` | `large`), `PlayerSettingsData`, `DEFAULT_PLAYER_SETTINGS`: Persisted player settings (volumes, `isMuted`, `textSpeed`, `autoDelayMs`, `fontSize`, `boxOpacity`, `stageScaleMode`) and their defaults. `KernelAdapters.storage` optionally exposes `getSettings`/`getSettingsOverrides`/`saveSettings`/`clearSettings`.
@@ -53,6 +53,7 @@ Houses the runtime player orchestration kernel (`VNRuntimeKernel`), typewriter p
 - Settings changes replace the `settings`, `audio` and `channelVolumes` objects rather than mutating them, so earlier `getState()` and subscriber snapshots keep their values.
 - Autoplay policy: Browser blocks unprompted audio; the kernel never calls `playMusic` in constructor. Title BGM only plays after `unlockAudio()` (idempotent, triggered by first user gesture on title screen) or upon `returnToTitle()`.
 - Title branding reactivity: `setTitleConfig` replaces the entire title configuration without merging previous fields, trims the title with fallback to 'Visual Novel', and emits state. In `TITLE` mode with audio unlocked, changing `bgmTrack` immediately plays the new track or stops music if removed.
+- Game end: when the VM reports `HALTED` (a `halt` instruction or running past the last instruction), the kernel calls `returnToTitle()`. The VM only gets there after the player clicks past the last line (or Auto/Skip advances it), so the last line stays on screen until then. This applies to normal play and to editor previews started from a scene or from the title.
 - Start mode handling: Calling `loadProgram` with `startAtTitle: true` immediately transitions the kernel to `TITLE` mode via `returnToTitle()`, bypassing automatic script progression and new-game startup from `STANDBY`. `startGameplay: true` starts a new game when the kernel is on `TITLE` (Play pressed in Scene mode); a plain reload while on `TITLE` stays on the title screen.
 - Toast tone & duration: Toasts auto-dismiss after exactly 2500ms (`TOAST_DURATION_MS`), with semantic tone (`success`, `info`, `error`). Storage quota failure displays an `error` toast.
 - Confirmation guard: When in `GAMEPLAY` mode and dialogue backlog > 0, `quickLoad()` sets `pendingConfirm = 'quick_load_overwrite'` without loading immediately until `confirmPending()` is called. `cancelPending()` resets confirmation.
