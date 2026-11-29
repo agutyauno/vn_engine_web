@@ -331,6 +331,7 @@ export class VNRuntimeKernel {
   public returnToTitle(): void {
     this.clearTimers();
     this.adapters.audio?.stopVoice();
+    this.isAutoPaused = false;
     this.state.mode = 'TITLE';
     this.state.playbackMode = 'NORMAL';
     this.state.isAwaitingPauseAdvance = false;
@@ -428,6 +429,8 @@ export class VNRuntimeKernel {
       this.state.mode !== 'GAMEPLAY' ||
       this.state.activeInput === null ||
       this.state.activeInput === undefined ||
+      (this.state.activeModal !== 'none' && this.state.activeModal !== 'inspect') ||
+      this.state.pendingConfirm !== null ||
       this.isAdvancing
     ) {
       return;
@@ -734,6 +737,7 @@ export class VNRuntimeKernel {
   }
 
   public toggleSkip(): void {
+    this.isAutoPaused = false;
     if (this.state.playbackMode === 'SKIP') {
       this.state.playbackMode = 'NORMAL';
       if (this.skipTimer) {
@@ -1043,6 +1047,9 @@ export class VNRuntimeKernel {
     const restoreResult = this.vm.restore(slot.serializedState);
 
     if (restoreResult.desyncWarning) {
+      this.isAutoPaused = false;
+      this.state.activeInput = null;
+      this.state.activeChoices = null;
       this.state.activeModal = 'desync';
       this.state.desyncData = {
         slotIndex: slot.slotIndex,
@@ -1055,6 +1062,7 @@ export class VNRuntimeKernel {
     }
 
     this.clearTimers();
+    this.isAutoPaused = false;
     this.applyCatchUpSync();
     this.syncInteractiveStateFromVm();
 
@@ -1084,6 +1092,7 @@ export class VNRuntimeKernel {
         this.vm.restore(this.pendingRestoreSnapshot);
       }
       this.clearTimers();
+      this.isAutoPaused = false;
       this.applyCatchUpSync();
       this.syncInteractiveStateFromVm();
       const activeInstr = this.vm.getActiveInstruction();
@@ -1104,6 +1113,7 @@ export class VNRuntimeKernel {
       this.emit();
     } else if (choice === 'continue') {
       this.clearTimers();
+      this.isAutoPaused = false;
       this.applyCatchUpSync();
       this.syncInteractiveStateFromVm();
       const activeInstr = this.vm.getActiveInstruction();
@@ -1130,6 +1140,7 @@ export class VNRuntimeKernel {
         });
       }
       this.clearTimers();
+      this.isAutoPaused = false;
       this.applyCatchUpSync();
       this.state.activeInput = null;
       this.state.isAwaitingPauseAdvance = false;
@@ -1156,6 +1167,7 @@ export class VNRuntimeKernel {
   public async loadProgram(program: Instruction[], options?: LoadProgramOptions): Promise<void> {
     this.program = program;
     this.clearTimers();
+    this.isAutoPaused = false;
     this.state.isAwaitingPauseAdvance = false;
     this.state.activeInput = null;
 
