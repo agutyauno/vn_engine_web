@@ -257,6 +257,65 @@ describe('useDraftSnapshot', () => {
     expect(() => unmount()).not.toThrow();
   });
 
+  // Spec: docs/tasks/TASK-draft-snapshot-fixes.md (Phase 1, AC-01, TC-01)
+  it('TC-01: initProject with the saved copy of the same project id does not delete the draft', async () => {
+    loadProject(createProject(MANUAL_SAVE), projectRepo);
+    renderHook(() => useDraftSnapshot(draftRepo));
+
+    edit('unsaved edit');
+    expect(useProjectStore.getState().isDirty).toBe(true);
+
+    // Re-opening the Studio reloads the saved project (a new object with the same id)
+    loadProject(createProject(MANUAL_SAVE), projectRepo);
+    expect(useProjectStore.getState().isDirty).toBe(false);
+
+    await advance(DRAFT_SNAPSHOT_DEBOUNCE_MS * 3);
+    expect(draftRepo.deleteSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('TC-01: setProject with a new object of the same project id does not delete the draft', async () => {
+    loadProject(createProject(MANUAL_SAVE), projectRepo);
+    renderHook(() => useDraftSnapshot(draftRepo));
+
+    edit('unsaved edit');
+    expect(useProjectStore.getState().isDirty).toBe(true);
+
+    act(() => {
+      useProjectStore.getState().setProject(createProject(MANUAL_SAVE));
+    });
+    expect(useProjectStore.getState().isDirty).toBe(false);
+
+    await advance(DRAFT_SNAPSHOT_DEBOUNCE_MS * 3);
+    expect(draftRepo.deleteSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('TC-01: a successful saveProject (same project object) still deletes the draft', async () => {
+    loadProject(createProject(MANUAL_SAVE), projectRepo);
+    renderHook(() => useDraftSnapshot(draftRepo));
+
+    edit('edit then save');
+    const projectBeforeSave = useProjectStore.getState().project;
+    await act(async () => {
+      await useProjectStore.getState().saveProject();
+    });
+
+    expect(useProjectStore.getState().project).toBe(projectBeforeSave);
+    expect(useProjectStore.getState().isDirty).toBe(false);
+    expect(draftRepo.deleteSnapshot).toHaveBeenCalledWith(PROJECT_ID);
+  });
+
+  it('TC-01: "Don\'t Save" (only isDirty/dirtyFileIds change) still deletes the draft', () => {
+    loadProject(createProject(MANUAL_SAVE), projectRepo);
+    renderHook(() => useDraftSnapshot(draftRepo));
+
+    edit('edit to discard');
+    act(() => {
+      useProjectStore.setState({ isDirty: false, dirtyFileIds: [] });
+    });
+
+    expect(draftRepo.deleteSnapshot).toHaveBeenCalledWith(PROJECT_ID);
+  });
+
   describe('TC-13: repository failures are swallowed', () => {
     let unhandled: unknown[];
     const onUnhandled = (reason: unknown): void => {
