@@ -18,7 +18,7 @@ import type {
   InputInstruction,
 } from '@vn-engine/shared-types';
 import { CURRENT_SAVE_VERSION } from '@vn-engine/shared-types';
-import { SandboxEvaluator, type AllowedFunction } from './evaluator';
+import { SandboxEvaluator, isForbiddenVariableName, type AllowedFunction } from './evaluator';
 import { SnapshotRingBuffer } from './ring_buffer';
 import {
   InstructionBudgetExceededError,
@@ -28,6 +28,7 @@ import {
   EmptyCallStackError,
   VMRuntimeError,
   InvalidSaveDataError,
+  PrototypePollutionError,
 } from './errors';
 import { migrateSaveData, validateVMState } from './migration';
 import { interpolate } from './interpolation';
@@ -68,6 +69,20 @@ export function computeScriptHash(program: readonly unknown[]): string {
   return (hash >>> 0).toString(16).padStart(8, '0');
 }
 
+/**
+ * Tạo object mới chỉ chép các key riêng (own enumerable), loại bỏ key bị cấm để tránh prototype pollution.
+ */
+function omitForbiddenKeys<T>(record: Record<string, T> | undefined): Record<string, T> {
+  const result: Record<string, T> = {};
+  if (!record) return result;
+  for (const [key, value] of Object.entries(record)) {
+    if (!isForbiddenVariableName(key)) {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
 export class VisualNovelVM {
   private program: Instruction[];
   private state: VMState;
@@ -89,7 +104,7 @@ export class VisualNovelVM {
     this.ringBuffer = new SnapshotRingBuffer(options?.ringBufferCapacity ?? 50);
     this.evaluator = new SandboxEvaluator(options?.customFunctions);
     this.emptyCallStackBehavior = options?.emptyCallStackBehavior ?? 'throw';
-    this.initialVariables = { ...(options?.initialVariables ?? {}) };
+    this.initialVariables = omitForbiddenKeys(options?.initialVariables);
 
     // Khởi tạo trạng thái mặc định (chuẩn hóa activeSprites, không còn characterDisplayOverrides)
     this.state = {
@@ -98,9 +113,9 @@ export class VisualNovelVM {
       callStack: initialState?.callStack ? [...initialState.callStack] : [],
       variables: {
         ...this.initialVariables,
-        ...(initialState?.variables ?? {}),
+        ...omitForbiddenKeys(initialState?.variables),
       },
-      localVariables: { ...(initialState?.localVariables ?? {}) },
+      localVariables: omitForbiddenKeys(initialState?.localVariables),
       customScriptState: { ...(initialState?.customScriptState ?? {}) },
       activeInspect: initialState?.activeInspect ?? null,
       activeBackground: initialState?.activeBackground,
@@ -177,6 +192,31 @@ export class VisualNovelVM {
   }
 
   /**
+   * Kiểm tra tên biến có nằm trong danh sách bị cấm (prototype pollution) hay không.
+   */
+  private assertValidVariableName(name: string): void {
+    if (isForbiddenVariableName(name)) {
+      throw new PrototypePollutionError(name);
+    }
+  }
+
+  /**
+   * Ghi giá trị biến vào global hoặc local variables sau khi xác thực tên biến.
+   */
+  private writeVariable(
+    name: string,
+    value: string | number | boolean,
+    scope: 'global' | 'local',
+  ): void {
+    this.assertValidVariableName(name);
+    if (scope === 'local') {
+      this.state.localVariables[name] = value;
+    } else {
+      this.state.variables[name] = value;
+    }
+  }
+
+  /**
    * Thực thi các lệnh ASSIGN toàn cục ở phần đầu chương trình (Preamble)
    */
   public executePreamble(): void {
@@ -191,9 +231,10 @@ export class VisualNovelVM {
       }
       if (instr.type === 'ASSIGN' && instr.scope === 'global') {
         const assign = instr as AssignInstruction;
+        this.assertValidVariableName(assign.variable);
         const evalVal = this.evaluator.evaluate(assign.value, this.getEvalContext());
         if (evalVal !== null) {
-          this.state.variables[assign.variable] = evalVal;
+          this.writeVariable(assign.variable, evalVal, 'global');
         }
       }
       i++;
@@ -564,13 +605,10 @@ export class VisualNovelVM {
       }
 
       case 'ASSIGN': {
+        this.assertValidVariableName(instr.variable);
         const evalVal = this.evaluator.evaluate(instr.value, this.getEvalContext());
         if (evalVal !== null) {
-          if (instr.scope === 'local') {
-            this.state.localVariables[instr.variable] = evalVal;
-          } else {
-            this.state.variables[instr.variable] = evalVal;
-          }
+          this.writeVariable(instr.variable, evalVal, instr.scope === 'local' ? 'local' : 'global');
         }
         this.state.instructionPointer++;
         return { type: 'SIDE_EFFECT', instruction: instr };
@@ -866,14 +904,16 @@ export class VisualNovelVM {
       );
     }
 
+    this.assertValidVariableName(currentInstr.variable);
+
     this.ringBuffer.clearForward();
     this.pendingInteractiveCapture = null;
 
-    if (currentInstr.scope === 'local') {
-      this.state.localVariables[currentInstr.variable] = value;
-    } else {
-      this.state.variables[currentInstr.variable] = value;
-    }
+    this.writeVariable(
+      currentInstr.variable,
+      value,
+      currentInstr.scope === 'local' ? 'local' : 'global',
+    );
 
     this.state.instructionPointer++;
   }
@@ -1086,10 +1126,16 @@ export class VisualNovelVM {
 
       this.state = {
         ...saveData.state,
+        callStack: saveData.state.callStack.map(frame =>
+          frame.savedLocalVariables
+            ? { ...frame, savedLocalVariables: omitForbiddenKeys(frame.savedLocalVariables) }
+            : { ...frame },
+        ),
         variables: {
           ...this.initialVariables,
-          ...saveData.state.variables,
+          ...omitForbiddenKeys(saveData.state.variables),
         },
+        localVariables: omitForbiddenKeys(saveData.state.localVariables),
         activeSprites: saveData.state.activeSprites ? { ...saveData.state.activeSprites } : {},
         activeAudio: saveData.state.activeAudio ? { ...saveData.state.activeAudio } : {},
       };
@@ -1181,17 +1227,10 @@ export class VisualNovelVM {
     value: string | number | boolean,
     scope?: 'global' | 'local',
   ): void {
-    if (scope === 'local') {
-      this.state.localVariables[name] = value;
-    } else if (scope === 'global') {
-      this.state.variables[name] = value;
-    } else {
-      if (name in this.state.localVariables) {
-        this.state.localVariables[name] = value;
-      } else {
-        this.state.variables[name] = value;
-      }
-    }
+    const targetScope: 'global' | 'local' =
+      scope ??
+      (Object.prototype.hasOwnProperty.call(this.state.localVariables, name) ? 'local' : 'global');
+    this.writeVariable(name, value, targetScope);
   }
 
   /**

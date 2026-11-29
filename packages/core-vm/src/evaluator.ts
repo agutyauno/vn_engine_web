@@ -14,6 +14,10 @@ export type AllowedFunction = (...args: unknown[]) => unknown;
 
 const FORBIDDEN_PROPERTIES = new Set(['__proto__', 'constructor', 'prototype']);
 
+export function isForbiddenVariableName(name: string): boolean {
+  return FORBIDDEN_PROPERTIES.has(name);
+}
+
 export class SandboxEvaluator {
   private allowedFunctions: Map<string, AllowedFunction> = new Map();
 
