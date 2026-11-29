@@ -6,8 +6,22 @@ import jsep from 'jsep';
 import type { ExpressionAST } from '@vn-engine/shared-types';
 import type { SandboxEvaluator } from './evaluator';
 
-const ESC_LCURLY = '\uE000';
-const ESC_RCURLY = '\uE001';
+/** Ký tự đánh dấu một dấu ngoặc nhọn mở là chữ thường, không phải thẻ typewriter. */
+export const LITERAL_LBRACE = '\uE000';
+
+/** Ký tự đánh dấu một dấu ngoặc nhọn đóng là chữ thường, không phải thẻ typewriter. */
+export const LITERAL_RBRACE = '\uE001';
+
+/**
+ * Đổi ký tự đánh dấu (`LITERAL_LBRACE`, `LITERAL_RBRACE`) về `{` và `}` để hiển thị.
+ * Gọi SAU khi đã tách thẻ typewriter.
+ */
+export function decodeLiteralBraces(text: string): string {
+  if (!text.includes(LITERAL_LBRACE) && !text.includes(LITERAL_RBRACE)) {
+    return text;
+  }
+  return text.replaceAll(LITERAL_LBRACE, '{').replaceAll(LITERAL_RBRACE, '}');
+}
 
 const CONTROL_TAG_PATTERN = /^(pause|wait)\s*:|^(speed)\s*:|^(color)\s*:|^\s*\/color\s*$/i;
 const KNOWN_FILTERS = new Set(['comma', 'upper', 'lower', 'capitalize', 'round']);
@@ -106,9 +120,9 @@ function applyFilter(val: unknown, filter: string): unknown {
  * Nội suy các biến và biểu thức trong chuỗi văn bản
  *
  * Quy tắc:
- * 1. Thoát ký hiệu: `\{` và `\}` được bảo toàn thành `{` và `}`.
- * 2. Thẻ Typewriter: `{pause:...}`, `{speed:...}`, `{color:...}`, `{/color}` được giữ nguyên.
- * 3. Nội suy biến: `{biến}` hoặc `{biểu_thức}`.
+ * 1. Thoát ký hiệu: `\{` và `\}` được giữ ở dạng `LITERAL_LBRACE` và `LITERAL_RBRACE` để player hiển thị nguyên chữ, không hiểu nhầm thành thẻ typewriter (decode sau bằng `decodeLiteralBraces`).
+ * 2. Thẻ Typewriter: `{pause:...}`, `{speed:...}`, `{color:...}`, `{/color}` tác giả viết trực tiếp được giữ nguyên.
+ * 3. Nội suy biến: `{biến}` hoặc `{biểu_thức}`; mọi `{` và `}` trong giá trị chèn vào (sau fallback và filter) cũng được đánh dấu bằng `LITERAL_LBRACE` và `LITERAL_RBRACE`. Biến không phân giải được giữ nguyên `{...}`.
  * 4. Hỗ trợ Filter: `{biến:filter}` (ví dụ: `:comma`, `:upper`, `:round`).
  * 5. Hỗ trợ Fallback: `{biến ?? "giá trị mặc định"}`.
  */
@@ -117,15 +131,15 @@ export function interpolate(
   context: Record<string, string | number | boolean>,
   evaluator?: SandboxEvaluator,
 ): string {
-  if (!text || (!text.includes('{') && !text.includes('\\{'))) {
+  if (!text || (!text.includes('{') && !text.includes('\\}'))) {
     return text;
   }
 
-  // 1. Bảo vệ các ký hiệu thoát
-  let workingText = text.replace(/\\\{/g, ESC_LCURLY).replace(/\\\}/g, ESC_RCURLY);
+  // 1. Bảo vệ các ký hiệu thoát bằng ký tự đánh dấu chữ thường
+  const workingText = text.replace(/\\\{/g, LITERAL_LBRACE).replace(/\\\}/g, LITERAL_RBRACE);
 
   // 2. Phân tích nội suy single-pass
-  workingText = workingText.replace(/\{([^{}]+)\}/g, (match, rawInner) => {
+  return workingText.replace(/\{([^{}]+)\}/g, (match, rawInner) => {
     const inner = rawInner.trim();
 
     // Bỏ qua các thẻ điều khiển nhịp Typewriter
@@ -200,11 +214,6 @@ export function interpolate(
       val = applyFilter(val, filterName);
     }
 
-    return String(val);
+    return String(val).replaceAll('{', LITERAL_LBRACE).replaceAll('}', LITERAL_RBRACE);
   });
-
-  // 3. Khôi phục các ký tự thoát
-  return workingText
-    .replace(new RegExp(ESC_LCURLY, 'g'), '{')
-    .replace(new RegExp(ESC_RCURLY, 'g'), '}');
 }

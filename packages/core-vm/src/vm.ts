@@ -873,13 +873,14 @@ export class VisualNovelVM {
     const currentInstr = this.program[this.state.instructionPointer]!;
     if (currentInstr.type !== 'CHOICE') return [];
 
+    const evalContext = this.getEvalContext();
     return currentInstr.choices.map(c => {
       let enabled = true;
       if (c.condition) {
-        enabled = !!this.evaluator.evaluate(c.condition, this.getEvalContext());
+        enabled = !!this.evaluator.evaluate(c.condition, evalContext);
       }
       return {
-        text: c.text,
+        text: interpolate(c.text, evalContext, this.evaluator),
         action: c.action ?? 'goto',
         targetScene: c.targetScene,
         enabled,
