@@ -694,6 +694,7 @@ export class VNRuntimeKernel {
   private handleWait(duration: number): void {
     this.clearTimers();
     this.waitTimer = setTimeout(() => {
+      this.waitTimer = null;
       this.advanceFromTimer();
     }, duration * 1000);
   }
@@ -755,6 +756,22 @@ export class VNRuntimeKernel {
     }
   }
 
+  /**
+   * Câu thoại đã hiện xong và kernel đang chờ người chơi bấm: không gõ chữ dở, không có
+   * choice/input mở, không có `wait` đang chạy, không đang advance.
+   */
+  private isIdleOnCompletedLine(): boolean {
+    return (
+      this.state.mode === 'GAMEPLAY' &&
+      this.state.dialogue.isVisible &&
+      this.state.dialogue.isComplete &&
+      !this.state.activeChoices &&
+      !this.state.activeInput &&
+      this.waitTimer === null &&
+      !this.isAdvancing
+    );
+  }
+
   public toggleAuto(): void {
     if (this.state.playbackMode === 'AUTO') {
       this.state.playbackMode = 'NORMAL';
@@ -762,7 +779,7 @@ export class VNRuntimeKernel {
       this.clearTimers();
     } else {
       this.state.playbackMode = 'AUTO';
-      if (this.state.isAwaitingPauseAdvance) {
+      if (this.state.isAwaitingPauseAdvance || this.isIdleOnCompletedLine()) {
         this.scheduleAutoAdvance();
       }
     }
