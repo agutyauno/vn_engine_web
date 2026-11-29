@@ -7,6 +7,7 @@ import type {
   SceneASTNode,
   StatementAST,
   Instruction,
+  InputInstruction,
   DialogueStatement,
   BackgroundStatement,
   ShowStatement,
@@ -282,6 +283,22 @@ export class CodeGenerator {
           type: 'PAUSE',
           loc: ps.loc,
         });
+        break;
+      }
+
+      case 'InputStatement': {
+        const scope = this.globals.has(stmt.variable) ? 'global' : 'local';
+        const ins: InputInstruction = {
+          type: 'INPUT',
+          variable: stmt.variable,
+          prompt: stmt.prompt,
+          scope,
+          loc: stmt.loc,
+        };
+        if (stmt.defaultValue !== undefined) {
+          ins.defaultValue = stmt.defaultValue;
+        }
+        this.instructions.push(ins);
         break;
       }
 

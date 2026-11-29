@@ -1,8 +1,4 @@
 import type {
-  DialogueInstruction,
-  ChoiceInstruction,
-  WaitInstruction,
-  PauseInstruction,
   Instruction,
   PlayInstruction,
   ProjectDisplaySettings,
@@ -113,13 +109,7 @@ export interface AudioAdapterContract {
   syncStateCatchUp(effects: Map<string, PlayInstruction>): void;
 }
 
-export type StepResult =
-  | { type: 'SUSPEND_DIALOGUE'; instruction: DialogueInstruction }
-  | { type: 'SUSPEND_CHOICE'; instruction: ChoiceInstruction }
-  | { type: 'SUSPEND_WAIT'; instruction: WaitInstruction; duration: number }
-  | { type: 'SUSPEND_PAUSE'; instruction: PauseInstruction }
-  | { type: 'SIDE_EFFECT'; instruction: Instruction }
-  | { type: 'HALTED' };
+export type { StepResult } from '@vn-engine/shared-types';
 
 export interface AudioChannelState {
   masterVolume: number;
@@ -188,6 +178,10 @@ export interface PlayerViewState {
     targetScene: string;
     isSatisfied: boolean;
   }> | null;
+  activeInput?: {
+    prompt: string;
+    defaultValue: string;
+  } | null;
   activeInspectModal: {
     assetUrl: string;
     title?: string;
@@ -268,6 +262,7 @@ export interface PlayerUIActions {
   advance: () => void;
   completeDialogue: () => void;
   selectChoice: (index: number) => void;
+  submitInput?: (value: string) => void;
   rollback: () => void;
   toggleAuto: () => void;
   toggleSkip: () => void;

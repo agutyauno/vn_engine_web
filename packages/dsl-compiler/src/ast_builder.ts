@@ -24,6 +24,7 @@ import type {
   EndStatement,
   WaitStatement,
   PauseStatement,
+  InputStatement,
   WhileStatement,
   IfStatement,
   VarDefineStatement,
@@ -227,6 +228,7 @@ export class VNSAstBuilder extends BaseVNSVisitor {
     if (ctx.endStatement) return this.visit(ctx.endStatement[0]);
     if (ctx.waitStatement) return this.visit(ctx.waitStatement[0]);
     if (ctx.pauseStatement) return this.visit(ctx.pauseStatement[0]);
+    if (ctx.inputStatement) return this.visit(ctx.inputStatement[0]);
     if (ctx.whileStatement) return this.visit(ctx.whileStatement[0]);
     if (ctx.ifStatement) return this.visit(ctx.ifStatement[0]);
     if (ctx.varDefineStatement) return this.visit(ctx.varDefineStatement[0]);
@@ -657,6 +659,24 @@ export class VNSAstBuilder extends BaseVNSVisitor {
       type: 'PauseStatement',
       loc: extractLocation(ctx.Pause[0], this.currentFileId),
     };
+  }
+
+  inputStatement(ctx: any): InputStatement {
+    const varToken = ctx.variableIdentifier
+      ? this.visit(ctx.variableIdentifier[0])
+      : ctx.Identifier[0];
+    const promptToken = ctx.StringLiteral?.[0];
+    const prompt = promptToken ? cleanString(promptToken.image) : '';
+    const node: InputStatement = {
+      type: 'InputStatement',
+      variable: varToken.image,
+      prompt,
+      loc: extractLocation(ctx.Input?.[0], this.currentFileId),
+    };
+    if (ctx.Default && ctx.StringLiteral?.[1]) {
+      node.defaultValue = cleanString(ctx.StringLiteral[1].image);
+    }
+    return node;
   }
 
   choiceStatement(ctx: any): ChoiceStatement {

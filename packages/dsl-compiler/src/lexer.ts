@@ -62,6 +62,7 @@ export const Else = createToken({ name: 'Else', pattern: /\belse\b/ });
 export const While = createToken({ name: 'While', pattern: /\bwhile\b/ });
 export const Wait = createToken({ name: 'Wait', pattern: /\bwait\b/ });
 export const Pause = createToken({ name: 'Pause', pattern: /\bpause\b/ });
+export const Input = createToken({ name: 'Input', pattern: /\binput\b/ });
 export const Define = createToken({ name: 'Define', pattern: /\bdefine\b/ });
 export const Dialogue = createToken({ name: 'Dialogue', pattern: /\bdialogue\b/ });
 export const Inspect = createToken({ name: 'Inspect', pattern: /\binspect\b/ });
@@ -78,6 +79,11 @@ export const Loop = createToken({ name: 'Loop', pattern: /\bloop\b/ });
 export const Intro = createToken({
   name: 'Intro',
   pattern: /\bintro\b/,
+  categories: Identifier,
+});
+export const Default = createToken({
+  name: 'Default',
+  pattern: /\bdefault\b/,
   categories: Identifier,
 });
 export const Ui = createToken({ name: 'Ui', pattern: /\bui\b/ });
@@ -171,6 +177,7 @@ export const allTokens: TokenType[] = [
   While,
   Wait,
   Pause,
+  Input,
   Define,
   Dialogue,
   Inspect,
@@ -183,6 +190,7 @@ export const allTokens: TokenType[] = [
   Duration,
   Loop,
   Intro,
+  Default,
   Ui,
   True,
   False,

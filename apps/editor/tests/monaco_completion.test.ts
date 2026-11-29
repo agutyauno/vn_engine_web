@@ -5,6 +5,7 @@ import * as monaco from 'monaco-editor';
 import type { Project, AssetRef, VariableDeclaration } from '@vn-engine/shared-types';
 import { createVnsProjectContext } from '../src/core/services/vnsContextProvider';
 import { registerVnsLanguageFeatures, type VnsProjectContext } from '../src/vnsLanguageFeatures';
+import { registerVnsLanguage } from '../src/vnsLanguage';
 
 function createMockProject(options?: {
   assets?: AssetRef[];
@@ -1063,5 +1064,81 @@ describe('Phase 6: Language Feature Provider Lifecycle & Disposable Management',
     expect(definitionDisposables[0]!.dispose).toHaveBeenCalledTimes(1);
     expect(formattingDisposables[0]!.dispose).toHaveBeenCalledTimes(1);
     expect(hoverDisposables[0]!.dispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TASK-dsl-input-command Pha 7: input keyword highlight', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('TC-24: Monarch keywords for vns include input and default', () => {
+    let capturedLanguageId: string | null = null;
+    let capturedMonarch: monaco.languages.IMonarchLanguage | null = null;
+
+    vi.spyOn(monaco.languages, 'register').mockImplementation(() => {});
+    vi.spyOn(monaco.languages, 'setLanguageConfiguration').mockImplementation(() => ({
+      dispose: () => {},
+    }));
+    vi.spyOn(monaco.languages, 'setMonarchTokensProvider').mockImplementation(
+      (languageId, languageDef) => {
+        capturedLanguageId = languageId;
+        capturedMonarch = languageDef as monaco.languages.IMonarchLanguage;
+        return { dispose: () => {} };
+      },
+    );
+    vi.spyOn(monaco.editor, 'defineTheme').mockImplementation(() => {});
+
+    registerVnsLanguage();
+
+    expect(capturedLanguageId).toBe('vns');
+    expect(capturedMonarch).not.toBeNull();
+    const keywords = (capturedMonarch as monaco.languages.IMonarchLanguage | null)?.[
+      'keywords'
+    ] as unknown;
+    expect(Array.isArray(keywords)).toBe(true);
+    expect(keywords).toContain('input');
+    expect(keywords).toContain('default');
+  });
+
+  it('TC-24: line-start completion inside a scene still offers the input snippet', () => {
+    let capturedCompletionProvider: monaco.languages.CompletionItemProvider | null = null;
+    vi.spyOn(monaco.languages, 'registerCompletionItemProvider').mockImplementation(
+      (_lang, provider) => {
+        capturedCompletionProvider = provider;
+        return { dispose: () => {} };
+      },
+    );
+
+    const mockContext: VnsProjectContext = {
+      getFiles: () => ({}),
+      getScenes: () => [{ name: 'intro', file: 'main.vns', line: 1 }],
+      getCharacters: () => new Map(),
+      getAssets: () => ({ backgrounds: new Set(), audio: new Set(), voices: new Set() }),
+      getAssetDetails: () => new Map(),
+      getVariables: () => [],
+      switchActiveFile: () => {},
+    };
+
+    registerVnsLanguageFeatures(mockContext);
+    expect(capturedCompletionProvider).not.toBeNull();
+
+    const model = createMockModel('scene intro\n    in');
+    const pos = { lineNumber: 2, column: 7 } as monaco.Position;
+    const provider = capturedCompletionProvider as monaco.languages.CompletionItemProvider | null;
+    const result = provider!.provideCompletionItems(
+      model,
+      pos,
+      {
+        triggerKind: monaco.languages.CompletionTriggerKind.Invoke,
+      },
+      {
+        isCancellationRequested: false,
+        onCancellationRequested: vi.fn(),
+      },
+    ) as monaco.languages.CompletionList;
+
+    const inputSuggestion = (result?.suggestions || []).find(s => s.label === 'input');
+    expect(inputSuggestion).toBeDefined();
   });
 });

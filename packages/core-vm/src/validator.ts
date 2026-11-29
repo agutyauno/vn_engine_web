@@ -9,6 +9,7 @@ export const VALID_INSTRUCTION_TYPES: readonly string[] = [
   'SCENE',
   'DIALOGUE',
   'CHOICE',
+  'INPUT',
   'BACKGROUND',
   'SHOW',
   'HIDE',
@@ -124,6 +125,15 @@ export function isValidInstruction(item: unknown): item is Instruction {
         instr.value !== null &&
         typeof instr.value === 'object' &&
         !Array.isArray(instr.value)
+      );
+
+    case 'INPUT':
+      return (
+        typeof instr.variable === 'string' &&
+        instr.variable.trim().length > 0 &&
+        typeof instr.prompt === 'string' &&
+        (instr.defaultValue === undefined || typeof instr.defaultValue === 'string') &&
+        (instr.scope === 'global' || instr.scope === 'local')
       );
 
     case 'LABEL':

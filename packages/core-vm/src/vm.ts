@@ -9,11 +9,13 @@ import type {
   VMSnapshot,
   RollbackResult,
   SaveFileData,
+  InteractionType,
   DialogueInstruction,
   BackgroundInstruction,
   ShowInstruction,
   PlayInstruction,
   AssignInstruction,
+  InputInstruction,
 } from '@vn-engine/shared-types';
 import { CURRENT_SAVE_VERSION } from '@vn-engine/shared-types';
 import { SandboxEvaluator, type AllowedFunction } from './evaluator';
@@ -21,6 +23,7 @@ import { SnapshotRingBuffer } from './ring_buffer';
 import {
   InstructionBudgetExceededError,
   InvalidChoiceError,
+  InvalidInputError,
   SceneNotFoundError,
   EmptyCallStackError,
   VMRuntimeError,
@@ -78,6 +81,7 @@ export class VisualNovelVM {
   private preambleExecuted = false;
   private cachedScriptHash: string | null = null;
   private initialVariables: Record<string, string | number | boolean>;
+  private pendingInteractiveCapture: { type: 'CHOICE' | 'INPUT'; ip: number } | null = null;
 
   constructor(program: Instruction[], initialState?: Partial<VMState>, options?: VMOptions) {
     this.program = program;
@@ -244,6 +248,7 @@ export class VisualNovelVM {
   private jumpTo(targetIndex: number, sceneName?: string): void {
     this.state.instructionPointer = targetIndex;
     this.state.activeExecutingPc = targetIndex;
+    this.pendingInteractiveCapture = null;
     if (sceneName) {
       this.state.currentScene = sceneName;
     } else if (targetIndex < this.program.length) {
@@ -255,24 +260,60 @@ export class VisualNovelVM {
   }
 
   /**
-   * Lưu snapshot tại điểm dừng CHOICE để khi người chơi bấm Rollback sẽ đóng menu choice
-   * và quay về câu thoại trước đó thay vì bị lùi 2 câu.
+   * Lưu snapshot tại điểm dừng tương tác (CHOICE hoặc INPUT) để khi người chơi bấm Rollback
+   * sẽ đóng overlay/menu và quay về câu thoại trước đó thay vì bị lùi 2 bước.
+   * Chỉ bỏ qua nếu vẫn đang dừng tại cùng lần tạm dừng (khớp pendingInteractiveCapture),
+   * đảm bảo quay lại cùng instructionPointer sau khi đã choose/submitInput/jump vẫn chụp snapshot mới.
    */
-  private captureChoiceSnapshot(): void {
-    const lastSnapshot = this.ringBuffer.peek();
+  private captureInteractiveSnapshot(
+    interactionType: Extract<InteractionType, 'CHOICE' | 'INPUT'>,
+  ): void {
+    const ip = this.state.instructionPointer;
     if (
-      !lastSnapshot ||
-      lastSnapshot.interactionType !== 'CHOICE' ||
-      lastSnapshot.state.instructionPointer !== this.state.instructionPointer
+      this.pendingInteractiveCapture &&
+      this.pendingInteractiveCapture.type === interactionType &&
+      this.pendingInteractiveCapture.ip === ip
     ) {
-      const snapshot: VMSnapshot = {
-        timestamp: Date.now(),
-        dialogueIndex: this.dialogueCounter,
-        state: JSON.parse(JSON.stringify(this.state)),
-        interactionType: 'CHOICE',
-      };
-      this.ringBuffer.push(snapshot);
+      return;
     }
+
+    const snapshot: VMSnapshot = {
+      timestamp: Date.now(),
+      dialogueIndex: this.dialogueCounter,
+      state: JSON.parse(JSON.stringify(this.state)),
+      interactionType,
+    };
+    this.ringBuffer.push(snapshot);
+    this.pendingInteractiveCapture = { type: interactionType, ip };
+  }
+
+  /**
+   * Đồng bộ cờ chống trùng snapshot tương tác theo loại snapshot vừa khôi phục khi rollback/rollforward.
+   */
+  private syncPendingInteractiveCapture(interactionType?: InteractionType): void {
+    this.pendingInteractiveCapture =
+      interactionType === 'CHOICE' || interactionType === 'INPUT'
+        ? { type: interactionType, ip: this.state.instructionPointer }
+        : null;
+  }
+
+  /**
+   * Tạm dừng máy ảo tại lệnh INPUT, chụp snapshot và trả bản sao lệnh có prompt đã nội suy.
+   */
+  private suspendAtInput(instr: InputInstruction): {
+    type: 'SUSPEND_INPUT';
+    instruction: InputInstruction;
+  } {
+    this.state.activeExecutingPc = this.state.instructionPointer;
+    this.captureInteractiveSnapshot('INPUT');
+    const evalContext = this.getEvalContext();
+    return {
+      type: 'SUSPEND_INPUT',
+      instruction: {
+        ...instr,
+        prompt: interpolate(instr.prompt, evalContext, this.evaluator),
+      },
+    };
   }
 
   /**
@@ -630,7 +671,7 @@ export class VisualNovelVM {
       }
 
       case 'CHOICE': {
-        this.captureChoiceSnapshot();
+        this.captureInteractiveSnapshot('CHOICE');
         const evalContext = this.getEvalContext();
         const interpolatedChoices = instr.choices.map(c => ({
           ...c,
@@ -645,6 +686,10 @@ export class VisualNovelVM {
             choices: interpolatedChoices,
           },
         };
+      }
+
+      case 'INPUT': {
+        return this.suspendAtInput(instr);
       }
 
       default:
@@ -673,7 +718,7 @@ export class VisualNovelVM {
       // Nếu đang đứng ngay tại CHOICE (đã suspend trước đó mà chưa choose)
       if (currentInstr.type === 'CHOICE') {
         this.state.activeExecutingPc = this.state.instructionPointer;
-        this.captureChoiceSnapshot();
+        this.captureInteractiveSnapshot('CHOICE');
         const evalContext = this.getEvalContext();
         const interpolatedChoices = currentInstr.choices.map(c => ({
           ...c,
@@ -691,6 +736,14 @@ export class VisualNovelVM {
         };
       }
 
+      // Nếu đang đứng ngay tại INPUT (đã suspend trước đó mà chưa submitInput)
+      if (currentInstr.type === 'INPUT') {
+        return {
+          stepResult: this.suspendAtInput(currentInstr),
+          sideEffects,
+        };
+      }
+
       const result = this.step();
       steps++;
 
@@ -698,7 +751,8 @@ export class VisualNovelVM {
         result.type === 'SUSPEND_DIALOGUE' ||
         result.type === 'SUSPEND_CHOICE' ||
         result.type === 'SUSPEND_WAIT' ||
-        result.type === 'SUSPEND_PAUSE'
+        result.type === 'SUSPEND_PAUSE' ||
+        result.type === 'SUSPEND_INPUT'
       ) {
         return { stepResult: result, sideEffects };
       }
@@ -753,6 +807,7 @@ export class VisualNovelVM {
 
     // Xóa ngăn xếp roll-forward vì người chơi đã rẽ một nhánh mới
     this.ringBuffer.clearForward();
+    this.pendingInteractiveCapture = null;
 
     if (choice.action === 'call') {
       this.state.callStack.push({
@@ -795,6 +850,58 @@ export class VisualNovelVM {
   }
 
   /**
+   * Nhận giá trị chuỗi từ người chơi cho lệnh INPUT hiện tại và tiến con trỏ lệnh
+   */
+  public submitInput(value: string): void {
+    if (this.state.instructionPointer >= this.program.length) {
+      throw new InvalidInputError(
+        'Cannot submit input because the script program has already ended.',
+      );
+    }
+
+    const currentInstr = this.program[this.state.instructionPointer];
+    if (!currentInstr || currentInstr.type !== 'INPUT') {
+      throw new InvalidInputError(
+        `Current instruction is not INPUT (received: ${currentInstr?.type ?? 'NONE'}).`,
+      );
+    }
+
+    this.ringBuffer.clearForward();
+    this.pendingInteractiveCapture = null;
+
+    if (currentInstr.scope === 'local') {
+      this.state.localVariables[currentInstr.variable] = value;
+    } else {
+      this.state.variables[currentInstr.variable] = value;
+    }
+
+    this.state.instructionPointer++;
+  }
+
+  /**
+   * Lấy thông tin INPUT đang chờ khi VM thực sự dừng tại instructionPointer hiện tại
+   * (activeExecutingPc === instructionPointer; chỉ đọc, không đổi state)
+   */
+  public getActiveInput(): { prompt: string; defaultValue: string } | null {
+    if (
+      this.state.instructionPointer < 0 ||
+      this.state.instructionPointer >= this.program.length ||
+      this.state.activeExecutingPc !== this.state.instructionPointer
+    ) {
+      return null;
+    }
+    const currentInstr = this.program[this.state.instructionPointer];
+    if (!currentInstr || currentInstr.type !== 'INPUT') {
+      return null;
+    }
+    const evalContext = this.getEvalContext();
+    return {
+      prompt: interpolate(currentInstr.prompt, evalContext, this.evaluator),
+      defaultValue: currentInstr.defaultValue ?? '',
+    };
+  }
+
+  /**
    * Tua lại câu thoại trước đó (Rollback)
    */
   public rollback(): RollbackResult {
@@ -804,6 +911,7 @@ export class VisualNovelVM {
     }
 
     this.state = JSON.parse(JSON.stringify(result.restored.state));
+    this.syncPendingInteractiveCapture(result.restored.interactionType);
     return {
       success: true,
       poppedInteractionType: result.popped.interactionType,
@@ -821,6 +929,7 @@ export class VisualNovelVM {
     }
 
     this.state = JSON.parse(JSON.stringify(snapshot.state));
+    this.syncPendingInteractiveCapture(snapshot.interactionType);
     return true;
   }
 
@@ -1000,12 +1109,21 @@ export class VisualNovelVM {
             (instr, idx) => idx > sceneIdx && instr.type === 'SCENE',
           );
           const maxIP = nextSceneIdx !== -1 ? nextSceneIdx : this.program.length;
-          this.state.instructionPointer = Math.min(Math.max(expectedIP, sceneIdx), maxIP);
+          const newIp = Math.min(Math.max(expectedIP, sceneIdx), maxIP);
+          const delta = newIp - saveData.state.instructionPointer;
+          this.state.instructionPointer = newIp;
+          if (typeof saveData.state.activeExecutingPc === 'number') {
+            this.state.activeExecutingPc = Math.min(
+              Math.max(saveData.state.activeExecutingPc + delta, sceneIdx),
+              maxIP,
+            );
+          }
         }
       }
 
       this.dialogueCounter = saveData.dialogueCounter ?? 0;
       this.ringBuffer.clear();
+      this.pendingInteractiveCapture = null;
       this.preambleExecuted = true;
 
       return {

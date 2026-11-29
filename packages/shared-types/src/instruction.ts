@@ -155,6 +155,14 @@ export interface PauseInstruction extends BaseInstruction {
   type: 'PAUSE';
 }
 
+export interface InputInstruction extends BaseInstruction {
+  type: 'INPUT';
+  variable: string;
+  prompt: string;
+  defaultValue?: string;
+  scope: 'global' | 'local';
+}
+
 export type Instruction =
   | DialogueInstruction
   | BackgroundInstruction
@@ -172,6 +180,7 @@ export type Instruction =
   | ReturnInstruction
   | WaitInstruction
   | PauseInstruction
+  | InputInstruction
   | HaltInstruction
   | SceneEndInstruction
   | AssignInstruction

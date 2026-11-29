@@ -21,6 +21,7 @@ import {
   While,
   Wait,
   Pause,
+  Input,
   Define,
   Dialogue,
   Inspect,
@@ -33,6 +34,7 @@ import {
   Duration,
   Loop,
   Intro,
+  Default,
   Ui,
   True,
   False,
@@ -201,6 +203,7 @@ export class VNSParser extends CstParser {
         GATE: () => this.LA(2).tokenType !== Colon,
         ALT: () => this.SUBRULE(this.pauseStatement),
       },
+      { ALT: () => this.SUBRULE(this.inputStatement) },
       { ALT: () => this.SUBRULE(this.whileStatement) },
       { ALT: () => this.SUBRULE(this.ifStatement) },
       { ALT: () => this.SUBRULE(this.varDefineStatement) },
@@ -466,6 +469,17 @@ export class VNSParser extends CstParser {
     this.CONSUME(Pause);
   });
 
+  public inputStatement = this.RULE('inputStatement', () => {
+    this.CONSUME(Input);
+    this.SUBRULE(this.variableIdentifier);
+    this.CONSUME(StringLiteral);
+    this.OPTION(() => {
+      this.CONSUME(Default);
+      this.CONSUME(Colon);
+      this.CONSUME2(StringLiteral);
+    });
+  });
+
   public choiceStatement = this.RULE('choiceStatement', () => {
     this.CONSUME(Choice);
     this.OPTION(() => {
@@ -588,6 +602,7 @@ export class VNSParser extends CstParser {
       nextType === If ||
       nextType === Define ||
       nextType === Inspect ||
+      nextType === Input ||
       nextType === Tilde ||
       nextType === RCurly ||
       nextType === LCurly
