@@ -364,6 +364,12 @@ export class VNRuntimeKernel {
   public returnToTitle(): void {
     this.clearTimers();
     this.adapters.audio?.stopVoice();
+    // Rời game về title: dừng mọi âm thanh của game (nhạc, SFX lặp). Đang ở sẵn title thì
+    // không gọi, để không cắt nhạc title đang phát.
+    if (this.state.mode !== 'TITLE') {
+      this.adapters.audio?.stopAll?.();
+      this.state.audio = { ...this.state.audio, currentTracks: {} };
+    }
     this.isAutoPaused = false;
     this.state.mode = 'TITLE';
     this.state.playbackMode = 'NORMAL';
