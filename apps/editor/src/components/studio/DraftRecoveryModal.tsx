@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { AlertTriangleIcon, RotateCcwIcon, TrashIcon } from '../common/Icons';
 
 export interface DraftRecoveryModalProps {
@@ -14,17 +14,52 @@ export const DraftRecoveryModal: React.FC<DraftRecoveryModalProps> = ({
   onRestore,
   onDiscard,
 }) => {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const discardButtonRef = useRef<HTMLButtonElement>(null);
+  const restoreButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    dialogRef.current?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+
+      const first = discardButtonRef.current;
+      const last = restoreButtonRef.current;
+      const active = document.activeElement;
+
+      if (e.shiftKey) {
+        if (active === first || (active !== first && active !== last)) {
+          e.preventDefault();
+          last?.focus();
+        }
+      } else if (active === last || (active !== first && active !== last)) {
+        e.preventDefault();
+        first?.focus();
+      }
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const formattedTime = new Date(capturedAt).toLocaleString();
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       data-testid="modal-draft-recovery"
       role="dialog"
       aria-modal="true"
       aria-labelledby="draft-recovery-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4 select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4 select-none outline-none"
     >
       <div className="flex w-full max-w-md flex-col rounded-lg border border-neutral-800 bg-neutral-900 shadow-2xl overflow-hidden font-sans">
         {/* Header */}
@@ -49,6 +84,7 @@ export const DraftRecoveryModal: React.FC<DraftRecoveryModalProps> = ({
         {/* Footer Actions */}
         <div className="flex h-14 items-center justify-end gap-2 border-t border-neutral-800 px-4 bg-neutral-950/80">
           <button
+            ref={discardButtonRef}
             type="button"
             data-testid="btn-discard-draft"
             onClick={onDiscard}
@@ -59,6 +95,7 @@ export const DraftRecoveryModal: React.FC<DraftRecoveryModalProps> = ({
           </button>
 
           <button
+            ref={restoreButtonRef}
             type="button"
             data-testid="btn-restore-draft"
             onClick={onRestore}
