@@ -264,3 +264,151 @@ describe('Input overlay (TASK-dsl-input-command, Pha 6)', () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// TASK-PLAYER-INPUT-FIXES, Phase 3 (UI): L5 blocked by modal, L6 held Enter, L7 empty box
+// ---------------------------------------------------------------------------
+
+function renderWith(
+  stateOverrides: Partial<PlayerViewState>,
+  actions: PlayerUIActions,
+): ReturnType<typeof render> {
+  return render(
+    <PlayerUIProvider state={createMockState(stateOverrides)} actions={actions}>
+      <GameplayOverlay />
+    </PlayerUIProvider>,
+  );
+}
+
+function rerenderWith(
+  view: ReturnType<typeof render>,
+  stateOverrides: Partial<PlayerViewState>,
+  actions: PlayerUIActions,
+): void {
+  view.rerender(
+    <PlayerUIProvider state={createMockState(stateOverrides)} actions={actions}>
+      <GameplayOverlay />
+    </PlayerUIProvider>,
+  );
+}
+
+function getConfirm(): HTMLButtonElement {
+  const button = screen.getByRole('button', { name: 'Confirm' });
+  expect(button).toBeInstanceOf(HTMLButtonElement);
+  return button as HTMLButtonElement;
+}
+
+describe('TASK-PLAYER-INPUT-FIXES Phase 3: input overlay fixes', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  describe('TC-09: blocked while a modal or a confirm is open', () => {
+    for (const blocker of [
+      { label: 'settings modal', overrides: { activeModal: 'settings' } },
+      { label: 'quick-load confirm', overrides: { pendingConfirm: 'quick_load_overwrite' } },
+    ] as const) {
+      it(`TASK-PLAYER-INPUT-FIXES TC-09: ${blocker.label} disables the box and Confirm, then restores them with the typed text`, () => {
+        const actions = createMockActions();
+        const view = renderWith({ activeInput: ACTIVE_INPUT }, actions);
+        typeInto(getTextInput(view.container), 'Kai');
+
+        rerenderWith(view, { activeInput: ACTIVE_INPUT, ...blocker.overrides }, actions);
+        const blockedInput = getTextInput(view.container);
+        expect(blockedInput.disabled).toBe(true);
+        expect(getConfirm().disabled).toBe(true);
+        fireEvent.submit(blockedInput.form!);
+        expect(actions.submitInput).not.toHaveBeenCalled();
+
+        rerenderWith(view, { activeInput: ACTIVE_INPUT }, actions);
+        const input = getTextInput(view.container);
+        expect(input.disabled).toBe(false);
+        expect(getConfirm().disabled).toBe(false);
+        expect(input.value).toBe('Kai');
+        expect(document.activeElement).toBe(input);
+      });
+    }
+
+    it('TASK-PLAYER-INPUT-FIXES TC-09: an inspect modal does not block the input', () => {
+      const actions = createMockActions();
+      const view = renderWith({ activeInput: ACTIVE_INPUT, activeModal: 'inspect' }, actions);
+      const input = getTextInput(view.container);
+      expect(input.disabled).toBe(false);
+      fireEvent.submit(input.form!);
+      expect(actions.submitInput).toHaveBeenCalledWith('Ren');
+    });
+  });
+
+  describe('TC-10: empty box', () => {
+    it('TASK-PLAYER-INPUT-FIXES TC-10: Confirm is disabled and Enter does not submit while the box is empty or only spaces', () => {
+      const actions = createMockActions();
+      const view = renderWith({ activeInput: { prompt: 'Tên?', defaultValue: '' } }, actions);
+      const input = getTextInput(view.container);
+
+      expect(getConfirm().disabled).toBe(true);
+      fireEvent.submit(input.form!);
+
+      typeInto(input, '   ');
+      expect(getConfirm().disabled).toBe(true);
+      fireEvent.submit(input.form!);
+
+      expect(actions.submitInput).not.toHaveBeenCalled();
+    });
+
+    it('TASK-PLAYER-INPUT-FIXES TC-10: a non-empty value is sent exactly as typed', () => {
+      const actions = createMockActions();
+      const view = renderWith({ activeInput: { prompt: 'Tên?', defaultValue: '' } }, actions);
+      const input = getTextInput(view.container);
+
+      typeInto(input, ' A ');
+      expect(getConfirm().disabled).toBe(false);
+      fireEvent.click(getConfirm());
+
+      expect(actions.submitInput).toHaveBeenCalledTimes(1);
+      expect(actions.submitInput).toHaveBeenCalledWith(' A ');
+    });
+  });
+
+  describe('TC-11: a key held while submitting does not skip the next line', () => {
+    it('TASK-PLAYER-INPUT-FIXES TC-11: repeats of the held Enter are ignored until Enter is released; releasing Shift does not unblock', () => {
+      const actions = createMockActions();
+      const view = renderWith({ activeInput: ACTIVE_INPUT }, actions);
+      const input = getTextInput(view.container);
+
+      // Enter pressed (and held) inside the box submits the input
+      fireEvent.keyDown(input, { key: 'Enter' });
+      rerenderWith(view, { activeInput: null }, actions);
+
+      fireEvent.keyDown(window, { key: 'Enter', repeat: true });
+      fireEvent.keyUp(window, { key: 'Shift' });
+      fireEvent.keyDown(window, { key: 'Enter', repeat: true });
+      expect(actions.advance).not.toHaveBeenCalled();
+      expect(actions.completeDialogue).not.toHaveBeenCalled();
+
+      fireEvent.keyUp(window, { key: 'Enter' });
+      fireEvent.keyDown(window, { key: 'Enter' });
+      expect(actions.advance).toHaveBeenCalledTimes(1);
+    });
+
+    it('TASK-PLAYER-INPUT-FIXES TC-11: after a mouse submit, a held Enter still repeats as before', () => {
+      const actions = createMockActions();
+      const view = renderWith({ activeInput: ACTIVE_INPUT }, actions);
+      fireEvent.click(getConfirm());
+      rerenderWith(view, { activeInput: null }, actions);
+
+      fireEvent.keyDown(window, { key: 'Enter', repeat: true });
+      expect(actions.advance).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('TC-12: a repeated Enter inside the box does not submit', () => {
+    it('TASK-PLAYER-INPUT-FIXES TC-12: Enter with repeat is prevented; a fresh Enter is not', () => {
+      const view = renderWith({ activeInput: ACTIVE_INPUT }, createMockActions());
+      const input = getTextInput(view.container);
+
+      // fireEvent returns false when the handler called preventDefault()
+      expect(fireEvent.keyDown(input, { key: 'Enter', repeat: true })).toBe(false);
+      expect(fireEvent.keyDown(input, { key: 'Enter' })).toBe(true);
+    });
+  });
+});
