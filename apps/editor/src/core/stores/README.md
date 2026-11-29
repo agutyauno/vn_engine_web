@@ -20,7 +20,7 @@ Centralized state management stores built with Zustand. Manages active project d
 - `isDirty` in `useProjectStore` accurately tracks whether unsaved modifications exist in scripts or metadata.
 - `deleteAsset` in `useProjectStore` purges deleted asset references from `project.titleSettings` via `removeAssetFromTitleSettings`, dropping the `titleSettings` property if no roles remain.
 - `updateDisplaySettings` / `updateGameplaySettings` merge the patch over the project's current settings, or over `DEFAULT_PROJECT_DISPLAY_SETTINGS` / `DEFAULT_PROJECT_GAMEPLAY_SETTINGS` (copied) when the project has none.
-- `saveProject` uses snapshot subtraction: only file IDs captured at save start are marked clean upon success, preserving edits made during an in-flight save.
+- `saveProject` uses snapshot subtraction: on success a file ID is marked clean only if it was dirty at save start and the file object is still the one that was saved, so edits made during an in-flight save (to any file, including one already being saved) stay dirty. `isDirty` also stays `true` if the project object changed during the save (metadata, settings, assets), and a project loaded with `initProject`/`setProject` during the save keeps its fresh clean state.
 - `restoreDraftFiles` replaces `project.files` with shallow-copied draft files, bumps `updatedAt`, marks `isDirty: true`, and computes `dirtyFileIds` via `changedDraftFileIds` without scheduling auto-save or calling `ProjectRepository`.
 - Navigation panel and preview panel widths are clamped to composite window bounds (`getMaxCombinedWidth`).
 - Layout dimensions and last selected asset category are persisted to `localStorage`.
