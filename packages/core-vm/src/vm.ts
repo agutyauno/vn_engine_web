@@ -221,7 +221,6 @@ export class VisualNovelVM {
    */
   public executePreamble(): void {
     if (this.preambleExecuted) return;
-    this.preambleExecuted = true;
 
     let i = 0;
     while (i < this.program.length) {
@@ -231,14 +230,22 @@ export class VisualNovelVM {
       }
       if (instr.type === 'ASSIGN' && instr.scope === 'global') {
         const assign = instr as AssignInstruction;
-        this.assertValidVariableName(assign.variable);
-        const evalVal = this.evaluator.evaluate(assign.value, this.getEvalContext());
-        if (evalVal !== null) {
-          this.writeVariable(assign.variable, evalVal, 'global');
+        try {
+          this.assertValidVariableName(assign.variable);
+          const evalVal = this.evaluator.evaluate(assign.value, this.getEvalContext());
+          if (evalVal !== null) {
+            this.writeVariable(assign.variable, evalVal, 'global');
+          }
+        } catch (error) {
+          // Trỏ con trỏ lệnh vào lệnh preamble lỗi để bên gọi báo đúng dòng; lần gọi sau chạy lại từ đầu.
+          this.state.instructionPointer = i;
+          throw error;
         }
       }
       i++;
     }
+    // Chỉ coi là đã chạy khi cả preamble chạy xong không ném.
+    this.preambleExecuted = true;
   }
 
   /**
