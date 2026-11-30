@@ -332,6 +332,8 @@ export interface LoadProgramOptions {
   scene?: string;
   line?: number;
   preserveState?: boolean;
+  /** Play/F5 - chơi lại từ đầu. */
+  restart?: boolean;
   projectId?: string;
   assets?: unknown[];
   startAtTitle?: boolean;

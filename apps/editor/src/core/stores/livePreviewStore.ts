@@ -14,6 +14,8 @@ export interface HotReloadPayload {
   scene?: string;
   line?: number;
   preserveState?: boolean;
+  /** Chơi lại từ đầu (Play/F5). */
+  restart?: boolean;
   title?: string;
   titleSettings?: ProjectTitleSettings;
   startMode?: 'title' | 'scene';

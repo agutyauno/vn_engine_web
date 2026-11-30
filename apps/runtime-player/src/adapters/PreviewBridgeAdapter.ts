@@ -49,6 +49,7 @@ export interface HotReloadOptions {
   scene?: string;
   line?: number;
   preserveState?: boolean;
+  restart?: boolean;
   projectId?: string;
   assets?: AssetRef[];
   title?: string;
@@ -144,6 +145,8 @@ export class PreviewBridgeAdapter {
         const scene = (payload?.scene ?? data.scene) as string | undefined;
         const line = (payload?.line ?? data.line) as number | undefined;
         const preserveState = (payload?.preserveState ?? data.preserveState) as boolean | undefined;
+        const rawRestart = payload?.restart ?? data.restart;
+        const restart = typeof rawRestart === 'boolean' ? rawRestart : undefined;
         const projectId = (payload?.projectId ?? data.projectId) as string | undefined;
         const assets = (payload?.assets ?? data.assets) as AssetRef[] | undefined;
         const title = (payload?.title ?? data.title) as string | undefined;
@@ -166,6 +169,7 @@ export class PreviewBridgeAdapter {
           if (scene !== undefined) opts.scene = scene;
           if (line !== undefined) opts.line = line;
           if (preserveState !== undefined) opts.preserveState = preserveState;
+          if (restart !== undefined) opts.restart = restart;
           if (projectId !== undefined) opts.projectId = projectId;
           if (assets !== undefined) opts.assets = assets;
           if (title !== undefined) opts.title = title;

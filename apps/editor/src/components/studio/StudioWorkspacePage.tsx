@@ -315,6 +315,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
             line: targetOptions?.line,
             preserveState: targetOptions?.line !== undefined,
             startMode,
+            restart: isRunFromCursor ? undefined : true,
           }),
         );
       }

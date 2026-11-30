@@ -415,7 +415,28 @@ export class VNRuntimeKernel {
     await this.runForward();
   }
 
-  public async startNewGame(): Promise<void> {
+  /** Dọn toàn bộ trạng thái phiên chơi, modal, desync, âm thanh và bộ đếm khi Play/F5 chơi lại từ đầu. */
+  private resetStateForRestart(): void {
+    this.clearTimers();
+    this.isAutoPaused = false;
+    this.state.activeModal = 'none';
+    this.state.activeInspectModal = null;
+    this.state.desyncData = undefined;
+    this.pendingDesyncSlot = null;
+    this.pendingRestoreSnapshot = null;
+    this.state.pendingConfirm = null;
+    this.adapters.audio?.stopVoice();
+    this.adapters.audio?.stopAll?.();
+    this.state.audio = { ...this.state.audio, currentTracks: {} };
+    this.pendingVoiceAssetId = null;
+    this.state.playbackMode = 'NORMAL';
+    this.state.activeChoices = null;
+    this.state.activeInput = null;
+    this.state.isAwaitingPauseAdvance = false;
+  }
+
+  /** Khởi tạo VM mới từ `this.program`, xoá backlog/dialogue và nhảy `entryScene` nếu có. */
+  private prepareNewGame(): void {
     this.vm = new VisualNovelVM(this.program);
     this.state.backlog = [];
     this.state.activeChoices = null;
@@ -438,7 +459,10 @@ export class VNRuntimeKernel {
         // Scene không tồn tại -> bỏ qua, chạy từ đầu
       }
     }
+  }
 
+  public async startNewGame(): Promise<void> {
+    this.prepareNewGame();
     await this.beginGameplay();
   }
 
@@ -1405,6 +1429,18 @@ export class VNRuntimeKernel {
     this.isAutoPaused = false;
     this.state.isAwaitingPauseAdvance = false;
     this.state.activeInput = null;
+
+    if (options?.restart && (this.state.mode === 'GAMEPLAY' || this.state.mode === 'TITLE')) {
+      this.resetStateForRestart();
+      if (options.startAtTitle) {
+        this.vm = new VisualNovelVM(program);
+        this.returnToTitle();
+        return;
+      }
+      this.prepareNewGame();
+      await this.beginGameplay({ applyCatchUp: true });
+      return;
+    }
 
     const isCurrentlyGameplay = this.state.mode === 'GAMEPLAY';
     const shouldPreserve = options?.preserveState ?? isCurrentlyGameplay;

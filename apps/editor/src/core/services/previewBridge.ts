@@ -109,6 +109,15 @@ function mapDiagnosticSeverityToLogLevel(severity: unknown): ConsoleLogLevel {
   return 'info';
 }
 
+function hasNavigationFields(payload: HotReloadPayload): boolean {
+  return (
+    payload.restart !== undefined ||
+    payload.startMode !== undefined ||
+    payload.line !== undefined ||
+    payload.scene !== undefined
+  );
+}
+
 export class PreviewBridge {
   private options: PreviewBridgeOptions;
   private messageListener: ((event: MessageEvent) => void) | null = null;
@@ -148,7 +157,8 @@ export class PreviewBridge {
   }
 
   public hotReload(payload: HotReloadPayload): void {
-    const isConnected = usePreviewStore.getState().connectionStatus === 'connected';
+    const store = usePreviewStore.getState();
+    const isConnected = store.connectionStatus === 'connected';
     const target = this.options.targetWindow();
 
     if (isConnected && target) {
@@ -160,7 +170,19 @@ export class PreviewBridge {
         this.options.previewOrigin,
       );
     } else {
-      usePreviewStore.getState().setPendingProgram(payload);
+      const pending = store.pendingProgram;
+      // Tự biên dịch lại khi preview chưa kết nối không được làm mất ý định Play / Run this line đang chờ.
+      if (pending && !hasNavigationFields(payload) && hasNavigationFields(pending)) {
+        const merged: HotReloadPayload = { ...payload };
+        if (pending.restart !== undefined) merged.restart = pending.restart;
+        if (pending.startMode !== undefined) merged.startMode = pending.startMode;
+        if (pending.line !== undefined) merged.line = pending.line;
+        if (pending.scene !== undefined) merged.scene = pending.scene;
+        if (pending.preserveState !== undefined) merged.preserveState = pending.preserveState;
+        store.setPendingProgram(merged);
+      } else {
+        store.setPendingProgram(payload);
+      }
     }
   }
 
