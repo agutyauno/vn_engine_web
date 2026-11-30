@@ -1,4 +1,5 @@
 import type {
+  EngineDiagnostic,
   Instruction,
   PlayInstruction,
   ProjectDisplaySettings,
@@ -158,6 +159,16 @@ export interface DesyncModalData {
   sceneName: string;
 }
 
+/** Thông tin lỗi runtime VM hiển thị trong hộp lỗi của player. */
+export interface RuntimeErrorInfo {
+  code: string;
+  message: string;
+  sceneName?: string;
+  fileId?: string;
+  line?: number;
+  showDetails: boolean;
+}
+
 export interface PlayerViewState {
   mode: PlayerMode;
   playbackMode: TextPlaybackMode;
@@ -186,7 +197,10 @@ export interface PlayerViewState {
     assetUrl: string;
     title?: string;
   } | null;
-  activeModal: 'none' | 'save' | 'load' | 'backlog' | 'settings' | 'inspect' | 'desync';
+  activeModal:
+    'none' | 'save' | 'load' | 'backlog' | 'settings' | 'inspect' | 'desync' | 'runtime_error';
+  /** Lỗi runtime VM đang chặn gameplay; kernel luôn đặt (mặc định null), tuỳ chọn để state giả trong test thiếu trường vẫn hợp lệ. */
+  runtimeError?: RuntimeErrorInfo | null;
   settings: {
     textSpeed: number;
     autoDelayMs: number;
@@ -306,6 +320,10 @@ export interface VNRuntimeKernelOptions {
   assetGraphicResolver?: (key: string, variant?: string) => string | undefined;
   /** Cài đặt dự án (đã sanitize) làm mặc định cho settings của player. */
   projectSettings?: ProjectRuntimeSettings;
+  /** Hiện chi tiết kỹ thuật trong hộp lỗi runtime. Mặc định true. */
+  showRuntimeErrorDetails?: boolean;
+  /** Gọi một lần mỗi khi kernel vào trạng thái lỗi runtime. */
+  onRuntimeError?: (diagnostic: EngineDiagnostic) => void;
 }
 
 export interface LoadProgramOptions {
