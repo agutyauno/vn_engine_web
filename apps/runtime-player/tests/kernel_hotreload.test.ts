@@ -290,7 +290,7 @@ describe('Player Hot-Reload & State Preservation (TASK-decouple-preview-and-hotr
 
       // Gửi message HOT_RELOAD_PROGRAM bọc trong object payload
       const messageEvent = new MessageEvent('message', {
-        origin: 'http://localhost:3000',
+        origin: 'http://localhost:3001',
         data: {
           type: 'HOT_RELOAD_PROGRAM',
           payload: {
@@ -330,7 +330,7 @@ describe('Player Hot-Reload & State Preservation (TASK-decouple-preview-and-hotr
       ];
 
       const messageEvent = new MessageEvent('message', {
-        origin: 'http://localhost:3000',
+        origin: 'http://localhost:3001',
         data: {
           type: 'HOT_RELOAD_PROGRAM',
           program,

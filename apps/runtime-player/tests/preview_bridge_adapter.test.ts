@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { PreviewBridgeAdapter, isAllowedEditorOrigin } from '../src/adapters/PreviewBridgeAdapter';
+import {
+  PreviewBridgeAdapter,
+  isAllowedEditorOrigin,
+  resolveEditorOrigin,
+  DEFAULT_EDITOR_ORIGIN,
+} from '../src/adapters/PreviewBridgeAdapter';
 import type { Instruction, EngineDiagnostic, ProjectTitleSettings } from '@vn-engine/shared-types';
 
 describe('PreviewBridgeAdapter', () => {
@@ -22,45 +27,80 @@ describe('PreviewBridgeAdapter', () => {
     vi.clearAllMocks();
   });
 
-  describe('SAD §3.6 Origin Validation (isAllowedEditorOrigin)', () => {
-    it('should accept standard localhost development origins', () => {
-      expect(isAllowedEditorOrigin('http://localhost:3000')).toBe(true);
-      expect(isAllowedEditorOrigin('http://127.0.0.1:3000')).toBe(true);
-      expect(isAllowedEditorOrigin('http://localhost:3001')).toBe(true);
-      expect(isAllowedEditorOrigin('http://127.0.0.1:3001')).toBe(true);
-    });
-
-    it('should accept wildcard preview origin if explicitly enabled', () => {
-      expect(isAllowedEditorOrigin('https://anywhere.com', '*')).toBe(true);
-    });
-
-    it('should accept usercontent-platform.com domain and subdomains (SAD §3.3)', () => {
-      expect(isAllowedEditorOrigin('https://usercontent-platform.com')).toBe(true);
-      expect(isAllowedEditorOrigin('https://sub.usercontent-platform.com')).toBe(true);
-      expect(isAllowedEditorOrigin('https://preview-123.tenant.usercontent-platform.com')).toBe(
-        true,
-      );
-      expect(isAllowedEditorOrigin('http://usercontent-platform.com:8080')).toBe(true);
-    });
-
-    it('should accept configured editorOrigin and localOrigin', () => {
+  describe('SAD §3.6 Origin Validation (isAllowedEditorOrigin, resolveEditorOrigin)', () => {
+    it('accepts only the configured editor origin', () => {
+      expect(isAllowedEditorOrigin('http://localhost:3001', 'http://localhost:3001')).toBe(true);
       expect(
         isAllowedEditorOrigin('https://studio.taleforge.app', 'https://studio.taleforge.app'),
       ).toBe(true);
-      expect(
-        isAllowedEditorOrigin(
-          'https://player.taleforge.app',
-          'https://other.com',
-          'https://player.taleforge.app',
-        ),
-      ).toBe(true);
     });
 
-    it('should reject untrusted and phishing origins', () => {
-      expect(isAllowedEditorOrigin('https://malicious-site.com')).toBe(false);
-      expect(isAllowedEditorOrigin('https://attacker-usercontent-platform.com')).toBe(false);
-      expect(isAllowedEditorOrigin('https://usercontent-platform.com.evil.com')).toBe(false);
-      expect(isAllowedEditorOrigin('http://localhost:8080')).toBe(false);
+    it('rejects every other origin, including the former localhost and usercontent allowlist', () => {
+      const editorOrigin = 'http://localhost:3001';
+      for (const origin of [
+        'http://localhost:3000',
+        'http://127.0.0.1:3000',
+        'http://127.0.0.1:3001',
+        'https://usercontent-platform.com',
+        'https://sub.usercontent-platform.com',
+        'https://malicious-site.com',
+        'http://localhost:8080',
+      ]) {
+        expect(isAllowedEditorOrigin(origin, editorOrigin)).toBe(false);
+      }
+    });
+
+    it("treats '*' as matching nothing", () => {
+      expect(isAllowedEditorOrigin('https://anywhere.com', '*')).toBe(false);
+      expect(isAllowedEditorOrigin('*', '*')).toBe(false);
+    });
+
+    it('resolveEditorOrigin defaults to http://localhost:3001 and keeps only the origin of a valid URL', () => {
+      expect(DEFAULT_EDITOR_ORIGIN).toBe('http://localhost:3001');
+      expect(resolveEditorOrigin(undefined)).toBe('http://localhost:3001');
+      expect(resolveEditorOrigin('  ')).toBe('http://localhost:3001');
+      expect(resolveEditorOrigin('https://studio.taleforge.app/editor/')).toBe(
+        'https://studio.taleforge.app',
+      );
+      expect(resolveEditorOrigin('http://localhost:4001')).toBe('http://localhost:4001');
+    });
+
+    it('resolveEditorOrigin warns and falls back for values that are not http(s) URLs', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      expect(resolveEditorOrigin('not a url')).toBe('http://localhost:3001');
+      expect(resolveEditorOrigin('*')).toBe('http://localhost:3001');
+      expect(resolveEditorOrigin('ftp://files.example.com')).toBe('http://localhost:3001');
+      expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it('an adapter without editorOrigin trusts only the default editor origin and posts to it', () => {
+      const posted: Array<{ message: unknown; targetOrigin: string }> = [];
+      const target = {
+        postMessage: (message: unknown, targetOrigin: string) => {
+          posted.push({ message, targetOrigin });
+        },
+      } as unknown as Window;
+      const adapter = new PreviewBridgeAdapter({ targetWindow: () => target });
+
+      adapter.init();
+      expect(posted.at(-1)?.targetOrigin).toBe('http://localhost:3001');
+
+      adapter.handleMessage(
+        new MessageEvent('message', {
+          origin: 'http://localhost:3000',
+          data: { type: 'PLAYER_READY_ACK' },
+        }),
+      );
+      expect(adapter.isConnected()).toBe(false);
+
+      adapter.handleMessage(
+        new MessageEvent('message', {
+          origin: 'http://localhost:3001',
+          data: { type: 'PLAYER_READY_ACK' },
+        }),
+      );
+      expect(adapter.isConnected()).toBe(true);
     });
   });
 
