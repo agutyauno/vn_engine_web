@@ -193,6 +193,8 @@ window.addEventListener('DOMContentLoaded', async () => {
       entryScene,
       assetGraphicResolver: assetResolver.getAssetGraphicResolver(),
       projectSettings,
+      showRuntimeErrorDetails: !launch.isPublished,
+      onRuntimeError: diagnostic => bridge?.sendDiagnostic(diagnostic),
     },
   );
 
