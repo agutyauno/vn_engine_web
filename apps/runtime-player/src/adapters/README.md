@@ -28,7 +28,7 @@ Provides decoupled integration adapters connecting the engine kernel to browser 
 
 ## Invariants
 
-- `PreviewBridgeAdapter` validates origin security and throttles state update broadcasts to 60ms.
+- `PreviewBridgeAdapter` validates origin security and throttles state update broadcasts to 60ms. Incoming `SET_VM_VARIABLE` messages that arrive while any `HOT_RELOAD_PROGRAM` is still in flight are queued in arrival order and applied after all active hot reloads settle (even on failure), whereas messages received with no reload in progress are applied immediately.
 - `RendererAdapter.captureThumbnail` catches canvas security/taint errors and returns a fallback SVG data URL.
 - `StorageAdapter` slot 0 is the quick save in both directions: `saveSlot({ slotIndex: 0 })` writes the `_quicksave` key, mirroring `loadSlot(0)`. Indices outside 0..6 (or non-integers) make `saveSlot` throw `RangeError` before anything is written.
 - `deleteSlot` uses the same index guard as `saveSlot`: non-integers or indices outside 0..6 throw `RangeError` before storage is touched. Slot 0 removes the `_quicksave` key; slots 1..6 set that entry to `null` and rewrite `_save_slots` only when the entry was non-null, so deleting an empty slot leaves storage byte-identical. Only the adapter's own project partition is touched.

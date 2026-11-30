@@ -65,7 +65,7 @@ export interface PreviewBridgeOptions {
   targetWindow?: () => Window | null;
   /** Origin của editor; mặc định `DEFAULT_EDITOR_ORIGIN`. */
   editorOrigin?: string;
-  onHotReload?: (program: Instruction[], options?: HotReloadOptions) => void;
+  onHotReload?: (program: Instruction[], options?: HotReloadOptions) => void | Promise<void>;
   onSetVariable?: (name: string, value: unknown) => void;
 }
 
@@ -73,6 +73,8 @@ export class PreviewBridgeAdapter {
   private options: PreviewBridgeOptions;
   private editorOrigin: string;
   private connected = false;
+  private activeHotReloadCount = 0;
+  private queuedVariables: Array<{ name: string; value: unknown }> = [];
   private throttleTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingVariables: Record<string, unknown> | null = null;
   private messageListener: ((event: MessageEvent) => void) | null = null;
@@ -159,7 +161,7 @@ export class PreviewBridgeAdapter {
           payload?.gameplaySettings ?? data.gameplaySettings,
         );
 
-        if (program) {
+        if (program && this.options.onHotReload) {
           const opts: HotReloadOptions = {};
           if (scene !== undefined) opts.scene = scene;
           if (line !== undefined) opts.line = line;
@@ -172,13 +174,32 @@ export class PreviewBridgeAdapter {
           if (entryScene !== undefined) opts.entryScene = entryScene;
           if (displaySettings !== undefined) opts.displaySettings = displaySettings;
           if (gameplaySettings !== undefined) opts.gameplaySettings = gameplaySettings;
-          this.options.onHotReload?.(program, Object.keys(opts).length > 0 ? opts : undefined);
+
+          const reloadOpts = Object.keys(opts).length > 0 ? opts : undefined;
+          this.activeHotReloadCount++;
+          let reloadResult: void | Promise<void> = undefined;
+          try {
+            reloadResult = this.options.onHotReload(program, reloadOpts);
+          } catch (err) {
+            console.error('[PreviewBridge] Hot reload failed synchronously:', err);
+          }
+          Promise.resolve(reloadResult)
+            .catch((err: unknown) => {
+              console.error('[PreviewBridge] Hot reload failed:', err);
+            })
+            .finally(() => {
+              this.finishHotReload();
+            });
         }
         break;
       }
       case 'SET_VM_VARIABLE': {
         if (typeof data.name === 'string') {
-          this.options.onSetVariable?.(data.name, data.value);
+          if (this.activeHotReloadCount > 0) {
+            this.queuedVariables.push({ name: data.name, value: data.value });
+          } else {
+            this.options.onSetVariable?.(data.name, data.value);
+          }
         }
         break;
       }
@@ -202,6 +223,17 @@ export class PreviewBridgeAdapter {
       }
       default:
         break;
+    }
+  }
+
+  private finishHotReload(): void {
+    this.activeHotReloadCount = Math.max(0, this.activeHotReloadCount - 1);
+    if (this.activeHotReloadCount === 0 && this.queuedVariables.length > 0) {
+      const queued = this.queuedVariables;
+      this.queuedVariables = [];
+      for (const entry of queued) {
+        this.options.onSetVariable?.(entry.name, entry.value);
+      }
     }
   }
 
