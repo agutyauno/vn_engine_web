@@ -63,6 +63,7 @@ Houses the runtime player orchestration kernel (`VNRuntimeKernel`), typewriter p
 - `hasSaveData` state flag reactively reflects whether at least one save exists (slot 0..6), updated on boot, save, and slot deletion.
 - New Game reset & entryScene: `startNewGame()` always restarts from the beginning (or `entryScene` if configured), resets runtime variables by instantiating a fresh VM, clears dialogue state and backlog (`backlog = []`, `activeChoices = null`), while preserving read text history (`seenDialogues`). If `entryScene` does not exist in the program, it falls back to the beginning without throwing.
 - Explicit target priority: Explicit jump targets (`scene` or `line`) passed to `loadProgram()` take precedence over `entryScene`. When `loadProgram()` starts gameplay from `STANDBY` or `TITLE` (via `startGameplay`) without an explicit target, `entryScene` is applied if present.
+- Jump catch-up sync from STANDBY/TITLE: When `loadProgram()` jumps to an explicit `line` or `scene` while the kernel is in `STANDBY` or `TITLE` (with `startGameplay`), it sends the VM's catch-up state (background, sprites, audio, dialogue) via `applyCatchUpSync()` after stopping title music and before running forward.
 
 ## Side Effects
 
