@@ -587,8 +587,13 @@ export class VNRuntimeKernel {
     }
 
     this.adapters.audio?.stopVoice();
-    this.applyCatchUpSync();
-    this.syncInteractiveStateFromVm();
+    try {
+      this.applyCatchUpSync();
+      this.syncInteractiveStateFromVm();
+    } catch (err) {
+      this.enterRuntimeError(err);
+      return false;
+    }
 
     // Chỉ pop backlog khi tương tác bị hoàn tác là thoại
     if (result.poppedInteractionType === 'DIALOGUE' && this.state.backlog.length > 0) {
@@ -1063,6 +1068,9 @@ export class VNRuntimeKernel {
   }
 
   public async saveSlot(slotIndex: number): Promise<void> {
+    if (this.hasRuntimeError()) {
+      return;
+    }
     if (slotIndex < 1 || slotIndex > 6) {
       throw new Error(`Invalid slot index: ${slotIndex}. Regular slots are 1-6.`);
     }
