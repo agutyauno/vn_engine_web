@@ -1,11 +1,18 @@
 // ============================================================================
 // TASK-preview-reload-and-save-backlog, Pha 2: Play/F5 chơi lại từ đầu (TC-09, TC-10; AC-06, AC-07).
 // Kernel thật + StorageAdapter thật trên localStorage của jsdom (để dựng quick save / save lệch).
+// Pha 3 (cuối file): hot reload giữ vị trí, TC-11..TC-15, TC-11b.
 // Cờ `restart` chưa có trên LoadProgramOptions: truyền qua kiểu mở rộng cục bộ `RestartOptions`,
 // để test typecheck được cả trước khi contract có trường này.
 // ============================================================================
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { Instruction, PlayInstruction, SourceLocation } from '@vn-engine/shared-types';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
+import type {
+  EngineDiagnostic,
+  ExpressionAST,
+  Instruction,
+  PlayInstruction,
+  SourceLocation,
+} from '@vn-engine/shared-types';
 import type { CatchUpVisualState } from '@vn-engine/renderer';
 import { VNRuntimeKernel } from '../src/core/VNRuntimeKernel';
 import { StorageAdapter } from '../src/adapters/StorageAdapter';
@@ -352,6 +359,483 @@ describe('VNRuntimeKernel: Play/F5 restarts the preview (TASK-preview-reload-and
       expect(state.mode).toBe('GAMEPLAY');
       expect(state.dialogue.rawText).toBe('L1');
       expect(kernel.getVariables().gold).toBe(10);
+    });
+  });
+});
+
+// ============================================================================
+// Pha 3: hot reload khi đang chơi giữ vị trí (TC-11, TC-11b, TC-12..TC-15; AC-08..AC-12).
+// `loadProgram(program)` không có `line`/`scene`/`restart` khi kernel đang GAMEPLAY.
+// ============================================================================
+
+function dlg(text: string, line: number, speaker: string | null = null): Instruction {
+  return { type: 'DIALOGUE', character: speaker, speaker, text, loc: loc(line) };
+}
+
+function assignGlobal(variable: string, value: number, line: number): Instruction {
+  return {
+    type: 'ASSIGN',
+    variable,
+    value: { type: 'Literal', value },
+    scope: 'global',
+    loc: loc(line),
+  };
+}
+
+/**
+ * Preamble `gold = 10` (+ `extraPreamble`); scene `s1`: nền `bg_hall`, sprite `alice`, nhạc `bgm_hall`,
+ * rồi "A", "B" (Alice nói), "C", "D". Đổi chữ không đổi số lệnh trong scene, nên vị trí neo theo
+ * scene + số lệnh vẫn trỏ đúng câu.
+ */
+function buildStageProgram(options?: {
+  b?: string;
+  bSpeaker?: string;
+  c?: string;
+  extraPreamble?: Instruction[];
+  goldInit?: number;
+  afterB?: Instruction[];
+}): Instruction[] {
+  return [
+    assignGlobal('gold', options?.goldInit ?? 10, 1),
+    ...(options?.extraPreamble ?? []),
+    { type: 'SCENE', name: 's1', loc: loc(3) },
+    { type: 'BACKGROUND', assetId: 'bg_hall', loc: loc(4) },
+    { type: 'SHOW', targetId: 'alice', loc: loc(5) },
+    { type: 'PLAY', channel: 'music', assetId: 'bgm_hall', loop: true, loc: loc(6) },
+    dlg('A', 7),
+    dlg(options?.b ?? 'B', 8, options?.bSpeaker ?? 'Alice'),
+    ...(options?.afterB ?? []),
+    dlg(options?.c ?? 'C', 9),
+    dlg('D', 10),
+    { type: 'HALT', loc: loc(11) },
+  ];
+}
+
+/** Scene `s1`: "Before choice", rồi lựa chọn sang `left`/`right`. */
+function buildChoiceProgram(options?: {
+  suffix?: string;
+  leftCondition?: ExpressionAST;
+}): Instruction[] {
+  const suffix = options?.suffix ?? '';
+  return [
+    assignGlobal('gold', 10, 1),
+    { type: 'SCENE', name: 's1', loc: loc(2) },
+    dlg('Before choice', 3),
+    {
+      type: 'CHOICE',
+      choices: [
+        {
+          text: `Go left${suffix}`,
+          targetScene: 'left',
+          ...(options?.leftCondition ? { condition: options.leftCondition } : {}),
+        },
+        { text: `Go right${suffix}`, targetScene: 'right' },
+      ],
+      loc: loc(4),
+    },
+    { type: 'SCENE', name: 'left', loc: loc(6) },
+    dlg('Left side', 7),
+    { type: 'HALT', loc: loc(8) },
+    { type: 'SCENE', name: 'right', loc: loc(10) },
+    dlg('Right side', 11),
+    { type: 'HALT', loc: loc(12) },
+  ];
+}
+
+/** Scene `s1`: "Before input", ô nhập `name`, rồi "Hi {name}". */
+function buildInputProgram(prompt = 'Your name?'): Instruction[] {
+  return [
+    { type: 'SCENE', name: 's1', loc: loc(1) },
+    dlg('Before input', 2),
+    { type: 'INPUT', variable: 'name', prompt, scope: 'global', loc: loc(3) },
+    dlg('Hi {name}', 4),
+    { type: 'HALT', loc: loc(5) },
+  ];
+}
+
+/**
+ * Scene `s1`: "Clue intro", khối inspect `clue` chứa "Inside", rồi "After".
+ * `withInspect: false` thay INSPECT_BEGIN/END bằng hai lệnh nền (giữ số lệnh trong scene).
+ */
+function buildInspectProgram(options?: { inside?: string; withInspect?: boolean }): Instruction[] {
+  const withInspect = options?.withInspect ?? true;
+  return [
+    { type: 'SCENE', name: 's1', loc: loc(1) },
+    dlg('Clue intro', 2),
+    withInspect
+      ? { type: 'INSPECT_BEGIN', assetId: 'clue', title: 'Clue', loc: loc(3) }
+      : { type: 'BACKGROUND', assetId: 'bg_plain', loc: loc(3) },
+    dlg(options?.inside ?? 'Inside', 4),
+    withInspect
+      ? { type: 'INSPECT_END', loc: loc(5) }
+      : { type: 'BACKGROUND', assetId: 'bg_plain', loc: loc(5) },
+    dlg('After', 6),
+    { type: 'HALT', loc: loc(7) },
+  ];
+}
+
+/** Scene `s1`: "S1 first", GOTO `s2`; scene `s2`: "S2 first", "S2 second". */
+function buildTwoSceneProgram(): Instruction[] {
+  return [
+    assignGlobal('gold', 10, 1),
+    { type: 'SCENE', name: 's1', loc: loc(2) },
+    dlg('S1 first', 3),
+    { type: 'GOTO', targetScene: 's2', loc: loc(4) },
+    { type: 'SCENE', name: 's2', loc: loc(6) },
+    dlg('S2 first', 7),
+    dlg('S2 second', 8),
+    { type: 'HALT', loc: loc(9) },
+  ];
+}
+
+/** Như trên nhưng scene `s2` đã bị xoá và chữ câu đầu đổi. */
+function buildTwoSceneProgramWithoutS2(): Instruction[] {
+  return [
+    assignGlobal('gold', 10, 1),
+    { type: 'SCENE', name: 's1', loc: loc(2) },
+    dlg('S1 first (new)', 3),
+    dlg('S1 second (new)', 4),
+    { type: 'HALT', loc: loc(5) },
+  ];
+}
+
+/** `buildProgram(variant)` với chữ câu L3 đổi thành `l3` (cùng số lệnh). */
+function buildProgramWithL3(l3: string, variant: string): Instruction[] {
+  return buildProgram(variant).map(instr =>
+    instr.type === 'DIALOGUE' && instr.text === 'L3' ? { ...instr, text: l3 } : instr,
+  );
+}
+
+/** New Game rồi tiến tới khi `dialogue.rawText === text`. */
+async function playUntil(kernel: VNRuntimeKernel, text: string, maxSteps = 10): Promise<void> {
+  await kernel.startNewGame();
+  for (let i = 0; i < maxSteps && kernel.getState().dialogue.rawText !== text; i++) {
+    await advanceLine(kernel);
+  }
+  expect(kernel.getState().dialogue.rawText).toBe(text);
+}
+
+function lastRendererCatchUp(adapters: TestAdapters): CatchUpVisualState | undefined {
+  const calls = adapters.renderer.syncStateCatchUp.mock.calls;
+  return calls[calls.length - 1]?.[0];
+}
+
+function lastAudioCatchUp(adapters: TestAdapters): Map<string, PlayInstruction> | undefined {
+  const calls = adapters.audio.syncStateCatchUp.mock.calls;
+  return calls[calls.length - 1]?.[0];
+}
+
+function choiceTexts(kernel: VNRuntimeKernel): string[] | null {
+  return kernel.getState().activeChoices?.map(c => c.text) ?? null;
+}
+
+function createKernelWithErrorSpy(
+  program: Instruction[],
+  adapters: TestAdapters,
+  onRuntimeError: (diagnostic: EngineDiagnostic) => void,
+): VNRuntimeKernel {
+  return new VNRuntimeKernel(program, adapters satisfies KernelAdapters, {
+    initialMode: 'TITLE',
+    onRuntimeError,
+  });
+}
+
+describe('VNRuntimeKernel: hot reload while playing keeps the position (TASK-preview-reload-and-save-backlog, Pha 3)', () => {
+  let adapters: TestAdapters;
+  let warnSpy: MockInstance<typeof console.warn>;
+
+  beforeEach(() => {
+    localStorage.clear();
+    warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    adapters = createAdapters();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  describe('TC-11: hot reload at line "B" keeps the run and shows the edited text (AC-08, AC-09)', () => {
+    async function setupAtB(): Promise<VNRuntimeKernel> {
+      const kernel = createKernel(buildStageProgram(), adapters);
+      await playUntil(kernel, 'B');
+      kernel.setVariable('gold', 99);
+      expect(kernel.getState().audio.currentTracks.music).toBe('bgm_hall');
+      resetAdapterMocks(adapters);
+      return kernel;
+    }
+
+    const editedProgram = (): Instruction[] =>
+      buildStageProgram({ b: 'B edited', bSpeaker: 'Alicia', c: 'C edited' });
+
+    it('TC-11: stays in GAMEPLAY with no desync modal, catch-up restores bg_hall/alice/music, the dialogue shows the new text, variables are kept', async () => {
+      const kernel = await setupAtB();
+
+      await kernel.loadProgram(editedProgram());
+
+      const state = kernel.getState();
+      expect(state.mode).toBe('GAMEPLAY');
+      expect(state.activeModal).toBe('none');
+      expect(state.desyncData ?? null).toBeNull();
+      expect(state.runtimeError ?? null).toBeNull();
+
+      const catchUp = lastRendererCatchUp(adapters);
+      expect(catchUp?.background?.assetId).toBe('bg_hall');
+      expect(catchUp?.sprites.has('alice')).toBe(true);
+      expect(lastAudioCatchUp(adapters)?.get('music')?.assetId).toBe('bgm_hall');
+
+      expect(state.dialogue.isVisible).toBe(true);
+      expect(state.dialogue.rawText).toBe('B edited');
+      expect(state.dialogue.speakerName).toBe('Alicia');
+      expect(kernel.getVariables().gold).toBe(99);
+    });
+
+    it('TC-11: the kernel does not run on to the next line by itself after the reload', async () => {
+      const kernel = await setupAtB();
+
+      await kernel.loadProgram(editedProgram());
+      await Promise.resolve();
+
+      const state = kernel.getState();
+      expect(state.dialogue.rawText).toBe('B edited');
+      // Không có câu mới nào được đẩy vào backlog do reload.
+      expect(backlogTexts(kernel)).toEqual(['A', 'B']);
+    });
+
+    it('TC-11: a save made right after the reload has the previewText/speakerName of the new line', async () => {
+      const kernel = await setupAtB();
+
+      await kernel.loadProgram(editedProgram());
+      await kernel.saveSlot(1);
+
+      const slot = kernel.getState().saveSlots[0];
+      expect(slot?.previewText).toBe('B edited');
+      expect(slot?.speakerName).toBe('Alicia');
+    });
+
+    it('TC-11: advance() after the reload runs the line after "B" in the new script', async () => {
+      const kernel = await setupAtB();
+
+      await kernel.loadProgram(editedProgram());
+      await advanceLine(kernel);
+
+      expect(kernel.getState().dialogue.rawText).toBe('C edited');
+      expect(kernel.getVariables().gold).toBe(99);
+    });
+  });
+
+  describe('TC-11b: hot reload with the desync modal or an inspect block open (AC-08)', () => {
+    it('TC-11b: desync modal open -> modal closed, state is the run before the load, desync data cleared', async () => {
+      // Kernel ở L3 của buildProgram('edited'), đang mở hộp desync khi tải slot lưu ở L2.
+      const kernel = await setupDesyncOpen(adapters);
+
+      await kernel.loadProgram(buildProgramWithL3('L3 v2', 'edited again'));
+
+      const state = kernel.getState();
+      expect(state.mode).toBe('GAMEPLAY');
+      expect(state.activeModal).toBe('none');
+      expect(state.desyncData ?? null).toBeNull();
+      // Lượt chơi trước khi tải (L3, chữ mới), không phải trạng thái của save (L2).
+      expect(state.dialogue.rawText).toBe('L3 v2');
+      expect(backlogTexts(kernel)).toEqual(['L1', 'L2', 'L3']);
+    });
+
+    it('TC-11b: a later resolveDesync("cancel") does not overwrite the hot-reloaded state', async () => {
+      const kernel = await setupDesyncOpen(adapters);
+
+      await kernel.loadProgram(buildProgramWithL3('L3 v2', 'edited again'));
+      expect(kernel.getState().dialogue.rawText).toBe('L3 v2');
+      kernel.resolveDesync('cancel');
+
+      // Cancel không khôi phục ảnh chụp trước khi tải (câu "L3" của kịch bản cũ) đè lên.
+      const state = kernel.getState();
+      expect(state.activeModal).toBe('none');
+      expect(state.dialogue.rawText).toBe('L3 v2');
+
+      // Kịch bản đang chạy là kịch bản mới: câu kế là L4 đã sửa.
+      await advanceLine(kernel);
+      expect(kernel.getState().dialogue.rawText).toBe('L4 edited again');
+    });
+
+    it('TC-11b: inside an inspect block, a reload that keeps the block keeps activeModal "inspect" in sync with activeInspectModal', async () => {
+      const kernel = createKernel(buildInspectProgram(), adapters);
+      await playUntil(kernel, 'Inside');
+      expect(kernel.getState().activeModal).toBe('inspect');
+
+      await kernel.loadProgram(buildInspectProgram({ inside: 'Inside edited' }));
+
+      const state = kernel.getState();
+      expect(state.activeInspectModal).not.toBeNull();
+      expect(state.activeModal).toBe('inspect');
+      expect(state.dialogue.rawText).toBe('Inside edited');
+    });
+
+    // Spec 7.3: inspect đang mở được giữ từ trạng thái lượt chơi (như nền/sprite), không tính lại
+    // theo kịch bản mới; chỉ kiểm activeModal đồng bộ với activeInspectModal.
+    it('TC-11b: inside an inspect block, a reload whose script drops the inspect block keeps activeModal in sync with activeInspectModal', async () => {
+      const kernel = createKernel(buildInspectProgram(), adapters);
+      await playUntil(kernel, 'Inside');
+      expect(kernel.getState().activeModal).toBe('inspect');
+
+      await kernel.loadProgram(
+        buildInspectProgram({ inside: 'Inside edited', withInspect: false }),
+      );
+
+      const state = kernel.getState();
+      expect(state.dialogue.rawText).toBe('Inside edited');
+      expect(state.activeModal === 'inspect').toBe(state.activeInspectModal !== null);
+    });
+  });
+
+  describe('TC-12: hot reload at a choice / an input reopens it from the new script (AC-09)', () => {
+    it('TC-12: at a choice, activeChoices show the edited choice texts and choosing still works', async () => {
+      const kernel = createKernel(buildChoiceProgram(), adapters);
+      await playUntil(kernel, 'Before choice');
+      await advanceLine(kernel);
+      expect(choiceTexts(kernel)).toEqual(['Go left', 'Go right']);
+
+      await kernel.loadProgram(buildChoiceProgram({ suffix: ' (edited)' }));
+
+      expect(kernel.getState().mode).toBe('GAMEPLAY');
+      expect(choiceTexts(kernel)).toEqual(['Go left (edited)', 'Go right (edited)']);
+
+      await kernel.selectChoice(1);
+      expect(kernel.getState().dialogue.rawText).toBe('Right side');
+    });
+
+    it('TC-12: at an input, activeInput is reopened with the edited prompt and submitting continues the new script', async () => {
+      const kernel = createKernel(buildInputProgram(), adapters);
+      await playUntil(kernel, 'Before input');
+      await advanceLine(kernel);
+      expect(kernel.getState().activeInput?.prompt).toBe('Your name?');
+
+      await kernel.loadProgram(buildInputProgram('What is your name?'));
+
+      const state = kernel.getState();
+      expect(state.mode).toBe('GAMEPLAY');
+      expect(state.activeInput).not.toBeNull();
+      expect(state.activeInput?.prompt).toBe('What is your name?');
+
+      await kernel.submitInput('Bob');
+      expect(kernel.getState().dialogue.rawText).toBe('Hi Bob');
+    });
+  });
+
+  describe('TC-13: new preamble variables are added, existing ones kept (AC-10)', () => {
+    it('TC-13: newVar = 7 added to the preamble -> getVariables().newVar === 7, gold keeps its played value, advance() reaches "{newVar}" without error', async () => {
+      const kernel = createKernel(buildStageProgram(), adapters);
+      await playUntil(kernel, 'B');
+      kernel.setVariable('gold', 99);
+
+      await kernel.loadProgram(
+        buildStageProgram({
+          goldInit: 20,
+          extraPreamble: [assignGlobal('newVar', 7, 2)],
+          afterB: [dlg('Value {newVar}', 8)],
+        }),
+      );
+
+      expect(kernel.getVariables().newVar).toBe(7);
+      expect(kernel.getVariables().gold).toBe(99);
+      expect(kernel.getState().dialogue.rawText).toBe('B');
+
+      await advanceLine(kernel);
+      const state = kernel.getState();
+      expect(state.runtimeError ?? null).toBeNull();
+      expect(state.activeModal).toBe('none');
+      expect(state.dialogue.rawText).toBe('Value 7');
+    });
+  });
+
+  describe('TC-14: the current scene was deleted / a hot-reload step fails (AC-11)', () => {
+    it('TC-14: scene deleted -> new game at the first line with default variables, exactly one console.warn, no runtime error', async () => {
+      const onRuntimeError = vi.fn<(diagnostic: EngineDiagnostic) => void>();
+      const kernel = createKernelWithErrorSpy(buildTwoSceneProgram(), adapters, onRuntimeError);
+      await playUntil(kernel, 'S2 second');
+      kernel.setVariable('gold', 99);
+      warnSpy.mockClear();
+
+      await kernel.loadProgram(buildTwoSceneProgramWithoutS2());
+
+      const state = kernel.getState();
+      expect(state.mode).toBe('GAMEPLAY');
+      expect(state.dialogue.rawText).toBe('S1 first (new)');
+      expect(kernel.getVariables().gold).toBe(10);
+      expect(backlogTexts(kernel)).toEqual(['S1 first (new)']);
+      expect(state.activeModal).toBe('none');
+      expect(state.runtimeError ?? null).toBeNull();
+      expect(onRuntimeError).not.toHaveBeenCalled();
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('TC-14: at a choice whose condition uses a variable missing in the new script -> runtime_error and onRuntimeError called', async () => {
+      const onRuntimeError = vi.fn<(diagnostic: EngineDiagnostic) => void>();
+      const kernel = createKernelWithErrorSpy(buildChoiceProgram(), adapters, onRuntimeError);
+      await playUntil(kernel, 'Before choice');
+      await advanceLine(kernel);
+      expect(kernel.getState().activeChoices).not.toBeNull();
+
+      await kernel.loadProgram(
+        buildChoiceProgram({ leftCondition: { type: 'Identifier', name: 'missingVar' } }),
+      );
+
+      expect(kernel.getState().activeModal).toBe('runtime_error');
+      expect(onRuntimeError).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('TC-15: timers, Auto and rollback history on hot reload (AC-12)', () => {
+    it('TC-15: Auto on at a completed normal line -> old timer cancelled, Auto stays on, the next line runs after autoDelayMs (not before)', async () => {
+      vi.useFakeTimers();
+      const kernel = createKernel(buildStageProgram(), adapters);
+      await playUntil(kernel, 'B');
+      kernel.completeDialogue();
+      kernel.toggleAuto();
+      const delay = kernel.getState().settings.autoDelayMs;
+      expect(delay).toBeGreaterThan(1);
+
+      // Nửa chừng hẹn giờ cũ thì hot reload.
+      await vi.advanceTimersByTimeAsync(Math.floor(delay / 2));
+      expect(kernel.getState().dialogue.rawText).toBe('B');
+      await kernel.loadProgram(buildStageProgram({ b: 'B edited', c: 'C edited' }));
+
+      expect(kernel.getState().playbackMode).toBe('AUTO');
+      expect(kernel.getState().dialogue.rawText).toBe('B edited');
+
+      // Qua mốc của hẹn giờ cũ nhưng chưa đủ autoDelayMs tính từ lúc reload: chưa chạy.
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      expect(kernel.getState().dialogue.rawText).toBe('B edited');
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(kernel.getState().dialogue.rawText).toBe('C edited');
+      expect(kernel.getState().playbackMode).toBe('AUTO');
+    });
+
+    it('TC-15: Auto on while standing at a choice -> no auto timer after the reload, the menu stays open', async () => {
+      vi.useFakeTimers();
+      const kernel = createKernel(buildChoiceProgram(), adapters);
+      await playUntil(kernel, 'Before choice');
+      await advanceLine(kernel);
+      kernel.toggleAuto();
+      const delay = kernel.getState().settings.autoDelayMs;
+
+      await kernel.loadProgram(buildChoiceProgram({ suffix: ' (edited)' }));
+      expect(choiceTexts(kernel)).toEqual(['Go left (edited)', 'Go right (edited)']);
+
+      await vi.advanceTimersByTimeAsync(delay * 3);
+      expect(choiceTexts(kernel)).toEqual(['Go left (edited)', 'Go right (edited)']);
+      expect(kernel.getState().dialogue.rawText).toBe('Before choice');
+    });
+
+    it('TC-15: rollback() right after the hot reload returns false', async () => {
+      const kernel = createKernel(buildStageProgram(), adapters);
+      await playUntil(kernel, 'C');
+
+      await kernel.loadProgram(buildStageProgram({ c: 'C edited' }));
+
+      expect(kernel.rollback()).toBe(false);
+      expect(kernel.getState().dialogue.rawText).toBe('C edited');
     });
   });
 });
