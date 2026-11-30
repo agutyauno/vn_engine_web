@@ -233,6 +233,60 @@ describe('PreviewBridge (Phase 3 Two-Way Live Preview Bus)', () => {
       expect(mockTargetWindow.postMessage).not.toHaveBeenCalled();
     });
 
+    // TASK-preview-reload-and-save-backlog Pha 2, AC-07b. `restart` chưa có trên HotReloadPayload:
+    // payload dựng qua kiểu mở rộng cục bộ.
+    it('TC-07b: a later auto-recompile replaces the pending program but keeps restart/startMode/line/scene', () => {
+      type PayloadWithRestart = HotReloadPayload & { restart?: boolean };
+      const activeBridge = createBridge();
+      expect(usePreviewStore.getState().connectionStatus).toBe('standby');
+
+      const playPayload: PayloadWithRestart = {
+        ...samplePayload1,
+        restart: true,
+        startMode: 'title',
+      };
+      activeBridge.hotReload(playPayload);
+
+      // Tự biên dịch lại: payload không có trường điều hướng nào.
+      activeBridge.hotReload(samplePayload2);
+
+      const pending = usePreviewStore.getState().pendingProgram;
+      expect(pending).not.toBeNull();
+      expect(pending?.program).toBe(samplePayload2.program);
+      expect(pending).toHaveProperty('restart', true);
+      expect(pending).toHaveProperty('startMode', 'title');
+      expect(mockTargetWindow.postMessage).not.toHaveBeenCalled();
+
+      const runLinePayload: HotReloadPayload = {
+        ...samplePayload1,
+        line: 7,
+        scene: 'chapter2',
+        preserveState: true,
+        startMode: 'scene',
+      };
+      activeBridge.hotReload(runLinePayload);
+      activeBridge.hotReload(samplePayload2);
+
+      const pendingRunLine = usePreviewStore.getState().pendingProgram;
+      expect(pendingRunLine?.program).toBe(samplePayload2.program);
+      expect(pendingRunLine).toHaveProperty('line', 7);
+      expect(pendingRunLine).toHaveProperty('scene', 'chapter2');
+      expect(pendingRunLine).toHaveProperty('startMode', 'scene');
+      // Payload "Run this line" có trường điều hướng riêng nên thay hẳn payload Play cũ.
+      expect(pendingRunLine).not.toHaveProperty('restart');
+    });
+
+    it('TC-07b: a pending payload without navigation fields is still replaced last-write-wins', () => {
+      const activeBridge = createBridge();
+      activeBridge.hotReload(samplePayload1);
+      activeBridge.hotReload(samplePayload2);
+
+      const pending = usePreviewStore.getState().pendingProgram;
+      expect(pending).toEqual(samplePayload2);
+      expect(pending).not.toHaveProperty('restart');
+      expect(pending).not.toHaveProperty('startMode');
+    });
+
     it('TC-SYN-02: accumulates sendVariable into pendingVariableOverrides when disconnected', () => {
       const activeBridge = createBridge();
 

@@ -452,6 +452,55 @@ describe('PreviewBridgeAdapter', () => {
       expect(opts).not.toHaveProperty('startMode');
     });
   });
+  // TASK-preview-reload-and-save-backlog Pha 2, TC-08 (AC-05): `restart` đi từ payload sang
+  // options của onHotReload. HotReloadOptions chưa có trường này nên chỉ đọc qua toHaveProperty.
+  describe('TC-08: HOT_RELOAD_PROGRAM restart forwarding (AC-05)', () => {
+    const sendReload = (adapter: PreviewBridgeAdapter, payload: Record<string, unknown>) => {
+      adapter.handleMessage(
+        new MessageEvent('message', {
+          origin: 'http://localhost:3000',
+          data: { type: 'HOT_RELOAD_PROGRAM', payload },
+        }),
+      );
+    };
+
+    const newAdapter = (onHotReload: ReturnType<typeof vi.fn>) => {
+      const adapter = new PreviewBridgeAdapter({
+        targetWindow: () => mockTargetWindow,
+        editorOrigin: 'http://localhost:3000',
+        onHotReload,
+      });
+      adapter.init();
+      return adapter;
+    };
+
+    it('TC-08: forwards restart: true from the payload to onHotReload options', () => {
+      const onHotReload = vi.fn();
+      const adapter = newAdapter(onHotReload);
+      const testProgram: Instruction[] = [{ type: 'SCENE', name: 'main' }];
+
+      sendReload(adapter, { program: testProgram, restart: true, startMode: 'title' });
+
+      expect(onHotReload).toHaveBeenCalledTimes(1);
+      expect(onHotReload).toHaveBeenCalledWith(testProgram, {
+        restart: true,
+        startMode: 'title',
+      });
+    });
+
+    it('TC-08: omits restart when the payload has none', () => {
+      const onHotReload = vi.fn();
+      const adapter = newAdapter(onHotReload);
+      const testProgram: Instruction[] = [{ type: 'SCENE', name: 'main' }];
+
+      sendReload(adapter, { program: testProgram, startMode: 'scene' });
+
+      const opts = onHotReload.mock.calls[0]?.[1];
+      expect(opts).toEqual({ startMode: 'scene' });
+      expect(opts).not.toHaveProperty('restart');
+    });
+  });
+
   describe('HOT_RELOAD_PROGRAM entryScene forwarding (TASK-PRV-ENTRY)', () => {
     const sendReload = (adapter: PreviewBridgeAdapter, payload: Record<string, unknown>) => {
       adapter.handleMessage(
