@@ -1444,6 +1444,93 @@ export class VNRuntimeKernel {
       return;
     }
 
+    if (
+      this.state.mode === 'GAMEPLAY' &&
+      options?.line === undefined &&
+      !options?.scene &&
+      !options?.restart &&
+      !options?.startAtTitle
+    ) {
+      // Nếu hộp desync đang mở khi hot reload, coi như Cancel trước để khôi phục lượt chơi trước lúc tải save.
+      if (this.state.activeModal === 'desync' || this.pendingRestoreSnapshot !== null) {
+        if (this.pendingRestoreSnapshot) {
+          try {
+            this.vm.restore(this.pendingRestoreSnapshot);
+          } catch (error) {
+            this.enterRuntimeError(error);
+            return;
+          }
+        }
+        this.state.desyncData = undefined;
+        this.pendingRestoreSnapshot = null;
+        this.pendingDesyncSlot = null;
+        this.state.activeModal = 'none';
+      }
+
+      const oldVm = this.vm;
+      const newVm = new VisualNovelVM(program);
+      const currentScene = oldVm.getState().currentScene;
+      const hasTargetScene =
+        Boolean(currentScene) &&
+        program.some(instr => instr.type === 'SCENE' && instr.name === currentScene);
+
+      if (!hasTargetScene) {
+        console.warn(
+          `[VN Engine] Hot reload: scene "${currentScene}" no longer exists, restarting from the beginning.`,
+        );
+        this.resetStateForRestart();
+        this.prepareNewGame();
+        this.emit();
+        await this.beginGameplay({ applyCatchUp: true });
+        return;
+      }
+
+      try {
+        // Truyền scriptHash mới để restore() neo theo sceneOffset mà không ghi cảnh báo desync.
+        const snapshot = oldVm.serialize({
+          projectId: this.options?.projectId,
+          scriptHash: newVm.getScriptHash(),
+        });
+        newVm.restore(snapshot);
+        // Gán this.vm trước các bước có thể ném sau restore để enterRuntimeError báo theo kịch bản mới.
+        this.vm = newVm;
+        this.vm.mergeMissingPreambleVariables();
+        this.vm.refreshCurrentDialogueFromProgram();
+        this.applyCatchUpSync();
+        this.syncInteractiveStateFromVm();
+      } catch (error) {
+        this.enterRuntimeError(error);
+        return;
+      }
+
+      if (this.state.activeInspectModal !== null) {
+        this.state.activeModal = 'inspect';
+      } else if (this.state.activeModal === 'inspect') {
+        this.state.activeModal = 'none';
+      }
+
+      const activeInstr = this.vm.getActiveInstruction();
+      if (activeInstr?.type === 'PAUSE') {
+        this.state.isAwaitingPauseAdvance = true;
+        this.state.dialogue.isComplete = true;
+        this.state.dialogue.canAdvance = true;
+      } else {
+        this.state.isAwaitingPauseAdvance = false;
+      }
+
+      if (
+        this.state.playbackMode === 'AUTO' &&
+        !this.state.activeChoices &&
+        !this.state.activeInput &&
+        (this.state.isAwaitingPauseAdvance || this.isIdleOnCompletedLine())
+      ) {
+        this.scheduleAutoAdvance();
+      }
+
+      this.emit();
+      return;
+    }
+
     const isCurrentlyGameplay = this.state.mode === 'GAMEPLAY';
     const shouldPreserve = options?.preserveState ?? isCurrentlyGameplay;
     const preservedVars = shouldPreserve ? this.getVariables() : {};
