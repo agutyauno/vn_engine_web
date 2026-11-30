@@ -272,7 +272,6 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       if (!currentProject) return;
       const url = buildPreviewUrl(previewTarget.url, currentProject.id, {
         isPopout: true,
-        editorOrigin: typeof window !== 'undefined' ? window.location.origin : undefined,
       });
 
       const isNewWindow = !popoutWindowRef.current || popoutWindowRef.current.closed;
