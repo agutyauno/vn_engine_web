@@ -9,6 +9,7 @@ Houses modal dialogs and slide-out drawers for user interaction during gameplay:
 - `BacklogDrawer(): JSX.Element`: Slide-out panel listing dialogue history with optional voice replay.
 - `DesyncModalProps`: Configuration properties containing `DesyncModalData`.
 - `DesyncModal(props: DesyncModalProps): JSX.Element`: Prompt warning player when a loaded save differs from current script hashes.
+- `RuntimeErrorModal(): JSX.Element`: Blocking runtime error dialog (`#modal-runtime-error`, `role="alertdialog"`, `aria-modal`) shown when the kernel stops the story on a script error. Reads `state.runtimeError` (treats `undefined` as `null`); `AlertCircleIcon` + title "Something went wrong" + the sentence "The game ran into an error and cannot continue.". `#btn-runtime-error-title` ("Back to Title", `actions.returnToTitle()`) and `#btn-runtime-error-load` ("Load Game", `actions.openModal('load')`).
 - `GameSettingsModal(): JSX.Element`: Split-view settings window (`#modal-game-settings`). Left sidebar has 4 tabs (`#tab-btn-audio|text|display|shortcuts`, Audio active by default); only the active pane (`#pane-<tab>`) is rendered.
   - Audio: master/music/sound/voice sliders (`setAudioVolume` with canonical channel, percentage labels) and `#btn-toggle-mute` (`toggleMute`, Muted/Unmuted label).
   - Text & Playback: `#slider-text-speed` (`setTextSpeed`, `N chars/s`), live typewriter preview `#preview-typewriter-box`, `#slider-auto-delay` (`setAutoDelay`, `N.Ns`).
@@ -21,6 +22,7 @@ Houses modal dialogs and slide-out drawers for user interaction during gameplay:
 ## Invariants
 
 - All modal components retrieve state and dispatch actions via `usePlayerState` and `usePlayerActions`.
+- `RuntimeErrorModal` shows technical details (message, code, scene, file, line, as plain text in mono font) only when `runtimeError.showDetails` is `true`; with `false` (published build) none of them reach the DOM, including attributes. It has no close button: Escape goes through `GameplayOverlay` to `closeModal()`, which the kernel ignores in the error state. Its backdrop (`.modal-runtime-error-backdrop`, `z-index: 30`) covers the stage so the dialogue box and control bar behind it cannot be clicked.
 - `SaveLoadModal` manages exactly 6 slots (1-indexed for player display and storage).
 - `SaveLoadModal` enforces three safety guards before destructive actions:
   - **Overwrite Guard**: In save mode, clicking an occupied slot prompts confirmation (`Overwrite slot ${n}? The existing save will be replaced.`) before calling `actions.saveSlot(n)`.
