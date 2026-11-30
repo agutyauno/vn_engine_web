@@ -17,7 +17,7 @@ Core visual novel authoring studio workspace. Integrates the 3-column director w
 - `EditorTabBar`: Multi-file tab bar with dirty indicators (`EditorTabBarProps`)
 - `MonacoEditorContainer`: Monaco editor wrapper with VNS syntax highlighting and marker synchronization (`MonacoEditorContainerProps`)
 - `DockDrawer`: Resizable bottom dock drawer with 3 tabs (`Problems`, `Watch`, `Console`) controlled via `activeTab`/`onSelectTab` (`DockDrawerProps`, `DrawerTab`)
-- `DockProblemsTable`: Interactive diagnostics problems table with quick fixes (`DockProblemsTableProps`, `DiagnosticItem`)
+- `DockProblemsTable`: Interactive diagnostics problems table with quick fixes (`DockProblemsTableProps`, `DiagnosticItem`). The SOURCE column shows `fileName`, or for diagnostics with only `fileId` (runtime errors from the player) the name returned by the optional `resolveFileName(fileId)` prop, falling back to the `fileId` itself. `StudioWorkspacePage` resolves it from the project's files.
 - `RuntimeCheatInjector`, `ConsoleLogStream`: Variable injection panel and runtime log view, mounted in the `Watch` and `Console` tabs of `DockDrawer` in `StudioWorkspacePage`
 - `ProjectSettingsModal`: Comprehensive project configuration modal managing General, Branding (`titleSettings`), Display, Editor, and Gameplay tabs (`ProjectSettingsModalProps`, `SettingsTab`)
 - `ExportWizardModal`: Release packaging modal for Web and backup formats (`ExportWizardModalProps`, `ExportTarget = 'web' | 'backup'`, supporting `errorMessage` alert, `noticeMessage` (`role="status"`, `data-testid="export-notice"`, one notice per line) and `isExporting` pending state)

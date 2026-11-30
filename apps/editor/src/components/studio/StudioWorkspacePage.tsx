@@ -1034,6 +1034,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
               {drawerTab === 'problems' && (
                 <DockProblemsTable
                   diagnostics={allDiagnostics}
+                  resolveFileName={fileId => project?.files.find(f => f.id === fileId)?.name}
                   onDiagnosticClick={handleDiagnosticClick}
                   onQuickFix={handleQuickFix}
                 />

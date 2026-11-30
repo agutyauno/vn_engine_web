@@ -424,4 +424,24 @@ describe('Variable name guard: restore and constructor (AC-06)', () => {
     expect(vm.getState().variables['gold']).toBe(5);
     expectCleanVariables(vm);
   });
+
+  it('constructor filters forbidden keys from initialState.callStack[i].savedLocalVariables', () => {
+    const savedLocalVariables: Record<string, string | number | boolean> = JSON.parse(
+      '{"__proto__":{"x":1},"constructor":2,"temp":7}',
+    );
+    expect(hasOwn(savedLocalVariables, '__proto__')).toBe(true);
+
+    const vm = new VisualNovelVM(buildDialogueProgram(), {
+      callStack: [{ scene: 'main', ip: 0, savedLocalVariables }],
+    });
+
+    const liveFrame = liveState(vm).callStack[0];
+    const clonedFrame = vm.getState().callStack[0];
+    expect(liveFrame).toBeDefined();
+    expect(clonedFrame).toBeDefined();
+    expectCleanRecord(liveFrame?.savedLocalVariables ?? {});
+    expectCleanRecord(clonedFrame?.savedLocalVariables ?? {});
+    expect(liveFrame?.savedLocalVariables?.['temp']).toBe(7);
+    expect(Reflect.get(liveFrame?.savedLocalVariables ?? {}, 'x')).toBeUndefined();
+  });
 });

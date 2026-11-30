@@ -21,7 +21,7 @@ import {
 } from './adapters/AssetResolverAdapter';
 import {
   PreviewBridgeAdapter,
-  isAllowedEditorOrigin,
+  resolveEditorOrigin,
   hydrateForeignAssetBlobs,
 } from './adapters/PreviewBridgeAdapter';
 import { resolveTitleConfig } from './adapters/titleConfigResolver';
@@ -202,20 +202,8 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   // 5. Kết nối PreviewBridgeAdapter với Web Studio Editor (gói published không mở kênh preview)
   if (launch.enablePreviewBridge) {
-    let targetEditorOrigin = '*';
-    const editorOriginParam = urlParams.get('editorOrigin');
-    if (editorOriginParam && isAllowedEditorOrigin(editorOriginParam)) {
-      targetEditorOrigin = editorOriginParam;
-    } else if (document.referrer) {
-      try {
-        const refUrl = new URL(document.referrer);
-        if (isAllowedEditorOrigin(refUrl.origin)) {
-          targetEditorOrigin = refUrl.origin;
-        }
-      } catch {
-        // ignore
-      }
-    }
+    // Chỉ tin đúng origin editor đã cấu hình; không đoán từ tham số URL hay referrer (SAD §3.6).
+    const targetEditorOrigin = resolveEditorOrigin(import.meta.env.VITE_EDITOR_ORIGIN);
 
     const previewBridge = new PreviewBridgeAdapter({
       editorOrigin: targetEditorOrigin,

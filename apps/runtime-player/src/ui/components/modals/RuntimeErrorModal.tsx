@@ -1,4 +1,5 @@
 import type { JSX } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
 import { usePlayerState, usePlayerActions } from '../../context/PlayerUIContext';
 import { AlertCircleIcon } from '../common/Icons';
 
@@ -11,6 +12,12 @@ export function RuntimeErrorModal(): JSX.Element {
   const actions = usePlayerActions();
   const runtimeError = state.runtimeError ?? null;
   const showDetails = Boolean(runtimeError?.showDetails);
+  const titleButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Đưa focus vào nút đầu tiên để người dùng bàn phím thao tác ngay.
+  useEffect(() => {
+    titleButtonRef.current?.focus();
+  }, []);
 
   return (
     <div
@@ -50,6 +57,7 @@ export function RuntimeErrorModal(): JSX.Element {
         <div className="runtime-error-actions">
           <button
             id="btn-runtime-error-title"
+            ref={titleButtonRef}
             type="button"
             onClick={() => actions.returnToTitle()}
           >

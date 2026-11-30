@@ -14,30 +14,35 @@ import type {
 } from '@vn-engine/shared-types';
 import { sanitizeProjectDisplay, sanitizeProjectGameplay } from './projectSettings';
 
-export function isAllowedEditorOrigin(
-  origin: string,
-  previewOrigin?: string,
-  localOrigin?: string,
-): boolean {
-  if (previewOrigin === '*') {
-    return true;
+/** Origin mặc định của editor khi chạy dev (`pnpm dev:editor`). */
+export const DEFAULT_EDITOR_ORIGIN = 'http://localhost:3001';
+
+/**
+ * Lấy origin của editor từ `VITE_EDITOR_ORIGIN` (chấp nhận URL đầy đủ, chỉ giữ origin).
+ * Trống thì dùng mặc định; không phải URL http(s) thì cảnh báo và dùng mặc định.
+ */
+export function resolveEditorOrigin(raw: string | undefined): string {
+  const value = raw?.trim() ?? '';
+  if (!value) {
+    return DEFAULT_EDITOR_ORIGIN;
   }
-  if (previewOrigin && origin === previewOrigin) {
-    return true;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.origin;
+    }
+  } catch {
+    // rơi xuống cảnh báo bên dưới
   }
-  if (localOrigin && origin === localOrigin) {
-    return true;
-  }
-  if (
-    origin === 'http://localhost:3000' ||
-    origin === 'http://127.0.0.1:3000' ||
-    origin === 'http://localhost:3001' ||
-    origin === 'http://127.0.0.1:3001'
-  ) {
-    return true;
-  }
-  const userContentRegex = /^https?:\/\/([a-zA-Z0-9-]+\.)*usercontent-platform\.com(:\d+)?$/;
-  return userContentRegex.test(origin);
+  console.warn(
+    `[PreviewBridge] VITE_EDITOR_ORIGIN "${value}" is not a valid http(s) URL; using ${DEFAULT_EDITOR_ORIGIN}.`,
+  );
+  return DEFAULT_EDITOR_ORIGIN;
+}
+
+/** Chỉ chấp nhận đúng origin editor đã cấu hình; `'*'` không khớp với origin nào. */
+export function isAllowedEditorOrigin(origin: string, editorOrigin: string): boolean {
+  return editorOrigin !== '*' && origin === editorOrigin;
 }
 
 export interface HotReloadOptions {
@@ -58,8 +63,8 @@ export interface HotReloadOptions {
 
 export interface PreviewBridgeOptions {
   targetWindow?: () => Window | null;
+  /** Origin của editor; mặc định `DEFAULT_EDITOR_ORIGIN`. */
   editorOrigin?: string;
-  localOrigin?: string;
   onHotReload?: (program: Instruction[], options?: HotReloadOptions) => void;
   onSetVariable?: (name: string, value: unknown) => void;
 }
@@ -81,7 +86,7 @@ export class PreviewBridgeAdapter {
 
   constructor(options?: PreviewBridgeOptions) {
     this.options = options ?? {};
-    this.editorOrigin = this.options.editorOrigin ?? '*';
+    this.editorOrigin = this.options.editorOrigin ?? DEFAULT_EDITOR_ORIGIN;
   }
 
   public init(): void {
@@ -107,7 +112,7 @@ export class PreviewBridgeAdapter {
   }
 
   public handleMessage(event: MessageEvent): void {
-    if (!isAllowedEditorOrigin(event.origin, this.editorOrigin, this.options.localOrigin)) {
+    if (!isAllowedEditorOrigin(event.origin, this.editorOrigin)) {
       return;
     }
 
