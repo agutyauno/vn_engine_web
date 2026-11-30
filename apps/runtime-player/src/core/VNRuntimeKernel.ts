@@ -339,6 +339,10 @@ export class VNRuntimeKernel {
 
     this.clearTimers();
     this.adapters.audio?.stopVoice();
+    // Lỗi xảy ra khi còn ở title (loadProgram vào scene): rời title nên dừng nhạc title.
+    if (this.state.mode === 'TITLE') {
+      void this.adapters.audio?.stopMusic?.();
+    }
     this.isAutoPaused = false;
     this.state.mode = 'GAMEPLAY';
     this.state.playbackMode = 'NORMAL';

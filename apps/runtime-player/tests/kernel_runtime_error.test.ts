@@ -536,6 +536,92 @@ describe('VNRuntimeKernel: runtime error surface (TASK-vm-runtime-error-surface,
     expect(errorOf(kernelB)?.message).toContain('newVar');
   });
 
+  // Bổ sung sau goldfish-diff Pha 2 (F2): lỗi khi dựng lựa chọn có điều kiện.
+  describe('TC-03/TC-09: choice condition errors', () => {
+    /** D1 -> CHOICE có điều kiện dùng biến `flag` (dòng 4). */
+    const buildConditionalChoiceProgram = (withFlag: boolean): Instruction[] => [
+      { type: 'SCENE', name: 'start', loc: loc(1) },
+      ...(withFlag
+        ? [{ type: 'ASSIGN', variable: 'flag', value: lit(1), loc: loc(2) } as Instruction]
+        : []),
+      { type: 'DIALOGUE', character: 'narrator', text: 'D1', loc: loc(3) },
+      {
+        type: 'CHOICE',
+        choices: [
+          { text: 'A', targetScene: 'a', condition: ident('flag') },
+          { text: 'B', targetScene: 'a' },
+        ],
+        loc: loc(4),
+      },
+      { type: 'SCENE', name: 'a', loc: loc(5) },
+      { type: 'DIALOGUE', character: 'narrator', text: 'Picked', loc: loc(6) },
+      { type: 'HALT', loc: loc(7) },
+    ];
+
+    it('TC-03: advance() onto a CHOICE whose condition uses a missing variable enters the error state', async () => {
+      const kernel = createKernel(buildConditionalChoiceProgram(false));
+      await kernel.startNewGame();
+      kernel.completeDialogue();
+      await expect(kernel.advance()).resolves.toBeUndefined();
+
+      expectErrorState(kernel);
+      expect(errorOf(kernel)?.code).toBe('VariableNotFoundError');
+      expect(errorOf(kernel)?.message).toContain('flag');
+    });
+
+    it('TC-09: loadSlot() of a same-hash save missing a choice-condition variable enters the error state', async () => {
+      const program = buildConditionalChoiceProgram(true);
+      const kernelA = createKernel(program);
+      await kernelA.startNewGame();
+      await clickThrough(kernelA);
+      expect(kernelA.getState().activeChoices).toHaveLength(2);
+      await kernelA.saveSlot(1);
+      const saved = kernelA.getState().saveSlots[0];
+      expect(saved).toBeTruthy();
+      if (!saved) return;
+
+      // Save cùng hash nhưng thiếu biến `flag` (ví dụ save bị sửa tay).
+      const data = JSON.parse(saved.serializedState) as { state: { variables: object } };
+      expect(data.state.variables).toHaveProperty('flag');
+      const variables: Record<string, unknown> = { ...data.state.variables };
+      delete variables['flag'];
+      const broken = {
+        ...saved,
+        serializedState: JSON.stringify({ ...data, state: { ...data.state, variables } }),
+      };
+
+      const adapters = createAdapters();
+      adapters.storage = {
+        getSeenDialogues: () => new Set<string>(),
+        saveSeenDialogue: () => undefined,
+        getSlots: () => [broken, null, null, null, null, null],
+      };
+      const kernelB = createKernel(program, {}, adapters);
+
+      await expect(kernelB.loadSlot(1)).resolves.toBeUndefined();
+
+      expectErrorState(kernelB);
+      expect(errorOf(kernelB)?.code).toBe('VariableNotFoundError');
+    });
+  });
+
+  // Bổ sung sau goldfish-diff Pha 2 (F1): lỗi khi đang ở title phải dừng nhạc title.
+  it('TC-07: loadProgram({ startGameplay, scene: "missing" }) from TITLE enters the error state and stops the title music', async () => {
+    const adapters = createAdapters();
+    const stopMusic = vi.fn().mockResolvedValue(undefined);
+    adapters.audio.stopMusic = stopMusic;
+    const kernel = createKernel(buildFixedProgram(), {}, adapters);
+    expect(kernel.getState().mode).toBe('TITLE');
+
+    await expect(
+      kernel.loadProgram(buildFixedProgram(), { scene: 'missing', startGameplay: true }),
+    ).resolves.toBeUndefined();
+
+    expectErrorState(kernel);
+    expect(errorOf(kernel)?.code).toBe('SceneNotFoundError');
+    expect(stopMusic).toHaveBeenCalled();
+  });
+
   describe('TC-10: clearing the error', () => {
     it('TC-10: returnToTitle() clears the error and a new game with a fixed program runs normally', async () => {
       const kernel = createKernel(buildFailingAssignProgram());
