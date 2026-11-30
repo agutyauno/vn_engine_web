@@ -1438,6 +1438,8 @@ export class VNRuntimeKernel {
         return;
       }
       this.prepareNewGame();
+      // Phát state đã dọn (đóng modal, ẩn dialogue) trước khi chạy kịch bản
+      this.emit();
       await this.beginGameplay({ applyCatchUp: true });
       return;
     }
