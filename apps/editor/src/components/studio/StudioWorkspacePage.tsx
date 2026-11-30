@@ -350,7 +350,6 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       }
     },
     onOpenShortcuts: () => setShortcutsOpen(true),
-    enabled: pendingDraft === null,
   });
 
   // Native "Leave site?" prompt on close/reload while changes are unsaved

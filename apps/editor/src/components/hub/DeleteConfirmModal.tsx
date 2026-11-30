@@ -48,13 +48,21 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
   return (
     <div
       data-testid="modal-delete-project"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="delete-confirm-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
     >
       <div className="w-full max-w-md rounded-lg border border-neutral-700 bg-neutral-900 p-6 text-neutral-100 shadow-xl">
         <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
           <div className="flex items-center space-x-2 text-red-400">
             <TrashIcon size={18} />
-            <h2 className="text-lg font-semibold tracking-wide text-white">Delete Project</h2>
+            <h2
+              id="delete-confirm-modal-title"
+              className="text-lg font-semibold tracking-wide text-white"
+            >
+              Delete Project
+            </h2>
           </div>
           <button
             type="button"

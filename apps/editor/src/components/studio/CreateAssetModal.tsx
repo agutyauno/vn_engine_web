@@ -206,13 +206,18 @@ export const CreateAssetModal: React.FC<CreateAssetModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="create-asset-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+    >
       <div className="relative w-full max-w-xl rounded-lg border border-neutral-800 bg-neutral-900 shadow-2xl flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-neutral-800 px-5 py-4">
           <div className="flex items-center gap-2">
             <ImageIcon size={18} className="text-neutral-400" />
-            <h2 className="text-sm font-semibold text-neutral-100">
+            <h2 id="create-asset-modal-title" className="text-sm font-semibold text-neutral-100">
               {isEdit ? 'Edit Asset' : 'New Asset'}
             </h2>
           </div>

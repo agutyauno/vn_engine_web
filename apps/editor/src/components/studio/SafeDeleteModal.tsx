@@ -29,6 +29,9 @@ export const SafeDeleteModal: React.FC<SafeDeleteModalProps> = ({
   return (
     <div
       data-testid="safe-delete-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="safe-delete-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 select-none"
     >
       <div className="flex w-full max-w-md flex-col rounded-lg border border-neutral-800 bg-neutral-900 shadow-2xl">
@@ -40,7 +43,10 @@ export const SafeDeleteModal: React.FC<SafeDeleteModalProps> = ({
             ) : (
               <TrashIcon size={16} className="text-red-400" />
             )}
-            <span className="font-semibold text-sm tracking-wide text-neutral-200">
+            <span
+              id="safe-delete-modal-title"
+              className="font-semibold text-sm tracking-wide text-neutral-200"
+            >
               {isBlocked ? 'Delete Asset (In Use)' : 'Delete Asset'}
             </span>
           </div>
