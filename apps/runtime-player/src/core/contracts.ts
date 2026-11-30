@@ -129,6 +129,8 @@ export interface SaveSlotData {
   dialogueCounter: number;
   serializedState: string;
   scriptHash?: string;
+  /** Tối đa 100 mục backlog cuối cùng tính tới lúc lưu. */
+  backlog?: BacklogEntry[];
 }
 
 export interface BacklogEntry {
@@ -330,6 +332,8 @@ export interface LoadProgramOptions {
   scene?: string;
   line?: number;
   preserveState?: boolean;
+  /** Play/F5 - chơi lại từ đầu. */
+  restart?: boolean;
   projectId?: string;
   assets?: unknown[];
   startAtTitle?: boolean;

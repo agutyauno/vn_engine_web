@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import type { Project, Instruction } from '@vn-engine/shared-types';
-import { buildHotReloadPayload } from '../../src/core/services/hotReloadPayload';
+import {
+  buildHotReloadPayload,
+  type HotReloadPayloadExtra,
+} from '../../src/core/services/hotReloadPayload';
+
+// TASK-preview-reload-and-save-backlog Pha 2: `restart` chưa có trên HotReloadPayloadExtra.
+type ExtraWithRestart = HotReloadPayloadExtra & { restart?: boolean };
 
 describe('buildHotReloadPayload (TASK-editor-title-branding E5)', () => {
   const sampleProgram: Instruction[] = [{ type: 'HIDE_DIALOGUE' }];
@@ -256,6 +262,27 @@ describe('buildHotReloadPayload (TASK-editor-title-branding E5)', () => {
 
       expect(payload.gameplaySettings).toEqual(project.gameplaySettings);
       expect(payload.gameplaySettings).not.toBe(project.gameplaySettings);
+    });
+  });
+
+  describe('TASK-preview-reload-and-save-backlog TC-06: restart flag (AC-05)', () => {
+    it('TC-06: buildHotReloadPayload(project, program, { restart: true }) sets restart: true', () => {
+      const extra: ExtraWithRestart = { restart: true, startMode: 'title' };
+      const payload = buildHotReloadPayload(baseProject, sampleProgram, extra);
+
+      expect(payload).toHaveProperty('restart', true);
+      expect(payload.startMode).toBe('title');
+    });
+
+    it('TC-06: restart is omitted when not passed (no extra, other extras, or explicit undefined)', () => {
+      expect(buildHotReloadPayload(baseProject, sampleProgram)).not.toHaveProperty('restart');
+      expect(
+        buildHotReloadPayload(baseProject, sampleProgram, { line: 3, startMode: 'scene' }),
+      ).not.toHaveProperty('restart');
+      const extra: ExtraWithRestart = { restart: undefined };
+      expect(buildHotReloadPayload(baseProject, sampleProgram, extra)).not.toHaveProperty(
+        'restart',
+      );
     });
   });
 });

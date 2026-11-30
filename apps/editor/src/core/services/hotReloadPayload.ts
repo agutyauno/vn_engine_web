@@ -8,6 +8,7 @@ export interface HotReloadPayloadExtra {
   line?: number;
   preserveState?: boolean;
   startMode?: 'title' | 'scene';
+  restart?: boolean;
 }
 
 export function buildHotReloadPayload(
@@ -47,6 +48,10 @@ export function buildHotReloadPayload(
 
   if (extra?.startMode !== undefined) {
     payload.startMode = extra.startMode;
+  }
+
+  if (extra?.restart !== undefined) {
+    payload.restart = extra.restart;
   }
 
   return payload;

@@ -253,6 +253,35 @@ export class VisualNovelVM {
   }
 
   /**
+   * Bổ sung các biến toàn cục trong preamble chưa có trong state hiện tại (phục vụ hot reload).
+   * Không ghi đè biến đã tồn tại; giữ nguyên cờ preambleExecuted và chỉ đổi con trỏ lệnh khi gặp lỗi để báo đúng dòng.
+   */
+  public mergeMissingPreambleVariables(): void {
+    for (let i = 0; i < this.program.length; i++) {
+      const instr = this.program[i]!;
+      if (instr.type === 'SCENE') {
+        break;
+      }
+      if (instr.type === 'ASSIGN' && instr.scope === 'global') {
+        if (Object.prototype.hasOwnProperty.call(this.state.variables, instr.variable)) {
+          continue;
+        }
+        try {
+          this.assertValidVariableName(instr.variable);
+          const evalVal = this.evaluator.evaluate(instr.value, this.getEvalContext());
+          if (evalVal !== null) {
+            this.writeVariable(instr.variable, evalVal, 'global');
+          }
+        } catch (error) {
+          // Trỏ con trỏ lệnh vào lệnh preamble lỗi để bên gọi báo đúng dòng.
+          this.state.instructionPointer = i;
+          throw error;
+        }
+      }
+    }
+  }
+
+  /**
    * Quét và nạp trạng thái hiển thị tích lũy tới điểm nhảy (cho Run from Line / Scene khi VM mới)
    */
   private seedCatchUpStateUpTo(targetIndex: number): void {
@@ -1226,6 +1255,17 @@ export class VisualNovelVM {
       return this.program[this.state.activeExecutingPc];
     }
     return undefined;
+  }
+
+  /**
+   * Cập nhật currentDialogue theo lệnh tại getActiveExecutingPc() trong chương trình hiện hành (phục vụ hot reload).
+   */
+  public refreshCurrentDialogueFromProgram(): void {
+    const pc = this.getActiveExecutingPc();
+    const instr = this.program[pc];
+    if (instr?.type === 'DIALOGUE') {
+      this.state.currentDialogue = instr;
+    }
   }
 
   /**
