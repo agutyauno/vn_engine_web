@@ -110,7 +110,11 @@ export class VisualNovelVM {
     this.state = {
       currentScene: initialState?.currentScene ?? '',
       instructionPointer: initialState?.instructionPointer ?? 0,
-      callStack: initialState?.callStack ? [...initialState.callStack] : [],
+      callStack: (initialState?.callStack ?? []).map(frame =>
+        frame.savedLocalVariables
+          ? { ...frame, savedLocalVariables: omitForbiddenKeys(frame.savedLocalVariables) }
+          : { ...frame },
+      ),
       variables: {
         ...this.initialVariables,
         ...omitForbiddenKeys(initialState?.variables),
