@@ -390,7 +390,7 @@ export class VNRuntimeKernel {
     }
   }
 
-  private async beginGameplay(): Promise<void> {
+  private async beginGameplay(options?: { applyCatchUp?: boolean }): Promise<void> {
     this.clearTimers();
     await this.adapters.audio?.stopMusic?.();
     this.clearRuntimeError();
@@ -398,6 +398,14 @@ export class VNRuntimeKernel {
     this.state.isAwaitingPauseAdvance = false;
     this.state.pendingConfirm = null;
     this.isAutoPaused = false;
+    if (options?.applyCatchUp) {
+      try {
+        this.applyCatchUpSync();
+      } catch (error) {
+        this.enterRuntimeError(error);
+        return;
+      }
+    }
     await this.runForward();
   }
 
@@ -1422,7 +1430,7 @@ export class VNRuntimeKernel {
           // Scene không tồn tại -> bỏ qua, chạy từ đầu
         }
       }
-      await this.beginGameplay();
+      await this.beginGameplay({ applyCatchUp: hasExplicitTarget });
       return;
     }
 
