@@ -87,7 +87,7 @@ export function isAllowedPreviewOrigin(origin: string, previewOrigin: string): b
 export function buildPreviewUrl(
   baseUrl: string,
   projectId?: string | null,
-  options?: { isPopout?: boolean; editorOrigin?: string },
+  options?: { isPopout?: boolean },
 ): string {
   const cleanBase = baseUrl ? baseUrl.replace(/\/+$/, '') : '';
   const params = new URLSearchParams();
@@ -99,11 +99,6 @@ export function buildPreviewUrl(
   params.set('mode', 'preview');
   if (projectId) {
     params.set('projectId', projectId);
-  }
-  const edOrigin =
-    options?.editorOrigin || (typeof window !== 'undefined' ? window.location.origin : '');
-  if (edOrigin) {
-    params.set('editorOrigin', edOrigin);
   }
   return `${cleanBase}/?${params.toString()}`;
 }
