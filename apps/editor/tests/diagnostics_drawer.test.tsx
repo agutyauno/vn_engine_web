@@ -3,7 +3,7 @@ import '@testing-library/jest-dom';
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import type { Project } from '@vn-engine/shared-types';
+import type { EngineDiagnostic, Project } from '@vn-engine/shared-types';
 import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
 import type { EditorDiagnostic } from '../src/core/services/reconciliation';
 import { DockDrawer } from '../src/components/studio/DockDrawer';
@@ -182,6 +182,37 @@ describe('Milestone 7: Bottom Diagnostics Drawer (Column 2 Bottom)', () => {
   // 2. DockProblemsTable & IT-EDT-01, IT-EDT-02 Tests
   // ========================================================================
   describe('DockProblemsTable Component & IT-EDT-01, IT-EDT-02', () => {
+    it('shows file:line for a runtime diagnostic that only has fileId', () => {
+      const runtimeDiag: EngineDiagnostic = {
+        id: 'rt-1',
+        timestamp: 1,
+        category: 'runtime',
+        severity: 'error',
+        message: 'Division by zero',
+        code: 'VMRuntimeError',
+        fileId: 'file-uuid-1',
+        line: 5,
+      };
+      const unknownFileDiag: EngineDiagnostic = {
+        ...runtimeDiag,
+        id: 'rt-2',
+        message: 'Other runtime error',
+        code: 'SceneNotFoundError',
+        fileId: 'file-uuid-missing',
+        line: 9,
+      };
+
+      render(
+        <DockProblemsTable
+          diagnostics={[runtimeDiag, unknownFileDiag]}
+          resolveFileName={fileId => (fileId === 'file-uuid-1' ? 'chapter1.vns' : undefined)}
+        />,
+      );
+
+      expect(screen.getByTestId('problem-row-rt-1')).toHaveTextContent('chapter1.vns:5');
+      expect(screen.getByTestId('problem-row-rt-2')).toHaveTextContent('file-uuid-missing:9');
+    });
+
     it('renders problems table with diagnostics details', () => {
       render(
         <DockProblemsTable

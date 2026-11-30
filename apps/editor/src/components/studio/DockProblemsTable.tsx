@@ -23,8 +23,24 @@ export interface DiagnosticGroup {
   quickFix?: EditorDiagnostic['quickFix'];
 }
 
+/**
+ * Tên hiển thị ở cột SOURCE: `fileName` nếu có; với chẩn đoán chỉ có `fileId` (lỗi runtime từ
+ * player) thì tra tên file, không tra được thì dùng chính `fileId`.
+ */
+function sourceNameOf(
+  diag: DiagnosticItem,
+  resolveFileName?: (fileId: string) => string | undefined,
+): string | undefined {
+  if ('fileName' in diag && diag.fileName) return diag.fileName;
+  const fileId = 'fileId' in diag ? diag.fileId : undefined;
+  if (!fileId) return undefined;
+  return resolveFileName?.(fileId) ?? fileId;
+}
+
 export interface DockProblemsTableProps {
   diagnostics: DiagnosticItem[];
+  /** Tra tên file từ `fileId` cho các chẩn đoán không có `fileName`. */
+  resolveFileName?: (fileId: string) => string | undefined;
   onDiagnosticClick?: (diag: DiagnosticItem) => void;
   onQuickFix?: (diag: DiagnosticItem) => void;
   filter?: 'all' | 'error' | 'warning' | 'info';
@@ -33,6 +49,7 @@ export interface DockProblemsTableProps {
 
 export const DockProblemsTable: React.FC<DockProblemsTableProps> = ({
   diagnostics,
+  resolveFileName,
   onDiagnosticClick,
   onQuickFix,
   filter: controlledFilter,
@@ -189,7 +206,7 @@ export const DockProblemsTable: React.FC<DockProblemsTableProps> = ({
                 const diag = group.items[0];
                 if (!diag) return null;
                 const diagId = 'id' in diag && diag.id ? diag.id : group.groupKey;
-                const fileName = 'fileName' in diag ? diag.fileName : undefined;
+                const fileName = sourceNameOf(diag, resolveFileName);
                 const line = 'line' in diag ? diag.line : undefined;
                 const quickFix = 'quickFix' in diag ? diag.quickFix : undefined;
 
@@ -276,7 +293,7 @@ export const DockProblemsTable: React.FC<DockProblemsTableProps> = ({
               const isExpanded = expandedGroupKeys.has(group.groupKey);
               const firstItem = group.items[0];
               if (!firstItem) return null;
-              const firstFileName = 'fileName' in firstItem ? firstItem.fileName : undefined;
+              const firstFileName = sourceNameOf(firstItem, resolveFileName);
               const firstLine = 'line' in firstItem ? firstItem.line : undefined;
 
               return (
@@ -388,7 +405,7 @@ export const DockProblemsTable: React.FC<DockProblemsTableProps> = ({
                     group.items.map((item, itemIdx) => {
                       const childId =
                         'id' in item && item.id ? item.id : `${group.groupKey}-${itemIdx}`;
-                      const childFileName = 'fileName' in item ? item.fileName : undefined;
+                      const childFileName = sourceNameOf(item, resolveFileName);
                       const childLine = 'line' in item ? item.line : undefined;
                       const childCol = 'col' in item ? item.col : undefined;
                       const childQuickFix = 'quickFix' in item ? item.quickFix : undefined;
