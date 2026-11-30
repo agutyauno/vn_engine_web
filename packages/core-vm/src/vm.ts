@@ -254,10 +254,11 @@ export class VisualNovelVM {
 
   /**
    * Bổ sung các biến toàn cục trong preamble chưa có trong state hiện tại (phục vụ hot reload).
-   * Không ghi đè biến đã tồn tại và không đổi con trỏ lệnh hay cờ preambleExecuted.
+   * Không ghi đè biến đã tồn tại; giữ nguyên cờ preambleExecuted và chỉ đổi con trỏ lệnh khi gặp lỗi để báo đúng dòng.
    */
   public mergeMissingPreambleVariables(): void {
-    for (const instr of this.program) {
+    for (let i = 0; i < this.program.length; i++) {
+      const instr = this.program[i]!;
       if (instr.type === 'SCENE') {
         break;
       }
@@ -265,10 +266,16 @@ export class VisualNovelVM {
         if (Object.prototype.hasOwnProperty.call(this.state.variables, instr.variable)) {
           continue;
         }
-        this.assertValidVariableName(instr.variable);
-        const evalVal = this.evaluator.evaluate(instr.value, this.getEvalContext());
-        if (evalVal !== null) {
-          this.writeVariable(instr.variable, evalVal, 'global');
+        try {
+          this.assertValidVariableName(instr.variable);
+          const evalVal = this.evaluator.evaluate(instr.value, this.getEvalContext());
+          if (evalVal !== null) {
+            this.writeVariable(instr.variable, evalVal, 'global');
+          }
+        } catch (error) {
+          // Trỏ con trỏ lệnh vào lệnh preamble lỗi để bên gọi báo đúng dòng.
+          this.state.instructionPointer = i;
+          throw error;
         }
       }
     }

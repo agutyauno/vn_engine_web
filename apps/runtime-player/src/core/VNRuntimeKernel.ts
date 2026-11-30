@@ -1275,7 +1275,15 @@ export class VNRuntimeKernel {
     this.pendingRestoreSnapshot = previousStateJson;
     this.pendingDesyncSlot = slot;
 
-    const restoreResult = this.vm.restore(slot.serializedState);
+    let restoreResult: ReturnType<VisualNovelVM['restore']>;
+    try {
+      restoreResult = this.vm.restore(slot.serializedState);
+    } catch (error) {
+      // Xoá snapshot tạm để không sót lại sang lần hot reload sau nếu slot hỏng.
+      this.pendingRestoreSnapshot = null;
+      this.pendingDesyncSlot = null;
+      throw error;
+    }
 
     if (restoreResult.desyncWarning) {
       this.isAutoPaused = false;
@@ -1452,7 +1460,7 @@ export class VNRuntimeKernel {
       !options?.startAtTitle
     ) {
       // Nếu hộp desync đang mở khi hot reload, coi như Cancel trước để khôi phục lượt chơi trước lúc tải save.
-      if (this.state.activeModal === 'desync' || this.pendingRestoreSnapshot !== null) {
+      if (this.state.activeModal === 'desync') {
         if (this.pendingRestoreSnapshot) {
           try {
             this.vm.restore(this.pendingRestoreSnapshot);
