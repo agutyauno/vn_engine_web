@@ -839,3 +839,69 @@ describe('VNRuntimeKernel: hot reload while playing keeps the position (TASK-pre
     });
   });
 });
+
+// ============================================================================
+// Pha 3, sửa theo goldfish-diff (spec 7.3): F1 snapshot desync sót lại, F3 dòng lỗi của `define` mới.
+// ============================================================================
+describe('VNRuntimeKernel: hot reload fixes from the Pha 3 diff review (spec 7.3)', () => {
+  let adapters: TestAdapters;
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    adapters = createAdapters();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it('TC-11b: a snapshot left over from a failed save load (no desync modal) is not restored by a later hot reload', async () => {
+    const kernel = createKernel(buildStageProgram(), adapters);
+    await playUntil(kernel, 'A');
+    await adapters.storage.saveSlot({
+      slotIndex: 2,
+      timestamp: Date.now(),
+      thumbnailDataUrl: '',
+      currentScene: 's1',
+      previewText: 'broken',
+      dialogueCounter: 0,
+      serializedState: 'not json',
+    });
+    await expect(kernel.loadSlot(2)).rejects.toThrow();
+    expect(kernel.getState().activeModal).not.toBe('desync');
+
+    await advanceLine(kernel);
+    expect(kernel.getState().dialogue.rawText).toBe('B');
+
+    await kernel.loadProgram(buildStageProgram({ b: 'B edited' }));
+
+    expect(kernel.getState().dialogue.rawText).toBe('B edited');
+  });
+
+  it('TC-14: an error in a newly added preamble define reports the line of that define', async () => {
+    const onRuntimeError = vi.fn<(diagnostic: EngineDiagnostic) => void>();
+    const kernel = createKernelWithErrorSpy(buildStageProgram(), adapters, onRuntimeError);
+    await playUntil(kernel, 'B');
+
+    await kernel.loadProgram(
+      buildStageProgram({
+        extraPreamble: [
+          {
+            type: 'ASSIGN',
+            variable: 'broken',
+            value: { type: 'Identifier', name: 'missingVar' },
+            scope: 'global',
+            loc: loc(2),
+          },
+        ],
+      }),
+    );
+
+    expect(kernel.getState().activeModal).toBe('runtime_error');
+    expect(onRuntimeError).toHaveBeenCalledTimes(1);
+    expect(onRuntimeError.mock.calls[0]?.[0]).toMatchObject({ fileId: FILE_ID, line: 2 });
+  });
+});
