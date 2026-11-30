@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { isAnyModalOpen } from '../../hooks/useKeyboardShortcuts';
 import {
   AlertCircleIcon,
   ChevronDownIcon,
@@ -36,6 +37,7 @@ export const DockDrawer: React.FC<DockDrawerProps> = ({
       if (e.defaultPrevented) return;
       if (e.ctrlKey && e.key === '`') {
         e.preventDefault();
+        if (isAnyModalOpen()) return;
         onToggleDrawer();
       }
     };

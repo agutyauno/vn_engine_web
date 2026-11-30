@@ -28,6 +28,7 @@ Project Hub subsystem for TaleForge Studio. Serves as the landing view for manag
 - Project deletion requires typing the exact project title before confirmation is enabled.
 - Project name must be between 1 and 60 characters and non-empty.
 - Custom canvas resolutions must enforce minimum dimensions (320x240) and maximum limits (3840x2160).
+- `DeleteConfirmModal` and `NewProjectModal` set `role="dialog"`, `aria-modal="true"`, and `aria-labelledby` on their outermost backdrop elements.
 
 ## Side Effects
 

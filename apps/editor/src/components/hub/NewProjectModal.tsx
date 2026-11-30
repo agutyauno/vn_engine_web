@@ -135,11 +135,16 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
   return (
     <div
       data-testid="modal-new-project"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="new-project-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
     >
       <div className="w-full max-w-lg rounded-lg border border-neutral-700 bg-neutral-900 p-6 text-neutral-100 shadow-xl">
         <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
-          <h2 className="text-lg font-semibold tracking-wide">Create New Project</h2>
+          <h2 id="new-project-modal-title" className="text-lg font-semibold tracking-wide">
+            Create New Project
+          </h2>
           <button
             type="button"
             onClick={onClose}

@@ -36,6 +36,9 @@ export const ExportWizardModal: React.FC<ExportWizardModalProps> = ({
   return (
     <div
       data-testid="modal-export-wizard"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="export-wizard-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 select-none"
     >
       <div className="flex h-[440px] w-full max-w-lg flex-col rounded-lg border border-neutral-800 bg-neutral-900 shadow-2xl overflow-hidden font-sans">
@@ -43,7 +46,7 @@ export const ExportWizardModal: React.FC<ExportWizardModalProps> = ({
         <div className="flex h-12 items-center justify-between border-b border-neutral-800 px-4 bg-neutral-950">
           <div className="flex items-center gap-2 text-sm font-semibold text-neutral-200">
             <DownloadIcon size={16} className="text-neutral-400" />
-            <span>Export Release Package</span>
+            <span id="export-wizard-modal-title">Export Release Package</span>
           </div>
 
           <button
