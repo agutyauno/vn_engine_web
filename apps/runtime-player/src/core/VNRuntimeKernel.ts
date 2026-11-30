@@ -32,6 +32,12 @@ import {
 } from './contracts';
 
 const TOAST_DURATION_MS = 2500;
+const MAX_SAVE_BACKLOG_ENTRIES = 100;
+
+/** Tạo bản sao nông mảng backlog để lượt chơi sau không làm đổi dữ liệu đã lưu trong slot. */
+function cloneBacklog(entries?: readonly BacklogEntry[]): BacklogEntry[] {
+  return (entries ?? []).map(e => ({ ...e }));
+}
 
 export class VNRuntimeKernel {
   private vm: VisualNovelVM;
@@ -1072,6 +1078,7 @@ export class VNRuntimeKernel {
       dialogueCounter: vmState.instructionPointer,
       serializedState,
       scriptHash: this.vm.getScriptHash(),
+      backlog: cloneBacklog(this.state.backlog.slice(-MAX_SAVE_BACKLOG_ENTRIES)),
     };
   }
 
@@ -1267,6 +1274,7 @@ export class VNRuntimeKernel {
       return;
     }
     this.clearRuntimeError();
+    this.state.backlog = cloneBacklog(slot.backlog);
 
     const activeInstr = this.vm.getActiveInstruction();
     if (activeInstr && activeInstr.type === 'PAUSE') {
@@ -1333,6 +1341,7 @@ export class VNRuntimeKernel {
         return;
       }
       this.clearRuntimeError();
+      this.state.backlog = cloneBacklog(this.pendingDesyncSlot?.backlog);
       const activeInstr = this.vm.getActiveInstruction();
       if (activeInstr && activeInstr.type === 'PAUSE') {
         this.state.isAwaitingPauseAdvance = true;
@@ -1365,6 +1374,7 @@ export class VNRuntimeKernel {
         return;
       }
       this.clearRuntimeError();
+      this.state.backlog = [];
       this.state.activeInput = null;
       this.state.activeChoices = null;
       this.state.isAwaitingPauseAdvance = false;
