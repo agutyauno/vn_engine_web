@@ -16,7 +16,7 @@ Implements the core Preact UI component tree for the visual novel player. It coo
 - `InspectModalProps`: Properties for inspected item image URL and title.
 - `InspectModal(props: InspectModalProps): JSX.Element`: Modal overlay for inspecting full-screen items and graphics.
 - `GameDataErrorCode`, `GameDataErrorScreenProps`, `GameDataErrorScreen(props: GameDataErrorScreenProps): JSX.Element`: Fullscreen alert screen (`#game-data-error`, `role="alert"`) displayed when game data fails to load or is not found. Renders monochrome `AlertCircleIcon`, context-specific title ('No game data found' for `not_found`, 'Could not load game data' for errors), English explanation, and `.game-data-error-code`.
-- `PlayerApp(): JSX.Element`: Root Preact component rendering standby, title, or gameplay stages and active modals.
+- `PlayerApp(): JSX.Element`: Root Preact component rendering standby, title, or gameplay stages and active modals (`RuntimeErrorModal` when `activeModal === 'runtime_error'`; the load modal replaces it while `activeModal === 'load'`).
 - `PreviewStandbyScreen(): JSX.Element`: Standby screen displayed when awaiting script hot-reload from the editor.
 - `SpeakerNameplateProps`: Properties for speaker display name and color hex.
 - `SpeakerNameplate(props: SpeakerNameplateProps): JSX.Element | null`: Speaker label displaying character name and color.
@@ -24,7 +24,7 @@ Implements the core Preact UI component tree for the visual novel player. It coo
 - `ToastNotification(): JSX.Element | null`: Non-blocking pill toast notification rendered at the top-right of the stage for transient system feedback (success, info, error).
 - Child Contracts:
   - `./common/README.md`: Monochrome vector SVG icon library.
-  - `./modals/README.md`: Modal dialogs and drawers for backlog, desync, settings, and save/load.
+  - `./modals/README.md`: Modal dialogs and drawers for backlog, desync, runtime error, settings, and save/load.
 
 ## Invariants
 

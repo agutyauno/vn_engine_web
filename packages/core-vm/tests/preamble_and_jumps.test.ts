@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { VisualNovelVM } from '../src/vm';
+import { VariableNotFoundError } from '../src/errors';
 import { compileString } from '@vn-engine/dsl-compiler';
-import type { DialogueInstruction, StepResult } from '@vn-engine/shared-types';
+import type { DialogueInstruction, Instruction, StepResult } from '@vn-engine/shared-types';
 
 function asDialogue(stepResult: StepResult): DialogueInstruction {
   if (stepResult.type !== 'SUSPEND_DIALOGUE') {
@@ -107,5 +108,52 @@ describe('Bug 3.1: Preamble re-execution and internal jumps before first dialogu
     const dialogue = asDialogue(result.stepResult);
     expect(dialogue.text).toBe('Starting with score 100');
     expect(vm.getState().variables['initialScore']).toBe(100);
+  });
+});
+
+describe('TASK-vm-runtime-error-surface Phase 1: executePreamble error recovery (AC-01)', () => {
+  it('TC-01: rethrows on every call and points instructionPointer at the failing preamble instruction', () => {
+    const program: Instruction[] = [
+      { type: 'ASSIGN', variable: 'a', value: { type: 'Literal', value: 1 }, scope: 'global' },
+      {
+        type: 'ASSIGN',
+        variable: 'b',
+        value: { type: 'Identifier', name: 'undefinedVar' },
+        scope: 'global',
+      },
+      { type: 'ASSIGN', variable: 'c', value: { type: 'Literal', value: 3 }, scope: 'global' },
+      { type: 'SCENE', name: 'main' },
+      { type: 'DIALOGUE', character: 'alice', text: 'Hello' },
+    ];
+
+    const vm = new VisualNovelVM(program);
+
+    expect(() => vm.executePreamble()).toThrow(VariableNotFoundError);
+    expect(vm.getState().instructionPointer).toBe(1);
+
+    // Second call must not return silently: the preamble re-runs and fails again.
+    expect(() => vm.executePreamble()).toThrow(VariableNotFoundError);
+    expect(vm.getState().instructionPointer).toBe(1);
+
+    const variables = vm.getState().variables;
+    expect(variables['a']).toBe(1);
+    expect(variables['c']).toBeUndefined();
+  });
+
+  it('TC-02: a completed preamble does not re-run, so values changed via setVariable are kept', () => {
+    const program: Instruction[] = [
+      { type: 'ASSIGN', variable: 'score', value: { type: 'Literal', value: 10 }, scope: 'global' },
+      { type: 'SCENE', name: 'main' },
+      { type: 'DIALOGUE', character: 'alice', text: 'Score {score}' },
+    ];
+
+    const vm = new VisualNovelVM(program);
+    vm.executePreamble();
+    expect(vm.getState().variables['score']).toBe(10);
+
+    vm.setVariable('score', 42);
+    vm.executePreamble();
+
+    expect(vm.getState().variables['score']).toBe(42);
   });
 });

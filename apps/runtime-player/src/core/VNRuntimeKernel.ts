@@ -1,4 +1,5 @@
 import type {
+  EngineDiagnostic,
   Instruction,
   DialogueInstruction,
   ChoiceInstruction,
@@ -14,6 +15,7 @@ import type {
   PlayerSettingsData,
   PlayerViewState,
   ProjectRuntimeSettings,
+  RuntimeErrorInfo,
   SaveSlotData,
   BacklogEntry,
   VNRuntimeKernelOptions,
@@ -48,6 +50,7 @@ export class VNRuntimeKernel {
   private pendingRestoreSnapshot: string | null = null;
   private pendingDesyncSlot: SaveSlotData | null = null;
   private isAdvancing = false;
+  private runtimeErrorCounter = 0;
   /**
    * Hẹn giờ đến hạn khi modal đang mở. Khi modal đóng: Auto chờ thêm một nhịp `autoDelayMs`
    * để câu thoại không đổi ngay trước mắt người chơi; Wait/Skip chạy tiếp ngay.
@@ -98,6 +101,7 @@ export class VNRuntimeKernel {
       activeInput: null,
       activeInspectModal: null,
       activeModal: 'none',
+      runtimeError: null,
       settings: {
         textSpeed: DEFAULT_PLAYER_SETTINGS.textSpeed,
         autoDelayMs: DEFAULT_PLAYER_SETTINGS.autoDelayMs,
@@ -297,12 +301,74 @@ export class VNRuntimeKernel {
     }, this.state.settings.autoDelayMs);
   }
 
-  /** Modal (trừ inspect, vì khối inspect có thoại bên trong) hoặc hộp xác nhận đang mở. */
+  /** Modal (trừ inspect, vì khối inspect có thoại bên trong), hộp xác nhận hoặc lỗi runtime đang mở. */
   private isInteractionBlocked(): boolean {
     return (
+      this.hasRuntimeError() ||
       (this.state.activeModal !== 'none' && this.state.activeModal !== 'inspect') ||
       this.state.pendingConfirm !== null
     );
+  }
+
+  private hasRuntimeError(): boolean {
+    return this.state.runtimeError !== null && this.state.runtimeError !== undefined;
+  }
+
+  /** Xoá trạng thái lỗi runtime và đưa modal từ 'runtime_error' về 'none'. */
+  private clearRuntimeError(): void {
+    this.state.runtimeError = null;
+    if (this.state.activeModal === 'runtime_error') {
+      this.state.activeModal = 'none';
+    }
+  }
+
+  /** Chuyển kernel sang trạng thái lỗi runtime chặn gameplay và báo diagnostic một lần. */
+  private enterRuntimeError(error: unknown): void {
+    const code = error instanceof Error ? error.name : 'UnknownError';
+    const message = error instanceof Error ? error.message : String(error);
+    const vmState = this.vm.getState();
+    const loc = this.program[vmState.instructionPointer]?.loc;
+    const info: RuntimeErrorInfo = {
+      code,
+      message,
+      sceneName: vmState.currentScene,
+      fileId: loc?.fileId,
+      line: loc?.line,
+      showDetails: this.options?.showRuntimeErrorDetails ?? true,
+    };
+
+    this.clearTimers();
+    this.adapters.audio?.stopVoice();
+    // Lỗi xảy ra khi còn ở title (loadProgram vào scene): rời title nên dừng nhạc title.
+    if (this.state.mode === 'TITLE') {
+      void this.adapters.audio?.stopMusic?.();
+    }
+    this.isAutoPaused = false;
+    this.state.mode = 'GAMEPLAY';
+    this.state.playbackMode = 'NORMAL';
+    this.state.isAwaitingPauseAdvance = false;
+    this.state.activeChoices = null;
+    this.state.activeInput = null;
+    this.state.pendingConfirm = null;
+    this.state.activeModal = 'runtime_error';
+    this.state.runtimeError = info;
+    this.state.desyncData = undefined;
+    this.pendingRestoreSnapshot = null;
+    this.pendingDesyncSlot = null;
+
+    const now = Date.now();
+    const diagnostic: EngineDiagnostic = {
+      id: `runtime_${now}_${++this.runtimeErrorCounter}`,
+      timestamp: now,
+      category: 'runtime',
+      severity: 'error',
+      code,
+      message,
+      fileId: loc?.fileId,
+      line: loc?.line,
+    };
+    this.options?.onRuntimeError?.(diagnostic);
+    this.emit();
   }
 
   private advanceFromTimer(source: 'auto' | 'other' = 'other'): void {
@@ -327,6 +393,7 @@ export class VNRuntimeKernel {
   private async beginGameplay(): Promise<void> {
     this.clearTimers();
     await this.adapters.audio?.stopMusic?.();
+    this.clearRuntimeError();
     this.state.mode = 'GAMEPLAY';
     this.state.isAwaitingPauseAdvance = false;
     this.state.pendingConfirm = null;
@@ -371,6 +438,7 @@ export class VNRuntimeKernel {
       this.state.audio = { ...this.state.audio, currentTracks: {} };
     }
     this.isAutoPaused = false;
+    this.clearRuntimeError();
     this.state.mode = 'TITLE';
     this.state.playbackMode = 'NORMAL';
     this.state.isAwaitingPauseAdvance = false;
@@ -416,6 +484,9 @@ export class VNRuntimeKernel {
   }
 
   public completeDialogue(): void {
+    if (this.hasRuntimeError()) {
+      return;
+    }
     this.state.dialogue.isComplete = true;
     this.emit();
 
@@ -449,7 +520,12 @@ export class VNRuntimeKernel {
       this.clearTimers();
       this.adapters.audio?.stopVoice();
 
-      this.vm.choose(index);
+      try {
+        this.vm.choose(index);
+      } catch (error) {
+        this.enterRuntimeError(error);
+        return;
+      }
       this.state.activeChoices = null;
       this.emit();
 
@@ -480,7 +556,12 @@ export class VNRuntimeKernel {
       this.clearTimers();
       this.adapters.audio?.stopVoice();
 
-      this.vm.submitInput(value);
+      try {
+        this.vm.submitInput(value);
+      } catch (error) {
+        this.enterRuntimeError(error);
+        return;
+      }
       this.state.activeInput = null;
       this.emit();
 
@@ -496,6 +577,9 @@ export class VNRuntimeKernel {
   }
 
   public rollback(): boolean {
+    if (this.hasRuntimeError()) {
+      return false;
+    }
     this.clearTimers();
     const result = this.vm.rollback();
     if (!result.success) {
@@ -530,7 +614,13 @@ export class VNRuntimeKernel {
   }
 
   private async runForward(): Promise<void> {
-    const runResult = this.vm.runUntilInteractive();
+    let runResult;
+    try {
+      runResult = this.vm.runUntilInteractive();
+    } catch (error) {
+      this.enterRuntimeError(error);
+      return;
+    }
 
     for (const sideEffect of runResult.sideEffects) {
       if (this.adapters.renderer?.applySideEffect) {
@@ -573,7 +663,12 @@ export class VNRuntimeKernel {
       }
     } else if (step.type === 'SUSPEND_CHOICE') {
       if (step.instruction.type === 'CHOICE') {
-        this.handleChoice(step.instruction);
+        try {
+          this.handleChoice(step.instruction);
+        } catch (error) {
+          this.enterRuntimeError(error);
+          return;
+        }
       }
     } else if (step.type === 'SUSPEND_WAIT') {
       this.handleWait(step.duration);
@@ -781,6 +876,9 @@ export class VNRuntimeKernel {
   }
 
   public toggleAuto(): void {
+    if (this.hasRuntimeError()) {
+      return;
+    }
     if (this.state.playbackMode === 'AUTO') {
       this.state.playbackMode = 'NORMAL';
       this.isAutoPaused = false;
@@ -795,6 +893,9 @@ export class VNRuntimeKernel {
   }
 
   public toggleSkip(): void {
+    if (this.hasRuntimeError()) {
+      return;
+    }
     this.isAutoPaused = false;
     if (this.state.playbackMode === 'SKIP') {
       this.state.playbackMode = 'NORMAL';
@@ -839,11 +940,22 @@ export class VNRuntimeKernel {
   }
 
   public openModal(modal: 'save' | 'load' | 'backlog' | 'settings'): void {
+    if (this.hasRuntimeError() && modal !== 'load') {
+      return;
+    }
     this.state.activeModal = modal;
     this.emit();
   }
 
   public closeModal(): void {
+    if (this.hasRuntimeError()) {
+      if (this.state.activeModal === 'runtime_error') {
+        return;
+      }
+      this.state.activeModal = 'runtime_error';
+      this.emit();
+      return;
+    }
     this.state.activeModal = 'none';
     this.emit();
     this.resumeHeldTimedAdvance();
@@ -1003,6 +1115,9 @@ export class VNRuntimeKernel {
   }
 
   public async quickSave(): Promise<void> {
+    if (this.hasRuntimeError()) {
+      return;
+    }
     const slotData = await this.buildSaveSlotData(0);
 
     if (!(await this.persistSlot(slotData))) return;
@@ -1012,6 +1127,9 @@ export class VNRuntimeKernel {
   }
 
   public async quickLoad(): Promise<void> {
+    if (this.hasRuntimeError()) {
+      return;
+    }
     const slot =
       this.state.quickSaveSlot ?? (await this.adapters.storage?.getQuickSave?.()) ?? null;
 
@@ -1094,6 +1212,17 @@ export class VNRuntimeKernel {
     this.emit();
   }
 
+  private restoreSyncAndInteractiveState(): boolean {
+    try {
+      this.applyCatchUpSync();
+      this.syncInteractiveStateFromVm();
+      return true;
+    } catch (error) {
+      this.enterRuntimeError(error);
+      return false;
+    }
+  }
+
   private async loadSlotData(slot: SaveSlotData): Promise<void> {
     const previousStateJson = this.vm.serialize();
     this.pendingRestoreSnapshot = previousStateJson;
@@ -1118,8 +1247,10 @@ export class VNRuntimeKernel {
 
     this.clearTimers();
     this.isAutoPaused = false;
-    this.applyCatchUpSync();
-    this.syncInteractiveStateFromVm();
+    if (!this.restoreSyncAndInteractiveState()) {
+      return;
+    }
+    this.clearRuntimeError();
 
     const activeInstr = this.vm.getActiveInstruction();
     if (activeInstr && activeInstr.type === 'PAUSE') {
@@ -1148,8 +1279,21 @@ export class VNRuntimeKernel {
       }
       this.clearTimers();
       this.isAutoPaused = false;
-      this.applyCatchUpSync();
-      this.syncInteractiveStateFromVm();
+      if (this.hasRuntimeError()) {
+        // Giữ nguyên trạng thái lỗi từ trước khi mở hộp desync, không đặt hẹn giờ.
+        this.state.activeModal = 'runtime_error';
+        this.state.activeChoices = null;
+        this.state.activeInput = null;
+        this.state.isAwaitingPauseAdvance = false;
+        this.state.desyncData = undefined;
+        this.pendingRestoreSnapshot = null;
+        this.pendingDesyncSlot = null;
+        this.emit();
+        return;
+      }
+      if (!this.restoreSyncAndInteractiveState()) {
+        return;
+      }
       const activeInstr = this.vm.getActiveInstruction();
       if (activeInstr && activeInstr.type === 'PAUSE') {
         this.state.isAwaitingPauseAdvance = true;
@@ -1169,8 +1313,10 @@ export class VNRuntimeKernel {
     } else if (choice === 'continue') {
       this.clearTimers();
       this.isAutoPaused = false;
-      this.applyCatchUpSync();
-      this.syncInteractiveStateFromVm();
+      if (!this.restoreSyncAndInteractiveState()) {
+        return;
+      }
+      this.clearRuntimeError();
       const activeInstr = this.vm.getActiveInstruction();
       if (activeInstr && activeInstr.type === 'PAUSE') {
         this.state.isAwaitingPauseAdvance = true;
@@ -1189,14 +1335,20 @@ export class VNRuntimeKernel {
       this.pendingDesyncSlot = null;
       this.emit();
     } else if (choice === 'restart') {
-      if (this.pendingDesyncSlot) {
-        this.vm.jumpToScene(this.pendingDesyncSlot.currentScene, {
-          seedCatchUp: true,
-        });
+      try {
+        if (this.pendingDesyncSlot) {
+          this.vm.jumpToScene(this.pendingDesyncSlot.currentScene, {
+            seedCatchUp: true,
+          });
+        }
+        this.clearTimers();
+        this.isAutoPaused = false;
+        this.applyCatchUpSync();
+      } catch (error) {
+        this.enterRuntimeError(error);
+        return;
       }
-      this.clearTimers();
-      this.isAutoPaused = false;
-      this.applyCatchUpSync();
+      this.clearRuntimeError();
       this.state.activeInput = null;
       this.state.activeChoices = null;
       this.state.isAwaitingPauseAdvance = false;
@@ -1221,6 +1373,7 @@ export class VNRuntimeKernel {
   }
 
   public async loadProgram(program: Instruction[], options?: LoadProgramOptions): Promise<void> {
+    this.clearRuntimeError();
     this.program = program;
     this.clearTimers();
     this.isAutoPaused = false;
@@ -1242,10 +1395,15 @@ export class VNRuntimeKernel {
 
     const hasExplicitTarget = options?.line !== undefined || Boolean(options?.scene);
 
-    if (options?.line !== undefined) {
-      this.vm.jumpToLine(options.line, undefined, { seedCatchUp: true });
-    } else if (options?.scene) {
-      this.vm.jumpToScene(options.scene, { seedCatchUp: true });
+    try {
+      if (options?.line !== undefined) {
+        this.vm.jumpToLine(options.line, undefined, { seedCatchUp: true });
+      } else if (options?.scene) {
+        this.vm.jumpToScene(options.scene, { seedCatchUp: true });
+      }
+    } catch (error) {
+      this.enterRuntimeError(error);
+      return;
     }
 
     if (this.state.mode === 'STANDBY' || (options?.startGameplay && this.state.mode === 'TITLE')) {
@@ -1261,9 +1419,17 @@ export class VNRuntimeKernel {
     }
 
     if (this.state.mode === 'GAMEPLAY') {
-      this.applyCatchUpSync();
+      try {
+        this.applyCatchUpSync();
+      } catch (error) {
+        this.enterRuntimeError(error);
+        return;
+      }
       if (options?.line !== undefined || options?.scene) {
         await this.runForward();
+        if (this.hasRuntimeError()) {
+          return;
+        }
       }
       this.emit();
     } else {

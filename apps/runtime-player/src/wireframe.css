@@ -1927,6 +1927,118 @@ body.is-embedded #game-stage {
 }
 
 /* ================================================================
+   RUNTIME ERROR MODAL - TASK-vm-runtime-error-surface Pha 3
+   ================================================================ */
+.modal-runtime-error-backdrop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.85);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+.modal-runtime-error-window {
+  width: 80%;
+  max-width: 640px;
+  max-height: 85%;
+  background: var(--vn-panel-bg);
+  border: var(--vn-border-width) solid var(--vn-border-primary);
+  border-radius: var(--vn-radius-base);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 24px;
+  color: var(--vn-text-primary);
+}
+
+.runtime-error-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--vn-border-secondary);
+}
+
+.runtime-error-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--vn-text-primary);
+}
+
+.runtime-error-header h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.runtime-error-summary {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--vn-text-secondary);
+}
+
+.runtime-error-details {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid var(--vn-border-secondary);
+  background: rgba(20, 20, 20, 0.8);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-family: var(--vn-font-mono);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--vn-text-primary);
+  overflow-y: auto;
+  word-break: break-word;
+}
+
+.runtime-error-message {
+  font-weight: 600;
+  color: var(--vn-text-primary);
+}
+
+.runtime-error-meta {
+  color: var(--vn-text-secondary);
+}
+
+.runtime-error-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+.runtime-error-actions button {
+  background: var(--vn-btn-bg);
+  color: var(--vn-btn-text);
+  border: 1px solid var(--vn-btn-border);
+  border-radius: var(--vn-radius-button);
+  padding: 8px 16px;
+  font-family: var(--vn-font-mono);
+  cursor: pointer;
+  transition:
+    background-color var(--vn-transition-fast),
+    color var(--vn-transition-fast),
+    border-color var(--vn-transition-fast);
+}
+
+.runtime-error-actions button:hover {
+  background: var(--vn-btn-hover-bg);
+  color: var(--vn-btn-hover-text);
+  border-color: var(--vn-btn-border-hover);
+}
+
+/* ================================================================
    GAME SETTINGS MODAL (SPLIT VIEW) - TASK-player-settings-modal S3
    ================================================================ */
 .modal-settings-window.settings-menu-modal {
