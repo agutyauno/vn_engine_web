@@ -21,9 +21,13 @@ interface PendingCompileRequest {
   timeoutId: ReturnType<typeof setTimeout>;
 }
 
+const WORKER_COLD_START_TIMEOUT_MS = 10000;
+const WORKER_WATCHDOG_TIMEOUT_MS = 2000;
+
 export class CompilerService {
   private latestRequestId = 0;
   private worker: Worker | null = null;
+  private isFreshWorker = false;
   private workerFactory?: () => Worker;
   private pendingRequests = new Map<number, PendingCompileRequest>();
   private latestProgram: Instruction[] | null = null;
@@ -136,10 +140,12 @@ export class CompilerService {
         }
       } catch {
         this.worker = null;
+        this.isFreshWorker = false;
         return null;
       }
 
       if (this.worker) {
+        this.isFreshWorker = true;
         this.worker.onmessage = (event: MessageEvent<CompilerWorkerResponse>) => {
           this.handleWorkerMessage(event);
         };
@@ -199,6 +205,7 @@ export class CompilerService {
         // ignore
       }
       this.worker = null;
+      this.isFreshWorker = false;
     }
 
     // Fail all pending requests with error diagnostic
@@ -233,8 +240,13 @@ export class CompilerService {
       return Promise.resolve(this.compileSync(requestId, files, options));
     }
 
+    const timeoutMs = this.isFreshWorker
+      ? WORKER_COLD_START_TIMEOUT_MS
+      : WORKER_WATCHDOG_TIMEOUT_MS;
+    this.isFreshWorker = false;
+
     return new Promise<CompileOutput>(resolve => {
-      // 2000ms Watchdog Timer
+      // Watchdog Timer
       const timeoutId = setTimeout(() => {
         if (this.pendingRequests.has(requestId)) {
           if (this.worker) {
@@ -244,6 +256,7 @@ export class CompilerService {
               // ignore
             }
             this.worker = null;
+            this.isFreshWorker = false;
           }
 
           const pending = this.pendingRequests.get(requestId);
@@ -260,15 +273,14 @@ export class CompilerService {
                   timestamp: Date.now(),
                   category: 'compiler',
                   severity: 'error',
-                  message:
-                    'Compilation timeout: execution exceeded 2000ms limit (Watchdog terminated worker)',
+                  message: `Compilation timeout: execution exceeded ${timeoutMs}ms limit (Watchdog terminated worker)`,
                 },
               ],
               reconciliationDiagnostics: [],
             });
           }
         }
-      }, 2000);
+      }, timeoutMs);
 
       this.pendingRequests.set(requestId, { resolve, timeoutId });
 
@@ -292,6 +304,7 @@ export class CompilerService {
         // ignore
       }
       this.worker = null;
+      this.isFreshWorker = false;
     }
     for (const pending of this.pendingRequests.values()) {
       clearTimeout(pending.timeoutId);

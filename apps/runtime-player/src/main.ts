@@ -278,7 +278,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     if (state.mode === 'GAMEPLAY') {
       requestAnimationFrame(attachCanvasToStage);
     }
-    bridge?.sendStateUpdate(kernel.getVariables());
+    bridge?.sendStateUpdate(kernel.getVariables(), kernel.getLocalVariables());
   });
 
   // 7. Mount Preact UI Root vào #ui-root

@@ -383,4 +383,46 @@ describe('useDraftSnapshot', () => {
       expect(unhandled).toEqual([]);
     });
   });
+
+  describe('DR-01: Auto-save failed save writes emergency snapshot immediately', () => {
+    it('DR-01: saves a snapshot immediately without debounce when Auto-save saveProject fails and project remains dirty', async () => {
+      const failingRepo = createProjectRepository();
+      failingRepo.updateProject = vi.fn().mockRejectedValue(new Error('disk full'));
+      loadProject(createProject({ autoSave: true, autoSaveDebounceMs: 1000 }), failingRepo);
+      renderHook(() => useDraftSnapshot(draftRepo));
+
+      edit('auto-save edit before failed save');
+      expect(draftRepo.saveSnapshot).not.toHaveBeenCalled();
+
+      await act(async () => {
+        await useProjectStore.getState().saveProject();
+      });
+
+      expect(useProjectStore.getState().isDirty).toBe(true);
+      expect(draftRepo.saveSnapshot).toHaveBeenCalledTimes(1);
+      expect(draftRepo.deleteSnapshot).not.toHaveBeenCalled();
+
+      const snapshot = firstSavedSnapshot(draftRepo);
+      const storeProject = useProjectStore.getState().project;
+      expect(snapshot.projectId).toBe(PROJECT_ID);
+      expect(snapshot.files).toEqual(storeProject?.files);
+      expect(snapshot.files[0]?.content).toBe('auto-save edit before failed save');
+      expect(snapshot.projectUpdatedAt).toBe(storeProject?.updatedAt);
+    });
+
+    it('DR-01: does not save a snapshot and deletes draft when Auto-save saveProject succeeds cleanly', async () => {
+      loadProject(createProject({ autoSave: true, autoSaveDebounceMs: 1000 }), projectRepo);
+      renderHook(() => useDraftSnapshot(draftRepo));
+
+      edit('auto-save edit before clean save');
+      await act(async () => {
+        await useProjectStore.getState().saveProject();
+      });
+
+      expect(useProjectStore.getState().isDirty).toBe(false);
+      expect(draftRepo.saveSnapshot).not.toHaveBeenCalled();
+      expect(draftRepo.deleteSnapshot).toHaveBeenCalledTimes(1);
+      expect(draftRepo.deleteSnapshot).toHaveBeenCalledWith(PROJECT_ID);
+    });
+  });
 });

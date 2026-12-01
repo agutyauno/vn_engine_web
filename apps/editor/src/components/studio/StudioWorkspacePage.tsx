@@ -64,7 +64,14 @@ interface StudioWatchPanelProps {
 
 const StudioWatchPanel: React.FC<StudioWatchPanelProps> = ({ onInjectVariable }) => {
   const watchedVariables = usePreviewStore(s => s.watchedVariables);
-  return <RuntimeCheatInjector variables={watchedVariables} onInjectVariable={onInjectVariable} />;
+  const watchedLocalVariables = usePreviewStore(s => s.watchedLocalVariables);
+  return (
+    <RuntimeCheatInjector
+      variables={watchedVariables}
+      localVariables={watchedLocalVariables}
+      onInjectVariable={onInjectVariable}
+    />
+  );
 };
 
 const StudioConsolePanel: React.FC = () => {
@@ -591,19 +598,6 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     [updateProjectMetadata, saveProject, repository],
   );
 
-  // Script Content Editing
-  const handleContentChange = useCallback(
-    (newContent: string) => {
-      const fileId =
-        activeFileId ||
-        useEditorUIStore.getState().activeFileId ||
-        useProjectStore.getState().project?.files[0]?.id;
-      if (!fileId) return;
-      updateFileContent(fileId, newContent);
-    },
-    [activeFileId, updateFileContent],
-  );
-
   // Asset Management Handlers
   const handleAddAsset = useCallback(
     async (newAsset: AssetRef, fileBlob?: Blob) => {
@@ -1020,7 +1014,6 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
               file={activeFile}
               project={currentProject}
               cursorJumpTarget={cursorJumpTarget}
-              onChange={handleContentChange}
               onCursorChange={line => setCurrentCursorLine(line)}
               onRequestCreateAsset={handleRequestCreateAsset}
             />

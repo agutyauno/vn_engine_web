@@ -567,6 +567,37 @@ describe('PreviewBridge (Phase 3 Two-Way Live Preview Bus)', () => {
       });
     });
 
+    it('WL-03: syncs both variables and localVariables from PREVIEW_STATE_UPDATE and clears watchedLocalVariables when localVariables is omitted', async () => {
+      const activeBridge = createBridge();
+
+      await activeBridge.handleMessage(
+        new MessageEvent('message', {
+          origin: TEST_PREVIEW_ORIGIN,
+          data: {
+            type: 'PREVIEW_STATE_UPDATE',
+            variables: { gold: 10 },
+            localVariables: { mood: 2 },
+          },
+        }),
+      );
+
+      expect(usePreviewStore.getState().watchedVariables).toEqual({ gold: 10 });
+      expect(usePreviewStore.getState().watchedLocalVariables).toEqual({ mood: 2 });
+
+      await activeBridge.handleMessage(
+        new MessageEvent('message', {
+          origin: TEST_PREVIEW_ORIGIN,
+          data: {
+            type: 'PREVIEW_STATE_UPDATE',
+            variables: { gold: 25 },
+          },
+        }),
+      );
+
+      expect(usePreviewStore.getState().watchedVariables).toEqual({ gold: 25 });
+      expect(usePreviewStore.getState().watchedLocalVariables).toEqual({});
+    });
+
     it('TC-RT-02: forwards runtime engine diagnostics into diagnosticsStore when ENGINE_DIAGNOSTIC is received', async () => {
       const activeBridge = createBridge();
 
@@ -593,6 +624,74 @@ describe('PreviewBridge (Phase 3 Two-Way Live Preview Bus)', () => {
       expect(diagState.runtimeDiagnostics).toHaveLength(1);
       expect(diagState.runtimeDiagnostics[0]).toEqual(diagnostic);
       expect(diagState.errorCount).toBe(1);
+    });
+
+    it('WL-05: ignores ENGINE_DIAGNOSTIC with invalid message, category, or severity and still logs valid ones', async () => {
+      const activeBridge = createBridge();
+
+      const invalidDiagnostics = [
+        {
+          id: 'bad-msg',
+          timestamp: 1600000000001,
+          category: 'runtime',
+          severity: 'error',
+          message: 123,
+        },
+        {
+          id: 'bad-cat',
+          timestamp: 1600000000002,
+          category: 'bogus',
+          severity: 'warning',
+          message: 'Bad category',
+        },
+        {
+          id: 'bad-sev',
+          timestamp: 1600000000003,
+          category: 'compiler',
+          severity: 'fatal',
+          message: 'Bad severity',
+        },
+      ];
+
+      for (const diagnostic of invalidDiagnostics) {
+        await activeBridge.handleMessage(
+          new MessageEvent('message', {
+            origin: TEST_PREVIEW_ORIGIN,
+            data: {
+              type: 'ENGINE_DIAGNOSTIC',
+              diagnostic,
+            },
+          }),
+        );
+      }
+
+      expect(useDiagnosticsStore.getState().runtimeDiagnostics).toHaveLength(0);
+      expect(usePreviewStore.getState().consoleLogs).toHaveLength(0);
+
+      const validDiagnostic: EngineDiagnostic = {
+        id: 'valid-diag-1',
+        timestamp: 1600000000004,
+        category: 'asset',
+        severity: 'warning',
+        message: 'Missing sprite variant',
+      };
+
+      await activeBridge.handleMessage(
+        new MessageEvent('message', {
+          origin: TEST_PREVIEW_ORIGIN,
+          data: {
+            type: 'ENGINE_DIAGNOSTIC',
+            diagnostic: validDiagnostic,
+          },
+        }),
+      );
+
+      expect(useDiagnosticsStore.getState().runtimeDiagnostics).toEqual([validDiagnostic]);
+      expect(usePreviewStore.getState().consoleLogs).toHaveLength(1);
+      expect(usePreviewStore.getState().consoleLogs[0]).toMatchObject({
+        level: 'warn',
+        message: 'asset: Missing sprite variant',
+      });
     });
 
     it('cleans up event listeners and timers upon dispose', () => {

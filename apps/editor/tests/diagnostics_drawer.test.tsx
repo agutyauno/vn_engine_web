@@ -2,9 +2,10 @@
 import '@testing-library/jest-dom';
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import type { EngineDiagnostic, Project } from '@vn-engine/shared-types';
 import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
+import { usePreviewStore } from '../src/core/stores/livePreviewStore';
 import type { EditorDiagnostic } from '../src/core/services/reconciliation';
 import { DockDrawer } from '../src/components/studio/DockDrawer';
 import { DockProblemsTable } from '../src/components/studio/DockProblemsTable';
@@ -323,6 +324,43 @@ describe('Milestone 7: Bottom Diagnostics Drawer (Column 2 Bottom)', () => {
       fireEvent.click(injectBtn);
       expect(handleInject).toHaveBeenCalledWith('guildRank', 'S-Rank');
     });
+
+    it('WL-06: displays "Inject Variable" on the inject button without "(IT-EDT-04)"', () => {
+      render(<RuntimeCheatInjector variables={{}} onInjectVariable={vi.fn()} />);
+
+      const injectBtn = screen.getByTestId('btn-inject-cheat');
+      expect(injectBtn).toHaveTextContent('Inject Variable');
+      expect(injectBtn.textContent).not.toContain('(IT-EDT-04)');
+    });
+
+    it('renders global variables before local variables with Scope column, keeping duplicate names as two rows', () => {
+      render(
+        <RuntimeCheatInjector
+          variables={{ gold: 10 }}
+          localVariables={{ gold: 99, mood: 2 }}
+          onInjectVariable={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByText('Watched VM Variables (3)')).toBeInTheDocument();
+      const table = screen.getByTestId('table-cheat-variables');
+      const headers = Array.from(table.querySelectorAll('thead th')).map(th => th.textContent);
+      expect(headers).toContain('Scope');
+
+      const rows = Array.from(table.querySelectorAll<HTMLElement>('tbody tr'));
+      expect(rows).toHaveLength(3);
+      expect(within(rows[0]!).getByText('gold')).toBeInTheDocument();
+      expect(within(rows[0]!).getByText('global')).toBeInTheDocument();
+      expect(within(rows[0]!).getByText('10')).toBeInTheDocument();
+
+      expect(within(rows[1]!).getByText('gold')).toBeInTheDocument();
+      expect(within(rows[1]!).getByText('local')).toBeInTheDocument();
+      expect(within(rows[1]!).getByText('99')).toBeInTheDocument();
+
+      expect(within(rows[2]!).getByText('mood')).toBeInTheDocument();
+      expect(within(rows[2]!).getByText('local')).toBeInTheDocument();
+      expect(within(rows[2]!).getByText('2')).toBeInTheDocument();
+    });
   });
 
   // ========================================================================
@@ -404,6 +442,34 @@ describe('Milestone 7: Bottom Diagnostics Drawer (Column 2 Bottom)', () => {
       await waitFor(() => {
         expect(screen.getByTestId('editor-tab-file-chap2')).toBeInTheDocument();
       });
+    });
+
+    it('WL-04: renders both global and local variables from preview store in Watch table with Scope column', () => {
+      render(
+        <StudioWorkspacePage
+          projectId={sampleProject.id}
+          repository={repo}
+          initialProject={sampleProject}
+        />,
+      );
+
+      fireEvent.click(screen.getByTestId('tab-drawer-cheats'));
+
+      act(() => {
+        usePreviewStore.getState().syncVariables({ gold: 10 }, { mood: 2 });
+      });
+
+      expect(screen.getByText('Watched VM Variables (2)')).toBeInTheDocument();
+      const table = screen.getByTestId('table-cheat-variables');
+      const headers = Array.from(table.querySelectorAll('thead th')).map(th => th.textContent);
+      expect(headers).toContain('Scope');
+
+      const rows = Array.from(table.querySelectorAll<HTMLElement>('tbody tr'));
+      expect(rows).toHaveLength(2);
+      expect(within(rows[0]!).getByText('gold')).toBeInTheDocument();
+      expect(within(rows[0]!).getByText('global')).toBeInTheDocument();
+      expect(within(rows[1]!).getByText('mood')).toBeInTheDocument();
+      expect(within(rows[1]!).getByText('local')).toBeInTheDocument();
     });
   });
 

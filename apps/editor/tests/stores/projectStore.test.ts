@@ -390,6 +390,41 @@ describe('projectStore', () => {
     ).toBe(true);
   });
 
+  it('PS-02: does not mark newly loaded project dirty when an earlier in-flight save fails', async () => {
+    const projectA = { ...createMockProject(), id: 'proj-a' };
+    useProjectStore.getState().initProject(projectA, mockRepo);
+
+    let rejectSave: (reason?: unknown) => void = () => {};
+    mockRepo.updateProject = vi.fn().mockImplementation(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectSave = reject;
+        }),
+    );
+
+    useProjectStore.getState().updateFileContent('file-main', 'unsaved edit in A');
+    expect(useProjectStore.getState().isDirty).toBe(true);
+
+    const savePromise = useProjectStore.getState().saveProject();
+
+    const projectB = { ...createMockProject(), id: 'proj-b' };
+    useProjectStore.getState().setProject(projectB);
+    expect(useProjectStore.getState().isDirty).toBe(false);
+    expect(useProjectStore.getState().dirtyFileIds).toEqual([]);
+
+    rejectSave(new Error('Storage failure for A'));
+    await savePromise;
+
+    const state = useProjectStore.getState();
+    expect(state.project?.id).toBe('proj-b');
+    expect(state.isDirty).toBe(false);
+    expect(state.dirtyFileIds).toEqual([]);
+    expect(state.isSaving).toBe(false);
+
+    const diagState = useDiagnosticsStore.getState();
+    expect(diagState.runtimeDiagnostics.some(d => d.code === 'E_STORAGE_SAVE')).toBe(true);
+  });
+
   it('ensures store state is strictly JSON-serializable without circular or non-serializable objects', () => {
     const project = createMockProject();
     useProjectStore.getState().initProject(project, mockRepo);

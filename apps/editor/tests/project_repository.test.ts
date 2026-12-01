@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import 'fake-indexeddb/auto';
 import type { ProjectRepository, CreateProjectParams } from '../src/core/contracts/repository';
 import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
@@ -543,5 +543,48 @@ describe('TASK-APPLY-SETTINGS TC-07: createProject uses the §4 defaults (AC-02)
     });
 
     expect(project.gameplaySettings).toEqual({ ...SPEC_GAMEPLAY_DEFAULTS, textSpeed: 60 });
+  });
+});
+
+describe('DR-03: concurrent open deduplication (IndexedDBProjectRepository)', () => {
+  let repo: IndexedDBProjectRepository;
+  let dbName: string;
+
+  beforeEach(() => {
+    dbName = `test_dr03_proj_${Date.now()}_${Math.random()}`;
+    repo = new IndexedDBProjectRepository(dbName);
+  });
+
+  afterEach(async () => {
+    await repo.close();
+  });
+
+  it('DR-03: concurrent reads on a fresh repository open IndexedDB only once', async () => {
+    const openSpy = vi.spyOn(indexedDB, 'open');
+    try {
+      const [first, second] = await Promise.all([repo.listProjects(), repo.listProjects()]);
+
+      expect(first).toEqual([]);
+      expect(second).toEqual([]);
+      expect(openSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      openSpy.mockRestore();
+    }
+  });
+
+  it('DR-03: clears the cached open promise on error so a subsequent call retries', async () => {
+    const setupRepo = new IndexedDBProjectRepository(dbName);
+    await setupRepo.listProjects();
+    await setupRepo.close();
+
+    const realOpen = indexedDB.open.bind(indexedDB);
+    const openSpy = vi.spyOn(indexedDB, 'open').mockImplementationOnce(name => realOpen(name, 1));
+    try {
+      await expect(repo.listProjects()).rejects.toThrow();
+      await expect(repo.listProjects()).resolves.toEqual([]);
+      expect(openSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      openSpy.mockRestore();
+    }
   });
 });

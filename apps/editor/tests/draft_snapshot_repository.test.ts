@@ -1,5 +1,5 @@
 // TASK-EMERGENCY-DRAFT-SNAPSHOT Phase 1: repository IndexedDB cho nháp khẩn cấp (AC-12).
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import 'fake-indexeddb/auto';
 import type { ScriptFile } from '@vn-engine/shared-types';
 import type { DraftSnapshot } from '../src/core/contracts/repository';
@@ -93,5 +93,36 @@ describe('IndexedDBDraftSnapshotRepository', () => {
 
     expect(await repository.getSnapshot('proj-a')).toBeNull();
     expect(await repository.getSnapshot('proj-b')).toEqual(draftB);
+  });
+
+  it('DR-03: concurrent reads on a fresh repository open IndexedDB only once', async () => {
+    const openSpy = vi.spyOn(indexedDB, 'open');
+    try {
+      const [a, b] = await Promise.all([
+        repository.getSnapshot('proj-a'),
+        repository.getSnapshot('proj-b'),
+      ]);
+
+      expect(a).toBeNull();
+      expect(b).toBeNull();
+      expect(openSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      openSpy.mockRestore();
+    }
+  });
+
+  it('DR-03: clears the cached open promise on failure so the next call retries', async () => {
+    const openSpy = vi.spyOn(indexedDB, 'open');
+    openSpy.mockImplementationOnce(() => {
+      throw new Error('open failed');
+    });
+
+    try {
+      await expect(repository.getSnapshot('proj-a')).rejects.toThrow('open failed');
+      await expect(repository.getSnapshot('proj-a')).resolves.toBeNull();
+      expect(openSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      openSpy.mockRestore();
+    }
   });
 });

@@ -27,6 +27,7 @@ describe('livePreviewStore', () => {
     expect(state.pendingProgram).toBeNull();
     expect(state.pendingVariableOverrides).toEqual({});
     expect(state.watchedVariables).toEqual({});
+    expect(state.watchedLocalVariables).toEqual({});
   });
 
   it('toggles and sets playback state', () => {
@@ -85,5 +86,14 @@ describe('livePreviewStore', () => {
       playerHealth: 80,
       currentChapter: 'intro',
     });
+    expect(usePreviewStore.getState().watchedLocalVariables).toEqual({});
+
+    usePreviewStore.getState().syncVariables({ playerHealth: 75 }, { mood: 'happy' });
+    expect(usePreviewStore.getState().watchedVariables).toEqual({ playerHealth: 75 });
+    expect(usePreviewStore.getState().watchedLocalVariables).toEqual({ mood: 'happy' });
+
+    usePreviewStore.getState().resetPreviewSession();
+    expect(usePreviewStore.getState().watchedVariables).toEqual({});
+    expect(usePreviewStore.getState().watchedLocalVariables).toEqual({});
   });
 });
