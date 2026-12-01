@@ -31,7 +31,7 @@ import { useCompilerPipeline } from '../../hooks/useCompilerPipeline';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
 import { useDraftSnapshot } from '../../hooks/useDraftSnapshot';
-import { CompilerService } from '../../core/services/compilerService';
+import { CompilerService, type CompileOutput } from '../../core/services/compilerService';
 import {
   PreviewBridge,
   buildPreviewUrl,
@@ -290,21 +290,33 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       setIsPlaying(true);
       previewBridge.probeReady();
 
-      let activeProgram = compilerService.getLatestProgram?.() || [];
-      if (activeProgram.length === 0 && currentProject.files && currentProject.files.length > 0) {
-        try {
-          const compileResult = await compilerService.compile(currentProject.files, {
-            assets: currentProject.assets,
-            forceSync: true,
-          });
-          if (compileResult.success && compileResult.bytecode) {
-            activeProgram = compileResult.bytecode;
-          }
-        } catch (err) {
-          console.error('[openOrFocusPopout] On-demand compilation error:', err);
-        }
+      let compileResult: CompileOutput;
+      try {
+        compileResult = await compilerService.compile(currentProject.files, {
+          assets: currentProject.assets,
+          forceSync: true,
+        });
+      } catch (err) {
+        console.error('[openOrFocusPopout] On-demand compilation error:', err);
+        usePreviewStore.getState().appendConsoleLog('error', 'Fix compile errors before playing');
+        setDrawerTab('problems');
+        return;
       }
 
+      useDiagnosticsStore
+        .getState()
+        .setAllDiagnostics(
+          compileResult.diagnostics,
+          compileResult.reconciliationDiagnostics || [],
+        );
+
+      if (!compileResult.success || !compileResult.bytecode) {
+        usePreviewStore.getState().appendConsoleLog('error', 'Fix compile errors before playing');
+        setDrawerTab('problems');
+        return;
+      }
+
+      const activeProgram = compileResult.bytecode;
       if (activeProgram.length > 0) {
         const isRunFromCursor =
           targetOptions?.line !== undefined || targetOptions?.scene !== undefined;
