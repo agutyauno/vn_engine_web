@@ -6,7 +6,7 @@ Core application services powering compilation, sandboxed runtime communication,
 
 ## Interface
 
-- `CompilerService`: Web Worker and synchronous fallback DSL compilation coordinator with sequence guards and a 2000ms watchdog timer (`compile`, `terminate`, `getLatestRequestId`)
+- `CompilerService`: Web Worker and synchronous fallback DSL compilation coordinator with sequence guards and a watchdog timer (10000ms for the first compile on a newly created worker, 2000ms for subsequent compiles) (`compile`, `terminate`, `getLatestRequestId`)
 - `CompilerWorkerRequest`, `CompilerWorkerResponse`: Message contracts for worker compilation
 - `CompileExecutionOptions`, `CompileOutput`: Public compilation interfaces
 - `PreviewBridge` (asset requests are answered for `getProjectId()` only, `NOT_FOUND` without an open project): Bidirectional `postMessage` bridge between Editor and the pop-out player window (`probeReady`, `hotReload`, `sendVariable`, `handleMessage`, `dispose`, `buildPreviewUrl`, `resolvePreviewUrl`, `isAllowedPreviewOrigin`); records connection, variable injection/queuing, watchdog timeout, and `ENGINE_DIAGNOSTIC` events to `usePreviewStore.consoleLogs`
@@ -28,7 +28,7 @@ Core application services powering compilation, sandboxed runtime communication,
 ## Invariants
 
 - `CompilerService` sequence guard discards responses with `requestId < latestRequestId` to prevent race conditions.
-- `CompilerService` enforces a 2000ms watchdog timer terminating the worker if unresponsive.
+- `CompilerService` enforces a watchdog timer (10000ms for the first compilation sent to a newly created worker, 2000ms for subsequent compilations on the same worker) terminating the worker if unresponsive.
 - `PreviewBridge` accepts a message only when `event.origin` equals the configured `previewOrigin` exactly, and posts every message to that origin. `'*'` matches nothing, and there is no extra allowlist (not the editor's own origin, not `localhost`/`127.0.0.1`). `event.source` is not checked, so `PLAYER_READY` can still reconnect through it when `targetWindow()` is null.
 - `resolvePreviewUrl(import.meta.env.VITE_PREVIEW_URL)` returns `{ url, origin }`: `DEFAULT_PREVIEW_URL` (`http://localhost:3000`) when unset or blank; a value that is not an http(s) URL logs `console.warn` and also falls back to the default.
 - `checkAssetDeletionSafety` flags any asset referenced by background/audio/inspect AST statements as unsafe to delete.

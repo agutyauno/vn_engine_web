@@ -141,10 +141,22 @@ describe('CompilerService (Phase 2)', () => {
       };
 
       const service = new CompilerService(testWorkerFactory);
-      const compilePromise = service.compile(validFiles);
 
+      // Warm up the worker with a normal first compilation
+      const warmupPromise = service.compile(validFiles);
       expect(workers.length).toBe(1);
       const firstWorker = workers[0]!;
+      firstWorker.onmessage?.({
+        data: {
+          requestId: 1,
+          success: true,
+          bytecode: [{ opcode: 'PUSH', args: [1] } as unknown as Instruction],
+          diagnostics: [],
+        },
+      } as MessageEvent);
+      await warmupPromise;
+
+      const compilePromise = service.compile(validFiles);
 
       // Fast forward past 2000ms timeout
       vi.advanceTimersByTime(2100);
@@ -156,6 +168,145 @@ describe('CompilerService (Phase 2)', () => {
       expect(output.diagnostics.length).toBeGreaterThan(0);
       expect(output.diagnostics[0]!.severity).toBe('error');
       expect(output.diagnostics[0]!.message.toLowerCase()).toContain('timeout');
+      expect(output.diagnostics[0]!.message).toContain('2000ms');
+    });
+
+    it('WD-01: uses 10000ms watchdog timeout for first compilation on a newly created worker', async () => {
+      vi.useFakeTimers();
+
+      const workers: MockWorker[] = [];
+      const testWorkerFactory = () => {
+        const w = new MockWorker();
+        workers.push(w);
+        return w as unknown as Worker;
+      };
+
+      const service = new CompilerService(testWorkerFactory);
+      const compilePromise = service.compile(validFiles);
+
+      expect(workers.length).toBe(1);
+      const firstWorker = workers[0]!;
+
+      let resolved = false;
+      void compilePromise.then(() => {
+        resolved = true;
+      });
+
+      vi.advanceTimersByTime(2500);
+      await Promise.resolve();
+      expect(resolved).toBe(false);
+      expect(firstWorker.terminate).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(7600);
+      const output = await compilePromise;
+
+      expect(resolved).toBe(true);
+      expect(firstWorker.terminate).toHaveBeenCalledTimes(1);
+      expect(output.success).toBe(false);
+      expect(output.diagnostics.length).toBeGreaterThan(0);
+      expect(output.diagnostics[0]!.message).toContain('10000ms');
+    });
+
+    it('WD-02: uses 2000ms watchdog timeout on subsequent compilations after worker responds normally', async () => {
+      vi.useFakeTimers();
+
+      const workers: MockWorker[] = [];
+      const testWorkerFactory = () => {
+        const w = new MockWorker();
+        workers.push(w);
+        return w as unknown as Worker;
+      };
+
+      const service = new CompilerService(testWorkerFactory);
+
+      const firstPromise = service.compile(validFiles);
+      expect(workers.length).toBe(1);
+      const firstWorker = workers[0]!;
+      firstWorker.onmessage?.({
+        data: {
+          requestId: 1,
+          success: true,
+          bytecode: [{ opcode: 'PUSH', args: [1] } as unknown as Instruction],
+          diagnostics: [],
+        },
+      } as MessageEvent);
+      const firstOutput = await firstPromise;
+      expect(firstOutput.success).toBe(true);
+
+      const secondPromise = service.compile(validFiles);
+      let secondResolved = false;
+      void secondPromise.then(() => {
+        secondResolved = true;
+      });
+
+      vi.advanceTimersByTime(2000);
+      await Promise.resolve();
+      expect(secondResolved).toBe(true);
+
+      const secondOutput = await secondPromise;
+      expect(workers.length).toBe(1);
+      expect(firstWorker.terminate).toHaveBeenCalledTimes(1);
+      expect(secondOutput.success).toBe(false);
+      expect(secondOutput.diagnostics.length).toBeGreaterThan(0);
+      expect(secondOutput.diagnostics[0]!.message).toContain('2000ms');
+    });
+
+    it('WD-03: spawns a new worker with 10000ms limit after watchdog terminates previous worker', async () => {
+      vi.useFakeTimers();
+
+      const workers: MockWorker[] = [];
+      const testWorkerFactory = vi.fn(() => {
+        const w = new MockWorker();
+        workers.push(w);
+        return w as unknown as Worker;
+      });
+
+      const service = new CompilerService(testWorkerFactory);
+
+      // 1st compile succeeds normally
+      const firstPromise = service.compile(validFiles);
+      expect(testWorkerFactory).toHaveBeenCalledTimes(1);
+      workers[0]!.onmessage?.({
+        data: {
+          requestId: 1,
+          success: true,
+          bytecode: [{ opcode: 'PUSH', args: [1] } as unknown as Instruction],
+          diagnostics: [],
+        },
+      } as MessageEvent);
+      await firstPromise;
+
+      // 2nd compile hangs and triggers 2000ms watchdog termination
+      const secondPromise = service.compile(validFiles);
+      vi.advanceTimersByTime(2000);
+      const secondOutput = await secondPromise;
+      expect(secondOutput.success).toBe(false);
+      expect(workers[0]!.terminate).toHaveBeenCalledTimes(1);
+
+      // 3rd compile creates a fresh worker and gets 10000ms cold-start limit again
+      const thirdPromise = service.compile(validFiles);
+      expect(testWorkerFactory).toHaveBeenCalledTimes(2);
+      expect(workers.length).toBe(2);
+      const secondWorker = workers[1]!;
+
+      let thirdResolved = false;
+      void thirdPromise.then(() => {
+        thirdResolved = true;
+      });
+
+      vi.advanceTimersByTime(2500);
+      await Promise.resolve();
+      expect(thirdResolved).toBe(false);
+      expect(secondWorker.terminate).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(7600);
+      const thirdOutput = await thirdPromise;
+
+      expect(thirdResolved).toBe(true);
+      expect(secondWorker.terminate).toHaveBeenCalledTimes(1);
+      expect(thirdOutput.success).toBe(false);
+      expect(thirdOutput.diagnostics.length).toBeGreaterThan(0);
+      expect(thirdOutput.diagnostics[0]!.message).toContain('10000ms');
     });
 
     it('recovers when worker triggers onerror event', async () => {
