@@ -66,6 +66,8 @@ Houses the runtime player orchestration kernel (`VNRuntimeKernel`), typewriter p
 - New Game reset & entryScene: `startNewGame()` always restarts from the beginning (or `entryScene` if configured), resets runtime variables by instantiating a fresh VM, clears dialogue state and backlog (`backlog = []`, `activeChoices = null`), while preserving read text history (`seenDialogues`). If `entryScene` does not exist in the program, it falls back to the beginning without throwing.
 - Explicit target priority: Explicit jump targets (`scene` or `line`) passed to `loadProgram()` take precedence over `entryScene`. When `loadProgram()` starts gameplay from `STANDBY` or `TITLE` (via `startGameplay`) without an explicit target, `entryScene` is applied if present.
 - Jump catch-up sync from STANDBY/TITLE: When `loadProgram()` jumps to an explicit `line` or `scene` while the kernel is in `STANDBY` or `TITLE` (with `startGameplay`), it sends the VM's catch-up state (background, sprites, audio, dialogue) via `applyCatchUpSync()` after stopping title music and before running forward.
+- Title variable overrides: `setVariable()` called while `mode === 'TITLE'` queues overrides in order (last value per name wins), `getVariables()` overlays them onto VM variables, and `startNewGame()` applies them after `executePreamble()` (jumping to the first `SCENE` if the pointer precedes it) before the first line runs, whereas `loadSlotData()`, `resolveDesync()`, and `loadProgram(..., { restart: true })` discard the queue without applying it.
+- Reload generation guard: A monotonic generation counter increments on `prepareNewGame()` and `loadProgram()`, and `runForward()` returns immediately without touching state after any `await` if the generation has changed.
 
 ## Side Effects
 

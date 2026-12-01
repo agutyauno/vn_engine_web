@@ -56,6 +56,11 @@ export class VNRuntimeKernel {
   private pendingRestoreSnapshot: string | null = null;
   private pendingDesyncSlot: SaveSlotData | null = null;
   private isAdvancing = false;
+  private executionGeneration = 0;
+  private pendingTitleOverrides: Map<
+    string,
+    { value: string | number | boolean; scope?: 'global' | 'local' }
+  > = new Map();
   private runtimeErrorCounter = 0;
   /**
    * Hẹn giờ đến hạn khi modal đang mở. Khi modal đóng: Auto chờ thêm một nhịp `autoDelayMs`
@@ -437,6 +442,7 @@ export class VNRuntimeKernel {
 
   /** Khởi tạo VM mới từ `this.program`, xoá backlog/dialogue và nhảy `entryScene` nếu có. */
   private prepareNewGame(): void {
+    this.executionGeneration++;
     this.vm = new VisualNovelVM(this.program);
     this.state.backlog = [];
     this.state.activeChoices = null;
@@ -463,6 +469,26 @@ export class VNRuntimeKernel {
 
   public async startNewGame(): Promise<void> {
     this.prepareNewGame();
+    if (this.pendingTitleOverrides.size > 0) {
+      try {
+        this.vm.executePreamble();
+        const firstSceneIndex = this.program.findIndex(instr => instr.type === 'SCENE');
+        if (firstSceneIndex !== -1 && this.vm.getState().instructionPointer < firstSceneIndex) {
+          const firstScene = this.program[firstSceneIndex];
+          if (firstScene && firstScene.type === 'SCENE') {
+            this.vm.jumpToScene(firstScene.name);
+          }
+        }
+        for (const [name, entry] of this.pendingTitleOverrides) {
+          this.vm.setVariable(name, entry.value, entry.scope);
+        }
+      } catch (error) {
+        this.pendingTitleOverrides.clear();
+        this.enterRuntimeError(error);
+        return;
+      }
+      this.pendingTitleOverrides.clear();
+    }
     await this.beginGameplay();
   }
 
@@ -657,6 +683,7 @@ export class VNRuntimeKernel {
   }
 
   private async runForward(): Promise<void> {
+    const generation = this.executionGeneration;
     let runResult;
     try {
       runResult = this.vm.runUntilInteractive();
@@ -668,6 +695,9 @@ export class VNRuntimeKernel {
     for (const sideEffect of runResult.sideEffects) {
       if (this.adapters.renderer?.applySideEffect) {
         await this.adapters.renderer.applySideEffect(sideEffect);
+        if (this.executionGeneration !== generation) {
+          return;
+        }
       }
       if (this.adapters.audio?.applySideEffect) {
         this.adapters.audio.applySideEffect(sideEffect);
@@ -1271,6 +1301,7 @@ export class VNRuntimeKernel {
   }
 
   private async loadSlotData(slot: SaveSlotData): Promise<void> {
+    this.pendingTitleOverrides.clear();
     const previousStateJson = this.vm.serialize();
     this.pendingRestoreSnapshot = previousStateJson;
     this.pendingDesyncSlot = slot;
@@ -1329,6 +1360,7 @@ export class VNRuntimeKernel {
   }
 
   public resolveDesync(choice: 'continue' | 'restart' | 'cancel'): void {
+    this.pendingTitleOverrides.clear();
     if (choice === 'cancel') {
       if (this.pendingRestoreSnapshot) {
         this.vm.restore(this.pendingRestoreSnapshot);
@@ -1420,17 +1452,28 @@ export class VNRuntimeKernel {
   }
 
   public getVariables(): Record<string, unknown> {
-    return { ...this.vm.getState().variables };
+    const vars: Record<string, unknown> = { ...this.vm.getState().variables };
+    for (const [name, entry] of this.pendingTitleOverrides) {
+      vars[name] = entry.value;
+    }
+    return vars;
   }
 
   public setVariable(name: string, value: unknown, scope?: 'global' | 'local'): void {
     if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+      if (this.state.mode === 'TITLE') {
+        this.pendingTitleOverrides.delete(name);
+        this.pendingTitleOverrides.set(name, { value, scope });
+        this.emit();
+        return;
+      }
       this.vm.setVariable(name, value, scope);
       this.emit();
     }
   }
 
   public async loadProgram(program: Instruction[], options?: LoadProgramOptions): Promise<void> {
+    this.executionGeneration++;
     this.clearRuntimeError();
     this.program = program;
     this.clearTimers();
@@ -1439,6 +1482,7 @@ export class VNRuntimeKernel {
     this.state.activeInput = null;
 
     if (options?.restart && (this.state.mode === 'GAMEPLAY' || this.state.mode === 'TITLE')) {
+      this.pendingTitleOverrides.clear();
       this.resetStateForRestart();
       if (options.startAtTitle) {
         this.vm = new VisualNovelVM(program);
