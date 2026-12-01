@@ -213,8 +213,10 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
         isDirty: remainingDirtyIds.length > 0 || latestProject !== currentProject,
       });
     } catch (error) {
-      // Retain dirtyFileIds and keep isDirty on error
-      set({ isDirty: true });
+      // Only retain dirty state if no newer project was loaded while the save was in flight.
+      if (projectLoadGeneration === generationAtSave) {
+        set({ isDirty: true });
+      }
 
       const errorMessage = error instanceof Error ? error.message : 'Failed to save project';
       useDiagnosticsStore.getState().addRuntimeDiagnostic({

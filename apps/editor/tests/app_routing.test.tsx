@@ -4,6 +4,7 @@ import '@testing-library/jest-dom/vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import 'fake-indexeddb/auto';
 import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
+import { PreviewBridge } from '../src/core/services/previewBridge';
 import { App, parseHashRoute } from '../src/App';
 
 describe('App Routing & Navigation (TDD)', () => {
@@ -176,6 +177,45 @@ describe('App Routing & Navigation (TDD)', () => {
       await waitFor(() => {
         expect(screen.getByTestId('btn-new-project')).toBeInTheDocument();
       });
+    });
+
+    it('PS-01: remounts StudioWorkspacePage when hash changes directly from one project to another', async () => {
+      const proj1 = await repo.createProject({
+        title: 'Project Alpha',
+        displaySettings: {
+          width: 1920,
+          height: 1080,
+          orientation: 'landscape',
+          lockAspectRatio: true,
+        },
+      });
+      const proj2 = await repo.createProject({
+        title: 'Project Beta',
+        displaySettings: {
+          width: 1920,
+          height: 1080,
+          orientation: 'landscape',
+          lockAspectRatio: true,
+        },
+      });
+
+      const disposeSpy = vi.spyOn(PreviewBridge.prototype, 'dispose');
+
+      window.location.hash = `#/editor/${proj1.id}`;
+      render(<App repository={repo} />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('header-project-title')).toHaveTextContent('Project Alpha');
+      });
+      expect(disposeSpy).not.toHaveBeenCalled();
+
+      window.location.hash = `#/editor/${proj2.id}`;
+      fireEvent(window, new HashChangeEvent('hashchange'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('header-project-title')).toHaveTextContent('Project Beta');
+      });
+      expect(disposeSpy).toHaveBeenCalledTimes(1);
     });
   });
 });

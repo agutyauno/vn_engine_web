@@ -74,6 +74,7 @@ export const App: React.FC<AppProps> = ({ repository: customRepo, initialRoute }
     <div className="w-full h-full min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
       {currentRoute.view === 'studio' && currentRoute.projectId ? (
         <StudioWorkspacePage
+          key={currentRoute.projectId}
           projectId={currentRoute.projectId}
           repository={repo}
           draftSnapshotRepository={draftRepo}
