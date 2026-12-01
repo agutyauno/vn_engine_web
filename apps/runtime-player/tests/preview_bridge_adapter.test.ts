@@ -342,6 +342,45 @@ describe('PreviewBridgeAdapter', () => {
       );
     });
 
+    it('WL-01: sends variables and localVariables after 60ms throttle and keeps only latest values across rapid calls', () => {
+      const adapter = new PreviewBridgeAdapter({
+        targetWindow: () => mockTargetWindow,
+        editorOrigin: 'http://localhost:3000',
+      });
+
+      adapter.init();
+      postedMessages = [];
+
+      adapter.sendStateUpdate({ gold: 1 }, { mood: 2 });
+      vi.advanceTimersByTime(60);
+
+      const firstBatch = postedMessages.filter(
+        m => (m.message as { type: string }).type === 'PREVIEW_STATE_UPDATE',
+      );
+      expect(firstBatch).toHaveLength(1);
+      expect(firstBatch[0]?.message).toEqual({
+        type: 'PREVIEW_STATE_UPDATE',
+        variables: { gold: 1 },
+        localVariables: { mood: 2 },
+      });
+
+      postedMessages = [];
+      adapter.sendStateUpdate({ gold: 10 }, { mood: 20, staleLocal: 1 });
+      vi.advanceTimersByTime(30);
+      adapter.sendStateUpdate({ gold: 42 }, { mood: 99 });
+      vi.advanceTimersByTime(30);
+
+      const secondBatch = postedMessages.filter(
+        m => (m.message as { type: string }).type === 'PREVIEW_STATE_UPDATE',
+      );
+      expect(secondBatch).toHaveLength(1);
+      expect(secondBatch[0]?.message).toEqual({
+        type: 'PREVIEW_STATE_UPDATE',
+        variables: { gold: 42 },
+        localVariables: { mood: 99 },
+      });
+    });
+
     it('should forward ENGINE_DIAGNOSTIC messages to editor', () => {
       const adapter = new PreviewBridgeAdapter({
         targetWindow: () => mockTargetWindow,

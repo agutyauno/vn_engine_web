@@ -78,6 +78,7 @@ export class PreviewBridgeAdapter {
   private queuedVariables: Array<{ name: string; value: unknown }> = [];
   private throttleTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingVariables: Record<string, unknown> | null = null;
+  private pendingLocalVariables: Record<string, unknown> | undefined = undefined;
   private messageListener: ((event: MessageEvent) => void) | null = null;
   private pendingBlobRequests = new Map<
     string,
@@ -241,22 +242,36 @@ export class PreviewBridgeAdapter {
     }
   }
 
-  public sendStateUpdate(variables: Record<string, unknown>): void {
+  public sendStateUpdate(
+    variables: Record<string, unknown>,
+    localVariables?: Record<string, unknown>,
+  ): void {
     this.pendingVariables = {
       ...this.pendingVariables,
       ...variables,
     };
+    this.pendingLocalVariables = localVariables !== undefined ? { ...localVariables } : undefined;
 
     if (!this.throttleTimer) {
       this.throttleTimer = setTimeout(() => {
         const vars = this.pendingVariables;
+        const localVars = this.pendingLocalVariables;
         this.pendingVariables = null;
+        this.pendingLocalVariables = undefined;
         this.throttleTimer = null;
         if (vars) {
-          this.postToEditor({
+          const message: {
+            type: 'PREVIEW_STATE_UPDATE';
+            variables: Record<string, unknown>;
+            localVariables?: Record<string, unknown>;
+          } = {
             type: 'PREVIEW_STATE_UPDATE',
             variables: vars,
-          });
+          };
+          if (localVars !== undefined) {
+            message.localVariables = localVars;
+          }
+          this.postToEditor(message);
         }
       }, 60);
     }
@@ -305,6 +320,7 @@ export class PreviewBridgeAdapter {
       this.throttleTimer = null;
     }
     this.pendingVariables = null;
+    this.pendingLocalVariables = undefined;
 
     for (const entry of this.pendingBlobRequests.values()) {
       clearTimeout(entry.timer);

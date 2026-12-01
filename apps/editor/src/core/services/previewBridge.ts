@@ -1,4 +1,8 @@
-import type { EngineDiagnostic } from '@vn-engine/shared-types';
+import type {
+  DiagnosticCategory,
+  DiagnosticSeverity,
+  EngineDiagnostic,
+} from '@vn-engine/shared-types';
 import type { ConsoleLogLevel, HotReloadPayload } from '../stores/livePreviewStore';
 import { usePreviewStore } from '../stores/livePreviewStore';
 import { useDiagnosticsStore } from '../stores/diagnosticsStore';
@@ -30,6 +34,7 @@ export type InboundPreviewMessage =
       type: 'PREVIEW_STATE_UPDATE';
       variables?: Record<string, unknown>;
       vars?: Record<string, unknown>;
+      localVariables?: Record<string, unknown>;
     }
   | { type: 'ENGINE_DIAGNOSTIC'; diagnostic: EngineDiagnostic }
   | { type: 'GET_ASSET_BLOB'; assetId: string; requestId?: string }
@@ -101,6 +106,37 @@ export function buildPreviewUrl(
     params.set('projectId', projectId);
   }
   return `${cleanBase}/?${params.toString()}`;
+}
+
+const VALID_DIAGNOSTIC_CATEGORIES: ReadonlySet<string> = new Set<DiagnosticCategory>([
+  'compiler',
+  'asset',
+  'character',
+  'runtime',
+  'storage',
+]);
+
+const VALID_DIAGNOSTIC_SEVERITIES: ReadonlySet<string> = new Set<DiagnosticSeverity>([
+  'error',
+  'warning',
+  'info',
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isValidEngineDiagnostic(value: unknown): value is EngineDiagnostic {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    typeof value.message === 'string' &&
+    typeof value.category === 'string' &&
+    VALID_DIAGNOSTIC_CATEGORIES.has(value.category) &&
+    typeof value.severity === 'string' &&
+    VALID_DIAGNOSTIC_SEVERITIES.has(value.severity)
+  );
 }
 
 function mapDiagnosticSeverityToLogLevel(severity: unknown): ConsoleLogLevel {
@@ -344,19 +380,24 @@ export class PreviewBridge {
       }
 
       case 'PREVIEW_STATE_UPDATE': {
-        const vars = (data.variables ?? data.vars) as Record<string, unknown> | undefined;
-        if (vars && typeof vars === 'object') {
-          usePreviewStore.getState().syncVariables(vars);
+        const rawVars: unknown = data.variables ?? data.vars;
+        if (isRecord(rawVars)) {
+          const rawLocals: unknown = data.localVariables;
+          usePreviewStore
+            .getState()
+            .syncVariables(rawVars, isRecord(rawLocals) ? rawLocals : undefined);
         }
         break;
       }
 
       case 'ENGINE_DIAGNOSTIC': {
-        if (data.diagnostic && typeof data.diagnostic === 'object') {
-          const diag = data.diagnostic as EngineDiagnostic;
-          useDiagnosticsStore.getState().addRuntimeDiagnostic(diag);
-          const level = mapDiagnosticSeverityToLogLevel(diag.severity);
-          usePreviewStore.getState().appendConsoleLog(level, `${diag.category}: ${diag.message}`);
+        const rawDiag: unknown = data.diagnostic;
+        if (isValidEngineDiagnostic(rawDiag)) {
+          useDiagnosticsStore.getState().addRuntimeDiagnostic(rawDiag);
+          const level = mapDiagnosticSeverityToLogLevel(rawDiag.severity);
+          usePreviewStore
+            .getState()
+            .appendConsoleLog(level, `${rawDiag.category}: ${rawDiag.message}`);
         }
         break;
       }

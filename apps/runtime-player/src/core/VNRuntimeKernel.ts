@@ -1459,6 +1459,10 @@ export class VNRuntimeKernel {
     return vars;
   }
 
+  public getLocalVariables(): Record<string, unknown> {
+    return { ...this.vm.getState().localVariables };
+  }
+
   public setVariable(name: string, value: unknown, scope?: 'global' | 'local'): void {
     if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
       if (this.state.mode === 'TITLE') {

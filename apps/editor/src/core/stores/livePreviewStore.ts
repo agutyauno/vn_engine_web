@@ -46,6 +46,7 @@ export interface LivePreviewStoreState {
   pendingProgram: HotReloadPayload | null;
   pendingVariableOverrides: Record<string, unknown>;
   watchedVariables: Record<string, unknown>;
+  watchedLocalVariables: Record<string, unknown>;
   consoleLogs: ConsoleLogEntry[];
 
   setIsPlaying: (isPlaying: boolean) => void;
@@ -55,7 +56,7 @@ export interface LivePreviewStoreState {
   clearPendingProgram: () => void;
   setVariableOverride: (name: string, value: unknown) => void;
   clearVariableOverrides: () => void;
-  syncVariables: (vars: Record<string, unknown>) => void;
+  syncVariables: (vars: Record<string, unknown>, localVars?: Record<string, unknown>) => void;
   /** Thêm một dòng log (id, timestamp tự sinh); giữ tối đa MAX_CONSOLE_LOGS dòng mới nhất. */
   appendConsoleLog: (level: ConsoleLogLevel, message: string) => void;
   clearConsoleLogs: () => void;
@@ -82,6 +83,7 @@ export const initialPreviewState: Omit<
   pendingProgram: null,
   pendingVariableOverrides: {},
   watchedVariables: {},
+  watchedLocalVariables: {},
   consoleLogs: [],
 };
 
@@ -108,7 +110,11 @@ export const usePreviewStore = create<LivePreviewStoreState>(set => ({
 
   clearVariableOverrides: () => set({ pendingVariableOverrides: {} }),
 
-  syncVariables: vars => set({ watchedVariables: vars }),
+  syncVariables: (vars, localVars) =>
+    set({
+      watchedVariables: vars,
+      watchedLocalVariables: localVars ?? {},
+    }),
 
   appendConsoleLog: (level, message) =>
     set(state => {
@@ -133,6 +139,7 @@ export const usePreviewStore = create<LivePreviewStoreState>(set => ({
       ...initialPreviewState,
       pendingVariableOverrides: {},
       watchedVariables: {},
+      watchedLocalVariables: {},
       consoleLogs: [],
     }),
 }));

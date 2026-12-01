@@ -64,7 +64,14 @@ interface StudioWatchPanelProps {
 
 const StudioWatchPanel: React.FC<StudioWatchPanelProps> = ({ onInjectVariable }) => {
   const watchedVariables = usePreviewStore(s => s.watchedVariables);
-  return <RuntimeCheatInjector variables={watchedVariables} onInjectVariable={onInjectVariable} />;
+  const watchedLocalVariables = usePreviewStore(s => s.watchedLocalVariables);
+  return (
+    <RuntimeCheatInjector
+      variables={watchedVariables}
+      localVariables={watchedLocalVariables}
+      onInjectVariable={onInjectVariable}
+    />
+  );
 };
 
 const StudioConsolePanel: React.FC = () => {

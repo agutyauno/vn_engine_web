@@ -3,11 +3,21 @@ import { SlidersIcon, ZapIcon } from '../common/Icons';
 
 export interface RuntimeCheatInjectorProps {
   variables: Record<string, unknown>;
+  localVariables?: Record<string, unknown>;
   onInjectVariable: (key: string, value: unknown) => void;
+}
+
+type VariableScope = 'global' | 'local';
+
+interface WatchedVariableRow {
+  scope: VariableScope;
+  key: string;
+  value: unknown;
 }
 
 export const RuntimeCheatInjector: React.FC<RuntimeCheatInjectorProps> = ({
   variables,
+  localVariables,
   onInjectVariable,
 }) => {
   const [varName, setVarName] = useState('');
@@ -33,7 +43,18 @@ export const RuntimeCheatInjector: React.FC<RuntimeCheatInjectorProps> = ({
     setVarValue('');
   };
 
-  const varEntries = Object.entries(variables || {});
+  const rows: WatchedVariableRow[] = [
+    ...Object.entries(variables || {}).map(([key, value]) => ({
+      scope: 'global' as const,
+      key,
+      value,
+    })),
+    ...Object.entries(localVariables || {}).map(([key, value]) => ({
+      scope: 'local' as const,
+      key,
+      value,
+    })),
+  ];
 
   return (
     <div
@@ -44,11 +65,11 @@ export const RuntimeCheatInjector: React.FC<RuntimeCheatInjectorProps> = ({
       <div className="flex-1 overflow-auto p-3">
         <div className="flex items-center justify-between mb-2">
           <span className="font-mono text-[10px] uppercase font-semibold text-neutral-400">
-            Watched VM Variables ({varEntries.length})
+            Watched VM Variables ({rows.length})
           </span>
         </div>
 
-        {varEntries.length === 0 ? (
+        {rows.length === 0 ? (
           <div className="flex h-24 items-center justify-center text-neutral-600 font-mono text-xs">
             No active VM variables initialized.
           </div>
@@ -57,25 +78,27 @@ export const RuntimeCheatInjector: React.FC<RuntimeCheatInjectorProps> = ({
             <thead>
               <tr className="border-b border-neutral-800 font-mono text-[10px] text-neutral-500 uppercase">
                 <th className="py-1 px-2">Variable</th>
+                <th className="py-1 px-2">Scope</th>
                 <th className="py-1 px-2">Type</th>
                 <th className="py-1 px-2">Current Value</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-900 font-mono">
-              {varEntries.map(([key, val]) => (
+              {rows.map(row => (
                 <tr
-                  key={key}
+                  key={`${row.scope}:${row.key}`}
                   className="hover:bg-neutral-900/50 cursor-pointer"
                   onClick={() => {
-                    setVarName(key);
-                    setVarValue(String(val));
+                    setVarName(row.key);
+                    setVarValue(String(row.value));
                   }}
                   title="Click to copy to inject form"
                 >
-                  <td className="py-1 px-2 font-semibold text-sky-400">{key}</td>
-                  <td className="py-1 px-2 text-neutral-500 text-[10px]">{typeof val}</td>
+                  <td className="py-1 px-2 font-semibold text-sky-400">{row.key}</td>
+                  <td className="py-1 px-2 text-neutral-400 text-[10px]">{row.scope}</td>
+                  <td className="py-1 px-2 text-neutral-500 text-[10px]">{typeof row.value}</td>
                   <td className="py-1 px-2 text-neutral-200">
-                    {typeof val === 'object' ? JSON.stringify(val) : String(val)}
+                    {typeof row.value === 'object' ? JSON.stringify(row.value) : String(row.value)}
                   </td>
                 </tr>
               ))}
@@ -125,7 +148,7 @@ export const RuntimeCheatInjector: React.FC<RuntimeCheatInjectorProps> = ({
             className="mt-1 flex items-center justify-center gap-1.5 rounded bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50 disabled:cursor-not-allowed transition"
           >
             <ZapIcon size={12} />
-            <span>Inject Variable (IT-EDT-04)</span>
+            <span>Inject Variable</span>
           </button>
         </form>
       </div>
