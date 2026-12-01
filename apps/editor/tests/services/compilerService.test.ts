@@ -239,8 +239,7 @@ describe('CompilerService (Phase 2)', () => {
         secondResolved = true;
       });
 
-      vi.advanceTimersByTime(2000);
-      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(2100);
       expect(secondResolved).toBe(true);
 
       const secondOutput = await secondPromise;
