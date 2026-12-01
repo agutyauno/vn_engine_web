@@ -5,6 +5,8 @@
 import type {
   Instruction,
   VMState,
+  CallFrame,
+  CallStackAnchor,
   StepResult,
   VMSnapshot,
   RollbackResult,
@@ -1104,6 +1106,119 @@ export class VisualNovelVM {
   }
 
   /**
+   * Tìm phạm vi chỉ số [start, end] của một scene trong program:
+   * start là chỉ số lệnh SCENE, end là chỉ số lệnh SCENE kế tiếp (hoặc program.length).
+   */
+  private getSceneBounds(sceneName: string): { start: number; end: number } | null {
+    const start = this.program.findIndex(i => i.type === 'SCENE' && i.name === sceneName);
+    if (start === -1) {
+      return null;
+    }
+    const nextSceneIdx = this.program.findIndex(
+      (instr, idx) => idx > start && instr.type === 'SCENE',
+    );
+    const end = nextSceneIdx !== -1 ? nextSceneIdx : this.program.length;
+    return { start, end };
+  }
+
+  /**
+   * Tạo anchor cho một CallFrame để phục vụ tái neo địa chỉ quay về khi restore lệch kịch bản.
+   * Trả về null khi scene của frame không tồn tại hoặc ip nhỏ hơn vị trí SCENE.
+   */
+  private buildCallStackAnchor(frame: CallFrame): CallStackAnchor | null {
+    const bounds = this.getSceneBounds(frame.scene);
+    if (!bounds || frame.ip < bounds.start) {
+      return null;
+    }
+
+    const offset = frame.ip - bounds.start;
+    const callSiteIdx = frame.ip - 1;
+    const callInstr =
+      callSiteIdx >= bounds.start && callSiteIdx < bounds.end
+        ? this.program[callSiteIdx]
+        : undefined;
+
+    if (callInstr && (callInstr.type === 'CALL' || callInstr.type === 'CHOICE')) {
+      let callSiteIndex = 0;
+      for (let i = bounds.start; i < callSiteIdx; i++) {
+        if (this.program[i]?.type === callInstr.type) {
+          callSiteIndex++;
+        }
+      }
+      return {
+        callSiteType: callInstr.type,
+        callSiteIndex,
+        offset,
+      };
+    }
+
+    // Scene tồn tại và tính được offset nhưng không xác định được lệnh gọi tại frame.ip - 1:
+    // dùng callSiteIndex = -1 để restore() fallback trực tiếp sang offset.
+    return {
+      callSiteType: 'CALL',
+      callSiteIndex: -1,
+      offset,
+    };
+  }
+
+  /**
+   * Tìm chỉ số lệnh thứ targetCallSiteIndex có loại callSiteType trong phạm vi [bounds.start, bounds.end).
+   */
+  private findCallSiteInScene(
+    bounds: { start: number; end: number },
+    callSiteType: 'CALL' | 'CHOICE',
+    targetCallSiteIndex: number,
+  ): number {
+    let count = 0;
+    for (let i = bounds.start; i < bounds.end; i++) {
+      if (this.program[i]?.type === callSiteType) {
+        if (count === targetCallSiteIndex) {
+          return i;
+        }
+        count++;
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * Tái neo ip của từng frame trong callStack dựa trên callStackAnchors khi restore lệch kịch bản.
+   */
+  private reanchorCallStack(anchors: Array<CallStackAnchor | null>): void {
+    for (let i = 0; i < this.state.callStack.length; i++) {
+      const frame = this.state.callStack[i];
+      const anchor = anchors[i];
+      if (!frame || !anchor || typeof anchor !== 'object') {
+        continue;
+      }
+      if (
+        (anchor.callSiteType !== 'CALL' && anchor.callSiteType !== 'CHOICE') ||
+        !Number.isInteger(anchor.callSiteIndex) ||
+        !Number.isInteger(anchor.offset)
+      ) {
+        continue;
+      }
+
+      const sceneBounds = this.getSceneBounds(frame.scene);
+      if (!sceneBounds) {
+        continue;
+      }
+
+      const matchedCallSiteIdx =
+        anchor.callSiteIndex >= 0
+          ? this.findCallSiteInScene(sceneBounds, anchor.callSiteType, anchor.callSiteIndex)
+          : -1;
+
+      if (matchedCallSiteIdx !== -1) {
+        frame.ip = matchedCallSiteIdx + 1;
+      } else if (anchor.offset >= 0) {
+        const expectedIP = sceneBounds.start + anchor.offset;
+        frame.ip = Math.min(Math.max(expectedIP, sceneBounds.start), sceneBounds.end);
+      }
+    }
+  }
+
+  /**
    * Serialize trạng thái máy ảo thành chuỗi JSON thuần túy theo cấu trúc SaveFileData (Save Game - TAD 4.4)
    */
   public serialize(
@@ -1112,13 +1227,12 @@ export class VisualNovelVM {
     const meta = typeof options === 'string' ? { dslVersion: options } : (options ?? {});
 
     let sceneOffset = 0;
-    const sceneIdx = this.program.findIndex(
-      i => i.type === 'SCENE' && i.name === this.state.currentScene,
-    );
-    if (sceneIdx !== -1 && this.state.instructionPointer >= sceneIdx) {
-      sceneOffset = this.state.instructionPointer - sceneIdx;
+    const currentSceneBounds = this.getSceneBounds(this.state.currentScene);
+    if (currentSceneBounds && this.state.instructionPointer >= currentSceneBounds.start) {
+      sceneOffset = this.state.instructionPointer - currentSceneBounds.start;
     }
 
+    const callStackAnchors = this.state.callStack.map(frame => this.buildCallStackAnchor(frame));
     const scriptHash = meta.scriptHash ?? this.getScriptHash();
 
     const saveData: SaveFileData = {
@@ -1126,6 +1240,7 @@ export class VisualNovelVM {
       projectId: meta.projectId,
       scriptHash,
       sceneOffset,
+      callStackAnchors,
       dslVersion: meta.dslVersion ?? '1.0.0',
       timestamp: Date.now(),
       state: this.state,
@@ -1187,25 +1302,24 @@ export class VisualNovelVM {
         saveData.sceneOffset !== undefined &&
         saveData.state.currentScene
       ) {
-        const sceneIdx = this.program.findIndex(
-          i => i.type === 'SCENE' && i.name === saveData.state.currentScene,
-        );
-        if (sceneIdx !== -1) {
-          const expectedIP = sceneIdx + saveData.sceneOffset;
-          const nextSceneIdx = this.program.findIndex(
-            (instr, idx) => idx > sceneIdx && instr.type === 'SCENE',
-          );
-          const maxIP = nextSceneIdx !== -1 ? nextSceneIdx : this.program.length;
-          const newIp = Math.min(Math.max(expectedIP, sceneIdx), maxIP);
+        const sceneBounds = this.getSceneBounds(saveData.state.currentScene);
+        if (sceneBounds) {
+          const expectedIP = sceneBounds.start + saveData.sceneOffset;
+          const newIp = Math.min(Math.max(expectedIP, sceneBounds.start), sceneBounds.end);
           const delta = newIp - saveData.state.instructionPointer;
           this.state.instructionPointer = newIp;
           if (typeof saveData.state.activeExecutingPc === 'number') {
             this.state.activeExecutingPc = Math.min(
-              Math.max(saveData.state.activeExecutingPc + delta, sceneIdx),
-              maxIP,
+              Math.max(saveData.state.activeExecutingPc + delta, sceneBounds.start),
+              sceneBounds.end,
             );
           }
         }
+      }
+
+      // Tái neo từng khung callStack theo callStackAnchors (khớp lệnh gọi trong scene hoặc fallback theo offset)
+      if (this.program.length > 0 && Array.isArray(saveData.callStackAnchors)) {
+        this.reanchorCallStack(saveData.callStackAnchors);
       }
 
       this.dialogueCounter = saveData.dialogueCounter ?? 0;

@@ -61,11 +61,19 @@ export interface RollbackResult {
 
 export const CURRENT_SAVE_VERSION = 2;
 
+/** Neo vị trí lệnh gọi (CALL hoặc CHOICE action: 'call') trong scene để tái neo callStack khi restore lệch kịch bản */
+export interface CallStackAnchor {
+  callSiteType: 'CALL' | 'CHOICE';
+  callSiteIndex: number;
+  offset: number;
+}
+
 export interface SaveFileData {
   version: number;
   projectId?: string;
   scriptHash?: string;
   sceneOffset?: number;
+  callStackAnchors?: Array<CallStackAnchor | null>;
   backlog?: Array<{ speaker?: string | null; text: string }>;
   dslVersion?: string;
   timestamp: number;
