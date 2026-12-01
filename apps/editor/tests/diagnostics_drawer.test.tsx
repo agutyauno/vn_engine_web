@@ -347,7 +347,7 @@ describe('Milestone 7: Bottom Diagnostics Drawer (Column 2 Bottom)', () => {
       const headers = Array.from(table.querySelectorAll('thead th')).map(th => th.textContent);
       expect(headers).toContain('Scope');
 
-      const rows = Array.from(table.querySelectorAll('tbody tr'));
+      const rows = Array.from(table.querySelectorAll<HTMLElement>('tbody tr'));
       expect(rows).toHaveLength(3);
       expect(within(rows[0]!).getByText('gold')).toBeInTheDocument();
       expect(within(rows[0]!).getByText('global')).toBeInTheDocument();
@@ -464,7 +464,7 @@ describe('Milestone 7: Bottom Diagnostics Drawer (Column 2 Bottom)', () => {
       const headers = Array.from(table.querySelectorAll('thead th')).map(th => th.textContent);
       expect(headers).toContain('Scope');
 
-      const rows = Array.from(table.querySelectorAll('tbody tr'));
+      const rows = Array.from(table.querySelectorAll<HTMLElement>('tbody tr'));
       expect(rows).toHaveLength(2);
       expect(within(rows[0]!).getByText('gold')).toBeInTheDocument();
       expect(within(rows[0]!).getByText('global')).toBeInTheDocument();
