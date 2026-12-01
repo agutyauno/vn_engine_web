@@ -7,7 +7,7 @@ Project Hub subsystem for TaleForge Studio. Serves as the landing view for manag
 ## Interface
 
 - `ProjectHubView`: Root dashboard view component for listing and managing projects
-- `ProjectHubViewProps`: Props interface (`repository: ProjectRepository`, `onOpenProject: (projectId: string) => void`)
+- `ProjectHubViewProps`: Props interface (`repository: ProjectRepository`, `draftSnapshotRepository?: DraftSnapshotRepository`, `onOpenProject: (projectId: string) => void`)
 - `ProjectCard`: Card component for individual project metadata and action shortcuts
 - `ProjectCardProps`: Props interface (`project`, `onOpen`, `onDuplicate`, `onDelete`, `onSettings`, `onExportZip`)
 - `NewProjectModal`: Modal dialog for creating projects with preset or custom resolutions
@@ -32,7 +32,7 @@ Project Hub subsystem for TaleForge Studio. Serves as the landing view for manag
 
 ## Side Effects
 
-- Asynchronously queries and mutates projects and storage usage via `ProjectRepository` (IndexedDB).
+- Asynchronously queries and mutates projects and storage usage via `ProjectRepository` (IndexedDB), and best-effort deletes any emergency draft via `draftSnapshotRepository?.deleteSnapshot` after confirming project deletion without failing on draft errors.
 - Interacts with browser storage quota API via `repository.getStorageUsage()`.
 - Reads `navigator.storage.persisted()` on every project list load.
 

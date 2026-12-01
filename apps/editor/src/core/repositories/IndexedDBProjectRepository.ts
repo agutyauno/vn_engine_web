@@ -78,18 +78,30 @@ function migrateLegacyAssetBlobs(db: IDBDatabase, tx: IDBTransaction): void {
 export class IndexedDBProjectRepository implements ProjectRepository {
   private dbName: string;
   private dbInstance: IDBDatabase | null = null;
+  private dbPromise: Promise<IDBDatabase> | null = null;
 
   constructor(dbName: string = DEFAULT_DB_NAME) {
     this.dbName = dbName;
   }
 
-  private async getDB(): Promise<IDBDatabase> {
+  private getDB(): Promise<IDBDatabase> {
     if (this.dbInstance) {
-      return this.dbInstance;
+      return Promise.resolve(this.dbInstance);
+    }
+    if (this.dbPromise) {
+      return this.dbPromise;
     }
 
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open(this.dbName, DB_VERSION);
+    let settled = false;
+    const promise = new Promise<IDBDatabase>((resolve, reject) => {
+      let request: IDBOpenDBRequest;
+      try {
+        request = indexedDB.open(this.dbName, DB_VERSION);
+      } catch (err) {
+        settled = true;
+        reject(err);
+        return;
+      }
 
       request.onupgradeneeded = event => {
         const db = (event.target as IDBOpenDBRequest).result;
@@ -116,15 +128,27 @@ export class IndexedDBProjectRepository implements ProjectRepository {
           db.close();
           if (this.dbInstance === db) this.dbInstance = null;
         };
+        settled = true;
+        if (this.dbPromise === promise) {
+          this.dbPromise = null;
+        }
         this.dbInstance = db;
         resolve(db);
       };
 
       request.onerror = () => {
+        settled = true;
+        if (this.dbPromise === promise) {
+          this.dbPromise = null;
+        }
         reject(request.error || new Error('Failed to open IndexedDB'));
       };
 
       request.onblocked = () => {
+        settled = true;
+        if (this.dbPromise === promise) {
+          this.dbPromise = null;
+        }
         reject(
           new Error(
             'Project storage needs an upgrade. Close other TaleForge Studio tabs and reload.',
@@ -132,9 +156,15 @@ export class IndexedDBProjectRepository implements ProjectRepository {
         );
       };
     });
+
+    if (!settled) {
+      this.dbPromise = promise;
+    }
+    return promise;
   }
 
   async close(): Promise<void> {
+    this.dbPromise = null;
     if (this.dbInstance) {
       this.dbInstance.close();
       this.dbInstance = null;

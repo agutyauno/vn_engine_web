@@ -12,7 +12,7 @@ Custom React hooks encapsulating the reactive compilation pipeline and global ke
 - `isAnyModalOpen(doc?: Document): boolean`: Returns `true` when the document contains an `[aria-modal="true"]` element
 - `KeyboardShortcutOptions`: Hook callback handlers interface
 - `useUnsavedChangesGuard(): void`: Shows the browser's native "Leave site?" prompt on close/reload while the project has unsaved changes or a save is in flight
-- `useDraftSnapshot(repository: DraftSnapshotRepository | undefined): void`: Debounces emergency draft snapshots into `DraftSnapshotRepository` during Manual Save (`autoSave === false`) and deletes the draft when changes become clean
+- `useDraftSnapshot(repository: DraftSnapshotRepository | undefined): void`: Debounces emergency draft snapshots into `DraftSnapshotRepository` during Manual Save (`autoSave === false`), saves immediately if an Auto-save save finishes while still dirty, and deletes the draft when changes become clean
 
 ## Invariants
 
@@ -22,7 +22,7 @@ Custom React hooks encapsulating the reactive compilation pipeline and global ke
 - When `isAnyModalOpen()` is `true`, all shortcuts handled by `useKeyboardShortcuts` skip their actions while still calling `preventDefault()` (preventing browser "Save page" or `F5` reload); unmodified `?` does nothing without `preventDefault()`, and other combinations (`Ctrl+C/V/A/Z`) are left untouched.
 - `useCompilerPipeline` constructs hot reload payloads without `startMode` so background script recompilations do not kick the player back to the Title screen.
 - `useUnsavedChangesGuard` reads `useProjectStore.getState()` when `beforeunload` fires (not at render), so toggling `isDirty`/`isSaving` needs no remount. When either is `true` it calls `preventDefault()` and sets `returnValue = ''`; otherwise it does nothing.
-- `useDraftSnapshot` is a no-op when `repository` is `undefined`, writes at most once per `DRAFT_SNAPSHOT_DEBOUNCE_MS` while dirty under Manual Save, cancels pending timers and deletes the snapshot synchronously only when transitioning from dirty to clean on the exact same non-null `project` object reference (`state.project === prev.project`, so replacing `project` via `initProject`/`setProject` does not delete the draft), and silently swallows repository errors without diagnostics.
+- `useDraftSnapshot` is a no-op when `repository` is `undefined`, writes at most once per `DRAFT_SNAPSHOT_DEBOUNCE_MS` while dirty under Manual Save (or immediately without debouncing when an Auto-save save finishes with `isDirty` still `true`), cancels pending timers and deletes the snapshot synchronously only when transitioning from dirty to clean on the exact same non-null `project` object reference (`state.project === prev.project`, so replacing `project` via `initProject`/`setProject` does not delete the draft), and silently swallows repository errors without diagnostics.
 
 ## Side Effects
 

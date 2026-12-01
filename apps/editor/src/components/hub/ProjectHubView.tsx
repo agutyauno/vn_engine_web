@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import {
   ProjectRepository,
+  DraftSnapshotRepository,
   ProjectSummary,
   CreateProjectParams,
 } from '../../core/contracts/repository';
@@ -21,6 +22,7 @@ import { DeleteConfirmModal } from './DeleteConfirmModal';
 
 export interface ProjectHubViewProps {
   repository: ProjectRepository;
+  draftSnapshotRepository?: DraftSnapshotRepository;
   onOpenProject: (projectId: string) => void;
 }
 
@@ -70,7 +72,11 @@ export const getQuotaBadgeInfo = (usedBytes: number, quotaBytes?: number): Quota
   };
 };
 
-export const ProjectHubView: React.FC<ProjectHubViewProps> = ({ repository, onOpenProject }) => {
+export const ProjectHubView: React.FC<ProjectHubViewProps> = ({
+  repository,
+  draftSnapshotRepository,
+  onOpenProject,
+}) => {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -125,7 +131,15 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({ repository, onOp
 
   const handleDeleteConfirm = async () => {
     if (!projectToDelete) return;
-    await repository.deleteProject(projectToDelete.id);
+    const deletedId = projectToDelete.id;
+    await repository.deleteProject(deletedId);
+    if (draftSnapshotRepository) {
+      try {
+        await draftSnapshotRepository.deleteSnapshot(deletedId);
+      } catch {
+        // Lỗi xoá nháp không chặn luồng xoá dự án
+      }
+    }
     setProjectToDelete(null);
     await loadProjects();
   };

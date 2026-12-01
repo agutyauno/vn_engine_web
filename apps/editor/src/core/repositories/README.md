@@ -37,6 +37,7 @@ Data access and persistence implementations for TaleForge Studio. Provides the c
 - Project updates automatically refresh `updatedAt` with the current millisecond timestamp.
 - Projects are listed sorted by `updatedAt` descending.
 - `IndexedDBDraftSnapshotRepository` uses a separate database (`vn_engine_studio_drafts`, version 1) with object store `draft_snapshots` (keyPath: `projectId`), closes and resets on `versionchange`, returns `null` when absent, and resolves `saveSnapshot`/`deleteSnapshot` only after the transaction completes.
+- Both `IndexedDBProjectRepository` and `IndexedDBDraftSnapshotRepository` deduplicate concurrent `indexedDB.open` calls by caching the in-flight open promise and clearing it on error so later calls can retry.
 
 ## Side Effects
 

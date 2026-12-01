@@ -81,7 +81,11 @@ export const App: React.FC<AppProps> = ({ repository: customRepo, initialRoute }
           onBackToHub={navigateToHub}
         />
       ) : (
-        <ProjectHubView repository={repo} onOpenProject={navigateToStudio} />
+        <ProjectHubView
+          repository={repo}
+          draftSnapshotRepository={draftRepo}
+          onOpenProject={navigateToStudio}
+        />
       )}
     </div>
   );

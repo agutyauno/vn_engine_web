@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import 'fake-indexeddb/auto';
+import type { DraftSnapshotRepository } from '../src/core/contracts/repository';
 import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
 import { ProjectHubView, getQuotaBadgeInfo } from '../src/components/hub/ProjectHubView';
 
@@ -389,5 +390,91 @@ describe('ProjectHubView (TDD)', () => {
     await waitFor(() => {
       expect(handleOpen).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('DR-02: deletes the emergency draft snapshot after confirming project deletion', async () => {
+    const toDelete = await repo.createProject({
+      title: 'Project With Draft',
+      displaySettings: {
+        width: 1920,
+        height: 1080,
+        orientation: 'landscape',
+        lockAspectRatio: true,
+      },
+    });
+    const draftRepo: DraftSnapshotRepository = {
+      getSnapshot: vi.fn().mockResolvedValue(null),
+      saveSnapshot: vi.fn().mockResolvedValue(undefined),
+      deleteSnapshot: vi.fn().mockResolvedValue(undefined),
+    };
+
+    render(
+      <ProjectHubView
+        repository={repo}
+        draftSnapshotRepository={draftRepo}
+        onOpenProject={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Project With Draft')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId(`btn-delete-project-${toDelete.id}`));
+    fireEvent.change(screen.getByTestId('confirm-delete-title-input'), {
+      target: { value: 'Project With Draft' },
+    });
+    fireEvent.click(screen.getByTestId('btn-confirm-delete-project'));
+
+    await waitFor(() => {
+      expect(screen.queryByText('Project With Draft')).not.toBeInTheDocument();
+    });
+
+    expect(draftRepo.deleteSnapshot).toHaveBeenCalledTimes(1);
+    expect(draftRepo.deleteSnapshot).toHaveBeenCalledWith(toDelete.id);
+    expect(await repo.listProjects()).toHaveLength(0);
+  });
+
+  it('DR-02: still removes the project from the Hub when deleteSnapshot rejects', async () => {
+    const toDelete = await repo.createProject({
+      title: 'Draft Delete Fails',
+      displaySettings: {
+        width: 1920,
+        height: 1080,
+        orientation: 'landscape',
+        lockAspectRatio: true,
+      },
+    });
+    const draftRepo: DraftSnapshotRepository = {
+      getSnapshot: vi.fn().mockResolvedValue(null),
+      saveSnapshot: vi.fn().mockResolvedValue(undefined),
+      deleteSnapshot: vi.fn().mockRejectedValue(new Error('draft store unavailable')),
+    };
+
+    render(
+      <ProjectHubView
+        repository={repo}
+        draftSnapshotRepository={draftRepo}
+        onOpenProject={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Draft Delete Fails')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId(`btn-delete-project-${toDelete.id}`));
+    fireEvent.change(screen.getByTestId('confirm-delete-title-input'), {
+      target: { value: 'Draft Delete Fails' },
+    });
+    fireEvent.click(screen.getByTestId('btn-confirm-delete-project'));
+
+    await waitFor(() => {
+      expect(screen.queryByText('Draft Delete Fails')).not.toBeInTheDocument();
+    });
+
+    expect(screen.queryByTestId('modal-delete-project')).not.toBeInTheDocument();
+    expect(draftRepo.deleteSnapshot).toHaveBeenCalledWith(toDelete.id);
+    expect(await repo.listProjects()).toHaveLength(0);
   });
 });

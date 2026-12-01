@@ -5,7 +5,8 @@ import { useProjectStore } from '../core/stores/projectStore';
 
 /**
  * Debounces emergency draft snapshots to the repository while the project has unsaved changes
- * in Manual Save mode (`autoSave === false`), and deletes the draft once changes become clean.
+ * in Manual Save mode (`autoSave === false`), saves immediately when an Auto-save save finishes
+ * while still dirty, and deletes the draft once changes become clean.
  */
 export function useDraftSnapshot(repository: DraftSnapshotRepository | undefined): void {
   useEffect(() => {
@@ -37,6 +38,18 @@ export function useDraftSnapshot(repository: DraftSnapshotRepository | undefined
             void repository.saveSnapshot(buildDraftSnapshot(project)).catch(() => {});
           }
         }, DRAFT_SNAPSHOT_DEBOUNCE_MS);
+        return;
+      }
+
+      if (
+        prev.isSaving &&
+        !state.isSaving &&
+        state.project != null &&
+        state.isDirty &&
+        state.project.editorSettings?.autoSave !== false
+      ) {
+        clearPendingTimer();
+        void repository.saveSnapshot(buildDraftSnapshot(state.project)).catch(() => {});
         return;
       }
 
