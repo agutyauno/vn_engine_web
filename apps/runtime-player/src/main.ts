@@ -205,12 +205,18 @@ window.addEventListener('DOMContentLoaded', async () => {
     // Chỉ tin đúng origin editor đã cấu hình; không đoán từ tham số URL hay referrer (SAD §3.6).
     const targetEditorOrigin = resolveEditorOrigin(import.meta.env.VITE_EDITOR_ORIGIN);
 
+    let hotReloadSeq = 0;
+
     const previewBridge = new PreviewBridgeAdapter({
       editorOrigin: targetEditorOrigin,
       onHotReload: async (newProgram, opts) => {
+        const seq = ++hotReloadSeq;
         let effectiveAssets = opts?.assets;
         if (opts?.assets && opts.assets.length > 0) {
           effectiveAssets = await hydrateForeignAssetBlobs(opts.assets, previewBridge);
+          if (seq !== hotReloadSeq) {
+            return;
+          }
         }
         if (effectiveAssets) {
           currentProjectData.id = opts?.projectId || currentProjectData.id;
