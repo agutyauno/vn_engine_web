@@ -326,11 +326,15 @@ export interface VNRuntimeKernelOptions {
   showRuntimeErrorDetails?: boolean;
   /** Gọi một lần mỗi khi kernel vào trạng thái lỗi runtime. */
   onRuntimeError?: (diagnostic: EngineDiagnostic) => void;
+  /** Gọi cho mỗi cảnh báo của lượt nhảy có đích (mã `W_ROUTE_*`, `severity: 'warning'`). */
+  onWarning?: (diagnostic: EngineDiagnostic) => void;
 }
 
 export interface LoadProgramOptions {
   scene?: string;
   line?: number;
+  /** File chứa `line`; có thì chỉ tìm lệnh đích trong file đó. */
+  fileId?: string;
   preserveState?: boolean;
   /** Play/F5 - chơi lại từ đầu. */
   restart?: boolean;
