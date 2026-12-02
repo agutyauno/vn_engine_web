@@ -33,7 +33,7 @@ Giai đoạn này hoàn thiện các tính năng **chạy offline**. Các tính 
   - Khai báo ngoài scene (`define affection = 0`) $\rightarrow$ Biến **Global** (lưu trữ trọn đời game).
   - Khai báo trong scene (`define counter = 0`) $\rightarrow$ Biến **Local** (phạm vi riêng, reset khi vào lại scene).
   - Tái gán an toàn bằng `~ bien = gia_tri` (Strict Mode: bắt lỗi nếu biến chưa từng được `define`).
-- **Cấu trúc điều khiển**: Rẽ nhánh `if / else`, vòng lặp `while`, nhảy `goto`, gọi hàm có hồi quy `call ... return`, tạm dừng tự động `wait 0.5s`, chờ người chơi `pause`, xem cận cảnh vật phẩm `inspect`, kết thúc `end`.
+- **Cấu trúc điều khiển**: Rẽ nhánh `if / else`, vòng lặp `while`, nhảy `goto`, gọi hàm có hồi quy `call ... return`, tạm dừng tự động `wait 0.5s`, chờ người chơi `pause`, nhập liệu người chơi `input <var> "<prompt>"`, xem cận cảnh vật phẩm `inspect`, kết thúc `end`.
 - **Lựa chọn phân nhánh (`choice`)**: Hỗ trợ lựa chọn có điều kiện lồng nhau `if`.
 
 ### 2. Nội Suy Chuỗi & Thẻ Nhịp Điệu Typewriter
@@ -67,6 +67,8 @@ Giai đoạn này hoàn thiện các tính năng **chạy offline**. Các tính 
 - **Monaco Editor** với tô màu cú pháp, autocomplete, báo lỗi theo thời gian thực và định dạng mã (`Shift + Alt + F` hoặc menu chuột phải).
 - **Thư viện Asset**: tải lên ảnh nền, sprite (theo `tag`/`variant`), nhạc và âm thanh; cảnh báo khi xoá asset đang được dùng.
 - **Chạy thử** trong cửa sổ rời (pop-out) kết nối qua `postMessage`; Play, Run from Cursor, tự nạp lại khi sửa kịch bản.
+- **Công cụ kiểm tra khi chạy thử**: drawer dưới gồm Problems (gộp lỗi biên dịch, tài nguyên và lỗi runtime), Watch (theo dõi biến global/local & Inject giá trị) và Console.
+- **An toàn dữ liệu cục bộ**: lưu trữ tự động/thủ công vào IndexedDB kèm nháp khẩn cấp (Manual Save draft recovery) và cảnh báo rời trang khi còn thay đổi chưa lưu.
 - **Xuất bản**: ZIP web chạy được ngay (itch.io hoặc host tĩnh).
 - **Sao lưu và khôi phục**: tải project thành một ZIP kèm toàn bộ asset (từ thẻ project hoặc Export), nhập lại bằng nút Import ở Hub.
 
@@ -78,9 +80,9 @@ Giai đoạn này hoàn thiện các tính năng **chạy offline**. Các tính 
 
 ### Giới hạn đã biết
 
-- Thiết lập Display và Gameplay trong Project Settings được lưu nhưng player và gói xuất bản **chưa áp dụng** (khung hình cố định 1920×1080).
-- Chưa có lệnh `input`, chưa có cú pháp gọi custom script, chưa có bản desktop.
-- Cửa sổ chạy thử đang trỏ cố định tới player ở `http://localhost:3000`.
+- Display và Gameplay Settings đã được áp dụng cho preview, player và gói Web ZIP; HUD hiện co giãn đều, chưa có layout riêng cho màn hình ngang và dọc.
+- Chưa có cú pháp gọi custom script, chưa có bản desktop, chưa có tính năng cloud (đăng nhập, đồng bộ, playable link).
+- Cửa sổ chạy thử mặc định kết nối player tại `http://localhost:3000` (có thể đổi bằng biến môi trường `VITE_PREVIEW_URL` ở editor và `VITE_EDITOR_ORIGIN` ở player).
 
 ---
 
@@ -164,7 +166,7 @@ flowchart TD
 
 - **Web Storage & Database**: Manages game saves and seen dialogue in browser `localStorage` / `MemoryStorage`, and local projects and asset blobs in IndexedDB.
 - **Hardware Acceleration**: Allocates WebGL/WebGPU graphics contexts via PixiJS and Web Audio contexts via Howler.js.
-- **Worker Execution**: Offloads `.vns` lexing and compilation to Web Workers with a 2000ms watchdog guard.
+- **Worker Execution**: Offloads `.vns` lexing and compilation to Web Workers with a watchdog guard (10000ms on the first compile of a fresh worker, 2000ms on subsequent compiles).
 - **Cross-Frame Communication**: The editor talks to the player preview window via origin-checked `postMessage`.
 
 ---
@@ -237,6 +239,8 @@ Bạn có thể chạy riêng từng ứng dụng hoặc chạy song song:
   pnpm dev:player
   ```
   Truy cập: [http://localhost:3000](http://localhost:3000)
+
+> **Biến môi trường tuỳ chọn cho Live Preview:** `VITE_PREVIEW_URL` ở `apps/editor` (mặc định `http://localhost:3000`) và `VITE_EDITOR_ORIGIN` ở `apps/runtime-player` (mặc định `http://localhost:3001`).
 
 ---
 
