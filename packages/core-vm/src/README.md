@@ -6,7 +6,8 @@ Headless runtime virtual machine executing compiled Bytecode IR (`Instruction[]`
 
 ## Interface
 
-- `VisualNovelVM`: Core runtime state machine (`constructor(program, initialState, options)`, `step()`, `runUntilInteractive(maxSteps)`, `choose(choiceIndex)`, `getAvailableChoices()`, `submitInput(value)`, `getActiveInput()`, `rollback()`, `rollforward()`, `canRollback()`, `canRollforward()`, `getStateCatchUp()`, `serialize(options)`, `restore(json)`, `getState()`, `startAt(target)`, `jumpToScene(targetScene, options)`, `jumpToLine(line, fileId, options)`, `getScriptHash()`, `getCurrentDialogueKey()`, `getDialogueKey(instructionIndex)`, `setVariable(name, value, scope)`, `getEvaluator()`, `getActiveExecutingPc()`, `mergeMissingPreambleVariables()`, `refreshCurrentDialogueFromProgram()`)
+- `VisualNovelVM`: Core runtime state machine (`constructor(program, initialState, options)`, `step()`, `runUntilInteractive(maxSteps)`, `runGuided(options)`, `choose(choiceIndex)`, `getAvailableChoices()`, `submitInput(value)`, `getActiveInput()`, `rollback()`, `rollforward()`, `canRollback()`, `canRollforward()`, `getStateCatchUp()`, `serialize(options)`, `restore(json)`, `getState()`, `startAt(target)`, `jumpToScene(targetScene, options)`, `jumpToLine(line, fileId, options)`, `getScriptHash()`, `getCurrentDialogueKey()`, `getDialogueKey(instructionIndex)`, `setVariable(name, value, scope)`, `getEvaluator()`, `getActiveExecutingPc()`, `mergeMissingPreambleVariables()`, `refreshCurrentDialogueFromProgram()`)
+- `GuidedRunTarget`, `GuidedRunWarning`, `GuidedRunResult`: Target, warning, and discriminated result types for `VisualNovelVM.runGuided`
 - `computeScriptHash(program)`: Deterministic FNV-1a 32-bit hash generator for program instructions
 - `SandboxEvaluator`: Zero-trust AST expression evaluator (`evaluate(node, variables)`, `registerFunction(name, fn)`)
 - `SnapshotRingBuffer`: Fixed-capacity circular rollback history with forward-stack navigation (`push`, `rollback`, `rollforward`, `canRollback`, `canRollforward`, `clearForward`, `peek`, `size`, `clear`, `getHistory`)
@@ -31,6 +32,7 @@ Headless runtime virtual machine executing compiled Bytecode IR (`Instruction[]`
 - `getAvailableChoices()` returns interpolated choice text (with literal-brace markers), like the choice list built while running.
 - Deterministic state: All state stored in `VMState` is pure JSON-serializable data. State catch-up and snapshot rollback produce idempotent snapshots.
 - Instruction budget safety: `runUntilInteractive` enforces a step budget (default 100,000) to guarantee termination against infinite script loops.
+- Guided execution (`runGuided`): assumes a fresh VM (does not reset variables or call stack), executes `executePreamble()`, starts at `startScene` or the first `SCENE` (returning `reached: true` at the start scene when the target is in the preamble), follows `RouteGuide` decisions at `CONDITIONAL_GOTO`, `LOOP_START`, `CHOICE`, and applies `INPUT` defaults while deduplicating `(kind, instructionIndex)` warnings, and clears `ringBuffer` and `pendingInteractiveCapture` upon reaching the target while preserving all executed state.
 
 ## Side Effects
 
