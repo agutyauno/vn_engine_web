@@ -389,6 +389,163 @@ scene main {
     });
   });
 
+  describe('TC-05/TC-06: nested calls and returning choice calls (goldfish-diff F1)', () => {
+    const nestedVns = `
+scene main {
+  call .a
+  "after a"
+  end
+
+  scene .a {
+    call .b
+    "in a after b"
+    return
+  }
+
+  scene .b {
+    "in b"
+    return
+  }
+}
+`;
+
+    it('TC-05: summary edge of a CALL whose callee itself calls (nested summary) costs 0', () => {
+      const program = compileProgram(nestedVns, 'tc05_nested.vns');
+      const guide = createRouteGuide(program, dialogueIndex(program, 'after a'));
+      // CALL main.a -> summary: main.a -> CALL main.b (summary: RETURN, 0) -> RETURN = 0.
+      expect(guide.distance(at(sceneIndex(program, 'main')))).toBe(0);
+    });
+
+    it('TC-05: nested summary where the code after the inner call costs more than the inner return', () => {
+      const program = compileProgram(
+        `
+define flag = 0
+
+scene main {
+  call .a
+  "after a"
+  end
+
+  scene .a {
+    call .b
+    if flag > 0 {
+      "flag on"
+    }
+    return
+  }
+
+  scene .b {
+    "in b"
+    return
+  }
+}
+`,
+        'tc05_nested_cost.vns',
+      );
+      const guide = createRouteGuide(program, dialogueIndex(program, 'after a'));
+      // main.a: CALL main.b (summary 0) -> CONDITIONAL_GOTO (1) -> RETURN, so the summary of
+      // CALL main.a costs 1 (inner callee cost 0 settles before the more expensive continuation).
+      expect(guide.distance(at(sceneIndex(program, 'main')))).toBe(1);
+    });
+
+    it('TC-06: position two calls deep pops both real frames to reach the caller', () => {
+      const program = compileProgram(nestedVns, 'tc06_nested.vns');
+      const guide = createRouteGuide(program, dialogueIndex(program, 'after a'));
+      const callA = indexWhere(
+        program,
+        ins => ins.type === 'CALL' && ins.targetScene === 'main.a',
+        'CALL main.a',
+      );
+      const callB = indexWhere(
+        program,
+        ins => ins.type === 'CALL' && ins.targetScene === 'main.b',
+        'CALL main.b',
+      );
+      const stack: RouteCallFrame[] = [
+        { returnIndex: callA + 1, targetScene: 'main.a' },
+        { returnIndex: callB + 1, targetScene: 'main.b' },
+      ];
+      // "in b" -> RETURN pops main.b frame -> "in a after b" -> RETURN pops main.a frame -> target.
+      expect(guide.distance(at(dialogueIndex(program, 'in b'), stack))).toBe(0);
+      // Only the inner frame: after main.a returns there is no frame left, so no route.
+      expect(guide.distance(at(dialogueIndex(program, 'in b'), stack.slice(1)))).toBeNull();
+    });
+
+    it('TC-07: two calls deep, the top frame decides the implicit return at SCENE_END', () => {
+      const program = compileProgram(
+        `
+scene main {
+  call .a
+  "after a"
+  end
+
+  scene .a {
+    call .b
+    return
+  }
+
+  scene .b {
+    "in b"
+  }
+
+  scene .c {
+    "in c"
+    end
+  }
+}
+`,
+        'tc07_nested_implicit.vns',
+      );
+      const guide = createRouteGuide(program, dialogueIndex(program, 'after a'));
+      const callA = indexWhere(
+        program,
+        ins => ins.type === 'CALL' && ins.targetScene === 'main.a',
+        'CALL main.a',
+      );
+      const callB = indexWhere(
+        program,
+        ins => ins.type === 'CALL' && ins.targetScene === 'main.b',
+        'CALL main.b',
+      );
+      const stack: RouteCallFrame[] = [
+        { returnIndex: callA + 1, targetScene: 'main.a' },
+        { returnIndex: callB + 1, targetScene: 'main.b' },
+      ];
+      // SCENE_END main.b matches the TOP frame (main.b) -> back in main.a -> RETURN -> target.
+      // Matching against the bottom frame (main.a) would fall through into main.c and HALT.
+      expect(guide.distance(at(dialogueIndex(program, 'in b'), stack))).toBe(0);
+    });
+
+    it('TC-05: choice `call` to a scene with return reaches the instruction after the CHOICE, cost 1', () => {
+      const program = compileProgram(
+        `
+scene main {
+  choice {
+    "x": call .s
+    "y": goto .z
+  }
+  "after choice"
+  end
+
+  scene .s {
+    "in s"
+    return
+  }
+
+  scene .z {
+    "in z"
+    end
+  }
+}
+`,
+        'tc05_choice_call_return.vns',
+      );
+      const guide = createRouteGuide(program, dialogueIndex(program, 'after choice'));
+      // Option x: CHOICE (1) + summary (main.s reaches RETURN, 0) -> target. Option y: HALT.
+      expect(guide.distance(at(firstIndexOfType(program, 'CHOICE')))).toBe(1);
+    });
+  });
+
   describe('TC-07: implicit SCENE_END', () => {
     // main.sub has no `return`: its SCENE_END either returns implicitly (frame from CALL with
     // targetScene 'main.sub') or falls through into main.next.
