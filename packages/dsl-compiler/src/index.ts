@@ -10,3 +10,4 @@ export * from './compiler';
 export * from './error_formatter';
 export * from './formatter';
 export * from './references';
+export * from './route_guide';
