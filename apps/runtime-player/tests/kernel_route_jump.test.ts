@@ -646,6 +646,48 @@ describe('VNRuntimeKernel: jump to a target by guided run (TASK-route-map-seek, 
     });
   });
 
+  describe('TC-22/TC-25: the guided run starts at entryScene (goldfish-diff F1)', () => {
+    const file = 'tc22_entry.vns';
+    const dsl = [
+      'define gold = 0',
+      'scene prologue {',
+      '  ~ gold = 99',
+      '  "prologue target"',
+      '  goto chapter2',
+      '}',
+      'scene chapter2 {',
+      '  "c1"',
+      '  "chapter target {gold}"',
+      '  end',
+      '}',
+      '',
+    ].join('\n');
+
+    it('TC-22: entryScene = chapter2 -> prologue is not run, gold keeps its define value', async () => {
+      const program = compileProgram(dsl, file);
+      const h = createHarness([], 'STANDBY', { entryScene: 'chapter2' });
+
+      await h.kernel.loadProgram(program, { line: lineOf(dsl, '"chapter target'), fileId: file });
+
+      // Starting at prologue would give gold = 99; playing from chapter2 never runs it.
+      expect(text(h.kernel)).toBe('chapter target 0');
+      expect(h.kernel.getVariables().gold).toBe(0);
+      expect(h.onWarning).not.toHaveBeenCalled();
+    });
+
+    it('TC-25: entryScene = chapter2, target in prologue -> W_ROUTE_NOT_FOUND (no_route)', async () => {
+      const program = compileProgram(dsl, file);
+      const h = createHarness([], 'STANDBY', { entryScene: 'chapter2' });
+
+      await h.kernel.loadProgram(program, { line: lineOf(dsl, '"prologue target"'), fileId: file });
+
+      // chapter2 ends; nothing goes back to prologue -> fallback direct jump.
+      expect(text(h.kernel)).toBe('prologue target');
+      expect(warningCodes(h)).toEqual(['W_ROUTE_NOT_FOUND']);
+      expect(h.onWarning.mock.calls[0]?.[0].message).toMatch(/no[_ ]route/i);
+    });
+  });
+
   it('TC-27: expression error in an assignment on the way -> runtime error state (AC-11)', async () => {
     const fileId = 'tc27.vns';
     const loc = (line: number): SourceLocation => ({ fileId, line });
