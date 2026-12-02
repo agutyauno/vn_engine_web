@@ -195,6 +195,7 @@ window.addEventListener('DOMContentLoaded', async () => {
       projectSettings,
       showRuntimeErrorDetails: !launch.isPublished,
       onRuntimeError: diagnostic => bridge?.sendDiagnostic(diagnostic),
+      onWarning: diagnostic => bridge?.sendDiagnostic(diagnostic),
     },
   );
 

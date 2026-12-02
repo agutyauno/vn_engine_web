@@ -7,7 +7,14 @@ import type {
   InputInstruction,
   PlayInstruction,
 } from '@vn-engine/shared-types';
-import { VisualNovelVM, decodeLiteralBraces } from '@vn-engine/core-vm';
+import {
+  VisualNovelVM,
+  decodeLiteralBraces,
+  type GuidedRunResult,
+  type GuidedRunTarget,
+  type GuidedRunWarning,
+} from '@vn-engine/core-vm';
+import { createRouteGuide } from '@vn-engine/dsl-compiler';
 import type {
   DialogueFontSize,
   KernelAdapters,
@@ -33,6 +40,21 @@ import {
 
 const TOAST_DURATION_MS = 2500;
 const MAX_SAVE_BACKLOG_ENTRIES = 100;
+
+const ROUTE_WARNING_META: Record<GuidedRunWarning['kind'], { code: string; message: string }> = {
+  forced_condition: {
+    code: 'W_ROUTE_FORCED_CONDITION',
+    message: 'Route seek forced a condition branch to reach the target.',
+  },
+  forced_choice: {
+    code: 'W_ROUTE_FORCED_CHOICE',
+    message: 'Route seek forced a disabled choice to reach the target.',
+  },
+  input_default: {
+    code: 'W_ROUTE_INPUT_DEFAULT',
+    message: 'Route seek used the default value for an input prompt.',
+  },
+};
 
 /** Tạo bản sao nông mảng backlog để lượt chơi sau không làm đổi dữ liệu đã lưu trong slot. */
 function cloneBacklog(entries?: readonly BacklogEntry[]): BacklogEntry[] {
@@ -62,6 +84,7 @@ export class VNRuntimeKernel {
     { value: string | number | boolean; scope?: 'global' | 'local' }
   > = new Map();
   private runtimeErrorCounter = 0;
+  private routeWarningCounter = 0;
   /**
    * Hẹn giờ đến hạn khi modal đang mở. Khi modal đóng: Auto chờ thêm một nhịp `autoDelayMs`
    * để câu thoại không đổi ngay trước mắt người chơi; Wait/Skip chạy tiếp ngay.
@@ -416,6 +439,7 @@ export class VNRuntimeKernel {
         this.enterRuntimeError(error);
         return;
       }
+      this.syncInspectModal();
     }
     await this.runForward();
   }
@@ -886,6 +910,44 @@ export class VNRuntimeKernel {
     }
 
     this.emit();
+  }
+
+  /** Đồng bộ `activeModal` với trạng thái inspect sau catch-up (mở 'inspect' hoặc đóng về 'none'). */
+  private syncInspectModal(): void {
+    if (this.state.activeInspectModal !== null) {
+      this.state.activeModal = 'inspect';
+    } else if (this.state.activeModal === 'inspect') {
+      this.state.activeModal = 'none';
+    }
+  }
+
+  private emitRouteWarning(warning: GuidedRunWarning): void {
+    const meta = ROUTE_WARNING_META[warning.kind];
+    const now = Date.now();
+    this.options?.onWarning?.({
+      id: `route_${now}_${++this.routeWarningCounter}`,
+      timestamp: now,
+      category: 'runtime',
+      severity: 'warning',
+      code: meta.code,
+      message: meta.message,
+      fileId: warning.loc?.fileId,
+      line: warning.loc?.line,
+    });
+  }
+
+  private emitRouteNotFoundWarning(reason: string, line?: number, fileId?: string): void {
+    const now = Date.now();
+    this.options?.onWarning?.({
+      id: `route_${now}_${++this.routeWarningCounter}`,
+      timestamp: now,
+      category: 'runtime',
+      severity: 'warning',
+      code: 'W_ROUTE_NOT_FOUND',
+      message: `Route to the target not found (${reason}); jumped directly instead.`,
+      fileId: line !== undefined ? fileId : undefined,
+      line,
+    });
   }
 
   /** Asset id -> URL hiển thị cho inspect; không có resolver/không khớp thì giữ nguyên id. */
@@ -1559,11 +1621,7 @@ export class VNRuntimeKernel {
         return;
       }
 
-      if (this.state.activeInspectModal !== null) {
-        this.state.activeModal = 'inspect';
-      } else if (this.state.activeModal === 'inspect') {
-        this.state.activeModal = 'none';
-      }
+      this.syncInspectModal();
 
       const activeInstr = this.vm.getActiveInstruction();
       if (activeInstr?.type === 'PAUSE') {
@@ -1587,60 +1645,118 @@ export class VNRuntimeKernel {
       return;
     }
 
-    const isCurrentlyGameplay = this.state.mode === 'GAMEPLAY';
-    const shouldPreserve = options?.preserveState ?? isCurrentlyGameplay;
+    if (options?.startAtTitle) {
+      const isCurrentlyGameplay = this.state.mode === 'GAMEPLAY';
+      const shouldPreserve = options.preserveState ?? isCurrentlyGameplay;
+      const preservedVars = shouldPreserve ? this.getVariables() : {};
+
+      this.vm = new VisualNovelVM(program, {
+        variables: preservedVars as Record<string, string | number | boolean>,
+      });
+      this.returnToTitle();
+      return;
+    }
+
+    const targetLine = options?.line;
+    const targetScene = options?.scene;
+    const guidedTarget: GuidedRunTarget | null =
+      targetLine !== undefined
+        ? { line: targetLine, fileId: options?.fileId }
+        : targetScene
+          ? { scene: targetScene }
+          : null;
+
+    if (guidedTarget !== null) {
+      // Dọn trạng thái tương tác và override title của lượt cũ trước khi tua từ đầu theo đường đi.
+      this.pendingTitleOverrides.clear();
+      this.state.activeChoices = null;
+      this.state.pendingConfirm = null;
+      this.state.desyncData = undefined;
+      this.pendingRestoreSnapshot = null;
+      this.pendingDesyncSlot = null;
+      this.state.activeModal = 'none';
+
+      this.vm = new VisualNovelVM(program);
+
+      let guidedResult: GuidedRunResult;
+      try {
+        guidedResult = this.vm.runGuided({
+          target: guidedTarget,
+          createGuide: idx => createRouteGuide(program, idx),
+          startScene: this.entryScene,
+        });
+      } catch (error) {
+        this.enterRuntimeError(error);
+        return;
+      }
+
+      if (guidedResult.reached) {
+        for (const warning of guidedResult.warnings) {
+          this.emitRouteWarning(warning);
+        }
+        this.state.backlog = [];
+      } else {
+        // Không tới được đích: tạo lại VM sạch và nhảy thẳng theo cách cũ.
+        this.vm = new VisualNovelVM(program);
+        try {
+          if (targetLine !== undefined) {
+            this.vm.jumpToLine(targetLine, options?.fileId, { seedCatchUp: true });
+          } else if (targetScene) {
+            this.vm.jumpToScene(targetScene, { seedCatchUp: true });
+          }
+        } catch (error) {
+          this.enterRuntimeError(error);
+          return;
+        }
+        this.emitRouteNotFoundWarning(guidedResult.reason, targetLine, options?.fileId);
+      }
+
+      if (
+        this.state.mode === 'STANDBY' ||
+        (options?.startGameplay && this.state.mode === 'TITLE')
+      ) {
+        await this.beginGameplay({ applyCatchUp: true });
+        return;
+      }
+
+      if (this.state.mode === 'GAMEPLAY') {
+        try {
+          this.applyCatchUpSync();
+        } catch (error) {
+          this.enterRuntimeError(error);
+          return;
+        }
+        this.syncInspectModal();
+        await this.runForward();
+        if (this.hasRuntimeError()) {
+          return;
+        }
+        this.emit();
+      } else {
+        this.emit();
+      }
+      return;
+    }
+
+    const shouldPreserve = options?.preserveState ?? false;
     const preservedVars = shouldPreserve ? this.getVariables() : {};
 
     this.vm = new VisualNovelVM(program, {
       variables: preservedVars as Record<string, string | number | boolean>,
     });
 
-    if (options?.startAtTitle) {
-      this.returnToTitle();
-      return;
-    }
-
-    const hasExplicitTarget = options?.line !== undefined || Boolean(options?.scene);
-
-    try {
-      if (options?.line !== undefined) {
-        this.vm.jumpToLine(options.line, undefined, { seedCatchUp: true });
-      } else if (options?.scene) {
-        this.vm.jumpToScene(options.scene, { seedCatchUp: true });
-      }
-    } catch (error) {
-      this.enterRuntimeError(error);
-      return;
-    }
-
     if (this.state.mode === 'STANDBY' || (options?.startGameplay && this.state.mode === 'TITLE')) {
-      if (!hasExplicitTarget && this.entryScene) {
+      if (this.entryScene) {
         try {
           this.vm.jumpToScene(this.entryScene);
         } catch {
           // Scene không tồn tại -> bỏ qua, chạy từ đầu
         }
       }
-      await this.beginGameplay({ applyCatchUp: hasExplicitTarget });
+      await this.beginGameplay({ applyCatchUp: false });
       return;
     }
 
-    if (this.state.mode === 'GAMEPLAY') {
-      try {
-        this.applyCatchUpSync();
-      } catch (error) {
-        this.enterRuntimeError(error);
-        return;
-      }
-      if (options?.line !== undefined || options?.scene) {
-        await this.runForward();
-        if (this.hasRuntimeError()) {
-          return;
-        }
-      }
-      this.emit();
-    } else {
-      this.emit();
-    }
+    this.emit();
   }
 }
