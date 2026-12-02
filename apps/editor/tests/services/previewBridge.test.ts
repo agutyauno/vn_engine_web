@@ -287,6 +287,33 @@ describe('PreviewBridge (Phase 3 Two-Way Live Preview Bus)', () => {
       expect(pending).not.toHaveProperty('startMode');
     });
 
+    // TASK-route-map-seek Phase D (AC-10). `fileId` is not on HotReloadPayload yet: payload built
+    // through a local extended type, like TC-07b.
+    it('TC-29b: an auto-recompile after "Run from cursor" keeps the pending fileId and line', () => {
+      type PayloadWithFileId = HotReloadPayload & { fileId?: string };
+      const activeBridge = createBridge();
+      expect(usePreviewStore.getState().connectionStatus).toBe('standby');
+
+      const runFromCursorPayload: PayloadWithFileId = {
+        ...samplePayload1,
+        line: 12,
+        fileId: 'file-2',
+        startMode: 'scene',
+      };
+      activeBridge.hotReload(runFromCursorPayload);
+
+      // Auto-recompile: no navigation field at all.
+      activeBridge.hotReload(samplePayload2);
+
+      const pending = usePreviewStore.getState().pendingProgram;
+      expect(pending).not.toBeNull();
+      expect(pending?.program).toBe(samplePayload2.program);
+      expect(pending).toHaveProperty('line', 12);
+      expect(pending).toHaveProperty('startMode', 'scene');
+      expect(pending).toHaveProperty('fileId', 'file-2');
+      expect(mockTargetWindow.postMessage).not.toHaveBeenCalled();
+    });
+
     it('TC-SYN-02: accumulates sendVariable into pendingVariableOverrides when disconnected', () => {
       const activeBridge = createBridge();
 

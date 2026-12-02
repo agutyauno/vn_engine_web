@@ -13,6 +13,8 @@ export interface HotReloadPayload {
   assets: AssetRef[];
   scene?: string;
   line?: number;
+  /** ID file kịch bản chứa `line` (Run from cursor). */
+  fileId?: string;
   preserveState?: boolean;
   /** Chơi lại từ đầu (Play/F5). */
   restart?: boolean;

@@ -213,6 +213,7 @@ export class PreviewBridge {
         if (pending.restart !== undefined) merged.restart = pending.restart;
         if (pending.startMode !== undefined) merged.startMode = pending.startMode;
         if (pending.line !== undefined) merged.line = pending.line;
+        if (pending.fileId !== undefined) merged.fileId = pending.fileId;
         if (pending.scene !== undefined) merged.scene = pending.scene;
         if (pending.preserveState !== undefined) merged.preserveState = pending.preserveState;
         store.setPendingProgram(merged);

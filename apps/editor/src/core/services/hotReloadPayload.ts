@@ -6,6 +6,7 @@ import { normalizeDisplaySettings, normalizeGameplaySettings } from '../utils/pr
 export interface HotReloadPayloadExtra {
   scene?: string;
   line?: number;
+  fileId?: string;
   preserveState?: boolean;
   startMode?: 'title' | 'scene';
   restart?: boolean;
@@ -40,6 +41,10 @@ export function buildHotReloadPayload(
 
   if (extra?.line !== undefined) {
     payload.line = extra.line;
+  }
+
+  if (extra?.fileId !== undefined) {
+    payload.fileId = extra.fileId;
   }
 
   if (extra?.preserveState !== undefined) {
