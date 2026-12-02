@@ -1708,6 +1708,7 @@ export class VNRuntimeKernel {
           this.enterRuntimeError(error);
           return;
         }
+        this.state.backlog = [];
         this.emitRouteNotFoundWarning(guidedResult.reason, targetLine, options?.fileId);
       }
 

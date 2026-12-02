@@ -328,18 +328,33 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         const isRunFromCursor =
           targetOptions?.line !== undefined || targetOptions?.scene !== undefined;
         const startMode = isRunFromCursor ? 'scene' : previewStartMode;
+        const targetFileId =
+          targetOptions?.line !== undefined
+            ? activeFileId ||
+              useEditorUIStore.getState().activeFileId ||
+              currentProject.files[0]?.id ||
+              undefined
+            : undefined;
         previewBridge.hotReload(
           buildHotReloadPayload(currentProject, activeProgram, {
             scene: targetOptions?.scene,
             line: targetOptions?.line,
-            preserveState: targetOptions?.line !== undefined,
+            fileId: targetFileId,
             startMode,
             restart: isRunFromCursor ? undefined : true,
           }),
         );
       }
     },
-    [currentProject, compilerService, previewBridge, previewTarget, setIsPlaying, previewStartMode],
+    [
+      currentProject,
+      compilerService,
+      previewBridge,
+      previewTarget,
+      setIsPlaying,
+      previewStartMode,
+      activeFileId,
+    ],
   );
 
   const handleQuickPlayAction = useCallback(() => {

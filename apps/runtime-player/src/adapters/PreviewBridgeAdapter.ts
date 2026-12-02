@@ -48,6 +48,8 @@ export function isAllowedEditorOrigin(origin: string, editorOrigin: string): boo
 export interface HotReloadOptions {
   scene?: string;
   line?: number;
+  /** ID file kịch bản cho đích `line`. */
+  fileId?: string;
   preserveState?: boolean;
   restart?: boolean;
   projectId?: string;
@@ -145,6 +147,8 @@ export class PreviewBridgeAdapter {
         const program = (payload?.program ?? data.program) as Instruction[] | undefined;
         const scene = (payload?.scene ?? data.scene) as string | undefined;
         const line = (payload?.line ?? data.line) as number | undefined;
+        const rawFileId = payload?.fileId ?? data.fileId;
+        const fileId = typeof rawFileId === 'string' ? rawFileId : undefined;
         const preserveState = (payload?.preserveState ?? data.preserveState) as boolean | undefined;
         const rawRestart = payload?.restart ?? data.restart;
         const restart = typeof rawRestart === 'boolean' ? rawRestart : undefined;
@@ -169,6 +173,7 @@ export class PreviewBridgeAdapter {
           const opts: HotReloadOptions = {};
           if (scene !== undefined) opts.scene = scene;
           if (line !== undefined) opts.line = line;
+          if (fileId !== undefined) opts.fileId = fileId;
           if (preserveState !== undefined) opts.preserveState = preserveState;
           if (restart !== undefined) opts.restart = restart;
           if (projectId !== undefined) opts.projectId = projectId;
