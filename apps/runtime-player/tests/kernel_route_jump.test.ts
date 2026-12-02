@@ -503,6 +503,42 @@ describe('VNRuntimeKernel: jump to a target by guided run (TASK-route-map-seek, 
       expect(text(h.kernel)).toBe('target p4');
       expect(backlogTexts(h.kernel)).toEqual(['target p4']);
     });
+
+    // Phase D (AC-07, added 2026-12-02): the fallback direct jump also clears the backlog.
+    it('TC-26c: GAMEPLAY with backlog, jump to a line with no route -> fallback jump clears the old backlog', async () => {
+      const fallbackFile = 'tc26c.vns';
+      const fallbackDsl = [
+        'scene start {',
+        '  "s one"',
+        '  "s two"',
+        '  "s three"',
+        '  end',
+        '}',
+        'scene orphan {',
+        '  "orphan one"',
+        '  "orphan target"',
+        '  "orphan after"',
+        '  end',
+        '}',
+        '',
+      ].join('\n');
+      const program = compileProgram(fallbackDsl, fallbackFile);
+      const h = createHarness(program, 'TITLE');
+      await h.kernel.startNewGame();
+      await advanceLine(h.kernel);
+      expect(backlogTexts(h.kernel)).toEqual(['s one', 's two']);
+
+      await h.kernel.loadProgram(program, {
+        line: lineOf(fallbackDsl, '"orphan target"'),
+        fileId: fallbackFile,
+      });
+
+      // No route from `start` (it ends) -> fallback direct jump.
+      expect(warningCodes(h)).toEqual(['W_ROUTE_NOT_FOUND']);
+      expect(text(h.kernel)).toBe('orphan target');
+      // Entries of the previous run are gone; only the target line once shown.
+      expect(backlogTexts(h.kernel)).toEqual(['orphan target']);
+    });
   });
 
   describe('TC-26b: a targeted jump clears the interaction state of the previous run (AC-12)', () => {

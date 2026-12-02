@@ -4,6 +4,7 @@ import {
   isAllowedEditorOrigin,
   resolveEditorOrigin,
   DEFAULT_EDITOR_ORIGIN,
+  type HotReloadOptions,
 } from '../src/adapters/PreviewBridgeAdapter';
 import type { Instruction, EngineDiagnostic, ProjectTitleSettings } from '@vn-engine/shared-types';
 
@@ -668,6 +669,114 @@ describe('PreviewBridgeAdapter', () => {
       const opts = onHotReload.mock.calls[0]?.[1];
       expect(opts).not.toHaveProperty('gameplaySettings');
       expect(opts).not.toHaveProperty('displaySettings');
+    });
+  });
+  // TASK-route-map-seek Phase D (AC-10, AC-08): `fileId` from "Run from cursor" reaches
+  // HotReloadOptions as a string only; a Watch override sent during the targeted load still applies.
+  describe('TC-30: HOT_RELOAD_PROGRAM fileId forwarding (TASK-route-map-seek)', () => {
+    const EDITOR = 'http://localhost:3000';
+    const testProgram: Instruction[] = [{ type: 'SCENE', name: 'main' }];
+
+    const sendMessage = (adapter: PreviewBridgeAdapter, data: Record<string, unknown>) => {
+      adapter.handleMessage(new MessageEvent('message', { origin: EDITOR, data }));
+    };
+
+    const newAdapter = (options: {
+      onHotReload: (program: Instruction[], options?: HotReloadOptions) => void | Promise<void>;
+      onSetVariable?: (name: string, value: unknown) => void;
+    }) => {
+      const adapter = new PreviewBridgeAdapter({
+        targetWindow: () => mockTargetWindow,
+        editorOrigin: EDITOR,
+        ...options,
+      });
+      adapter.init();
+      return adapter;
+    };
+
+    it('TC-30: forwards a string payload.fileId together with line and startMode', () => {
+      const onHotReload = vi.fn<(program: Instruction[], options?: HotReloadOptions) => void>();
+      const adapter = newAdapter({ onHotReload });
+
+      sendMessage(adapter, {
+        type: 'HOT_RELOAD_PROGRAM',
+        payload: { program: testProgram, line: 12, fileId: 'file-2', startMode: 'scene' },
+      });
+
+      expect(onHotReload).toHaveBeenCalledTimes(1);
+      expect(onHotReload).toHaveBeenCalledWith(testProgram, {
+        line: 12,
+        fileId: 'file-2',
+        startMode: 'scene',
+      });
+    });
+
+    it('TC-30: forwards a string fileId from the flat message format (data.fileId), like line', () => {
+      const onHotReload = vi.fn<(program: Instruction[], options?: HotReloadOptions) => void>();
+      const adapter = newAdapter({ onHotReload });
+
+      sendMessage(adapter, {
+        type: 'HOT_RELOAD_PROGRAM',
+        program: testProgram,
+        line: 3,
+        fileId: 'flat-file',
+      });
+
+      expect(onHotReload).toHaveBeenCalledWith(testProgram, { line: 3, fileId: 'flat-file' });
+    });
+
+    it('TC-30: drops a fileId that is not a string (number, object) and omits the key', () => {
+      const onHotReload = vi.fn<(program: Instruction[], options?: HotReloadOptions) => void>();
+      const adapter = newAdapter({ onHotReload });
+
+      sendMessage(adapter, {
+        type: 'HOT_RELOAD_PROGRAM',
+        payload: { program: testProgram, line: 5, fileId: 42 },
+      });
+      sendMessage(adapter, {
+        type: 'HOT_RELOAD_PROGRAM',
+        payload: { program: testProgram, line: 5, fileId: { id: 'file-2' } },
+      });
+
+      expect(onHotReload).toHaveBeenCalledTimes(2);
+      for (const [, opts] of onHotReload.mock.calls) {
+        expect(opts).toEqual({ line: 5 });
+        expect(opts).not.toHaveProperty('fileId');
+      }
+    });
+
+    it('TC-30: SET_VM_VARIABLE sent while a targeted load (line + fileId) is pending applies after it finishes', async () => {
+      let finishLoad: () => void = () => undefined;
+      const loading = new Promise<void>(resolve => {
+        finishLoad = resolve;
+      });
+      const order: string[] = [];
+      const onHotReload = vi.fn(async (_program: Instruction[], _options?: HotReloadOptions) => {
+        await loading;
+        order.push('hotReload:done');
+      });
+      const onSetVariable = vi.fn((name: string, value: unknown) => {
+        order.push(`set:${name}=${String(value)}`);
+      });
+      const adapter = newAdapter({ onHotReload, onSetVariable });
+
+      sendMessage(adapter, {
+        type: 'HOT_RELOAD_PROGRAM',
+        payload: { program: testProgram, line: 12, fileId: 'file-2', startMode: 'scene' },
+      });
+      sendMessage(adapter, { type: 'SET_VM_VARIABLE', name: 'gold', value: 999 });
+
+      expect(onHotReload).toHaveBeenCalledTimes(1);
+      expect(onSetVariable).not.toHaveBeenCalled();
+
+      finishLoad();
+      for (let i = 0; i < 6; i++) {
+        await Promise.resolve();
+      }
+
+      expect(onSetVariable).toHaveBeenCalledTimes(1);
+      expect(onSetVariable).toHaveBeenCalledWith('gold', 999);
+      expect(order).toEqual(['hotReload:done', 'set:gold=999']);
     });
   });
 });
