@@ -14,6 +14,7 @@ Core monorepo shared contract library defining TypeScript types, interfaces, con
 - `ProjectDisplaySettings`, `DisplaySettings`, `ProjectGameplaySettings`, `GameplaySettings`, `ProjectEditorSettings`, `EditorSettings`, `ProjectTitleSettings` (`backgroundAssetId?`, `logoAssetId?`, `bgmAssetId?`, each an `AssetRef.id`), `ProjectMetadata` (optional `titleSettings` and `gameId`, so older projects need no migration; `gameId ?? id` is the identity that player saves are keyed by), `Project`, `ScriptFile`, `VariableDeclaration`, `AssetCategory`, `AssetRef`, `UICustomScreen`, `CustomScriptScreen`
 - `PUBLISHED_BUNDLE_FORMAT_VERSION`: Hằng số phiên bản định dạng bundle đã xuất bản (hiện tại là 1).
 - `PublishedGameBundle`: Hợp đồng gói game đã xuất bản chạy độc lập trên Web/Desktop player (`formatVersion: 1`, `projectId`, `title`, `titleSettings?`, `entryScene?`, `displaySettings?`, `gameplaySettings?` (đã chuẩn hoá theo đơn vị TASK-APPLY-SETTINGS §4: ms, 0–1, ký tự/giây), `program`, `assets`, `publishedAt`).
+- `RouteCallFrame`, `RoutePosition`, `RouteGuide` (`route.ts`): contract của bộ tìm đường trên bytecode (cài đặt `createRouteGuide` ở `dsl-compiler`); `distance(position)` trả số điểm rẽ tối thiểu tới lệnh đích hoặc `null`.
 
 ## Invariants
 
