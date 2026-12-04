@@ -55,8 +55,8 @@ function createMockProject(): Project {
     assets: [
       {
         id: 'bg-room',
-        name: 'room.png',
-        type: 'image',
+        category: 'background',
+        ext: 'png',
         storageUrl: '/assets/room.png',
         sizeBytes: 1024,
       },
@@ -227,8 +227,8 @@ describe('projectStore', () => {
     await useProjectStore.getState().saveAsset(
       {
         id: 'bg-forest',
-        name: 'forest.png',
-        type: 'image',
+        category: 'background',
+        ext: 'png',
         storageUrl: '/assets/forest.png',
         sizeBytes: 2048,
       },

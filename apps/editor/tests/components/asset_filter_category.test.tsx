@@ -6,10 +6,6 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import type { Project, AssetRef, AssetCategory, ScriptFile } from '@vn-engine/shared-types';
 import { AssetLibraryPane } from '../../src/components/studio/AssetLibraryPane';
 import { useEditorUIStore } from '../../src/core/stores/uiStore';
-import {
-  computeReconciliationDiagnostics,
-  type ScriptReferences,
-} from '../../src/core/services/reconciliation';
 import { normalizeCategoryTab } from '../../src/core/utils/assetCategories';
 
 interface LegacyPluralAssetRef extends Omit<AssetRef, 'category'> {
@@ -267,35 +263,6 @@ describe('Phase 2.1: Asset Category Filter Normalization & Reconciliation Prefil
 
       // Background asset MUST NOT be visible
       expect(screen.queryByText('bg_classroom.png')).not.toBeInTheDocument();
-    });
-  });
-
-  // ========================================================================
-  // TC-CAT-03: Reconciliation QuickFix Prefill Category Fix
-  // ========================================================================
-  describe('TC-CAT-03: Reconciliation Prefill Category Fix', () => {
-    it('computeReconciliationDiagnostics generates quickFix.prefillData.category as "background" (singular)', () => {
-      const files: ScriptFile[] = [
-        {
-          id: 'file-1',
-          name: 'scene1.vns',
-          content: 'scene garden {\n  background bg_garden\n}\n',
-          order: 0,
-          version: 1,
-        },
-      ];
-
-      const cache = new Map<string, ScriptReferences>();
-      const diagnostics = computeReconciliationDiagnostics(files, { assets: [] }, cache);
-
-      const gardenDiag = diagnostics.find(d => d.assetKey === 'bg_garden');
-      expect(gardenDiag).toBeDefined();
-      expect(gardenDiag?.quickFix).toBeDefined();
-      expect(gardenDiag?.quickFix?.type).toBe('create_asset');
-      expect(gardenDiag?.quickFix?.prefillData).toMatchObject({
-        name: 'bg_garden',
-        category: 'background', // MUST be 'background' (singular), NOT 'backgrounds'
-      });
     });
   });
 

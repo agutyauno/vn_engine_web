@@ -1,6 +1,6 @@
 // apps/editor/tests/services/compiler_worker_diagnostics.test.ts
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
-import type { ScriptFile, Instruction } from '@vn-engine/shared-types';
+import type { ScriptFile, Instruction, EngineDiagnostic } from '@vn-engine/shared-types';
 import { Compiler } from '@vn-engine/dsl-compiler';
 import { CompilerService } from '../../src/core/services/compilerService';
 import type {
@@ -76,7 +76,7 @@ describe('Compiler Worker Diagnostics & Audio Decoupling (TDD Phase 2)', () => {
         name: 'main.vns',
         content: [
           'scene intro {',
-          '  play music "bgm_missing"',
+          '  play music bgm_missing',
           '  "Xin chào thế giới visual novel!"',
           '}',
         ].join('\n'),
@@ -299,5 +299,182 @@ describe('Compiler Worker Diagnostics & Audio Decoupling (TDD Phase 2)', () => {
       code: 'WARN_SEMANTIC_STYLE',
       message: 'Code style recommendation',
     });
+  });
+});
+
+// ===========================================================================
+// TASK-asset-identity Pha B1: ánh xạ diagnostic dùng chung (compilerDiagnostics.ts)
+// cho cả nhánh worker và nhánh sync của CompilerService (TC-30, phần service).
+// ===========================================================================
+describe('Asset diagnostics mapping, worker and sync branches (TC-30 service)', () => {
+  type AssetList = NonNullable<NonNullable<CompilerWorkerRequest['options']>['assets']>;
+
+  function mainFile(lines: string[]): ScriptFile[] {
+    return [{ id: 'main.vns', name: 'main.vns', content: lines.join('\n'), order: 0, version: 1 }];
+  }
+
+  /** Chạy cùng đầu vào qua worker (`self.onmessage`) và qua `CompilerService` nhánh sync. */
+  async function compileBothBranches(files: ScriptFile[], assets: AssetList) {
+    const worker = sendWorkerRequest({ requestId: 501, files, options: { assets } });
+    const sync = await new CompilerService().compile(files, { assets, forceSync: true });
+    return { worker, sync };
+  }
+
+  /** Bỏ trường thay đổi theo lần chạy (`id`, `timestamp`) để so hai nhánh. */
+  function stable(diags: EngineDiagnostic[]) {
+    return diags.map(({ id: _id, timestamp: _ts, ...rest }) => rest);
+  }
+
+  function missingAt(diags: EngineDiagnostic[], line: number): EngineDiagnostic | undefined {
+    return diags.find(d => d.code === 'W_ASSET_MISSING' && d.line === line);
+  }
+
+  it('TC-30 (service): `show bob.sad` with no assets yields W_ASSET_MISSING with a create_asset sprite quick-fix', async () => {
+    const { worker, sync } = await compileBothBranches(
+      mainFile(['scene intro {', '  show bob.sad', '  "Hello."', '}']),
+      [],
+    );
+
+    for (const output of [worker, sync]) {
+      const diag = missingAt(output.diagnostics, 2);
+      expect(diag).toBeDefined();
+      expect(diag?.severity).toBe('warning');
+      expect(diag?.quickFix).toEqual({
+        type: 'create_asset',
+        targetId: 'bob.sad',
+        prefillData: { category: 'sprite' },
+      });
+    }
+    expect(stable(sync.diagnostics)).toEqual(stable(worker.diagnostics));
+  });
+
+  it('TC-30 (service): `play music rain` maps to category bgm', async () => {
+    const { worker, sync } = await compileBothBranches(
+      mainFile(['scene intro {', '  play music rain', '  "Hello."', '}']),
+      [],
+    );
+
+    for (const output of [worker, sync]) {
+      expect(missingAt(output.diagnostics, 2)?.quickFix).toEqual({
+        type: 'create_asset',
+        targetId: 'rain',
+        prefillData: { category: 'bgm' },
+      });
+    }
+    expect(stable(sync.diagnostics)).toEqual(stable(worker.diagnostics));
+  });
+
+  it('TC-30 (service): `inspect` (and `play` on another channel) create an asset without prefillData', async () => {
+    const { worker, sync } = await compileBothBranches(
+      mainFile([
+        'scene intro {',
+        '  inspect clue {',
+        '    "A clue."',
+        '  }',
+        '  play bgs wind',
+        '}',
+      ]),
+      [],
+    );
+
+    for (const output of [worker, sync]) {
+      const inspectDiag = missingAt(output.diagnostics, 2);
+      expect(inspectDiag?.quickFix?.type).toBe('create_asset');
+      expect(inspectDiag?.quickFix?.targetId).toBe('clue');
+      expect(inspectDiag?.quickFix?.prefillData).toBeUndefined();
+
+      const otherDiag = missingAt(output.diagnostics, 5);
+      expect(otherDiag?.quickFix?.type).toBe('create_asset');
+      expect(otherDiag?.quickFix?.targetId).toBe('wind');
+      expect(otherDiag?.quickFix?.prefillData).toBeUndefined();
+    }
+    expect(stable(sync.diagnostics)).toEqual(stable(worker.diagnostics));
+  });
+
+  it('TC-30 (service): category is derived from every assetKind (background, sprite-character, intro, sound, voice)', async () => {
+    const { worker, sync } = await compileBothBranches(
+      mainFile([
+        'scene intro {',
+        '  background bg_room',
+        '  hide alice',
+        '  play music bgm_loop intro: bgm_intro',
+        '  play sound sfx_click',
+        '  play voice v_line01',
+        '  "Hello."',
+        '}',
+      ]),
+      [],
+    );
+
+    for (const output of [worker, sync]) {
+      const categoryOf = (targetId: string) =>
+        output.diagnostics.find(
+          d => d.code === 'W_ASSET_MISSING' && d.quickFix?.targetId === targetId,
+        )?.quickFix?.prefillData?.category;
+
+      expect(categoryOf('bg_room')).toBe('background');
+      expect(categoryOf('alice')).toBe('sprite');
+      expect(categoryOf('bgm_loop')).toBe('bgm');
+      expect(categoryOf('bgm_intro')).toBe('bgm');
+      expect(categoryOf('sfx_click')).toBe('sfx');
+      expect(categoryOf('v_line01')).toBe('voice');
+    }
+    expect(stable(sync.diagnostics)).toEqual(stable(worker.diagnostics));
+  });
+
+  it('TC-30 (service): E_ASSET_WRONG_CATEGORY has no quick-fix', async () => {
+    const { worker, sync } = await compileBothBranches(
+      mainFile(['scene intro {', '  background alice', '  "Hello."', '}']),
+      [{ id: 'alice', category: 'sprite' }],
+    );
+
+    for (const output of [worker, sync]) {
+      const diag = output.diagnostics.find(d => d.code === 'E_ASSET_WRONG_CATEGORY');
+      expect(diag).toBeDefined();
+      expect(diag?.severity).toBe('error');
+      expect(diag?.quickFix).toBeUndefined();
+    }
+    expect(stable(sync.diagnostics)).toEqual(stable(worker.diagnostics));
+  });
+
+  it('TC-30 (service): an undefined-variable diagnostic with targetId keeps the define_variable quick-fix', async () => {
+    const { worker, sync } = await compileBothBranches(
+      mainFile(['scene intro {', '  "Score: {score}"', '}']),
+      [],
+    );
+
+    for (const output of [worker, sync]) {
+      const diag = output.diagnostics.find(d => d.code === 'ERR_SEMANTIC_UNDEFINED_VAR');
+      expect(diag).toBeDefined();
+      expect(diag?.quickFix).toEqual({ type: 'define_variable', targetId: 'score' });
+    }
+    expect(stable(sync.diagnostics)).toEqual(stable(worker.diagnostics));
+  });
+
+  it('TC-30 (service): output carries assetReferences when an AST exists, and no reconciliationDiagnostics', async () => {
+    const files = mainFile(['scene intro {', '  background bg_room', '  show bob.sad', '}']);
+    const expectedRefs = new Compiler().compile(files).assetReferences;
+    expect(expectedRefs).toBeDefined();
+
+    const { worker, sync } = await compileBothBranches(files, []);
+
+    for (const output of [worker, sync]) {
+      expect(output.assetReferences).toEqual(expectedRefs);
+      expect(output).not.toHaveProperty('reconciliationDiagnostics');
+    }
+  });
+
+  it('TC-30 (service): a parse error (no AST) gives no assetReferences', async () => {
+    const { worker, sync } = await compileBothBranches(
+      mainFile(['scene intro {', '  show', '']),
+      [],
+    );
+
+    for (const output of [worker, sync]) {
+      expect(output.success).toBe(false);
+      expect(output.diagnostics.some(d => d.severity === 'error')).toBe(true);
+      expect(output.assetReferences).toBeUndefined();
+      expect(output).not.toHaveProperty('reconciliationDiagnostics');
+    }
   });
 });
