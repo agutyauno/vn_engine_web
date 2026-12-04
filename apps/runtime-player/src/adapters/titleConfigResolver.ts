@@ -45,7 +45,7 @@ export function resolveTitleConfig(
     if (titleSettings.bgmAssetId) {
       const asset = assetMap.get(titleSettings.bgmAssetId);
       if (asset && AUDIO_CATEGORIES.has(asset.category) && asset.storageUrl.trim().length > 0) {
-        result.bgmTrack = asset.storageUrl;
+        result.bgmTrack = asset.id;
       }
     }
   }
