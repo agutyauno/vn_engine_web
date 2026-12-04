@@ -6,76 +6,85 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import type { Project, AssetRef } from '@vn-engine/shared-types';
 import { AssetLibraryPane } from '../src/components/studio/AssetLibraryPane';
 
-const mockAssets: AssetRef[] = [
+/**
+ * AssetRef mới (TASK-asset-identity) cộng `name`/`type` mà AssetLibraryPane hiện tại vẫn đọc để
+ * hiển thị và lọc (pane được làm lại ở Pha C1). Mọi asset đều có category hợp lệ: AssetRef mới bắt
+ * buộc `category` thuộc 6 loại, nên không còn asset `other` hay asset thiếu category.
+ */
+type PaneAsset = AssetRef & { name: string; type: 'image' | 'audio' };
+
+const mockAssets: PaneAsset[] = [
   {
-    id: 'ast-bg-park',
+    id: 'bg_park',
     name: 'bg_park.png',
     type: 'image',
     category: 'background',
+    ext: 'png',
     storageUrl: 'blob:bg-park',
     sizeBytes: 1024,
   },
   {
-    id: 'ast-char-alice',
+    id: 'alice.normal',
     name: 'alice_normal.png',
     type: 'image',
     category: 'sprite',
+    ext: 'png',
     storageUrl: 'blob:alice-normal',
     sizeBytes: 2048,
   },
   {
-    id: 'ast-char-fallback',
+    id: 'char_bob',
     name: 'char_bob.png',
     type: 'image',
+    category: 'sprite',
+    ext: 'png',
     storageUrl: 'blob:char-bob',
     sizeBytes: 2048,
   },
   {
-    id: 'ast-bgm-theme',
+    id: 'theme_opening',
     name: 'theme_opening.mp3',
     type: 'audio',
     category: 'bgm',
+    ext: 'mp3',
     storageUrl: 'blob:bgm-theme',
     sizeBytes: 4096,
   },
   {
-    id: 'ast-bgm-fallback',
+    id: 'bgm_battle',
     name: 'bgm_battle.ogg',
     type: 'audio',
+    category: 'bgm',
+    ext: 'ogg',
     storageUrl: 'blob:bgm-battle',
     sizeBytes: 4096,
   },
   {
-    id: 'ast-sfx-click',
+    id: 'click',
     name: 'click.wav',
     type: 'audio',
     category: 'sfx',
+    ext: 'wav',
     storageUrl: 'blob:sfx-click',
     sizeBytes: 512,
   },
   {
-    id: 'ast-voice-01',
+    id: 'voice_ch1_01',
     name: 'voice_ch1_01.mp3',
     type: 'audio',
     category: 'voice',
+    ext: 'mp3',
     storageUrl: 'blob:voice-01',
     sizeBytes: 1024,
   },
   {
-    id: 'ast-ui-button',
+    id: 'btn_start',
     name: 'btn_start.png',
     type: 'image',
     category: 'ui',
+    ext: 'png',
     storageUrl: 'blob:btn-start',
     sizeBytes: 512,
-  },
-  {
-    id: 'ast-misc-font',
-    name: 'custom_font.ttf',
-    type: 'font',
-    category: 'other',
-    storageUrl: 'blob:custom-font',
-    sizeBytes: 8192,
   },
 ];
 
@@ -137,7 +146,7 @@ describe('AssetLibraryPane: 7 Category Filter Tabs', () => {
     const bgmTab = screen.getByTestId('tab-asset-bgm');
     fireEvent.click(bgmTab);
 
-    // BGM assets (explicit category 'bgm' or prefix 'bgm_') should be visible
+    // BGM assets should be visible
     expect(screen.getByText('theme_opening.mp3')).toBeInTheDocument();
     expect(screen.getByText('bgm_battle.ogg')).toBeInTheDocument();
 
@@ -147,7 +156,6 @@ describe('AssetLibraryPane: 7 Category Filter Tabs', () => {
     expect(screen.queryByText('bg_park.png')).not.toBeInTheDocument();
     expect(screen.queryByText('alice_normal.png')).not.toBeInTheDocument();
     expect(screen.queryByText('btn_start.png')).not.toBeInTheDocument();
-    expect(screen.queryByText('custom_font.ttf')).not.toBeInTheDocument();
   });
 
   it('TC-CAT-03: displays all assets when All tab is active', () => {
@@ -171,6 +179,5 @@ describe('AssetLibraryPane: 7 Category Filter Tabs', () => {
     expect(screen.getByText('click.wav')).toBeInTheDocument();
     expect(screen.getByText('voice_ch1_01.mp3')).toBeInTheDocument();
     expect(screen.getByText('btn_start.png')).toBeInTheDocument();
-    expect(screen.getByText('custom_font.ttf')).toBeInTheDocument();
   });
 });

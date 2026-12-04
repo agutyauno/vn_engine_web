@@ -13,7 +13,53 @@ import { SafeDeleteModal } from '../src/components/studio/SafeDeleteModal';
 import { AssetLibraryPane } from '../src/components/studio/AssetLibraryPane';
 import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
 
+/**
+ * AssetRef mới (TASK-asset-identity) cộng `name`/`type`. AssetLibraryPane và dịch vụ reconciliation
+ * hiện tại vẫn đọc `name`/`type` (làm lại ở Pha C), nên fixture giữ hai trường này và giữ id cũ
+ * mà các test reconciliation dùng.
+ */
+type PaneAsset = AssetRef & { name: string; type: 'image' | 'audio' };
+
 describe('Milestone 5: Asset Library & Safe Delete', () => {
+  const sampleAssets: PaneAsset[] = [
+    {
+      id: 'ast-bg-class',
+      name: 'bg_classroom.png',
+      type: 'image',
+      category: 'background',
+      ext: 'png',
+      storageUrl: 'blob:bg-classroom',
+      sizeBytes: 102400,
+    },
+    {
+      id: 'ast-bg-school',
+      name: 'bg_school.png',
+      type: 'image',
+      category: 'background',
+      ext: 'png',
+      storageUrl: 'blob:bg-school',
+      sizeBytes: 204800,
+    },
+    {
+      id: 'ast-audio-rain',
+      name: 'bg_rain.mp3',
+      type: 'audio',
+      category: 'bgm',
+      ext: 'mp3',
+      storageUrl: 'blob:bg-rain',
+      sizeBytes: 524288,
+    },
+    {
+      id: 'ast-unused',
+      name: 'unused_bg.png',
+      type: 'image',
+      category: 'background',
+      ext: 'png',
+      storageUrl: 'blob:unused',
+      sizeBytes: 65536,
+    },
+  ];
+
   const sampleProject: Project = {
     id: 'proj-123',
     title: 'Test VN Project',
@@ -48,36 +94,7 @@ play music "bg_rain.mp3"
       },
     ],
     variables: [],
-    assets: [
-      {
-        id: 'ast-bg-class',
-        name: 'bg_classroom.png',
-        type: 'image',
-        storageUrl: 'blob:bg-classroom',
-        sizeBytes: 102400,
-      },
-      {
-        id: 'ast-bg-school',
-        name: 'bg_school.png',
-        type: 'image',
-        storageUrl: 'blob:bg-school',
-        sizeBytes: 204800,
-      },
-      {
-        id: 'ast-audio-rain',
-        name: 'bg_rain.mp3',
-        type: 'audio',
-        storageUrl: 'blob:bg-rain',
-        sizeBytes: 524288,
-      },
-      {
-        id: 'ast-unused',
-        name: 'unused_bg.png',
-        type: 'image',
-        storageUrl: 'blob:unused',
-        sizeBytes: 65536,
-      },
-    ],
+    assets: sampleAssets,
     uiScreens: [],
     customScripts: [],
   };
@@ -144,7 +161,7 @@ play music "bg_rain.mp3"
     it('SafeDeleteModal renders dependency warning but allows deletion with "Delete Anyway" button when asset is referenced', () => {
       const handleDelete = vi.fn();
       const handleClose = vi.fn();
-      const targetAsset = sampleProject.assets.find(a => a.name === 'bg_school.png')!;
+      const targetAsset = sampleProject.assets.find(a => a.id === 'ast-bg-school')!;
 
       render(
         <SafeDeleteModal
@@ -178,7 +195,7 @@ play music "bg_rain.mp3"
       render(
         <SafeDeleteModal
           isOpen={true}
-          asset={sampleProject.assets.find(a => a.name === 'unused_bg.png')!}
+          asset={sampleProject.assets.find(a => a.id === 'ast-unused')!}
           project={sampleProject}
           onClose={handleClose}
           onConfirmDelete={handleDelete}
