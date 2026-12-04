@@ -18,6 +18,7 @@ const UPDATED_TEXT = 'New greeting line';
 
 const VALID_VNS = `scene main {\n  "${INITIAL_TEXT}"\n}\n`;
 const UPDATED_VNS = `scene main {\n  "${UPDATED_TEXT}"\n}\n`;
+const BG_ROOM_VNS = `scene main {\n  background bg_room\n  "Hi"\n}\n`;
 const INVALID_VNS = 'scene main {\n  this is invalid vns syntax @@@\n}\n';
 
 function makeProject(): Project {
@@ -196,5 +197,34 @@ describe('StudioWorkspacePage — Play compiles current files synchronously', ()
 
     const payload = hotReloadSpy.mock.calls[0]?.[0];
     expect(payload?.restart).toBe(true);
+  });
+
+  it('TC-16: clicking Play right after editing (before the pipeline debounce) clears assetUsageStale with the index of the current script', async () => {
+    const project = makeProject();
+    const repo = createMockRepository(project);
+    const hotReloadSpy = vi.spyOn(PreviewBridge.prototype, 'hotReload');
+
+    render(
+      <StudioWorkspacePage projectId={PROJECT_ID} repository={repo} initialProject={project} />,
+    );
+
+    await waitFor(() => {
+      expect(hotReloadSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(useProjectStore.getState().assetUsageStale).toBe(false);
+
+    vi.useFakeTimers();
+
+    act(() => {
+      useProjectStore.getState().updateFileContent('file-1', BG_ROOM_VNS);
+    });
+    expect(useProjectStore.getState().assetUsageStale).toBe(true);
+
+    fireEvent.click(screen.getByTestId('btn-header-play'));
+    await flushMicrotasks();
+
+    // Timer debounce của pipeline chưa chạy (fake timers), nên chỉ Play có thể tắt cờ.
+    expect(useProjectStore.getState().assetUsageStale).toBe(false);
+    expect(useProjectStore.getState().assetUsage?.exactById.get('bg_room')).toHaveLength(1);
   });
 });

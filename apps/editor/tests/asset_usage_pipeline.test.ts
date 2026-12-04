@@ -9,6 +9,7 @@ import { useProjectStore } from '../src/core/stores/projectStore';
 import { useDiagnosticsStore } from '../src/core/stores/diagnosticsStore';
 import { CompilerService, type CompileOutput } from '../src/core/services/compilerService';
 import type { AssetUsageIndex } from '../src/core/services/assetUsage';
+import { commitCompileOutput } from '../src/core/services/compileOutput';
 import type { PreviewBridge } from '../src/core/services/previewBridge';
 import { setupTestStore } from './testStoreHelpers';
 
@@ -73,6 +74,8 @@ function gateCompile(service: CompilerService) {
   });
   return {
     spy,
+    /** `compile` thật, không qua spy (dùng cho lần compile ngoài pipeline như Play/Export). */
+    realCompile,
     release: async (callIndex: number) => {
       const gate = gates[callIndex];
       if (!gate) throw new Error(`compile call #${callIndex} has not happened`);
@@ -324,5 +327,193 @@ describe('projectStore resets the asset usage index on project load (TC-16)', ()
     useProjectStore.getState().initProject(makeProject('proj-b', VALID_ROOM, []));
 
     expect(useProjectStore.getState().assetUsage).toBeNull();
+  });
+});
+
+describe('Review fixes after GREEN B1 (TC-16)', () => {
+  let service: CompilerService;
+  let previewBridge: ReturnType<typeof makePreviewBridge>;
+
+  beforeEach(() => {
+    setupTestStore();
+    service = new CompilerService();
+    previewBridge = makePreviewBridge();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function mountPipeline(debounceMs = DEBOUNCE_MS) {
+    return renderHook(() =>
+      useCompilerPipeline({
+        compilerService: service,
+        previewBridge: previewBridge as unknown as PreviewBridge,
+        debounceMs,
+      }),
+    );
+  }
+
+  it('TC-16: changing only titleSettings (Branding save) refreshes the index so the title asset is no longer unused', async () => {
+    useProjectStore
+      .getState()
+      .initProject(
+        makeProject('proj-a', VALID_ROOM, [
+          asset('bg_room', 'background'),
+          asset('theme', 'bgm', 'mp3'),
+        ]),
+      );
+    const { unmount } = mountPipeline();
+
+    await waitFor(() => {
+      expect(useProjectStore.getState().assetUsage?.unused.has('theme')).toBe(true);
+    });
+
+    // Giống cách Branding lưu: chỉ đổi titleSettings, giữ nguyên files và assets.
+    act(() => {
+      const project = useProjectStore.getState().project!;
+      useProjectStore.setState({
+        project: { ...project, titleSettings: { bgmAssetId: 'theme' } },
+        isDirty: true,
+      });
+    });
+
+    await waitFor(() => {
+      expect(useProjectStore.getState().assetUsage?.unused.has('theme')).toBe(false);
+    });
+    expect(useProjectStore.getState().assetUsage?.unused).toEqual(new Set());
+    unmount();
+  });
+
+  it('TC-16: an outside sync compile (Play/Export) committed via commitCompileOutput clears the stale flag; the held pipeline result does not overwrite it', async () => {
+    useProjectStore
+      .getState()
+      .initProject(makeProject('proj-a', MISSING_SPRITE, [asset('bg_room', 'background')]));
+    const gate = gateCompile(service);
+    const { unmount } = mountPipeline();
+
+    await waitFor(() => {
+      expect(gate.spy).toHaveBeenCalledTimes(1);
+    });
+    await gate.release(0);
+    expect(useProjectStore.getState().assetUsageStale).toBe(false);
+
+    act(() => {
+      useProjectStore.getState().updateFileContent('file-1', VALID_ROOM);
+    });
+    expect(useProjectStore.getState().assetUsageStale).toBe(true);
+    // Lượt compile N của pipeline đã gửi đi nhưng bị giữ lại.
+    await waitFor(() => {
+      expect(gate.spy).toHaveBeenCalledTimes(2);
+    });
+
+    // Play/Export: compile sync đúng nội dung hiện tại rồi ghi kết quả.
+    const current = useProjectStore.getState().project!;
+    const output = await gate.realCompile(current.files, {
+      assets: current.assets,
+      forceSync: true,
+    });
+    act(() => {
+      commitCompileOutput(current, output);
+    });
+
+    expect(useProjectStore.getState().assetUsageStale).toBe(false);
+    const committedIndex = useProjectStore.getState().assetUsage;
+    expect(committedIndex?.resolvedById.get('bg_room')).toHaveLength(1);
+    expect(hasMissingAssetWarning()).toBe(false);
+
+    // Nhả N ra: kết quả cũ hơn không được ghi đè.
+    await gate.release(1);
+    expect(useProjectStore.getState().assetUsage).toBe(committedIndex);
+    expect(useProjectStore.getState().assetUsageStale).toBe(false);
+    expect(hasMissingAssetWarning()).toBe(false);
+    unmount();
+  });
+});
+
+describe('commitCompileOutput (TC-16)', () => {
+  const staleRecon = {
+    id: 'recon-old',
+    timestamp: 1,
+    category: 'asset' as const,
+    severity: 'warning' as const,
+    message: 'old reconciliation warning',
+  };
+
+  beforeEach(() => {
+    setupTestStore();
+  });
+
+  async function compileSync(project: Project): Promise<CompileOutput> {
+    return new CompilerService().compile(project.files, {
+      assets: project.assets,
+      forceSync: true,
+    });
+  }
+
+  it('TC-16: writes compiler diagnostics (empty reconciliation slice) and the usage index for the open project', async () => {
+    const project: Project = {
+      ...makeProject('proj-a', MISSING_SPRITE, [
+        asset('bg_room', 'background'),
+        asset('theme', 'bgm', 'mp3'),
+      ]),
+      titleSettings: { bgmAssetId: 'theme' },
+    };
+    useProjectStore.getState().initProject(project);
+    useDiagnosticsStore.getState().setAllDiagnostics([], [staleRecon]);
+    const output = await compileSync(project);
+    expect(output.assetReferences).toBeDefined();
+
+    commitCompileOutput(project, output);
+
+    const diagnostics = useDiagnosticsStore.getState();
+    expect(diagnostics.compilerDiagnostics).toEqual(output.diagnostics);
+    expect(diagnostics.compilerDiagnostics.some(d => d.code === 'W_ASSET_MISSING')).toBe(true);
+    expect(diagnostics.reconciliationDiagnostics).toEqual([]);
+
+    const state = useProjectStore.getState();
+    expect(state.assetUsage).not.toBeNull();
+    expect(state.assetUsage?.exactById.get('bob.sad')).toHaveLength(1);
+    // titleSettings của project được dùng khi tính Unused.
+    expect(state.assetUsage?.unused).toEqual(new Set(['bg_room']));
+    expect(state.assetUsageStale).toBe(false);
+  });
+
+  it('TC-16: without assetReferences (parse error) keeps the previous index and marks it stale', async () => {
+    const project = makeProject('proj-a', PARSE_ERROR, [asset('bg_room', 'background')]);
+    useProjectStore.getState().initProject(project);
+    const previousIndex: AssetUsageIndex = {
+      exactById: new Map(),
+      resolvedById: new Map(),
+      byCharacter: new Map(),
+      unused: new Set(['bg_room']),
+    };
+    useProjectStore.setState({ assetUsage: previousIndex, assetUsageStale: false });
+    const output = await compileSync(project);
+    expect(output.assetReferences).toBeUndefined();
+
+    commitCompileOutput(project, output);
+
+    expect(useProjectStore.getState().assetUsage).toBe(previousIndex);
+    expect(useProjectStore.getState().assetUsageStale).toBe(true);
+    expect(
+      useDiagnosticsStore.getState().compilerDiagnostics.some(d => d.severity === 'error'),
+    ).toBe(true);
+  });
+
+  it('TC-16: writes nothing when another project is open', async () => {
+    const projectA = makeProject('proj-a', MISSING_SPRITE, []);
+    const output = await compileSync(projectA);
+    useProjectStore
+      .getState()
+      .initProject(makeProject('proj-b', VALID_ROOM, [asset('bg_room', 'background')]));
+    useDiagnosticsStore.getState().setAllDiagnostics([], [staleRecon]);
+
+    commitCompileOutput(projectA, output);
+
+    expect(useDiagnosticsStore.getState().compilerDiagnostics).toEqual([]);
+    expect(useDiagnosticsStore.getState().reconciliationDiagnostics).toEqual([staleRecon]);
+    expect(useProjectStore.getState().assetUsage).toBeNull();
+    expect(useProjectStore.getState().project?.id).toBe('proj-b');
   });
 });
