@@ -806,3 +806,179 @@ describe('applyScriptTextEdits (TC-18, TC-19, mục 4.5)', () => {
     expect(a.version).toBe(3);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Thay đổi chen vào trong lúc chờ lưu (review GREEN B2, F1)
+// ---------------------------------------------------------------------------
+
+describe('rename while the save is in flight (TC-18, TC-20, review F1)', () => {
+  const mainFile = file('file-main', 'main.vns', ['scene intro {', '  background bg_a', '}']);
+  const notesFile = file('file-notes', 'notes.vns', ['scene notes {', '  "Notes."', '}'], 1);
+
+  function project(): Project {
+    return makeProject(
+      [mainFile, notesFile],
+      [asset('bg_a', 'background'), asset('bg_other', 'background')],
+      { backgroundAssetId: 'bg_a' },
+    );
+  }
+
+  /** Giữ promise của `saveProjectWithAssetRenames` lại tới khi test nhả. */
+  function holdSave(repo: IndexedDBProjectRepository) {
+    let release: () => void = () => {};
+    const spy = vi.spyOn(repo, 'saveProjectWithAssetRenames').mockImplementation(
+      () =>
+        new Promise<void>(resolve => {
+          release = resolve;
+        }),
+    );
+    return { spy, release: () => release() };
+  }
+
+  async function flush(): Promise<void> {
+    await new Promise(r => setTimeout(r, 0));
+  }
+
+  it('TC-20: an edit to another file during the save is kept; renames apply to the latest project', async () => {
+    const h = await setup(project());
+    track(h.repo);
+    const gate = holdSave(h.repo);
+
+    const pending = useProjectStore.getState().renameAsset('bg_a', 'bg_b');
+    await flush();
+    expect(gate.spy).toHaveBeenCalledTimes(1);
+    useProjectStore.getState().updateFileContent('file-notes', 'scene notes {\n  "Edited."\n}');
+    gate.release();
+    const result = await pending;
+
+    expect(result).toEqual({ ok: true });
+    const state = useProjectStore.getState();
+    expect(storeFile('file-notes')?.content).toBe('scene notes {\n  "Edited."\n}');
+    expect(storeAssetIds()).toEqual(['bg_b', 'bg_other']);
+    expect(state.project?.titleSettings).toEqual({ backgroundAssetId: 'bg_b' });
+    expect(state.isDirty).toBe(true);
+    expect(state.dirtyFileIds).toContain('file-notes');
+    expect(state.assetUsageStale).toBe(true);
+  });
+
+  it('TC-20: an edit to the renamed file itself during the save is kept', async () => {
+    const h = await setup(project());
+    track(h.repo);
+    const gate = holdSave(h.repo);
+
+    const pending = useProjectStore.getState().renameAsset('bg_a', 'bg_b');
+    await flush();
+    const edited = 'scene intro {\n  background bg_a\n  "Typed while saving."\n}';
+    useProjectStore.getState().updateFileContent('file-main', edited);
+    gate.release();
+    const result = await pending;
+
+    expect(result).toEqual({ ok: true });
+    const state = useProjectStore.getState();
+    expect(storeFile('file-main')?.content).toBe(edited);
+    expect(storeAssetIds()).toEqual(['bg_b', 'bg_other']);
+    expect(state.isDirty).toBe(true);
+    expect(state.dirtyFileIds).toContain('file-main');
+    expect(state.assetUsageStale).toBe(true);
+  });
+
+  it('TC-20: an edit during a character rename is kept and sprite ids are renamed', async () => {
+    const scene = file('file-main', 'main.vns', ['scene intro {', '  show alice.happy', '}']);
+    const h = await setup(
+      makeProject([scene, notesFile], [asset('alice', 'sprite'), asset('alice.happy', 'sprite')], {
+        logoAssetId: 'alice.happy',
+      }),
+    );
+    track(h.repo);
+    const gate = holdSave(h.repo);
+
+    const pending = useProjectStore.getState().renameSpriteCharacter('alice', 'alicia');
+    await flush();
+    useProjectStore.getState().updateFileContent('file-notes', 'scene notes {\n  "Edited."\n}');
+    gate.release();
+    const result = await pending;
+
+    expect(result).toEqual({ ok: true });
+    const state = useProjectStore.getState();
+    expect(storeFile('file-notes')?.content).toBe('scene notes {\n  "Edited."\n}');
+    expect(storeAssetIds()).toEqual(['alicia', 'alicia.happy']);
+    expect(state.project?.titleSettings).toEqual({ logoAssetId: 'alicia.happy' });
+    expect(state.isDirty).toBe(true);
+    expect(state.dirtyFileIds).toContain('file-notes');
+  });
+
+  it('TC-20: clearProject during the save leaves the store empty', async () => {
+    const h = await setup(project());
+    track(h.repo);
+    const gate = holdSave(h.repo);
+
+    const pending = useProjectStore.getState().renameAsset('bg_a', 'bg_b');
+    await flush();
+    useProjectStore.getState().clearProject();
+    gate.release();
+    const result = await pending;
+
+    expect(result).toEqual({ ok: true });
+    expect(useProjectStore.getState().project).toBeNull();
+  });
+
+  it('TC-20: loading another project during the save keeps that project in the store', async () => {
+    const h = await setup(project());
+    track(h.repo);
+    const gate = holdSave(h.repo);
+    const other: Project = { ...makeProject([notesFile], []), id: 'proj-other', title: 'Other' };
+
+    const renamePending = useProjectStore.getState().renameAsset('bg_a', 'bg_b');
+    await flush();
+    useProjectStore.getState().initProject(other, h.repo);
+    gate.release();
+    const result = await renamePending;
+
+    expect(result).toEqual({ ok: true });
+    const state = useProjectStore.getState();
+    expect(state.project).toBe(other);
+    expect(state.isDirty).toBe(false);
+  });
+
+  it('TC-18: without a concurrent change the store is clean after the held save resolves', async () => {
+    const h = await setup(project());
+    track(h.repo);
+    const gate = holdSave(h.repo);
+
+    const pending = useProjectStore.getState().renameAsset('bg_a', 'bg_b');
+    await flush();
+    gate.release();
+    expect(await pending).toEqual({ ok: true });
+
+    const state = useProjectStore.getState();
+    expect(state.isDirty).toBe(false);
+    expect(state.dirtyFileIds).toEqual([]);
+    expect(storeFile('file-main')?.content).toBe('scene intro {\n  background bg_b\n}');
+  });
+});
+
+describe('applyScriptTextEdits with mixed line endings (TC-18, review F2)', () => {
+  it('TC-18: keeps each line ending exactly as it was in a file that mixes CRLF and LF', () => {
+    const content = 'scene a {\r\n  background bg_a\n  x\r\n}';
+    const input: ScriptFile = { id: 'm', name: 'm.vns', content, order: 0, version: 1 };
+
+    const [out] = applyScriptTextEdits(
+      [input],
+      [{ fileId: 'm', line: 2, col: 14, endCol: 18, text: 'bg_new' }],
+    );
+
+    expect(out?.content).toBe('scene a {\r\n  background bg_new\n  x\r\n}');
+  });
+
+  it('TC-18: edits on a line after an LF-only line in a mostly CRLF file land on the right line', () => {
+    const content = 'scene a {\r\n  x\n  background bg_a\r\n}';
+    const input: ScriptFile = { id: 'm', name: 'm.vns', content, order: 0, version: 1 };
+
+    const [out] = applyScriptTextEdits(
+      [input],
+      [{ fileId: 'm', line: 3, col: 14, endCol: 18, text: 'bg_b' }],
+    );
+
+    expect(out?.content).toBe('scene a {\r\n  x\n  background bg_b\r\n}');
+  });
+});
