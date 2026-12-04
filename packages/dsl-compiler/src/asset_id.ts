@@ -5,7 +5,6 @@ export type AssetIdError =
   | 'empty'
   | 'invalid_segment'
   | 'too_many_segments'
-  | 'default_expression'
   | 'non_sprite_has_expression'
   | 'reserved_word'
   | 'duplicate'
@@ -51,6 +50,24 @@ export function parseAssetId(id: string): { character: string; expression?: stri
   };
 }
 
+/** Asset dùng cho bản default của nhân vật theo AC-06; null nếu nhân vật không có sprite nào. Chỉ xét asset category 'sprite'. */
+export function resolveDefaultSpriteId(
+  character: string,
+  assets: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>,
+): string | null {
+  void character;
+  void assets;
+  throw new Error('not implemented');
+}
+
+/** Các id sprite trần `<c>` bị che vì có `<c>.default` (AC-33), sắp theo id. */
+export function findShadowedSpriteIds(
+  assets: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>,
+): string[] {
+  void assets;
+  throw new Error('not implemented');
+}
+
 /**
  * Kiểm tra tính hợp lệ của id asset theo category và danh sách asset hiện có.
  * @param id Khoá định danh cần kiểm tra.
@@ -84,13 +101,8 @@ export function validateAssetId(
   }
 
   const character = segments[0];
-  const expression = segments[1];
   if (character === undefined) {
     return 'invalid_segment';
-  }
-
-  if (category === 'sprite' && expression === 'default') {
-    return 'default_expression';
   }
 
   for (const segment of segments) {
