@@ -5,16 +5,16 @@ import { parseAssetId, resolveDefaultSpriteId, type AssetReference } from '@vn-e
  * Chỉ mục tham chiếu asset tính từ kết quả compile gần nhất.
  */
 export interface AssetUsageIndex {
-  /** Khoá theo id như viết trong script, mọi `kind` trừ `sprite-character` (dùng cho Rename). */
+  /** Khoá theo id như viết trong script, mọi `kind` trừ `sprite-name` (dùng cho Rename). */
   exactById: Map<string, AssetReference[]>;
   /**
-   * Khoá theo id asset thực sự được dùng: sprite không có biểu cảm hoặc `.default`
+   * Khoá theo id asset thực sự được dùng: sprite không có variant hoặc `.default`
    * đi qua `resolveDefaultSpriteId`, còn lại là id như viết nếu asset tồn tại
    * (dùng cho Unused, Delete và xem trước của Rename).
    */
   resolvedById: Map<string, AssetReference[]>;
-  /** Khoá theo tên nhân vật, gồm `sprite`, `sprite-character`, và `inspect` khi id là asset sprite (dùng cho Rename nhân vật). */
-  byCharacter: Map<string, AssetReference[]>;
+  /** Khoá theo tên sprite, gồm `sprite`, `sprite-name`, và `inspect` khi id là asset sprite (dùng cho Rename sprite). */
+  bySprite: Map<string, AssetReference[]>;
   /** Tập các id asset không có trong `resolvedById` và không được `titleSettings` trỏ tới. */
   unused: Set<string>;
 }
@@ -38,7 +38,7 @@ export function buildAssetUsageIndex(
 ): AssetUsageIndex {
   const exactById = new Map<string, AssetReference[]>();
   const resolvedById = new Map<string, AssetReference[]>();
-  const byCharacter = new Map<string, AssetReference[]>();
+  const bySprite = new Map<string, AssetReference[]>();
 
   const categoryById = new Map<string, AssetCategory>();
   for (const asset of assets) {
@@ -46,27 +46,27 @@ export function buildAssetUsageIndex(
   }
 
   const defaultSpriteCache = new Map<string, string | null>();
-  const getDefaultSpriteId = (character: string): string | null => {
-    const cached = defaultSpriteCache.get(character);
+  const getDefaultSpriteId = (sprite: string): string | null => {
+    const cached = defaultSpriteCache.get(sprite);
     if (cached !== undefined) {
       return cached;
     }
-    const resolved = resolveDefaultSpriteId(character, assets);
-    defaultSpriteCache.set(character, resolved);
+    const resolved = resolveDefaultSpriteId(sprite, assets);
+    defaultSpriteCache.set(sprite, resolved);
     return resolved;
   };
 
   for (const ref of refs) {
-    if (ref.kind !== 'sprite-character') {
+    if (ref.kind !== 'sprite-name') {
       appendRef(exactById, ref.assetId, ref);
     }
 
     if (ref.kind === 'sprite') {
-      const { character, expression } = parseAssetId(ref.assetId);
-      appendRef(byCharacter, character, ref);
+      const { sprite, variant } = parseAssetId(ref.assetId);
+      appendRef(bySprite, sprite, ref);
 
-      if (expression === undefined || expression === 'default') {
-        const resolvedId = getDefaultSpriteId(character);
+      if (variant === undefined || variant === 'default') {
+        const resolvedId = getDefaultSpriteId(sprite);
         if (resolvedId !== null) {
           appendRef(resolvedById, resolvedId, ref);
         }
@@ -76,16 +76,16 @@ export function buildAssetUsageIndex(
       continue;
     }
 
-    if (ref.kind === 'sprite-character') {
-      const { character } = parseAssetId(ref.assetId);
-      appendRef(byCharacter, character, ref);
+    if (ref.kind === 'sprite-name') {
+      const { sprite } = parseAssetId(ref.assetId);
+      appendRef(bySprite, sprite, ref);
       continue;
     }
 
     const assetCategory = categoryById.get(ref.assetId);
     if (ref.kind === 'inspect' && assetCategory === 'sprite') {
-      const { character } = parseAssetId(ref.assetId);
-      appendRef(byCharacter, character, ref);
+      const { sprite } = parseAssetId(ref.assetId);
+      appendRef(bySprite, sprite, ref);
     }
 
     if (assetCategory !== undefined) {
@@ -116,7 +116,7 @@ export function buildAssetUsageIndex(
   return {
     exactById,
     resolvedById,
-    byCharacter,
+    bySprite,
     unused,
   };
 }

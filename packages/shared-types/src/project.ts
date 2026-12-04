@@ -83,7 +83,7 @@ export interface VariableDeclaration {
 export type AssetCategory = 'background' | 'sprite' | 'bgm' | 'sfx' | 'voice' | 'ui';
 
 export interface AssetRef {
-  /** Khoá duy nhất, chữ thường. Sprite: '<character>' (default) hoặc '<character>.<expression>'. */
+  /** Khoá duy nhất, chữ thường. Sprite: '<sprite>' (default) hoặc '<sprite>.<variant>'. */
   id: string;
   category: AssetCategory;
   /** Đuôi file, chữ thường, không có dấu chấm (ví dụ 'png'). Không hiển thị cho người dùng. */

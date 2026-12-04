@@ -58,12 +58,12 @@ export interface ProjectStoreState {
    */
   renameAsset: (oldId: string, newId: string) => Promise<RenameAssetResult>;
   /**
-   * Đổi tên nhân vật sprite (`oldName` và mọi `oldName.*` thành `newName` và `newName.*`),
+   * Đổi tên sprite (`oldName` và mọi `oldName.*` thành `newName` và `newName.*`),
    * cập nhật mọi `show`/`hide` liên quan, `titleSettings` và khoá blob; bị chặn khi chỉ mục cũ.
    */
-  renameSpriteCharacter: (oldName: string, newName: string) => Promise<RenameAssetResult>;
-  /** Xoá mọi asset sprite thuộc nhân vật `name` cùng blob và tham chiếu trong `titleSettings`. */
-  deleteSpriteCharacter: (name: string) => Promise<void>;
+  renameSprite: (oldName: string, newName: string) => Promise<RenameAssetResult>;
+  /** Xoá mọi asset sprite thuộc `name` cùng blob và tham chiếu trong `titleSettings`. */
+  deleteSprite: (name: string) => Promise<void>;
   /** Đặt lại store về trạng thái ban đầu và huỷ timer auto-save đang chờ. */
   clearProject: () => void;
   /**
@@ -94,8 +94,8 @@ export const initialProjectState: Omit<
   | 'saveAsset'
   | 'deleteAsset'
   | 'renameAsset'
-  | 'renameSpriteCharacter'
-  | 'deleteSpriteCharacter'
+  | 'renameSprite'
+  | 'deleteSprite'
   | 'clearProject'
   | 'applyAssetUsage'
 > = {
@@ -658,16 +658,16 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     return applyAndSaveAssetRenames(set, get, currentProject, edits, [{ from: oldId, to: newId }]);
   },
 
-  renameSpriteCharacter: async (oldName, newName) => {
+  renameSprite: async (oldName, newName) => {
     const currentProject = get().project;
     if (!currentProject) {
       return { ok: false, reason: 'not_found' };
     }
 
-    const charSprites = currentProject.assets.filter(
-      a => a.category === 'sprite' && parseAssetId(a.id).character === oldName,
+    const matchedSprites = currentProject.assets.filter(
+      a => a.category === 'sprite' && parseAssetId(a.id).sprite === oldName,
     );
-    if (charSprites.length === 0) {
+    if (matchedSprites.length === 0) {
       return { ok: false, reason: 'not_found' };
     }
 
@@ -677,7 +677,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     }
 
     const remainingAssets = currentProject.assets.filter(
-      a => !(a.category === 'sprite' && parseAssetId(a.id).character === oldName),
+      a => !(a.category === 'sprite' && parseAssetId(a.id).sprite === oldName),
     );
 
     const nameError = validateAssetId(newName, 'background', []);
@@ -686,17 +686,17 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     }
 
     const renames: Array<{ from: string; to: string }> = [];
-    for (const sprite of charSprites) {
-      const { expression } = parseAssetId(sprite.id);
-      const newId = expression !== undefined ? `${newName}.${expression}` : newName;
+    for (const spriteAsset of matchedSprites) {
+      const { variant } = parseAssetId(spriteAsset.id);
+      const newId = variant !== undefined ? `${newName}.${variant}` : newName;
       const idError = validateAssetId(newId, 'sprite', remainingAssets);
       if (idError !== null) {
         return { ok: false, reason: idError };
       }
-      renames.push({ from: sprite.id, to: newId });
+      renames.push({ from: spriteAsset.id, to: newId });
     }
 
-    const refs = assetUsage.byCharacter.get(oldName) ?? [];
+    const refs = assetUsage.bySprite.get(oldName) ?? [];
     const edits: ScriptTextEdit[] = [];
     for (const ref of refs) {
       if (!ref.loc || ref.loc.col === undefined) {
@@ -714,12 +714,12 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     return applyAndSaveAssetRenames(set, get, currentProject, edits, renames);
   },
 
-  deleteSpriteCharacter: async name => {
+  deleteSprite: async name => {
     const currentProject = get().project;
     if (!currentProject) return;
 
     const toDelete = currentProject.assets.filter(
-      a => a.category === 'sprite' && parseAssetId(a.id).character === name,
+      a => a.category === 'sprite' && parseAssetId(a.id).sprite === name,
     );
     if (toDelete.length === 0) return;
 

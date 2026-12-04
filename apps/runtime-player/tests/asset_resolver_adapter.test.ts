@@ -85,7 +85,7 @@ describe('AssetResolverAdapter (TASK-asset-identity)', () => {
       expect(resolver('alice', '')).toBe(urlOf('alice'));
     });
 
-    it('TC-12: without alice, the default falls back to the first expression in code order (not insertion order)', () => {
+    it('TC-12: without alice, the default falls back to the first variant in code order (not insertion order)', () => {
       const resolver = makeAdapter([
         asset('alice.sad', 'sprite'),
         asset('alice.happy', 'sprite'),
@@ -95,7 +95,7 @@ describe('AssetResolverAdapter (TASK-asset-identity)', () => {
       expect(reported).toEqual([]);
     });
 
-    it('TC-12: the default rule only considers sprite assets of that character', () => {
+    it('TC-12: the default rule only considers sprite assets of that sprite', () => {
       const resolver = makeAdapter([
         asset('alicia.a', 'sprite'),
         asset('alice.zed', 'sprite'),
@@ -227,7 +227,7 @@ describe('AssetResolverAdapter (TASK-asset-identity)', () => {
       expect(reportsFor('ERR_MISSING_GRAPHIC', 'alice_happy')).toHaveLength(1);
     });
 
-    it('TC-13: an unknown expression does not fall back to the default or any other sprite', () => {
+    it('TC-13: an unknown variant does not fall back to the default or any other sprite', () => {
       const resolver = makeAdapter(projectAssets()).getAssetGraphicResolver();
 
       expect(resolver('alice', 'excited')).toBeUndefined();
@@ -263,7 +263,7 @@ describe('AssetResolverAdapter (TASK-asset-identity)', () => {
       expect(reportsFor('ERR_MISSING_AUDIO', 'Main Theme')).toHaveLength(1);
     });
 
-    it('TC-13: warning key is "<character>.<expression>" for an expression and is reported once for two calls', () => {
+    it('TC-13: warning key is "<sprite>.<variant>" for a variant and is reported once for two calls', () => {
       const resolver = makeAdapter([asset('bg_room', 'background')]).getAssetGraphicResolver();
 
       expect(resolver('alice', 'happy')).toBeUndefined();
@@ -281,7 +281,7 @@ describe('AssetResolverAdapter (TASK-asset-identity)', () => {
       );
     });
 
-    it('TC-13: warning key is the character name for a missing default sprite, reported once', () => {
+    it('TC-13: warning key is the sprite name for a missing default sprite, reported once', () => {
       const resolver = makeAdapter([asset('bg_room', 'background')]).getAssetGraphicResolver();
 
       expect(resolver('alice', 'default')).toBeUndefined();

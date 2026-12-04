@@ -5,7 +5,7 @@ export const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'avif', 'svg'] as
 export const AUDIO_EXTENSIONS = ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac'] as const;
 
 export interface AssetImportContext {
-  character?: string;
+  sprite?: string;
   relativePath?: string;
 }
 
@@ -49,7 +49,7 @@ function hasAnyPrefix(value: string, prefixes: readonly string[]): boolean {
   return prefixes.some(prefix => value.startsWith(prefix));
 }
 
-function extractSpriteParentCharacter(relativePath?: string): string | undefined {
+function extractSpriteParentFolder(relativePath?: string): string | undefined {
   if (!relativePath) return undefined;
   const parts = relativePath.split(/[\\/]/).filter(part => part.length > 0);
   if (parts.length < 3) return undefined;
@@ -60,19 +60,19 @@ function extractSpriteParentCharacter(relativePath?: string): string | undefined
   return parent;
 }
 
-function resolveCharacter(
+function resolveSprite(
   context?: AssetImportContext,
-): { characterId: string; characterWasEmpty: boolean } | null {
-  const rawCharacter =
-    context?.character && context.character.trim().length > 0
-      ? context.character
-      : extractSpriteParentCharacter(context?.relativePath);
-  if (rawCharacter === undefined) return null;
+): { spriteId: string; spriteWasEmpty: boolean } | null {
+  const rawSprite =
+    context?.sprite && context.sprite.trim().length > 0
+      ? context.sprite
+      : extractSpriteParentFolder(context?.relativePath);
+  if (rawSprite === undefined) return null;
 
-  const { slug, wasEmpty } = slugifyRaw(rawCharacter);
+  const { slug, wasEmpty } = slugifyRaw(rawSprite);
   return {
-    characterId: normalizeSegment(slug),
-    characterWasEmpty: wasEmpty,
+    spriteId: normalizeSegment(slug),
+    spriteWasEmpty: wasEmpty,
   };
 }
 
@@ -95,30 +95,30 @@ function suggestAudio(rawSlug: string, wasEmpty: boolean, ext: string): AssetSug
   return { ok: true, id, category, ext, needsReview };
 }
 
-function suggestImageWithCharacter(
+function suggestImageWithSprite(
   rawSlug: string,
   wasEmpty: boolean,
   ext: string,
-  characterId: string,
-  characterWasEmpty: boolean,
+  spriteId: string,
+  spriteWasEmpty: boolean,
 ): AssetSuggestion {
   const normalizedFileSlug = normalizeSegment(rawSlug);
   let id: string;
 
   if (wasEmpty) {
-    id = `${characterId}.asset`;
-  } else if (normalizedFileSlug === characterId) {
-    id = characterId;
+    id = `${spriteId}.asset`;
+  } else if (normalizedFileSlug === spriteId) {
+    id = spriteId;
   } else if (rawSlug === 'default') {
-    id = `${characterId}.default`;
-  } else if (normalizedFileSlug.startsWith(`${characterId}_`)) {
-    const expr = normalizeSegment(normalizedFileSlug.slice(characterId.length + 1));
-    id = `${characterId}.${expr}`;
+    id = `${spriteId}.default`;
+  } else if (normalizedFileSlug.startsWith(`${spriteId}_`)) {
+    const variant = normalizeSegment(normalizedFileSlug.slice(spriteId.length + 1));
+    id = `${spriteId}.${variant}`;
   } else {
-    id = `${characterId}.${normalizedFileSlug}`;
+    id = `${spriteId}.${normalizedFileSlug}`;
   }
 
-  const needsReview = wasEmpty || characterWasEmpty || validateAssetId(id, 'sprite', []) !== null;
+  const needsReview = wasEmpty || spriteWasEmpty || validateAssetId(id, 'sprite', []) !== null;
   return { ok: true, id, category: 'sprite', ext, needsReview };
 }
 
@@ -142,10 +142,10 @@ function suggestImageByTable(rawSlug: string, wasEmpty: boolean, ext: string): A
   if (firstUnderscore === -1) {
     id = normalizeSegment(rawSlug);
   } else {
-    const character = normalizeSegment(rawSlug.slice(0, firstUnderscore));
+    const sprite = normalizeSegment(rawSlug.slice(0, firstUnderscore));
     const rest = rawSlug.slice(firstUnderscore + 1);
     hasMultipleUnderscores = rest.includes('_');
-    id = `${character}.${normalizeSegment(rest)}`;
+    id = `${sprite}.${normalizeSegment(rest)}`;
   }
 
   const needsReview =
@@ -161,7 +161,7 @@ function suggestImageByTable(rawSlug: string, wasEmpty: boolean, ext: string): A
  *
  * - Lấy đuôi file viết thường; đuôi không thuộc ảnh/âm thanh trả `{ ok: false, error: 'unsupported_extension', ext }`.
  * - Slug hoá phần tên (bỏ đuôi, viết thường, ký tự ngoài `[a-z0-9]` thành `_`, cắt `_` hai đầu, thêm `_` nếu bắt đầu bằng số, rỗng thành `asset` và đánh dấu `needsReview`).
- * - Với ảnh, ưu tiên `context.character`, tiếp theo đường dẫn `sprites/<nhân vật>/<file>` (không phân biệt hoa thường tên thư mục `sprites`), rồi bảng AC-18 (`bg_`/`cg_`, `ui_`, còn lại là sprite tách tối đa một dấu `.`).
+ * - Với ảnh, ưu tiên `context.sprite`, tiếp theo đường dẫn `sprites/<sprite>/<file>` (không phân biệt hoa thường tên thư mục `sprites`), rồi bảng AC-18 (`bg_`/`cg_`, `ui_`, còn lại là sprite tách tối đa một dấu `.`).
  * - Với âm thanh, luôn theo bảng AC-18 (`bgm_`, `sfx_`/`se_`, `voice_`, còn lại là `bgm`).
  * - Đánh dấu `needsReview` khi sprite có từ hai `_` trở lên, slug rỗng, tiền tố sai nhóm, hoặc `validateAssetId` báo lỗi.
  */
@@ -183,14 +183,14 @@ export function suggestAssetFromFileName(
     return suggestAudio(rawSlug, wasEmpty, ext);
   }
 
-  const characterCtx = resolveCharacter(context);
-  if (characterCtx !== null) {
-    return suggestImageWithCharacter(
+  const spriteCtx = resolveSprite(context);
+  if (spriteCtx !== null) {
+    return suggestImageWithSprite(
       rawSlug,
       wasEmpty,
       ext,
-      characterCtx.characterId,
-      characterCtx.characterWasEmpty,
+      spriteCtx.spriteId,
+      spriteCtx.spriteWasEmpty,
     );
   }
 

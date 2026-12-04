@@ -59,7 +59,7 @@ describe('TASK-asset-identity A3: expectedCategoriesFor (AC-05)', () => {
   const table: Array<[AssetReferenceKind, readonly AssetCategory[] | null]> = [
     ['background', ['background']],
     ['sprite', ['sprite']],
-    ['sprite-character', ['sprite']],
+    ['sprite-name', ['sprite']],
     ['inspect', ['sprite', 'background']],
     ['play-music', ['bgm']],
     ['intro', ['bgm']],
@@ -105,13 +105,13 @@ describe('TASK-asset-identity A3: W_ASSET_MISSING (AC-04)', () => {
       kind: 'background',
     },
     {
-      label: 'show with expression',
+      label: 'show with variant',
       statement: 'show alice.happy(position: "left")',
       key: 'alice.happy',
       kind: 'sprite',
     },
-    { label: 'show without expression', statement: 'show alice', key: 'alice', kind: 'sprite' },
-    { label: 'hide', statement: 'hide alice', key: 'alice', kind: 'sprite-character' },
+    { label: 'show without variant', statement: 'show alice', key: 'alice', kind: 'sprite' },
+    { label: 'hide', statement: 'hide alice', key: 'alice', kind: 'sprite-name' },
     {
       label: 'inspect',
       statement: 'inspect clue_missing {\n    "A clue."\n  }',
@@ -248,7 +248,7 @@ describe('TASK-asset-identity A3: E_ASSET_WRONG_CATEGORY (AC-05)', () => {
       actual: 'sprite',
     },
     {
-      label: 'show (no expression) pointing at a background',
+      label: 'show (no variant) pointing at a background',
       statement: 'show hall',
       key: 'hall',
       kind: 'sprite',
@@ -345,7 +345,7 @@ describe('TASK-asset-identity A3: E_ASSET_WRONG_CATEGORY (AC-05)', () => {
 describe('TASK-asset-identity A3: default sprite resolution in semantic (AC-06)', () => {
   const noDiagnosticCases: Array<{ label: string; statement: string; assets: TestAsset[] }> = [
     {
-      label: 'show alice with only expressions alice.sad, alice.happy (in that order)',
+      label: 'show alice with only variants alice.sad, alice.happy (in that order)',
       statement: 'show alice',
       assets: [sprite('alice.sad'), sprite('alice.happy')],
     },
@@ -429,7 +429,7 @@ describe('TASK-asset-identity A3: hide checks (AC-07)', () => {
     expect(allAssetDiagnostics(result)).toEqual([]);
   });
 
-  it('TC-10: hide alice without any alice sprite yields W_ASSET_MISSING (sprite-character)', () => {
+  it('TC-10: hide alice without any alice sprite yields W_ASSET_MISSING (sprite-name)', () => {
     const source = inScene('hide alice');
     const result = compileString(source, FILE_ID, { assets: [sprite('bob.sad')] });
 
@@ -440,7 +440,7 @@ describe('TASK-asset-identity A3: hide checks (AC-07)', () => {
     expect(diag.code).toBe(VNS_ERROR_CODES.W_ASSET_MISSING);
     expect(diag.severity).toBe('warning');
     expect(diag.targetId).toBe('alice');
-    expect(diag.assetKind).toBe('sprite-character');
+    expect(diag.assetKind).toBe('sprite-name');
     expect(sliceByLoc(source, diag.loc!)).toBe('alice');
   });
 
@@ -478,7 +478,7 @@ describe('TASK-asset-identity A3: assetReferences in CompileResult (AC-08, AC-09
       expect.arrayContaining([
         { assetId: 'hall_x', kind: 'background' },
         { assetId: 'alice.happy', kind: 'sprite' },
-        { assetId: 'alice', kind: 'sprite-character' },
+        { assetId: 'alice', kind: 'sprite-name' },
         { assetId: 'theme_x', kind: 'play-music' },
         { assetId: 'opening_x', kind: 'intro' },
         { assetId: 'knock_x', kind: 'play-sound' },

@@ -50,14 +50,14 @@ describe('TASK-asset-identity: asset id rules (AC-01)', () => {
       expect(validateAssetId(id, category, [])).toBeNull();
     });
 
-    it('TC-01: parseAssetId splits character and expression', () => {
-      expect(parseAssetId('alice.happy')).toEqual({ character: 'alice', expression: 'happy' });
+    it('TC-01: parseAssetId splits sprite and variant', () => {
+      expect(parseAssetId('alice.happy')).toEqual({ sprite: 'alice', variant: 'happy' });
     });
 
-    it('TC-01: parseAssetId of a default sprite has no expression', () => {
+    it('TC-01: parseAssetId of a default sprite has no variant', () => {
       const parsed = parseAssetId('alice');
-      expect(parsed).toEqual({ character: 'alice' });
-      expect(parsed.expression).toBeUndefined();
+      expect(parsed).toEqual({ sprite: 'alice' });
+      expect(parsed.variant).toBeUndefined();
     });
   });
 
@@ -71,8 +71,8 @@ describe('TASK-asset-identity: asset id rules (AC-01)', () => {
       ['.happy', 'sprite', 'invalid_segment'],
       ['alice-x', 'sprite', 'invalid_segment'],
       ['alice.happy.x', 'sprite', 'too_many_segments'],
-      ['bg.x', 'background', 'non_sprite_has_expression'],
-      ['bgm.a', 'bgm', 'non_sprite_has_expression'],
+      ['bg.x', 'background', 'non_sprite_has_variant'],
+      ['bgm.a', 'bgm', 'non_sprite_has_variant'],
       ['loop', 'bgm', 'reserved_word'],
       ['title', 'background', 'reserved_word'],
       ['alice.end', 'sprite', 'reserved_word'],
@@ -136,22 +136,22 @@ describe('TASK-asset-identity: asset id rules (AC-01)', () => {
       expect(validateAssetId('bg_hall', 'background', existing, 'bg_hall')).toBeNull();
     });
 
-    it('TC-03: sprite expression conflicts with a non-sprite asset of the character name', () => {
+    it('TC-03: sprite variant conflicts with a non-sprite asset of the sprite name', () => {
       const existing: Existing = [{ id: 'alice', category: 'background' }];
-      expect(validateAssetId('alice.happy', 'sprite', existing)).toBe('character_conflict');
+      expect(validateAssetId('alice.happy', 'sprite', existing)).toBe('sprite_conflict');
     });
 
-    it('TC-03: non-sprite id conflicts with an existing sprite character', () => {
+    it('TC-03: non-sprite id conflicts with an existing sprite', () => {
       const existing: Existing = [{ id: 'alice.happy', category: 'sprite' }];
-      expect(validateAssetId('alice', 'background', existing)).toBe('character_conflict');
+      expect(validateAssetId('alice', 'background', existing)).toBe('sprite_conflict');
     });
 
-    it('TC-03: default sprite of the same character does not conflict', () => {
+    it('TC-03: default sprite of the same sprite name does not conflict', () => {
       const existing: Existing = [{ id: 'alice.happy', category: 'sprite' }];
       expect(validateAssetId('alice', 'sprite', existing)).toBeNull();
     });
 
-    it('TC-03: new expression of an existing character is valid', () => {
+    it('TC-03: new variant of an existing sprite is valid', () => {
       const existing: Existing = [
         { id: 'alice', category: 'sprite' },
         { id: 'alice.happy', category: 'sprite' },
@@ -228,7 +228,7 @@ describe('TASK-asset-identity: default sprite resolution (AC-06)', () => {
       ['no assets', [], null],
       ['only background alice', [{ id: 'alice', category: 'background' }], null],
       [
-        'only sprites of other characters (alicia.a, ali.b)',
+        'only sprites of other names (alicia.a, ali.b)',
         [
           { id: 'alicia.a', category: 'sprite' },
           { id: 'ali.b', category: 'sprite' },
@@ -277,7 +277,7 @@ describe('TASK-asset-identity: default sprite resolution (AC-06)', () => {
         [],
       ],
       [
-        'two shadowed characters in shuffled order, sorted by id',
+        'two shadowed sprites in shuffled order, sorted by id',
         [
           { id: 'bob', category: 'sprite' },
           { id: 'alice.default', category: 'sprite' },

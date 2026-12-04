@@ -6,10 +6,10 @@ export type AssetIdError =
   | 'empty'
   | 'invalid_segment'
   | 'too_many_segments'
-  | 'non_sprite_has_expression'
+  | 'non_sprite_has_variant'
   | 'reserved_word'
   | 'duplicate'
-  | 'character_conflict';
+  | 'sprite_conflict';
 
 const SEGMENT_RE = /^[a-z_][a-z0-9_]*$/;
 const KEYWORD_PATTERN_RE = /^\\b(?:\(([A-Za-z0-9_|]+)\)|([A-Za-z0-9_]+))\\b$/;
@@ -37,70 +37,70 @@ export const RESERVED_ASSET_WORDS: readonly string[] = buildReservedAssetWords()
 const RESERVED_WORD_SET: ReadonlySet<string> = new Set(RESERVED_ASSET_WORDS);
 
 /**
- * Tách id asset thành tên nhân vật và biểu cảm (nếu có).
+ * Tách id asset thành tên sprite và variant (nếu có).
  * @param id Khoá định danh asset.
  */
-export function parseAssetId(id: string): { character: string; expression?: string } {
+export function parseAssetId(id: string): { sprite: string; variant?: string } {
   const dotIndex = id.indexOf('.');
   if (dotIndex === -1) {
-    return { character: id };
+    return { sprite: id };
   }
   return {
-    character: id.slice(0, dotIndex),
-    expression: id.slice(dotIndex + 1),
+    sprite: id.slice(0, dotIndex),
+    variant: id.slice(dotIndex + 1),
   };
 }
 
-/** Asset dùng cho bản default của nhân vật theo AC-06; null nếu nhân vật không có sprite nào. Chỉ xét asset category 'sprite'. */
+/** Asset dùng cho bản default của sprite theo AC-06; null nếu sprite không có asset nào. Chỉ xét asset category 'sprite'. */
 export function resolveDefaultSpriteId(
-  character: string,
+  sprite: string,
   assets: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>,
 ): string | null {
   let bareId: string | null = null;
-  let minExpression: string | null = null;
-  let minExpressionId: string | null = null;
+  let minVariant: string | null = null;
+  let minVariantId: string | null = null;
 
   for (const asset of assets) {
     if (asset.category !== 'sprite') continue;
-    const { character: parsedCharacter, expression } = parseAssetId(asset.id);
-    if (parsedCharacter !== character) continue;
+    const { sprite: parsedSprite, variant } = parseAssetId(asset.id);
+    if (parsedSprite !== sprite) continue;
 
-    if (expression === 'default') {
+    if (variant === 'default') {
       return asset.id;
     }
-    if (expression === undefined) {
+    if (variant === undefined) {
       bareId = asset.id;
       continue;
     }
-    if (minExpression === null || expression < minExpression) {
-      minExpression = expression;
-      minExpressionId = asset.id;
+    if (minVariant === null || variant < minVariant) {
+      minVariant = variant;
+      minVariantId = asset.id;
     }
   }
 
-  return bareId ?? minExpressionId;
+  return bareId ?? minVariantId;
 }
 
-/** Các id sprite trần `<c>` bị che vì có `<c>.default` (AC-33), sắp theo id. */
+/** Các id sprite trần `<s>` bị che vì có `<s>.default` (AC-33), sắp theo id. */
 export function findShadowedSpriteIds(
   assets: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>,
 ): string[] {
   const bareIds = new Set<string>();
-  const defaultCharacters = new Set<string>();
+  const defaultSprites = new Set<string>();
 
   for (const asset of assets) {
     if (asset.category !== 'sprite') continue;
-    const { character, expression } = parseAssetId(asset.id);
-    if (expression === undefined) {
+    const { sprite, variant } = parseAssetId(asset.id);
+    if (variant === undefined) {
       bareIds.add(asset.id);
-    } else if (expression === 'default') {
-      defaultCharacters.add(character);
+    } else if (variant === 'default') {
+      defaultSprites.add(sprite);
     }
   }
 
   const shadowed: string[] = [];
   for (const id of bareIds) {
-    if (defaultCharacters.has(id)) {
+    if (defaultSprites.has(id)) {
       shadowed.push(id);
     }
   }
@@ -137,11 +137,11 @@ export function validateAssetId(
   }
 
   if (category !== 'sprite' && segments.length === 2) {
-    return 'non_sprite_has_expression';
+    return 'non_sprite_has_variant';
   }
 
-  const character = segments[0];
-  if (character === undefined) {
+  const sprite = segments[0];
+  if (sprite === undefined) {
     return 'invalid_segment';
   }
 
@@ -161,11 +161,11 @@ export function validateAssetId(
   for (const asset of existing) {
     if (ignoreId !== undefined && asset.id === ignoreId) continue;
     if (category === 'sprite') {
-      if (asset.category !== 'sprite' && asset.id === character) {
-        return 'character_conflict';
+      if (asset.category !== 'sprite' && asset.id === sprite) {
+        return 'sprite_conflict';
       }
-    } else if (asset.category === 'sprite' && parseAssetId(asset.id).character === id) {
-      return 'character_conflict';
+    } else if (asset.category === 'sprite' && parseAssetId(asset.id).sprite === id) {
+      return 'sprite_conflict';
     }
   }
 
@@ -175,7 +175,7 @@ export function validateAssetId(
 const EXPECTED_CATEGORIES: Record<AssetReferenceKind, readonly AssetCategory[] | null> = {
   background: ['background'],
   sprite: ['sprite'],
-  'sprite-character': ['sprite'],
+  'sprite-name': ['sprite'],
   inspect: ['sprite', 'background'],
   'play-music': ['bgm'],
   intro: ['bgm'],

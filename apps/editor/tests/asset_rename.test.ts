@@ -299,10 +299,10 @@ describe('renameAsset (TC-18, AC-14)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// TC-19: Rename nhân vật
+// TC-19: Rename sprite
 // ---------------------------------------------------------------------------
 
-describe('renameSpriteCharacter (TC-19, AC-15)', () => {
+describe('renameSprite (TC-19, AC-15)', () => {
   const mainFile = file('file-main', 'main.vns', [
     'scene intro {',
     '  show alice',
@@ -351,11 +351,11 @@ describe('renameSpriteCharacter (TC-19, AC-15)', () => {
     );
   }
 
-  it('TC-19: renames the character prefix in every show/hide/inspect and keeps expressions and arguments', async () => {
+  it('TC-19: renames the sprite prefix in every show/hide/inspect and keeps variants and arguments', async () => {
     const h = await setup(project());
     track(h.repo);
 
-    const result = await useProjectStore.getState().renameSpriteCharacter('alice', 'alicia');
+    const result = await useProjectStore.getState().renameSprite('alice', 'alicia');
 
     expect(result).toEqual({ ok: true });
     expect(storeFile('file-main')?.content).toBe(expectedMain);
@@ -366,7 +366,7 @@ describe('renameSpriteCharacter (TC-19, AC-15)', () => {
     const h = await setup(project());
     track(h.repo);
 
-    await useProjectStore.getState().renameSpriteCharacter('alice', 'alicia');
+    await useProjectStore.getState().renameSprite('alice', 'alicia');
 
     expect(storeAssetIds()).toEqual(['alice_room', 'alicia', 'alicia.happy', 'alicia.sad']);
     expect(useProjectStore.getState().project?.titleSettings).toEqual({
@@ -375,11 +375,11 @@ describe('renameSpriteCharacter (TC-19, AC-15)', () => {
     });
   });
 
-  it('TC-19: moves the blob of each expression to its new key in IndexedDB', async () => {
+  it('TC-19: moves the blob of each variant to its new key in IndexedDB', async () => {
     const h = await setup(project());
     track(h.repo);
 
-    await useProjectStore.getState().renameSpriteCharacter('alice', 'alicia');
+    await useProjectStore.getState().renameSprite('alice', 'alicia');
 
     const fresh = track(await reopen(h.dbName));
     for (const [from, to] of [
@@ -402,11 +402,11 @@ describe('renameSpriteCharacter (TC-19, AC-15)', () => {
     expect(stored?.files.find(f => f.id === 'file-main')?.content).toBe(expectedMain);
   });
 
-  it('TC-19: after a saved character rename the store is clean and the usage index is stale', async () => {
+  it('TC-19: after a saved sprite rename the store is clean and the usage index is stale', async () => {
     const h = await setup(project());
     track(h.repo);
 
-    await useProjectStore.getState().renameSpriteCharacter('alice', 'alicia');
+    await useProjectStore.getState().renameSprite('alice', 'alicia');
 
     const state = useProjectStore.getState();
     expect(state.isDirty).toBe(false);
@@ -465,7 +465,7 @@ describe('rename rejections (TC-20, AC-01, AC-14, AC-16)', () => {
     ['Bad', 'invalid_segment'],
     ['loop', 'reserved_word'],
     ['bg_other', 'duplicate'],
-    ['alice', 'character_conflict'],
+    ['alice', 'sprite_conflict'],
   ] as const)(
     'TC-20: renameAsset to %s is rejected with reason %s and nothing changes',
     async (newId, reason) => {
@@ -483,27 +483,27 @@ describe('rename rejections (TC-20, AC-01, AC-14, AC-16)', () => {
   it.each([
     ['Alicia', 'invalid_segment'],
     ['loop', 'reserved_word'],
-    ['bg_other', 'character_conflict'],
+    ['bg_other', 'sprite_conflict'],
   ] as const)(
-    'TC-20: renameSpriteCharacter to %s is rejected with reason %s and nothing changes',
+    'TC-20: renameSprite to %s is rejected with reason %s and nothing changes',
     async (newName, reason) => {
       const h = await setup(project());
       track(h.repo);
       const before = useProjectStore.getState();
 
-      const result = await useProjectStore.getState().renameSpriteCharacter('alice', newName);
+      const result = await useProjectStore.getState().renameSprite('alice', newName);
 
       expect(result).toEqual({ ok: false, reason });
       await expectNothingChanged(h, before);
     },
   );
 
-  it('TC-20: a character rename where one new id collides rejects the whole rename', async () => {
+  it('TC-20: a sprite rename where one new id collides rejects the whole rename', async () => {
     const h = await setup(project([asset('alicia.happy', 'sprite')]));
     track(h.repo);
     const before = useProjectStore.getState();
 
-    const result = await useProjectStore.getState().renameSpriteCharacter('alice', 'alicia');
+    const result = await useProjectStore.getState().renameSprite('alice', 'alicia');
 
     expect(result).toEqual({ ok: false, reason: 'duplicate' });
     await expectNothingChanged(h, before);
@@ -521,7 +521,7 @@ describe('rename rejections (TC-20, AC-01, AC-14, AC-16)', () => {
       ok: false,
       reason: 'stale_index',
     });
-    expect(await useProjectStore.getState().renameSpriteCharacter('alice', 'alicia')).toEqual({
+    expect(await useProjectStore.getState().renameSprite('alice', 'alicia')).toEqual({
       ok: false,
       reason: 'stale_index',
     });
@@ -538,7 +538,7 @@ describe('rename rejections (TC-20, AC-01, AC-14, AC-16)', () => {
       ok: false,
       reason: 'stale_index',
     });
-    expect(await useProjectStore.getState().renameSpriteCharacter('alice', 'alicia')).toEqual({
+    expect(await useProjectStore.getState().renameSprite('alice', 'alicia')).toEqual({
       ok: false,
       reason: 'stale_index',
     });
@@ -554,7 +554,7 @@ describe('rename rejections (TC-20, AC-01, AC-14, AC-16)', () => {
       ok: false,
       reason: 'not_found',
     });
-    expect(await useProjectStore.getState().renameSpriteCharacter('nobody', 'somebody')).toEqual({
+    expect(await useProjectStore.getState().renameSprite('nobody', 'somebody')).toEqual({
       ok: false,
       reason: 'not_found',
     });
@@ -574,13 +574,13 @@ describe('rename rejections (TC-20, AC-01, AC-14, AC-16)', () => {
     await expectNothingChanged(h, before);
   });
 
-  it('TC-20: a failed transaction during a character rename returns storage_error and changes nothing', async () => {
+  it('TC-20: a failed transaction during a sprite rename returns storage_error and changes nothing', async () => {
     const h = await setup(project());
     track(h.repo);
     const before = useProjectStore.getState();
 
     const putSpy = breakProjectPut();
-    const result = await useProjectStore.getState().renameSpriteCharacter('alice', 'alicia');
+    const result = await useProjectStore.getState().renameSprite('alice', 'alicia');
     putSpy.mockRestore();
 
     expect(result).toEqual({ ok: false, reason: 'storage_error' });
@@ -657,7 +657,7 @@ describe('IndexedDBProjectRepository.saveProjectWithAssetRenames (TC-20, AC-14)'
     expect(stored?.files[0]?.content).toBe('scene intro {\n  background bg_b\n}');
   });
 
-  it('TC-20: moves several blobs in one call (character rename)', async () => {
+  it('TC-20: moves several blobs in one call (sprite rename)', async () => {
     const dbName = uniqueDbName();
     const source = makeProject([], [asset('alice', 'sprite'), asset('alice.happy', 'sprite')]);
     const repo = track(await seedRepository(dbName, source));
@@ -882,7 +882,7 @@ describe('rename while the save is in flight (TC-18, TC-20, review F1)', () => {
     expect(state.assetUsageStale).toBe(true);
   });
 
-  it('TC-20: an edit during a character rename is kept and sprite ids are renamed', async () => {
+  it('TC-20: an edit during a sprite rename is kept and sprite ids are renamed', async () => {
     const scene = file('file-main', 'main.vns', ['scene intro {', '  show alice.happy', '}']);
     const h = await setup(
       makeProject([scene, notesFile], [asset('alice', 'sprite'), asset('alice.happy', 'sprite')], {
@@ -892,7 +892,7 @@ describe('rename while the save is in flight (TC-18, TC-20, review F1)', () => {
     track(h.repo);
     const gate = holdSave(h.repo);
 
-    const pending = useProjectStore.getState().renameSpriteCharacter('alice', 'alicia');
+    const pending = useProjectStore.getState().renameSprite('alice', 'alicia');
     await flush();
     useProjectStore.getState().updateFileContent('file-notes', 'scene notes {\n  "Edited."\n}');
     gate.release();

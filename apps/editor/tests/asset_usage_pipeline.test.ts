@@ -303,7 +303,7 @@ describe('projectStore resets the asset usage index on project load (TC-16)', ()
   const fakeIndex: AssetUsageIndex = {
     exactById: new Map(),
     resolvedById: new Map(),
-    byCharacter: new Map(),
+    bySprite: new Map(),
     unused: new Set(['bg_room']),
   };
 
@@ -485,7 +485,7 @@ describe('commitCompileOutput (TC-16)', () => {
     const previousIndex: AssetUsageIndex = {
       exactById: new Map(),
       resolvedById: new Map(),
-      byCharacter: new Map(),
+      bySprite: new Map(),
       unused: new Set(['bg_room']),
     };
     useProjectStore.setState({ assetUsage: previousIndex, assetUsageStale: false });

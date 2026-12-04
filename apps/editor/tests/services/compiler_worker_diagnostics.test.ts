@@ -391,7 +391,7 @@ describe('Asset diagnostics mapping, worker and sync branches (TC-30 service)', 
     expect(stable(sync.diagnostics)).toEqual(stable(worker.diagnostics));
   });
 
-  it('TC-30 (service): category is derived from every assetKind (background, sprite-character, intro, sound, voice)', async () => {
+  it('TC-30 (service): category is derived from every assetKind (background, sprite-name, intro, sound, voice)', async () => {
     const { worker, sync } = await compileBothBranches(
       mainFile([
         'scene intro {',

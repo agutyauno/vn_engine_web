@@ -328,19 +328,19 @@ function validateAssetReferences(
   warnings: CompileDiagnostic[],
 ): void {
   const assetCategories = new Map<string, AssetCategory>();
-  const spriteCharacters = new Set<string>();
+  const spriteNames = new Set<string>();
   for (const asset of assets) {
     assetCategories.set(asset.id, asset.category);
     if (asset.category === 'sprite') {
-      spriteCharacters.add(parseAssetId(asset.id).character);
+      spriteNames.add(parseAssetId(asset.id).sprite);
     }
   }
 
   for (const ref of extractScriptReferences(ast).assets) {
     if (ref.kind === 'sprite') {
-      const { character, expression } = parseAssetId(ref.assetId);
-      if (expression === undefined || expression === 'default') {
-        if (resolveDefaultSpriteId(character, assets) !== null) {
+      const { sprite, variant } = parseAssetId(ref.assetId);
+      if (variant === undefined || variant === 'default') {
+        if (resolveDefaultSpriteId(sprite, assets) !== null) {
           continue;
         }
         const actualCategory = assetCategories.get(ref.assetId);
@@ -361,8 +361,8 @@ function validateAssetReferences(
       continue;
     }
 
-    if (ref.kind === 'sprite-character') {
-      if (!spriteCharacters.has(ref.assetId)) {
+    if (ref.kind === 'sprite-name') {
+      if (!spriteNames.has(ref.assetId)) {
         warnings.push(createMissingAssetDiagnostic(ref));
       }
       continue;

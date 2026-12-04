@@ -129,7 +129,7 @@ export interface ShowStatement extends BaseASTNode, TransformProperties, MotionP
   type: 'ShowStatement';
   targetId: string;
   variant?: string;
-  /** Vị trí bao từ đầu tên nhân vật tới hết biểu cảm. */
+  /** Vị trí bao từ đầu tên sprite tới hết variant. */
   assetLoc?: SourceLocation;
   position?: NamedPosition | CoordinatePosition;
   anchorX?: number;

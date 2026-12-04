@@ -1,5 +1,5 @@
 // apps/editor/tests/asset_delete.test.ts
-// TASK-asset-identity Pha B2 - TC-21 (AC-17, mục 4.5 `deleteAsset`, `deleteSpriteCharacter`).
+// TASK-asset-identity Pha B2 - TC-21 (AC-17, mục 4.5 `deleteAsset`, `deleteSprite`).
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import 'fake-indexeddb/auto';
 import type { AssetCategory, AssetRef, Project, ScriptFile } from '@vn-engine/shared-types';
@@ -100,15 +100,15 @@ describe('deleteAsset (TC-21, AC-17)', () => {
   });
 });
 
-describe('deleteSpriteCharacter (TC-21, AC-17)', () => {
-  it('TC-21: removes every sprite of the character and nothing else', async () => {
-    await useProjectStore.getState().deleteSpriteCharacter('alice');
+describe('deleteSprite (TC-21, AC-17)', () => {
+  it('TC-21: removes every variant of the sprite and nothing else', async () => {
+    await useProjectStore.getState().deleteSprite('alice');
 
     expect(storeAssetIds()).toEqual(['alice_bg', 'alicia.x', 'bg_a']);
   });
 
   it('TC-21: removes the blobs of the deleted sprites only', async () => {
-    await useProjectStore.getState().deleteSpriteCharacter('alice');
+    await useProjectStore.getState().deleteSprite('alice');
 
     expect(await repo.getAssetBlob(PROJECT_ID, 'alice')).toBeNull();
     expect(await repo.getAssetBlob(PROJECT_ID, 'alice.happy')).toBeNull();
@@ -118,7 +118,7 @@ describe('deleteSpriteCharacter (TC-21, AC-17)', () => {
   });
 
   it('TC-21: clears titleSettings fields that pointed at a deleted sprite', async () => {
-    await useProjectStore.getState().deleteSpriteCharacter('alice');
+    await useProjectStore.getState().deleteSprite('alice');
 
     expect(useProjectStore.getState().project?.titleSettings).toEqual({
       backgroundAssetId: 'bg_a',
@@ -126,7 +126,7 @@ describe('deleteSpriteCharacter (TC-21, AC-17)', () => {
   });
 
   it('TC-21: leaves the script untouched', async () => {
-    await useProjectStore.getState().deleteSpriteCharacter('alice');
+    await useProjectStore.getState().deleteSprite('alice');
 
     const files = useProjectStore.getState().project?.files;
     expect(files).toHaveLength(1);

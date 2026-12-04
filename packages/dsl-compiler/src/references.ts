@@ -11,7 +11,7 @@ export interface ScriptReferenceLocation {
 export type AssetReferenceKind =
   | 'background'
   | 'sprite'
-  | 'sprite-character' /* hide */
+  | 'sprite-name' /* hide */
   | 'inspect'
   | 'play-music'
   | 'play-sound'
@@ -69,7 +69,7 @@ function visitStatement(stmt: StatementAST | SceneASTNode, assets: AssetReferenc
       if (stmt.targetId.toLowerCase() !== 'dialogue') {
         assets.push({
           assetId: stmt.targetId,
-          kind: 'sprite-character',
+          kind: 'sprite-name',
           loc: stmt.assetLoc ?? stmt.loc,
         });
       }

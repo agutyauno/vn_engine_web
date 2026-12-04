@@ -52,7 +52,7 @@ describe('buildAssetUsageIndex (TC-15)', () => {
     expect(index.resolvedById.get('bg_room')?.every(r => r.assetId === 'bg_room')).toBe(true);
   });
 
-  it('TC-15: `show alice` without a default resolves to the alphabetically first expression (resolvedById), but exactById keeps the written id', () => {
+  it('TC-15: `show alice` without a default resolves to the alphabetically first variant (resolvedById), but exactById keeps the written id', () => {
     const refs = refsOf(['scene intro {', '  show alice', '}']);
     // Thứ tự nhập: sad trước happy; luật AC-06 chọn theo chữ cái nên vẫn là happy.
     const assets = [asset('alice.sad', 'sprite'), asset('alice.happy', 'sprite')];
@@ -84,18 +84,18 @@ describe('buildAssetUsageIndex (TC-15)', () => {
     expect(index.unused.has('alice')).toBe(false);
   });
 
-  it('TC-15: `hide alice` is in byCharacter but does not mark any expression as used', () => {
+  it('TC-15: `hide alice` is in bySprite but does not mark any variant as used', () => {
     const refs = refsOf(['scene intro {', '  show alice.happy', '  hide alice', '}']);
     const assets = [asset('alice.happy', 'sprite'), asset('alice.sad', 'sprite')];
 
     const index = buildAssetUsageIndex(refs, assets);
-    const hideRef = refs.find(r => r.kind === 'sprite-character');
+    const hideRef = refs.find(r => r.kind === 'sprite-name');
     expect(hideRef).toBeDefined();
 
-    expect(index.byCharacter.get('alice')).toContain(hideRef);
-    expect(shape(index.byCharacter.get('alice'))).toEqual(['sprite@2', 'sprite-character@3']);
+    expect(index.bySprite.get('alice')).toContain(hideRef);
+    expect(shape(index.bySprite.get('alice'))).toEqual(['sprite@2', 'sprite-name@3']);
 
-    // hide không nằm trong exactById (mọi kind trừ sprite-character) và không phân giải tới asset nào.
+    // hide không nằm trong exactById (mọi kind trừ sprite-name) và không phân giải tới asset nào.
     for (const list of index.exactById.values()) {
       expect(list).not.toContain(hideRef);
     }
@@ -107,18 +107,18 @@ describe('buildAssetUsageIndex (TC-15)', () => {
     expect(index.unused.has('alice.happy')).toBe(false);
   });
 
-  it('TC-15: `hide alice` alone leaves every expression of alice unused', () => {
+  it('TC-15: `hide alice` alone leaves every variant of alice unused', () => {
     const refs = refsOf(['scene intro {', '  hide alice', '}']);
     const assets = [asset('alice.happy', 'sprite'), asset('alice.sad', 'sprite')];
 
     const index = buildAssetUsageIndex(refs, assets);
 
-    expect(index.byCharacter.get('alice')).toHaveLength(1);
+    expect(index.bySprite.get('alice')).toHaveLength(1);
     expect(index.unused).toEqual(new Set(['alice.happy', 'alice.sad']));
   });
 
-  it('TC-15: inspect of a sprite asset is in byCharacter; inspect of a background is not', () => {
-    // `inspect` chỉ nhận một Identifier (không có `.biểu cảm`), nên asset sprite ở đây là sprite trần `alice`.
+  it('TC-15: inspect of a sprite asset is in bySprite; inspect of a background is not', () => {
+    // `inspect` chỉ nhận một Identifier (không có `.variant`), nên asset sprite ở đây là sprite trần `alice`.
     const refs = refsOf([
       'scene intro {',
       '  inspect alice {',
@@ -135,9 +135,9 @@ describe('buildAssetUsageIndex (TC-15)', () => {
     const inspectAlice = refs.find(r => r.kind === 'inspect' && r.assetId === 'alice');
     const inspectHall = refs.find(r => r.kind === 'inspect' && r.assetId === 'hall');
 
-    expect(index.byCharacter.get('alice')).toContain(inspectAlice);
-    expect(index.byCharacter.has('hall')).toBe(false);
-    for (const list of index.byCharacter.values()) {
+    expect(index.bySprite.get('alice')).toContain(inspectAlice);
+    expect(index.bySprite.has('hall')).toBe(false);
+    for (const list of index.bySprite.values()) {
       expect(list).not.toContain(inspectHall);
     }
 
@@ -221,11 +221,7 @@ describe('buildAssetUsageIndex (TC-15)', () => {
     expect(index.resolvedById.has('ghost_bgm')).toBe(false);
     expect(index.resolvedById.get('bg_room')).toHaveLength(1);
     expect(index.unused).toEqual(new Set(['bg_night']));
-    expect(shape(index.byCharacter.get('nobody'))).toEqual([
-      'sprite@3',
-      'sprite@4',
-      'sprite-character@5',
-    ]);
+    expect(shape(index.bySprite.get('nobody'))).toEqual(['sprite@3', 'sprite@4', 'sprite-name@5']);
   });
 
   it('TC-15: an empty project yields empty maps', () => {
@@ -233,7 +229,7 @@ describe('buildAssetUsageIndex (TC-15)', () => {
 
     expect(index.exactById.size).toBe(0);
     expect(index.resolvedById.size).toBe(0);
-    expect(index.byCharacter.size).toBe(0);
+    expect(index.bySprite.size).toBe(0);
     expect(index.unused.size).toBe(0);
   });
 
@@ -264,10 +260,10 @@ describe('buildAssetUsageIndex (TC-15)', () => {
       'sprite@8',
     ]);
     expect(shape(index.resolvedById.get('bg_room'))).toEqual(['background@3', 'background@9']);
-    expect(shape(index.byCharacter.get('alice'))).toEqual([
+    expect(shape(index.bySprite.get('alice'))).toEqual([
       'sprite@2',
       'sprite@4',
-      'sprite-character@5',
+      'sprite-name@5',
       'sprite@6',
       'sprite@8',
     ]);

@@ -11,7 +11,7 @@ function inferAssetCategory(kind?: AssetReferenceKind): AssetCategory | undefine
     case 'background':
       return 'background';
     case 'sprite':
-    case 'sprite-character':
+    case 'sprite-name':
       return 'sprite';
     case 'play-music':
     case 'intro':

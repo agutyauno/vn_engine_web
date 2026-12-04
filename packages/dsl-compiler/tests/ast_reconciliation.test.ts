@@ -52,7 +52,7 @@ describe('AST Reference Visitor (extractScriptReferences)', () => {
     });
     expect(refs.assets[1]).toMatchObject<AssetReference>({
       assetId: 'bob',
-      kind: 'sprite-character',
+      kind: 'sprite-name',
       loc: {
         fileId: 'intro.vns',
         line: 3,
@@ -318,7 +318,7 @@ scene next_scene {
     expect(refs.assets[1]?.loc?.endCol).toBe(19);
   });
 
-  it('TC-SPRITE-COMP-05: should extract sprite AssetReferences with full key and kind sprite / sprite-character', () => {
+  it('TC-SPRITE-COMP-05: should extract sprite AssetReferences with full key and kind sprite / sprite-name', () => {
     const dsl = `scene sprite_demo {
   show alice.happy
   show sword
@@ -348,7 +348,7 @@ scene next_scene {
     // hide alice (no variant)
     expect(refs.assets[2]).toMatchObject({
       assetId: 'alice',
-      kind: 'sprite-character',
+      kind: 'sprite-name',
       loc: { fileId: 'sprite_demo.vns', line: 4 },
     });
   });

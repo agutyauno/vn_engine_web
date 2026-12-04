@@ -80,7 +80,7 @@ describe('TASK-asset-identity A2: extractScriptReferences (AC-08)', () => {
       { assetId: 'bg_hall', kind: 'background' },
       { assetId: 'alice', kind: 'sprite' },
       { assetId: 'alice.happy', kind: 'sprite' },
-      { assetId: 'alice', kind: 'sprite-character' },
+      { assetId: 'alice', kind: 'sprite-name' },
       // `hide dialogue` không sinh tham chiếu.
       { assetId: 'clue_letter', kind: 'inspect' },
       { assetId: 'bgm_rain', kind: 'play-music' },
@@ -109,7 +109,7 @@ describe('TASK-asset-identity A2: extractScriptReferences (AC-08)', () => {
     }
   });
 
-  it('TC-06: sprite loc covers alice.happy, not only alice, for show with expression and arguments', () => {
+  it('TC-06: sprite loc covers alice.happy, not only alice, for show with variant and arguments', () => {
     const ast = buildAst(SOURCE, FILE_ID);
     const refs = extractScriptReferences(ast).assets;
     const happy = refs.find(r => r.assetId === 'alice.happy');

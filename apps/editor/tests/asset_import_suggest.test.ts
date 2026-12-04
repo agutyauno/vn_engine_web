@@ -203,8 +203,8 @@ describe('TC-22: slug and review rules (Pha B3 clarification)', () => {
   });
 });
 
-describe('TC-22: fixed Character context (AC-21)', () => {
-  const ctx: AssetImportContext = { character: 'alice' };
+describe('TC-22: fixed Sprite context (AC-21)', () => {
+  const ctx: AssetImportContext = { sprite: 'alice' };
 
   it('TC-22: happy.png dropped on alice suggests alice.happy', () => {
     expectSuggestion(
@@ -214,7 +214,7 @@ describe('TC-22: fixed Character context (AC-21)', () => {
     );
   });
 
-  it('TC-22: alice_happy.png dropped on alice strips the character prefix', () => {
+  it('TC-22: alice_happy.png dropped on alice strips the sprite prefix', () => {
     expectSuggestion(
       'alice_happy.png',
       { id: 'alice.happy', category: 'sprite', ext: 'png', needsReview: false },
@@ -222,7 +222,7 @@ describe('TC-22: fixed Character context (AC-21)', () => {
     );
   });
 
-  it('TC-22: a file named like the character gives the bare character id', () => {
+  it('TC-22: a file named like the sprite gives the bare sprite id', () => {
     expectSuggestion(
       'alice.png',
       { id: 'alice', category: 'sprite', ext: 'png', needsReview: false },
@@ -230,7 +230,7 @@ describe('TC-22: fixed Character context (AC-21)', () => {
     );
   });
 
-  it('TC-22: default.png gives <character>.default', () => {
+  it('TC-22: default.png gives <sprite>.default', () => {
     expectSuggestion(
       'default.png',
       { id: 'alice.default', category: 'sprite', ext: 'png', needsReview: false },
@@ -238,7 +238,7 @@ describe('TC-22: fixed Character context (AC-21)', () => {
     );
   });
 
-  it('TC-22: any other image name becomes <character>.<slug>', () => {
+  it('TC-22: any other image name becomes <sprite>.<slug>', () => {
     expectSuggestion(
       'Big Smile.webp',
       { id: 'alice.big_smile', category: 'sprite', ext: 'webp', needsReview: false },
@@ -246,7 +246,7 @@ describe('TC-22: fixed Character context (AC-21)', () => {
     );
   });
 
-  it('TC-22: audio files ignore the Character context', () => {
+  it('TC-22: audio files ignore the Sprite context', () => {
     expectSuggestion(
       'theme.mp3',
       { id: 'theme', category: 'bgm', ext: 'mp3', needsReview: false },
@@ -259,11 +259,11 @@ describe('TC-22: fixed Character context (AC-21)', () => {
     );
   });
 
-  it('TC-22: the Character context wins over a sprites/<character>/ folder path', () => {
+  it('TC-22: the Sprite context wins over a sprites/<sprite>/ folder path', () => {
     expectSuggestion(
       'happy.png',
       { id: 'alice.happy', category: 'sprite', ext: 'png', needsReview: false },
-      { character: 'alice', relativePath: 'assets/sprites/bob/happy.png' },
+      { sprite: 'alice', relativePath: 'assets/sprites/bob/happy.png' },
     );
   });
 });
@@ -295,7 +295,7 @@ describe('TC-33: folder import with relativePath (AC-29)', () => {
     );
   });
 
-  it('TC-33: sprites/alice/alice_happy.png strips the character prefix', () => {
+  it('TC-33: sprites/alice/alice_happy.png strips the sprite prefix', () => {
     expectSuggestion(
       'alice_happy.png',
       { id: 'alice.happy', category: 'sprite', ext: 'png', needsReview: false },
@@ -337,7 +337,7 @@ describe('TC-33: folder import with relativePath (AC-29)', () => {
     );
   });
 
-  it('TC-33: a file directly inside sprites/ (no character folder) follows AC-18', () => {
+  it('TC-33: a file directly inside sprites/ (no sprite folder) follows AC-18', () => {
     expectSuggestion(
       'bob_sad.png',
       { id: 'bob.sad', category: 'sprite', ext: 'png', needsReview: false },
@@ -345,7 +345,7 @@ describe('TC-33: folder import with relativePath (AC-29)', () => {
     );
   });
 
-  it('TC-33: a file nested deeper than sprites/<character>/ follows AC-18', () => {
+  it('TC-33: a file nested deeper than sprites/<sprite>/ follows AC-18', () => {
     expectSuggestion(
       'happy.png',
       { id: 'happy', category: 'sprite', ext: 'png', needsReview: false },
