@@ -55,17 +55,56 @@ export function resolveDefaultSpriteId(
   character: string,
   assets: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>,
 ): string | null {
-  void character;
-  void assets;
-  throw new Error('not implemented');
+  let bareId: string | null = null;
+  let minExpression: string | null = null;
+  let minExpressionId: string | null = null;
+
+  for (const asset of assets) {
+    if (asset.category !== 'sprite') continue;
+    const { character: parsedCharacter, expression } = parseAssetId(asset.id);
+    if (parsedCharacter !== character) continue;
+
+    if (expression === 'default') {
+      return asset.id;
+    }
+    if (expression === undefined) {
+      bareId = asset.id;
+      continue;
+    }
+    if (minExpression === null || expression < minExpression) {
+      minExpression = expression;
+      minExpressionId = asset.id;
+    }
+  }
+
+  return bareId ?? minExpressionId;
 }
 
 /** Các id sprite trần `<c>` bị che vì có `<c>.default` (AC-33), sắp theo id. */
 export function findShadowedSpriteIds(
   assets: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>,
 ): string[] {
-  void assets;
-  throw new Error('not implemented');
+  const bareIds = new Set<string>();
+  const defaultCharacters = new Set<string>();
+
+  for (const asset of assets) {
+    if (asset.category !== 'sprite') continue;
+    const { character, expression } = parseAssetId(asset.id);
+    if (expression === undefined) {
+      bareIds.add(asset.id);
+    } else if (expression === 'default') {
+      defaultCharacters.add(character);
+    }
+  }
+
+  const shadowed: string[] = [];
+  for (const id of bareIds) {
+    if (defaultCharacters.has(id)) {
+      shadowed.push(id);
+    }
+  }
+
+  return shadowed.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 /**
