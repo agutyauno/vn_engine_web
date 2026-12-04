@@ -424,6 +424,8 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       return;
     }
 
+    useProjectStore.getState().clearProject();
+
     let isMounted = true;
     async function load() {
       setLoading(true);
@@ -884,7 +886,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     );
   }
 
-  if (!project && (error || !loading)) {
+  if (error || (!project && !loading)) {
     return (
       <div
         data-testid="studio-error-state"
