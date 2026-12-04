@@ -111,6 +111,6 @@ export function validateAssetFile(file: File, activeTab?: string): AssetFileVali
 
   return {
     valid: false,
-    error: `Định dạng tệp "${ext || file.type || 'unknown'}" không được hỗ trợ. Vui lòng chọn tệp ảnh hoặc âm thanh hợp lệ.`,
+    error: `Unsupported file format "${ext || file.type || 'unknown'}". Choose an image or audio file.`,
   };
 }

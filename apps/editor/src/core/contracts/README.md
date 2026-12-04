@@ -7,7 +7,7 @@ Data contracts, repository abstractions, and interfaces for the editor core. Imp
 ## Interface
 
 - `ProjectRepository`: Interface defining repository operations (`listProjects`, `getProject`, `createProject`, `updateProject`, `deleteProject`, `duplicateProject`, `getStorageUsage`, `getAssetBlob`, `saveAssetBlob`, `deleteAssetBlob`, `createProjectWithAssets`, `saveProjectWithAssetRenames`). Asset files are addressed by `(projectId, assetId)`
-- `LegacyAssetFormatError`: Error thrown when loading a project whose assets use a legacy or invalid format (`'Project này dùng định dạng asset cũ'`)
+- `LegacyAssetFormatError`: Error thrown when loading a project whose assets use a legacy or invalid format (`'This project uses an outdated asset format.'`)
 - `ProjectSummary`: Lightweight metadata summary for listing projects
 - `CreateProjectParams`: Input parameters for project creation
 - `StorageEstimate`: Interface for used and quota bytes in storage

@@ -75,7 +75,7 @@ export interface ProjectRepository {
 }
 
 export class LegacyAssetFormatError extends Error {
-  constructor(message = 'Project này dùng định dạng asset cũ') {
+  constructor(message = 'This project uses an outdated asset format.') {
     super(message);
     this.name = 'LegacyAssetFormatError';
   }

@@ -835,7 +835,7 @@ export function registerVnsLanguageFeatures(context: VnsProjectContext): monaco.
         },
         {
           label: 'pause',
-          doc: 'Tạm dừng kịch bản và chờ người chơi click chuột/nhấn phím để tiếp tục',
+          doc: 'Pauses the script until the player clicks or presses a key',
           snippet: 'pause',
         },
         {

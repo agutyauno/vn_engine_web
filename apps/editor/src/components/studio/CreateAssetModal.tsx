@@ -113,7 +113,7 @@ export const CreateAssetModal: React.FC<CreateAssetModalProps> = ({
 
     const validation = validateAssetFile(currentFile, initialCategory || category);
     if (!validation.valid) {
-      setValidationError(validation.error || 'Tệp không hợp lệ');
+      setValidationError(validation.error || 'Invalid file.');
       return;
     }
 
