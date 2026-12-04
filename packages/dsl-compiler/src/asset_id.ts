@@ -1,4 +1,5 @@
 import type { AssetCategory, AssetRef } from '@vn-engine/shared-types';
+import { Identifier, allTokens } from './lexer';
 
 export type AssetIdError =
   | 'empty'
@@ -10,16 +11,44 @@ export type AssetIdError =
   | 'duplicate'
   | 'character_conflict';
 
+const SEGMENT_RE = /^[a-z_][a-z0-9_]*$/;
+const KEYWORD_PATTERN_RE = /^\\b(?:\(([A-Za-z0-9_|]+)\)|([A-Za-z0-9_]+))\\b$/;
+
+function buildReservedAssetWords(): readonly string[] {
+  const words = new Set<string>();
+  for (const token of allTokens) {
+    if ((token.CATEGORIES ?? []).includes(Identifier)) continue;
+    if (!(token.PATTERN instanceof RegExp)) continue;
+    const match = KEYWORD_PATTERN_RE.exec(token.PATTERN.source);
+    if (!match) continue;
+    const body = match[1] ?? match[2] ?? '';
+    for (const spelling of body.split('|')) {
+      if (SEGMENT_RE.test(spelling)) {
+        words.add(spelling);
+      }
+    }
+  }
+  return Array.from(words);
+}
+
 /** Từ khoá DSL không dùng được làm id (lấy từ lexer). */
-export const RESERVED_ASSET_WORDS: readonly string[] = [];
+export const RESERVED_ASSET_WORDS: readonly string[] = buildReservedAssetWords();
+
+const RESERVED_WORD_SET: ReadonlySet<string> = new Set(RESERVED_ASSET_WORDS);
 
 /**
  * Tách id asset thành tên nhân vật và biểu cảm (nếu có).
  * @param id Khoá định danh asset.
  */
 export function parseAssetId(id: string): { character: string; expression?: string } {
-  void id;
-  throw new Error('not implemented');
+  const dotIndex = id.indexOf('.');
+  if (dotIndex === -1) {
+    return { character: id };
+  }
+  return {
+    character: id.slice(0, dotIndex),
+    expression: id.slice(dotIndex + 1),
+  };
 }
 
 /**
@@ -35,9 +64,58 @@ export function validateAssetId(
   existing: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>,
   ignoreId?: string,
 ): AssetIdError | null {
-  void id;
-  void category;
-  void existing;
-  void ignoreId;
-  throw new Error('not implemented');
+  if (id.length === 0) {
+    return 'empty';
+  }
+
+  const segments = id.split('.');
+  for (const segment of segments) {
+    if (!SEGMENT_RE.test(segment)) {
+      return 'invalid_segment';
+    }
+  }
+
+  if (segments.length > 2) {
+    return 'too_many_segments';
+  }
+
+  if (category !== 'sprite' && segments.length === 2) {
+    return 'non_sprite_has_expression';
+  }
+
+  const character = segments[0];
+  const expression = segments[1];
+  if (character === undefined) {
+    return 'invalid_segment';
+  }
+
+  if (category === 'sprite' && expression === 'default') {
+    return 'default_expression';
+  }
+
+  for (const segment of segments) {
+    if (RESERVED_WORD_SET.has(segment)) {
+      return 'reserved_word';
+    }
+  }
+
+  for (const asset of existing) {
+    if (ignoreId !== undefined && asset.id === ignoreId) continue;
+    if (asset.id === id) {
+      return 'duplicate';
+    }
+  }
+
+  for (const asset of existing) {
+    if (ignoreId !== undefined && asset.id === ignoreId) continue;
+    if (category === 'sprite') {
+      if (asset.category !== 'sprite' && asset.id === character) {
+        return 'character_conflict';
+      }
+    } else if (asset.category === 'sprite' && parseAssetId(asset.id).character === id) {
+      return 'character_conflict';
+    }
+  }
+
+  return null;
 }

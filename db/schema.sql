@@ -61,20 +61,18 @@ CREATE POLICY "Users can manage script files in their projects"
           AND projects.owner_id = auth.uid()
     ));
 
--- 3. BẢNG ASSETS (Metadata tài nguyên media hình ảnh, âm thanh, video, font)
+-- 3. BẢNG ASSETS (Metadata tài nguyên media hình ảnh và âm thanh)
 CREATE TABLE IF NOT EXISTS public.assets (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id TEXT NOT NULL,
     project_id UUID NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    type VARCHAR(20) NOT NULL CHECK (type IN ('image', 'audio', 'video', 'font')),
-    category VARCHAR(20) NULL CHECK (category IS NULL OR category IN ('background', 'sprite', 'bgm', 'sfx', 'voice', 'ui', 'other')),
-    tag TEXT NULL, -- Nhóm sprite (category = 'sprite'), ví dụ 'alice'
-    variant TEXT NULL, -- Biến thể sprite, ví dụ 'happy'
+    category VARCHAR(20) NOT NULL CHECK (category IN ('background', 'sprite', 'bgm', 'sfx', 'voice', 'ui')),
+    ext TEXT NOT NULL, -- Đuôi file chữ thường, không có dấu chấm (ví dụ 'png')
     storage_url TEXT NOT NULL,
     storage_path TEXT NOT NULL,
     size_bytes BIGINT NOT NULL DEFAULT 0,
     version INTEGER NOT NULL DEFAULT 1, -- OCC versioning for assets (ADR-011)
-    created_at TIMESTAMPTZ DEFAULT now()
+    created_at TIMESTAMPTZ DEFAULT now(),
+    PRIMARY KEY (project_id, id)
 );
 
 ALTER TABLE public.assets ENABLE ROW LEVEL SECURITY;
@@ -187,10 +185,9 @@ CREATE POLICY "Users can view snapshots of their projects"
 
 -- 8. MIGRATION IDEMPOTENT CHO DATABASE TẠO TỪ BẢN SCHEMA CŨ (TASK-DB-SYNC, 2026-11-24)
 -- Chạy lại an toàn nhiều lần. Đồng bộ các cột với AssetRef và ProjectMetadata.
-ALTER TABLE public.assets ADD COLUMN IF NOT EXISTS category VARCHAR(20) NULL
-    CHECK (category IS NULL OR category IN ('background', 'sprite', 'bgm', 'sfx', 'voice', 'ui', 'other'));
-ALTER TABLE public.assets ADD COLUMN IF NOT EXISTS tag TEXT NULL;
-ALTER TABLE public.assets ADD COLUMN IF NOT EXISTS variant TEXT NULL;
+ALTER TABLE public.assets ADD COLUMN IF NOT EXISTS category VARCHAR(20) NOT NULL
+    CHECK (category IN ('background', 'sprite', 'bgm', 'sfx', 'voice', 'ui'));
+ALTER TABLE public.assets ADD COLUMN IF NOT EXISTS ext TEXT NOT NULL;
 
 ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS description TEXT NULL;
 ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS entry_scene TEXT NULL;
