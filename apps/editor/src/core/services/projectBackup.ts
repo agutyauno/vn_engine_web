@@ -62,7 +62,8 @@ export type BackupError =
   | 'unsafe_path'
   | 'too_large'
   | 'integrity'
-  | 'invalid_project';
+  | 'invalid_project'
+  | 'legacy_asset_format';
 
 export type BackupParseResult =
   | { ok: true; project: Project; blobs: Map<string, Blob>; warnings: string[] }

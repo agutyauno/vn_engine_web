@@ -1,5 +1,4 @@
-import type { AssetCategory, Project, ScriptFile } from '@vn-engine/shared-types';
-import { validateAssetId } from '@vn-engine/dsl-compiler';
+import type { Project, ScriptFile } from '@vn-engine/shared-types';
 import {
   LegacyAssetFormatError,
   type ProjectRepository,
@@ -8,6 +7,7 @@ import {
   type StorageEstimate,
   type AssetBlobRecord,
 } from '../contracts/repository';
+import { isCurrentAssetRef } from '../utils/assetFormat';
 import { resolveGameId } from '../utils/gameId';
 import { DEFAULT_PROJECT_GAMEPLAY_SETTINGS } from '../utils/projectSettings';
 
@@ -18,40 +18,6 @@ const PROJECTS = 'projects';
 const ASSET_BLOBS = 'project_asset_blobs';
 /** v1: khoá chỉ theo assetId, làm các project ghi đè file của nhau. */
 const LEGACY_ASSET_BLOBS = 'asset_blobs';
-
-const VALID_ASSET_CATEGORIES: ReadonlySet<string> = new Set<AssetCategory>([
-  'background',
-  'sprite',
-  'bgm',
-  'sfx',
-  'voice',
-  'ui',
-]);
-
-function isAssetCategory(value: unknown): value is AssetCategory {
-  return typeof value === 'string' && VALID_ASSET_CATEGORIES.has(value);
-}
-
-function isValidStoredAsset(asset: unknown): boolean {
-  if (typeof asset !== 'object' || asset === null || Array.isArray(asset)) {
-    return false;
-  }
-  const record = asset as Record<string, unknown>;
-  const id = record['id'];
-  const category = record['category'];
-  const ext = record['ext'];
-
-  if (typeof id !== 'string') {
-    return false;
-  }
-  if (!isAssetCategory(category)) {
-    return false;
-  }
-  if (typeof ext !== 'string' || ext.length === 0) {
-    return false;
-  }
-  return validateAssetId(id, category, []) === null;
-}
 
 interface LegacyAssetBlobRecord {
   id: string;
@@ -264,7 +230,7 @@ export class IndexedDBProjectRepository implements ProjectRepository {
     }
 
     for (const asset of project.assets) {
-      if (!isValidStoredAsset(asset)) {
+      if (!isCurrentAssetRef(asset)) {
         throw new LegacyAssetFormatError();
       }
     }

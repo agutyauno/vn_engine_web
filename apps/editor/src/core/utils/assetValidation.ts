@@ -1,7 +1,7 @@
 import type { AssetCategory } from '@vn-engine/shared-types';
+import { IMAGE_EXTENSIONS, AUDIO_EXTENSIONS } from './assetImport';
 
-export const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'avif', 'svg'] as const;
-export const AUDIO_EXTENSIONS = ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac'] as const;
+export { IMAGE_EXTENSIONS, AUDIO_EXTENSIONS };
 
 export const ALLOWED_IMAGE_MIME = [
   'image/png',
