@@ -53,9 +53,9 @@ describe('Shared Types & Data Contracts', () => {
       ],
       assets: [
         {
-          id: 'asset-img-1',
-          name: 'alice_happy.png',
-          type: 'image',
+          id: 'alice.happy',
+          category: 'sprite',
+          ext: 'png',
           storageUrl: 'https://assets.example.com/alice_happy.png',
           sizeBytes: 102400,
         },
@@ -441,55 +441,53 @@ describe('Shared Types & Data Contracts', () => {
   });
 
   describe('Unified Sprite Layer & Literal Speaker Contracts (ADR-028)', () => {
-    // TC-SPRITE-TYPES-01: AssetRef tag & variant metadata
-    it('TC-SPRITE-TYPES-01: should support tag and variant in AssetRef for sprite category', () => {
+    // TC-SPRITE-TYPES-01: AssetRef single-key id (sprite '<character>.<expression>') & category
+    it('TC-SPRITE-TYPES-01: should identify sprite AssetRef by combined id and category', () => {
       const spriteAsset: AssetRef = {
-        id: '22222222-3333-4444-5555-666666666666',
-        name: 'alice_happy.png',
-        type: 'image',
+        id: 'alice.happy',
         category: 'sprite',
-        tag: 'alice',
-        variant: 'happy',
+        ext: 'png',
         storageUrl: 'https://assets.example.com/alice_happy.png',
         sizeBytes: 204800,
         version: 1,
       };
 
       const propAsset: AssetRef = {
-        id: '33333333-4444-5555-6666-777777777777',
-        name: 'key_gold.png',
-        type: 'image',
+        id: 'key_gold',
         category: 'sprite',
-        tag: 'key_gold',
-        variant: 'default',
+        ext: 'png',
         storageUrl: 'https://assets.example.com/key_gold.png',
         sizeBytes: 51200,
       };
 
       const nonSpriteAsset: AssetRef = {
-        id: '44444444-5555-6666-7777-888888888888',
-        name: 'bg_classroom.png',
-        type: 'image',
+        id: 'bg_classroom',
         category: 'background',
+        ext: 'png',
         storageUrl: 'https://assets.example.com/bg_classroom.png',
         sizeBytes: 1048576,
       };
 
-      expect(spriteAsset.tag).toBe('alice');
-      expect(spriteAsset.variant).toBe('happy');
-      expect(propAsset.tag).toBe('key_gold');
-      expect(propAsset.variant).toBe('default');
-      expect(nonSpriteAsset.tag).toBeUndefined();
+      expect(spriteAsset.id).toBe('alice.happy');
+      expect(spriteAsset.category).toBe('sprite');
+      expect(propAsset.id).toBe('key_gold');
+      expect(propAsset.category).toBe('sprite');
+      expect(nonSpriteAsset.id).toBe('bg_classroom');
+      expect(nonSpriteAsset.category).toBe('background');
 
       // Serialization & deserialization check
       const serialized = JSON.stringify([spriteAsset, propAsset, nonSpriteAsset]);
       const parsed = JSON.parse(serialized) as AssetRef[];
 
-      expect(parsed[0]?.tag).toBe('alice');
-      expect(parsed[0]?.variant).toBe('happy');
-      expect(parsed[1]?.tag).toBe('key_gold');
-      expect(parsed[1]?.variant).toBe('default');
-      expect(parsed[2]?.tag).toBeUndefined();
+      expect(parsed[0]?.id).toBe('alice.happy');
+      expect(parsed[0]?.category).toBe('sprite');
+      expect(parsed[0]?.ext).toBe('png');
+      expect(parsed[1]?.id).toBe('key_gold');
+      expect(parsed[1]?.category).toBe('sprite');
+      expect(parsed[1]?.ext).toBe('png');
+      expect(parsed[2]?.id).toBe('bg_classroom');
+      expect(parsed[2]?.category).toBe('background');
+      expect(parsed[2]?.ext).toBe('png');
     });
 
     // TC-SPRITE-TYPES-02: ShowInstruction, HideInstruction, ShowStatement, HideStatement
@@ -633,12 +631,9 @@ describe('Shared Types & Data Contracts', () => {
         variables: [],
         assets: [
           {
-            id: 'asset-alice-happy',
-            name: 'alice_happy.png',
-            type: 'image',
+            id: 'alice.happy',
             category: 'sprite',
-            tag: 'alice',
-            variant: 'happy',
+            ext: 'png',
             storageUrl: 'https://assets.example.com/alice_happy.png',
             sizeBytes: 153600,
           },
@@ -655,8 +650,8 @@ describe('Shared Types & Data Contracts', () => {
       expect(parsed.id).toBe(unifiedProject.id);
       expect(Object.prototype.hasOwnProperty.call(parsed, 'characters')).toBe(false);
       expect(parsed.assets).toHaveLength(1);
-      expect(parsed.assets[0]?.tag).toBe('alice');
-      expect(parsed.assets[0]?.variant).toBe('happy');
+      expect(parsed.assets[0]?.id).toBe('alice.happy');
+      expect(parsed.assets[0]?.category).toBe('sprite');
     });
 
     // TC-SPRITE-TYPES-05: VMState activeSprites targetId mapping

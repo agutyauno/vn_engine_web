@@ -72,17 +72,15 @@ describe('PublishedGameBundle contract', () => {
       assets: [
         {
           id: 'asset_bg_main',
-          name: 'main_menu_bg.png',
-          type: 'image',
           category: 'background',
+          ext: 'png',
           storageUrl: 'assets/main_menu_bg.png',
           sizeBytes: 1048576,
         },
         {
           id: 'asset_bgm_theme',
-          name: 'main_theme.mp3',
-          type: 'audio',
           category: 'bgm',
+          ext: 'mp3',
           storageUrl: 'assets/main_theme.mp3',
           sizeBytes: 3145728,
         },
