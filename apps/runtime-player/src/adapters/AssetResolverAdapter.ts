@@ -1,33 +1,36 @@
 // ============================================================================
 // ASSET RESOLVER ADAPTER (ADR-020, ADR-025, ADR-028)
 // Phân giải tài nguyên đồ họa (Graphic) & âm thanh (Audio) từ Project Data
-// Tích hợp cảnh báo lỗi tài nguyên qua DiagnosticBus và chuẩn Unified Sprite Asset
+// Tích hợp cảnh báo lỗi tài nguyên qua DiagnosticBus
 // ============================================================================
 
+import type { AssetCategory, AssetRef } from '@vn-engine/shared-types';
+import { resolveDefaultSpriteId } from '@vn-engine/dsl-compiler';
 import type { DiagnosticBus } from '../services/diagnosticBus';
 
-export interface ProjectDataAsset {
-  id: string;
-  name?: string;
-  tag?: string;
-  variant?: string;
-  category?: string;
-  storageUrl?: string;
-  type?: string;
-  [key: string]: unknown;
-}
+export type ProjectDataAsset = AssetRef;
 
 export interface ProjectData {
   id?: string;
-  name?: string;
   assets?: ProjectDataAsset[];
-  [key: string]: unknown;
+}
+
+const IMAGE_CATEGORIES: ReadonlySet<AssetCategory> = new Set(['background', 'sprite', 'ui']);
+const AUDIO_CATEGORIES: ReadonlySet<AssetCategory> = new Set(['bgm', 'sfx', 'voice']);
+const EMPTY_ASSETS: readonly ProjectDataAsset[] = [];
+
+interface AssetLookupTables {
+  assets: readonly ProjectDataAsset[];
+  imageUrls: Map<string, string>;
+  audioUrls: Map<string, string>;
+  audioExts: Map<string, string>;
 }
 
 export class AssetResolverAdapter {
   private getProjectData: () => ProjectData;
   private diagnosticBus?: DiagnosticBus;
   private warnedAssets = new Set<string>();
+  private cachedTables: AssetLookupTables | null = null;
 
   constructor(getProjectData: () => ProjectData, diagnosticBus?: DiagnosticBus) {
     this.getProjectData = getProjectData;
@@ -38,124 +41,91 @@ export class AssetResolverAdapter {
     this.warnedAssets.clear();
   }
 
+  private getLookupTables(): AssetLookupTables {
+    const assets = this.getProjectData().assets ?? EMPTY_ASSETS;
+    if (this.cachedTables && this.cachedTables.assets === assets) {
+      return this.cachedTables;
+    }
+
+    const imageUrls = new Map<string, string>();
+    const audioUrls = new Map<string, string>();
+    const audioExts = new Map<string, string>();
+
+    for (const asset of assets) {
+      if (IMAGE_CATEGORIES.has(asset.category)) {
+        if (asset.storageUrl.trim().length > 0) {
+          imageUrls.set(asset.id, asset.storageUrl);
+        }
+      } else if (AUDIO_CATEGORIES.has(asset.category)) {
+        if (asset.storageUrl.trim().length > 0) {
+          audioUrls.set(asset.id, asset.storageUrl);
+        }
+        if (asset.ext.length > 0) {
+          audioExts.set(asset.id, asset.ext);
+        }
+      }
+    }
+
+    this.cachedTables = { assets, imageUrls, audioUrls, audioExts };
+    return this.cachedTables;
+  }
+
+  private reportMissing(
+    code: 'ERR_MISSING_GRAPHIC' | 'ERR_MISSING_AUDIO',
+    assetKey: string,
+    label: string,
+  ): void {
+    const warnedKey = `${code}:${assetKey}`;
+    if (!this.warnedAssets.has(warnedKey)) {
+      this.warnedAssets.add(warnedKey);
+      this.diagnosticBus?.report({
+        category: 'asset',
+        severity: 'warning',
+        code,
+        assetKey,
+        message: `${label} asset not found: "${assetKey}"`,
+      });
+    }
+  }
+
   /**
-   * Trả về resolver đồ họa phân giải asset key thành URL hình ảnh
-   * Hỗ trợ Unified Sprite Asset (tag + variant) và các asset nền / UI
+   * Trả về resolver đồ họa phân giải asset id thành URL hình ảnh.
    */
-  public getAssetGraphicResolver(): (
-    targetIdOrKey: string,
-    variant?: string,
-  ) => string | undefined {
-    return (targetIdOrKey: string, variant?: string): string | undefined => {
-      if (!targetIdOrKey || !targetIdOrKey.trim()) {
+  public getAssetGraphicResolver(): (targetId: string, variant?: string) => string | undefined {
+    return (targetId: string, variant?: string): string | undefined => {
+      if (!targetId || !targetId.trim()) {
         return undefined;
       }
 
-      const trimmedKey = targetIdOrKey.trim();
-      const lowerKey = trimmedKey.toLowerCase();
-      const data = this.getProjectData();
-      const assets = data.assets ?? [];
+      const { assets, imageUrls } = this.getLookupTables();
+      let lookupId: string | null;
+      let warningKey: string;
 
-      // 1. Phân giải tag & variant nếu targetIdOrKey chứa dot (ví dụ: 'alice.happy' khi gọi 1 đối số)
-      let resolvedTag = lowerKey;
-      let resolvedVariant = variant ? variant.trim().toLowerCase() : undefined;
-
-      if (!resolvedVariant && trimmedKey.includes('.')) {
-        const dotIndex = trimmedKey.indexOf('.');
-        resolvedTag = trimmedKey.slice(0, dotIndex).trim().toLowerCase();
-        resolvedVariant = trimmedKey
-          .slice(dotIndex + 1)
-          .trim()
-          .toLowerCase();
+      if (variant === undefined) {
+        lookupId = targetId;
+        warningKey = targetId;
+      } else if (variant === '' || variant === 'default') {
+        lookupId = resolveDefaultSpriteId(targetId, assets);
+        warningKey = targetId;
+      } else {
+        lookupId = `${targetId}.${variant}`;
+        warningKey = lookupId;
       }
 
-      // 2. Tìm kiếm trong data.assets
-      // 2a. Khớp chính xác cả tag và variant
-      if (resolvedVariant) {
-        const exactMatch = assets.find(
-          a =>
-            a.tag?.toLowerCase() === resolvedTag &&
-            (a.variant || 'default').toLowerCase() === resolvedVariant,
-        );
-        if (exactMatch?.storageUrl) {
-          return exactMatch.storageUrl;
+      if (lookupId !== null) {
+        const url = imageUrls.get(lookupId);
+        if (url !== undefined) {
+          return url;
         }
       }
 
-      // 2b. Nếu không truyền variant hoặc variant không khớp, fallback về variant 'default'
-      const defaultVariantMatch = assets.find(
-        a =>
-          a.tag?.toLowerCase() === resolvedTag &&
-          (a.variant || 'default').toLowerCase() === 'default',
-      );
-      if (defaultVariantMatch?.storageUrl) {
-        return defaultVariantMatch.storageUrl;
-      }
-
-      // 2c. Fallback bất kỳ asset nào có cùng tag
-      const anyTagMatch = assets.find(a => a.tag?.toLowerCase() === resolvedTag);
-      if (anyTagMatch?.storageUrl) {
-        return anyTagMatch.storageUrl;
-      }
-
-      // 2d. Khớp trực tiếp theo id hoặc name (không phân biệt hoa thường)
-      const directIdOrName = assets.find(
-        a => a.id.toLowerCase() === lowerKey || a.name?.toLowerCase() === lowerKey,
-      );
-      if (directIdOrName?.storageUrl) {
-        return directIdOrName.storageUrl;
-      }
-
-      // 2e. Fallback theo tên file bỏ phần mở rộng (basename match)
-      const basenameMatch = assets.find(
-        a => a.name?.replace(/\.[^/.]+$/, '').toLowerCase() === lowerKey,
-      );
-      if (basenameMatch?.storageUrl) {
-        return basenameMatch.storageUrl;
-      }
-
-      // 2f. Hỗ trợ cú pháp gạch dưới cũ 'alice_happy' khi gọi 1 đối số
-      if (!variant && trimmedKey.includes('_')) {
-        for (const asset of assets) {
-          if (asset.tag && asset.variant) {
-            const composite = `${asset.tag}_${asset.variant}`.toLowerCase();
-            if (composite === lowerKey && asset.storageUrl) {
-              return asset.storageUrl;
-            }
-          }
-        }
-      }
-
-      // 3. Kiểm tra direct URL (http://, https://, data:, blob:, /, ./)
-      if (
-        trimmedKey.startsWith('http://') ||
-        trimmedKey.startsWith('https://') ||
-        trimmedKey.startsWith('data:') ||
-        trimmedKey.startsWith('blob:') ||
-        trimmedKey.startsWith('/') ||
-        trimmedKey.startsWith('./')
-      ) {
-        return trimmedKey;
-      }
-
-      // 4. Không tìm thấy -> Báo cáo cảnh báo qua DiagnosticBus
-      if (!this.warnedAssets.has(trimmedKey)) {
-        this.warnedAssets.add(trimmedKey);
-        this.diagnosticBus?.report({
-          category: 'asset',
-          severity: 'warning',
-          code: 'ERR_MISSING_GRAPHIC',
-          assetKey: trimmedKey,
-          message: `Graphic asset not found: "${trimmedKey}"`,
-        });
-      }
-
+      this.reportMissing('ERR_MISSING_GRAPHIC', warningKey, 'Graphic');
       return undefined;
     };
   }
 
   /**
-   * Trả về resolver âm thanh phân giải asset key thành URL âm thanh
+   * Trả về resolver âm thanh phân giải asset id thành URL âm thanh.
    */
   public getAssetAudioResolver(): (assetKey: string) => string | undefined {
     return (assetKey: string): string | undefined => {
@@ -163,50 +133,19 @@ export class AssetResolverAdapter {
         return undefined;
       }
 
-      const trimmedKey = assetKey.trim();
-
-      // 1. Giữ nguyên các direct URLs hoặc file paths
-      if (
-        trimmedKey.startsWith('http://') ||
-        trimmedKey.startsWith('https://') ||
-        trimmedKey.startsWith('data:audio/') ||
-        trimmedKey.startsWith('blob:') ||
-        trimmedKey.startsWith('/') ||
-        trimmedKey.startsWith('./')
-      ) {
-        return trimmedKey;
+      const { audioUrls } = this.getLookupTables();
+      const url = audioUrls.get(assetKey);
+      if (url !== undefined) {
+        return url;
       }
 
-      const lowerKey = trimmedKey.toLowerCase();
-      const data = this.getProjectData();
-
-      // 2. Tìm trong danh sách assets theo ID hoặc Name
-      const asset = data.assets?.find(
-        a => a.id.toLowerCase() === lowerKey || a.name?.toLowerCase() === lowerKey,
-      );
-      if (asset?.storageUrl) {
-        return asset.storageUrl;
-      }
-
-      // 3. Không tìm thấy -> Báo cáo cảnh báo qua DiagnosticBus
-      if (!this.warnedAssets.has(assetKey)) {
-        this.warnedAssets.add(assetKey);
-        this.diagnosticBus?.report({
-          category: 'asset',
-          severity: 'warning',
-          code: 'ERR_MISSING_AUDIO',
-          assetKey,
-          message: `Audio asset not found: "${assetKey}"`,
-        });
-      }
-
+      this.reportMissing('ERR_MISSING_AUDIO', assetKey, 'Audio');
       return undefined;
     };
   }
 
   /**
-   * Trả về resolver phân giải asset key thành định dạng âm thanh (format string, ví dụ: 'mp3', 'wav', 'ogg')
-   * Ưu tiên trích xuất từ metadata asset (asset.name), sau đó là asset.id hoặc trực tiếp từ key (TASK-audio-format-resolution)
+   * Trả về resolver phân giải asset id thành định dạng âm thanh (ext của asset).
    */
   public getAssetAudioFormatResolver(): (assetKey: string) => string | undefined {
     return (assetKey: string): string | undefined => {
@@ -214,38 +153,8 @@ export class AssetResolverAdapter {
         return undefined;
       }
 
-      const trimmedKey = assetKey.trim();
-      const lowerKey = trimmedKey.toLowerCase();
-      const data = this.getProjectData();
-
-      // 1. Tìm asset trong danh sách assets theo ID hoặc Name
-      const asset = data.assets?.find(
-        a => a.id.toLowerCase() === lowerKey || a.name?.toLowerCase() === lowerKey,
-      );
-
-      // 2. Ưu tiên trích xuất từ asset.name nếu có đuôi mở rộng file
-      if (asset?.name) {
-        const match = /\.([a-zA-Z0-9]+)$/.exec(asset.name.trim());
-        if (match && match[1]) {
-          return match[1].toLowerCase();
-        }
-      }
-
-      // 3. Fallback trích xuất từ asset.id
-      if (asset?.id) {
-        const match = /\.([a-zA-Z0-9]+)$/.exec(asset.id.trim());
-        if (match && match[1]) {
-          return match[1].toLowerCase();
-        }
-      }
-
-      // 4. Fallback trích xuất trực tiếp từ assetKey
-      const keyMatch = /\.([a-zA-Z0-9]+)$/.exec(trimmedKey);
-      if (keyMatch && keyMatch[1]) {
-        return keyMatch[1].toLowerCase();
-      }
-
-      return undefined;
+      const { audioExts } = this.getLookupTables();
+      return audioExts.get(assetKey);
     };
   }
 }

@@ -1,5 +1,8 @@
-import type { AssetRef, ProjectTitleSettings } from '@vn-engine/shared-types';
+import type { AssetCategory, AssetRef, ProjectTitleSettings } from '@vn-engine/shared-types';
 import type { TitleScreenConfig } from '../core/contracts';
+
+const IMAGE_CATEGORIES: ReadonlySet<AssetCategory> = new Set(['background', 'sprite', 'ui']);
+const AUDIO_CATEGORIES: ReadonlySet<AssetCategory> = new Set(['bgm', 'sfx', 'voice']);
 
 /**
  * Phân giải cấu hình Title Screen từ project title, titleSettings và danh sách asset đã hydrate.
@@ -27,21 +30,21 @@ export function resolveTitleConfig(
 
     if (titleSettings.logoAssetId) {
       const asset = assetMap.get(titleSettings.logoAssetId);
-      if (asset && asset.type === 'image' && asset.storageUrl.trim().length > 0) {
+      if (asset && IMAGE_CATEGORIES.has(asset.category) && asset.storageUrl.trim().length > 0) {
         result.logoUrl = asset.storageUrl;
       }
     }
 
     if (titleSettings.backgroundAssetId) {
       const asset = assetMap.get(titleSettings.backgroundAssetId);
-      if (asset && asset.type === 'image' && asset.storageUrl.trim().length > 0) {
+      if (asset && IMAGE_CATEGORIES.has(asset.category) && asset.storageUrl.trim().length > 0) {
         result.backgroundUrl = asset.storageUrl;
       }
     }
 
     if (titleSettings.bgmAssetId) {
       const asset = assetMap.get(titleSettings.bgmAssetId);
-      if (asset && asset.type === 'audio' && asset.storageUrl.trim().length > 0) {
+      if (asset && AUDIO_CATEGORIES.has(asset.category) && asset.storageUrl.trim().length > 0) {
         result.bgmTrack = asset.storageUrl;
       }
     }
