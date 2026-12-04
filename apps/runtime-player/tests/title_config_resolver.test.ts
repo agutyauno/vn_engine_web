@@ -1,7 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { AssetRef, ProjectTitleSettings } from '@vn-engine/shared-types';
 import type { TitleScreenConfig } from '../src/core/contracts';
 import { resolveTitleConfig } from '../src/adapters/titleConfigResolver';
+import { AssetResolverAdapter } from '../src/adapters/AssetResolverAdapter';
+import type { DiagnosticBus, DiagnosticReportInput } from '../src/services/diagnosticBus';
 
 describe('resolveTitleConfig', () => {
   const sampleAssets: AssetRef[] = [
@@ -70,7 +72,7 @@ describe('resolveTitleConfig', () => {
   });
 
   describe('asset resolving', () => {
-    it('resolves image assets to logoUrl and backgroundUrl, and audio asset to bgmTrack', () => {
+    it('resolves image assets to logoUrl and backgroundUrl (URLs), and audio asset to bgmTrack (asset id)', () => {
       const titleSettings: ProjectTitleSettings = {
         logoAssetId: 'img_logo',
         backgroundAssetId: 'img_bg',
@@ -87,7 +89,7 @@ describe('resolveTitleConfig', () => {
         title: 'My Game',
         logoUrl: 'blob:http://localhost/logo-blob',
         backgroundUrl: 'blob:http://localhost/bg-blob',
-        bgmTrack: 'blob:http://localhost/bgm-blob',
+        bgmTrack: 'aud_bgm',
       });
     });
 
@@ -141,5 +143,33 @@ describe('resolveTitleConfig', () => {
       expect(result).not.toHaveProperty('backgroundUrl');
       expect(result).not.toHaveProperty('bgmTrack');
     });
+  });
+
+  it('TC-12: bgmTrack is an asset id that the audio resolver maps to storageUrl and ext without ERR_MISSING_AUDIO', () => {
+    const reported: DiagnosticReportInput[] = [];
+    const diagnosticBus: DiagnosticBus = {
+      report: vi.fn((diag: DiagnosticReportInput) => {
+        reported.push(diag);
+      }),
+      clear: vi.fn(),
+      setEditorOrigin: vi.fn(),
+    };
+    const assets: AssetRef[] = [
+      {
+        id: 'bgm_title',
+        category: 'bgm',
+        ext: 'ogg',
+        storageUrl: 'blob:http://localhost/x',
+        sizeBytes: 4096,
+      },
+    ];
+    const adapter = new AssetResolverAdapter(() => ({ id: 'proj_test', assets }), diagnosticBus);
+
+    const result = resolveTitleConfig('Title', { bgmAssetId: 'bgm_title' }, assets);
+
+    expect(result.bgmTrack).toBe('bgm_title');
+    expect(adapter.getAssetAudioResolver()(result.bgmTrack!)).toBe('blob:http://localhost/x');
+    expect(adapter.getAssetAudioFormatResolver()(result.bgmTrack!)).toBe('ogg');
+    expect(reported.filter(d => d.code === 'ERR_MISSING_AUDIO')).toEqual([]);
   });
 });
