@@ -32,6 +32,7 @@ import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
 import { useDraftSnapshot } from '../../hooks/useDraftSnapshot';
 import { CompilerService, type CompileOutput } from '../../core/services/compilerService';
+import { commitCompileOutput } from '../../core/services/compileOutput';
 import {
   PreviewBridge,
   buildPreviewUrl,
@@ -310,7 +311,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         return;
       }
 
-      useDiagnosticsStore.getState().setAllDiagnostics(compileResult.diagnostics, []);
+      commitCompileOutput(currentProject, compileResult);
 
       if (!compileResult.success || !compileResult.bytecode) {
         usePreviewStore.getState().appendConsoleLog('error', 'Fix compile errors before playing');
@@ -783,6 +784,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
             assets: activeProject.assets,
             forceSync: true,
           });
+          commitCompileOutput(activeProject, compileResult);
 
           if (!compileResult.success || !compileResult.bytecode) {
             const firstError = compileResult.diagnostics.find(d => d.severity === 'error');

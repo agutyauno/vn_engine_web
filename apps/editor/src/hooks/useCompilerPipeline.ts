@@ -1,9 +1,8 @@
 import { useEffect, useRef, useCallback } from 'react';
 import type { Instruction, Project } from '@vn-engine/shared-types';
 import { useProjectStore } from '../core/stores/projectStore';
-import { useDiagnosticsStore } from '../core/stores/diagnosticsStore';
 import { buildHotReloadPayload } from '../core/services/hotReloadPayload';
-import { buildAssetUsageIndex } from '../core/services/assetUsage';
+import { commitCompileOutput } from '../core/services/compileOutput';
 import type { PreviewBridge } from '../core/services/previewBridge';
 import type { CompilerService } from '../core/services/compilerService';
 
@@ -22,6 +21,7 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
   const prevProjectRef = useRef<Project | null>(null);
   const prevFilesRef = useRef<Project['files'] | null>(null);
   const prevAssetsRef = useRef<Project['assets'] | null>(null);
+  const prevTitleSettingsRef = useRef<Project['titleSettings']>(undefined);
   const compileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const runCompile = useCallback(
@@ -39,21 +39,10 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
         return;
       }
 
-      // 2. Atomic Batch Update for Diagnostics (loại bỏ re-render kép)
-      useDiagnosticsStore.getState().setAllDiagnostics(output.diagnostics, []);
+      // 2. Ghi diagnostics & chỉ mục asset dùng chung
+      commitCompileOutput(currentProject, output);
 
-      // 3. Update Asset Usage Index (single calculation per compile)
-      const usageIndex =
-        output.assetReferences !== undefined
-          ? buildAssetUsageIndex(
-              output.assetReferences,
-              currentProject.assets,
-              currentProject.titleSettings,
-            )
-          : null;
-      useProjectStore.getState().applyAssetUsage(usageIndex, currentProject.files);
-
-      // 4. Hot reload if compilation succeeded
+      // 3. Hot reload if compilation succeeded
       if (output.success && output.bytecode) {
         lastBytecodeRef.current = output.bytecode;
         previewBridge.hotReload(buildHotReloadPayload(currentProject, output.bytecode));
@@ -72,6 +61,7 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
       prevProjectRef.current = project;
       prevFilesRef.current = project.files;
       prevAssetsRef.current = project.assets;
+      prevTitleSettingsRef.current = project.titleSettings;
 
       void runCompile(project);
       return;
@@ -79,10 +69,12 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
 
     const filesChanged = project.files !== prevFilesRef.current;
     const assetsChanged = project.assets !== prevAssetsRef.current;
+    const titleSettingsChanged = project.titleSettings !== prevTitleSettingsRef.current;
 
     prevProjectRef.current = project;
     prevFilesRef.current = project.files;
     prevAssetsRef.current = project.assets;
+    prevTitleSettingsRef.current = project.titleSettings;
 
     if (filesChanged) {
       if (compileTimerRef.current) {
@@ -92,7 +84,7 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
         compileTimerRef.current = null;
         void runCompile(project);
       }, debounceMs);
-    } else if (assetsChanged) {
+    } else if (assetsChanged || titleSettingsChanged) {
       if (compileTimerRef.current) {
         clearTimeout(compileTimerRef.current);
         compileTimerRef.current = null;

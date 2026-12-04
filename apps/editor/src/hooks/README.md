@@ -6,7 +6,7 @@ Custom React hooks encapsulating the reactive compilation pipeline and global ke
 
 ## Interface
 
-- `useCompilerPipeline(options: UseCompilerPipelineOptions): void`: Hook coordinating debounced DSL compilation, compiler diagnostics update, asset usage indexing (`buildAssetUsageIndex` / `applyAssetUsage`), and hot-reload dispatch
+- `useCompilerPipeline(options: UseCompilerPipelineOptions): void`: Hook coordinating debounced DSL compilation, `commitCompileOutput` (diagnostics and asset usage index), and hot-reload dispatch
 - `UseCompilerPipelineOptions`: Hook options interface (`compilerService`, `previewBridge`, `debounceMs`)
 - `useKeyboardShortcuts(options?: KeyboardShortcutOptions): void`: Hook binding global keyboard shortcuts (`Ctrl+S`, `Ctrl+Enter`, `F5`, `Ctrl+\``, `Ctrl+B`, `Ctrl+,`, `Ctrl+F4`, `?`, `Ctrl+/`)
 - `isAnyModalOpen(doc?: Document): boolean`: Returns `true` when the document contains an `[aria-modal="true"]` element
@@ -17,8 +17,8 @@ Custom React hooks encapsulating the reactive compilation pipeline and global ke
 ## Invariants
 
 - `useCompilerPipeline` debounces compilation runs by default (200ms) on file changes to prevent thrashing.
-- Asset-only changes cancel any pending file-change debounce timer and re-compile immediately; stale compile results (where `project.id` changed or `output.requestId < compilerService.getLatestRequestId()`) are discarded without mutating diagnostics, `assetUsage`, or hot-reload state.
-- `useCompilerPipeline` updates `useDiagnosticsStore.setAllDiagnostics(output.diagnostics, [])` and `useProjectStore.applyAssetUsage(...)` once per compile.
+- Asset-only or `titleSettings`-only changes cancel any pending file-change debounce timer and re-compile immediately; stale compile results (where `project.id` changed or `output.requestId < compilerService.getLatestRequestId()`) are discarded without mutating diagnostics, `assetUsage`, or hot-reload state.
+- `useCompilerPipeline` commits compile results once per compile via `commitCompileOutput`.
 - Text input elements (`INPUT`, `TEXTAREA`, Monaco editor) suppress single-key shortcuts like `?` to prevent capturing character typing.
 - When `isAnyModalOpen()` is `true`, all shortcuts handled by `useKeyboardShortcuts` skip their actions while still calling `preventDefault()` (preventing browser "Save page" or `F5` reload); unmodified `?` does nothing without `preventDefault()`, and other combinations (`Ctrl+C/V/A/Z`) are left untouched.
 - `useCompilerPipeline` constructs hot reload payloads without `startMode` so background script recompilations do not kick the player back to the Title screen.
