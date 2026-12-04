@@ -3,7 +3,7 @@ import '@testing-library/jest-dom';
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import type { Project } from '@vn-engine/shared-types';
+import type { AssetRef, Project } from '@vn-engine/shared-types';
 import {
   scanActiveReconciliation,
   checkAssetDeletionSafety,
@@ -216,13 +216,30 @@ play music "bg_rain.mp3"
           lockAspectRatio: true,
         },
       });
+      // Asset theo cấu trúc mới (TASK-asset-identity AC-32): getProject từ chối cấu trúc cũ.
+      const storedAssets: AssetRef[] = [
+        {
+          id: 'bg_classroom',
+          category: 'background',
+          ext: 'png',
+          storageUrl: 'blob:bg-classroom',
+          sizeBytes: 102400,
+        },
+        {
+          id: 'bg_rain',
+          category: 'bgm',
+          ext: 'mp3',
+          storageUrl: 'blob:bg-rain',
+          sizeBytes: 524288,
+        },
+      ];
       await repo.updateProject({
         ...created,
-        assets: sampleProject.assets,
+        assets: storedAssets,
       });
 
-      const targetAsset = sampleProject.assets.find(a => a.id === 'ast-audio-rain')!;
-      const originalId = targetAsset.id; // 'ast-audio-rain'
+      const targetAsset = storedAssets.find(a => a.id === 'bg_rain')!;
+      const originalId = targetAsset.id; // 'bg_rain'
 
       // Save initial blob
       const originalBlob = new Blob(['original-audio-content'], { type: 'audio/mp3' });
@@ -242,7 +259,7 @@ play music "bg_rain.mp3"
       // Update project asset metadata (e.g. sizeBytes)
       const updatedProject: Project = {
         ...sampleProject,
-        assets: sampleProject.assets.map(a =>
+        assets: storedAssets.map(a =>
           a.id === originalId
             ? { ...a, sizeBytes: newBlob.size, version: (a.version || 1) + 1 }
             : a,
@@ -253,7 +270,7 @@ play music "bg_rain.mp3"
       const reloadedProj = await repo.getProject(sampleProject.id);
       const reloadedAsset = reloadedProj?.assets.find(a => a.id === originalId);
       expect(reloadedAsset).toBeDefined();
-      expect(reloadedAsset!.id).toBe('ast-audio-rain'); // ID preserved 100%
+      expect(reloadedAsset!.id).toBe('bg_rain'); // ID preserved 100%
       expect(reloadedAsset!.sizeBytes).toBe(newBlob.size);
     });
   });

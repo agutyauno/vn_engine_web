@@ -4,6 +4,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import 'fake-indexeddb/auto';
+import type { AssetRef } from '@vn-engine/shared-types';
 import { unzipSync } from 'fflate';
 import { Blob as NodeBlob } from 'node:buffer';
 import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
@@ -61,7 +62,18 @@ describe('TC-11: Project Hub backup and import', () => {
     const project = await repo.createProject({ title, displaySettings });
     await repo.updateProject({
       ...project,
-      assets: [{ id: 'bg_room', name: 'room.png', type: 'image', storageUrl: '', sizeBytes: 3 }],
+      // category/ext để getProject nhận (AC-32); name/type giữ cho phần sao lưu tới khi Pha B3 đổi nó.
+      assets: [
+        {
+          id: 'bg_room',
+          category: 'background',
+          ext: 'png',
+          name: 'room.png',
+          type: 'image',
+          storageUrl: '',
+          sizeBytes: 3,
+        } as AssetRef,
+      ],
     });
     await repo.saveAssetBlob(project.id, 'bg_room', new Blob(['ABC'], { type: 'image/png' }));
     return project;
