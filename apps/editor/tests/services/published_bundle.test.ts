@@ -289,31 +289,24 @@ scene chapter2_climax {
 
       const asset1: AssetRef = {
         id: 'asset-bg-1',
-        name: 'classroom.png',
-        type: 'image',
         category: 'background',
+        ext: 'png',
         storageUrl: 'blob:http://localhost/bg1',
         sizeBytes: 5,
-        tag: 'bg',
-        variant: 'day',
       };
 
       const asset2: AssetRef = {
         id: 'asset-bg-2',
-        name: 'classroom_copy.png',
-        type: 'image',
         category: 'background',
+        ext: 'png',
         storageUrl: 'blob:http://localhost/bg2',
         sizeBytes: 5,
-        tag: 'bg',
-        variant: 'duplicate',
       };
 
       const asset3: AssetRef = {
         id: 'asset-se-1',
-        name: 'bell.wav',
-        type: 'audio',
         category: 'sfx',
+        ext: 'wav',
         storageUrl: 'blob:http://localhost/se1',
         sizeBytes: 3,
       };
@@ -374,42 +367,104 @@ scene chapter2_climax {
       // Verify asset metadata preservation
       expect(bundleAsset1).toMatchObject({
         id: asset1.id,
-        name: asset1.name,
-        type: asset1.type,
         category: asset1.category,
-        tag: asset1.tag,
-        variant: asset1.variant,
+        ext: asset1.ext,
         sizeBytes: asset1.sizeBytes,
       });
     });
 
-    it('derives extension from asset name or falls back to MIME type mappings', async () => {
-      const mimeCases: Array<{
-        name: string;
+    it('TC-B3-EXT: takes the file extension from asset.ext, then MIME, then bin', async () => {
+      const cases: Array<{
+        label: string;
+        ext: string;
+        category: AssetRef['category'];
         mime: string;
         expectedExt: string;
       }> = [
-        { name: 'hero.WEBP', mime: 'image/webp', expectedExt: 'webp' },
-        { name: 'photo.JPEG', mime: 'image/jpeg', expectedExt: 'jpeg' },
-        { name: 'noext_png', mime: 'image/png', expectedExt: 'png' },
-        { name: 'noext_jpg', mime: 'image/jpeg', expectedExt: 'jpg' },
-        { name: 'noext_webp', mime: 'image/webp', expectedExt: 'webp' },
-        { name: 'noext_svg', mime: 'image/svg+xml', expectedExt: 'svg' },
-        { name: 'noext_mp3', mime: 'audio/mpeg', expectedExt: 'mp3' },
-        { name: 'noext_ogg', mime: 'audio/ogg', expectedExt: 'ogg' },
-        { name: 'noext_wav', mime: 'audio/wav', expectedExt: 'wav' },
-        { name: 'noext_unknown', mime: 'application/octet-stream', expectedExt: 'bin' },
-        { name: 'invalid_ext.toolongextname', mime: 'image/png', expectedExt: 'png' },
+        // asset.ext hợp lệ thắng MIME
+        {
+          label: 'ext over MIME',
+          ext: 'webp',
+          category: 'background',
+          mime: 'image/png',
+          expectedExt: 'webp',
+        },
+        {
+          label: 'ext jpeg kept',
+          ext: 'jpeg',
+          category: 'background',
+          mime: 'image/jpeg',
+          expectedExt: 'jpeg',
+        },
+        {
+          label: 'audio ext',
+          ext: 'mp3',
+          category: 'bgm',
+          mime: 'application/octet-stream',
+          expectedExt: 'mp3',
+        },
+        {
+          label: 'ext with digits',
+          ext: 'm4a',
+          category: 'sfx',
+          mime: 'audio/aac',
+          expectedExt: 'm4a',
+        },
+        // ext không khớp ^[a-z0-9]{1,5}$ thì theo MIME
+        {
+          label: 'too long ext',
+          ext: 'toolongext',
+          category: 'background',
+          mime: 'image/png',
+          expectedExt: 'png',
+        },
+        { label: 'empty ext', ext: '', category: 'sprite', mime: 'image/jpeg', expectedExt: 'jpg' },
+        {
+          label: 'uppercase ext',
+          ext: 'PNG',
+          category: 'background',
+          mime: 'image/svg+xml',
+          expectedExt: 'svg',
+        },
+        {
+          label: 'path-like ext',
+          ext: 'p/ng',
+          category: 'background',
+          mime: 'image/webp',
+          expectedExt: 'webp',
+        },
+        {
+          label: 'dotted ext',
+          ext: '.ogg',
+          category: 'bgm',
+          mime: 'audio/ogg',
+          expectedExt: 'ogg',
+        },
+        {
+          label: 'bad ext, wav MIME',
+          ext: 'w a v',
+          category: 'voice',
+          mime: 'audio/wav',
+          expectedExt: 'wav',
+        },
+        // không có MIME khớp thì bin
+        {
+          label: 'bad ext, unknown MIME',
+          ext: '../x',
+          category: 'ui',
+          mime: 'application/octet-stream',
+          expectedExt: 'bin',
+        },
       ];
 
-      for (let i = 0; i < mimeCases.length; i++) {
-        const item = mimeCases[i];
+      for (let i = 0; i < cases.length; i++) {
+        const item = cases[i];
         if (!item) continue;
 
         const asset: AssetRef = {
-          id: `asset-ext-${i}`,
-          name: item.name,
-          type: item.mime.startsWith('image') ? 'image' : 'audio',
+          id: `asset_ext_${i}`,
+          category: item.category,
+          ext: item.ext,
           storageUrl: `blob:http://localhost/ext-${i}`,
           sizeBytes: 10,
         };
@@ -426,27 +481,27 @@ scene chapter2_climax {
         });
 
         const publishedAsset = bundle.assets[0];
-        expect(publishedAsset).toBeDefined();
+        expect(publishedAsset, item.label).toBeDefined();
         if (!publishedAsset) throw new Error('Published asset missing');
 
         const regex = new RegExp(`^game-assets\\/[0-9a-f]{16}\\.${item.expectedExt}$`);
-        expect(publishedAsset.storageUrl).toMatch(regex);
+        expect(publishedAsset.storageUrl, item.label).toMatch(regex);
       }
     });
 
     it('preserves remote HTTP and HTTPS assets without fetching blobs or adding zip files', async () => {
       const httpAsset: AssetRef = {
         id: 'asset-remote-http',
-        name: 'remote_bg.png',
-        type: 'image',
+        category: 'background',
+        ext: 'png',
         storageUrl: 'http://cdn.example.com/assets/remote_bg.png',
         sizeBytes: 1024,
       };
 
       const httpsAsset: AssetRef = {
         id: 'asset-remote-https',
-        name: 'remote_se.mp3',
-        type: 'audio',
+        category: 'sfx',
+        ext: 'mp3',
         storageUrl: 'https://cdn.example.com/assets/remote_se.mp3',
         sizeBytes: 2048,
       };
@@ -478,16 +533,16 @@ scene chapter2_climax {
     it('omits blob: assets missing a backing Blob, emits warnings, and preserves data: URLs', async () => {
       const missingBlobAsset: AssetRef = {
         id: 'asset-missing-blob-id',
-        name: 'lost_texture.png',
-        type: 'image',
+        category: 'background',
+        ext: 'png',
         storageUrl: 'blob:http://localhost/ghost-guid',
         sizeBytes: 500,
       };
 
       const dataUrlAsset: AssetRef = {
         id: 'asset-data-uri-id',
-        name: 'inline_icon.png',
-        type: 'image',
+        category: 'ui',
+        ext: 'png',
         storageUrl:
           'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk',
         sizeBytes: 32,
@@ -510,6 +565,8 @@ scene chapter2_climax {
 
       // warnings must report missing asset id
       expect(warnings.some(w => w.includes(missingBlobAsset.id))).toBe(true);
+      // TC-B3-EXT: cảnh báo chỉ nêu id (asset kiểu mới không có name)
+      expect(warnings.join('\n')).not.toContain('undefined');
 
       // data: URL asset must be preserved intact
       const preservedDataAsset = bundle.assets.find(a => a.id === dataUrlAsset.id);
@@ -536,9 +593,8 @@ scene chapter2_climax {
 
     const imageAsset: AssetRef = {
       id: 'asset-bg',
-      name: 'bg.png',
-      type: 'image',
       category: 'background',
+      ext: 'png',
       storageUrl: 'blob:http://localhost/bg',
       sizeBytes: 3,
     };

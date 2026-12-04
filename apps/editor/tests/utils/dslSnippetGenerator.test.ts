@@ -1,122 +1,51 @@
+// TASK-asset-identity AC-13: đoạn chèn DSL sinh theo category và id của asset.
 import { describe, it, expect } from 'vitest';
-import {
-  generateDslSnippet,
-  type DslSnippetEntity,
-} from '../../src/core/utils/dslSnippetGenerator';
+import { generateDslSnippet } from '../../src/core/utils/dslSnippetGenerator';
 
-describe('generateDslSnippet', () => {
-  describe('TC-SNIPPET-01: Asset category background', () => {
-    it('generates background command from asset with extension', () => {
-      const entity: DslSnippetEntity = {
-        type: 'asset',
-        assetName: 'bg_forest.png',
-        category: 'background',
-      };
-      expect(generateDslSnippet(entity)).toBe('background bg_forest');
-    });
-
-    it('falls back to background command when category is missing but assetType is image', () => {
-      const entity: DslSnippetEntity = {
-        type: 'asset',
-        assetName: 'bg_palace.jpg',
-        assetType: 'image',
-      };
-      expect(generateDslSnippet(entity)).toBe('background bg_palace');
-    });
-
-    it('handles asset names without extension', () => {
-      const entity: DslSnippetEntity = {
-        type: 'asset',
-        assetName: 'bg_city',
-        category: 'background',
-      };
-      expect(generateDslSnippet(entity)).toBe('background bg_city');
-    });
-
-    it('strips only the final extension when assetName contains multiple dots', () => {
-      const entity: DslSnippetEntity = {
-        type: 'asset',
-        assetName: 'bg.sunset.night.png',
-        category: 'background',
-      };
-      expect(generateDslSnippet(entity)).toBe('background bg.sunset.night');
-    });
+describe('generateDslSnippet (AC-13)', () => {
+  it('TC-17: background asset gives "background <id>"', () => {
+    expect(generateDslSnippet({ id: 'bg_forest', category: 'background' })).toBe(
+      'background bg_forest',
+    );
   });
 
-  describe('TC-SNIPPET-02: Asset category sprite', () => {
-    it('generates show command from sprite asset name stripping extension', () => {
-      const entity: DslSnippetEntity = {
-        type: 'asset',
-        assetName: 'alice_smile.png',
-        category: 'sprite',
-      };
-      expect(generateDslSnippet(entity)).toBe('show alice_smile');
-    });
-
-    it('generates show command for webp sprite asset', () => {
-      const entity: DslSnippetEntity = {
-        type: 'asset',
-        assetName: 'hero_idle.webp',
-        category: 'sprite',
-      };
-      expect(generateDslSnippet(entity)).toBe('show hero_idle');
-    });
+  it('TC-17: default sprite gives "show <character>"', () => {
+    expect(generateDslSnippet({ id: 'alice', category: 'sprite' })).toBe('show alice');
   });
 
-  describe('TC-SNIPPET-03: Audio categories (bgm, sfx, audio, voice)', () => {
-    it('generates play music command for bgm keeping file extension', () => {
-      const entity: DslSnippetEntity = {
-        type: 'asset',
-        assetName: 'theme.mp3',
-        category: 'bgm',
-      };
-      expect(generateDslSnippet(entity)).toBe('play music "theme.mp3"');
-    });
-
-    it('generates play sound command for sfx keeping file extension', () => {
-      const entity: DslSnippetEntity = {
-        type: 'asset',
-        assetName: 'click.ogg',
-        category: 'sfx',
-      };
-      expect(generateDslSnippet(entity)).toBe('play sound "click.ogg"');
-    });
-
-    it('generates play sound command for audio category keeping file extension', () => {
-      const entity: DslSnippetEntity = {
-        type: 'asset',
-        assetName: 'rain.wav',
-        category: 'audio',
-      };
-      expect(generateDslSnippet(entity)).toBe('play sound "rain.wav"');
-    });
-
-    it('generates play voice command for voice keeping file extension', () => {
-      const entity: DslSnippetEntity = {
-        type: 'asset',
-        assetName: 'line01.mp3',
-        category: 'voice',
-      };
-      expect(generateDslSnippet(entity)).toBe('play voice "line01.mp3"');
-    });
+  it('TC-17: sprite expression gives "show <character>.<expression>"', () => {
+    expect(generateDslSnippet({ id: 'alice.happy', category: 'sprite' })).toBe('show alice.happy');
   });
 
-  describe('TC-SNIPPET-04: Character and expression snippets', () => {
-    it('generates show command for character', () => {
-      const entity: DslSnippetEntity = {
-        type: 'character',
-        charId: 'alice',
-      };
-      expect(generateDslSnippet(entity)).toBe('show alice');
-    });
+  it('TC-17: bgm asset gives "play music <id>" without quotes', () => {
+    expect(generateDslSnippet({ id: 'bgm_theme', category: 'bgm' })).toBe('play music bgm_theme');
+  });
 
-    it('generates show character.expression command for expression', () => {
-      const entity: DslSnippetEntity = {
-        type: 'expression',
-        charId: 'alice',
-        expressionKey: 'happy',
-      };
-      expect(generateDslSnippet(entity)).toBe('show alice.happy');
-    });
+  it('TC-17: sfx asset gives "play sound <id>" without quotes', () => {
+    expect(generateDslSnippet({ id: 'sfx_door', category: 'sfx' })).toBe('play sound sfx_door');
+  });
+
+  it('TC-17: voice asset gives "play voice <id>" without quotes', () => {
+    expect(generateDslSnippet({ id: 'voice_alice_01', category: 'voice' })).toBe(
+      'play voice voice_alice_01',
+    );
+  });
+
+  it('TC-17: ui asset has no snippet', () => {
+    expect(generateDslSnippet({ id: 'ui_button', category: 'ui' })).toBeNull();
+  });
+
+  it('TC-17: snippets never contain quotes', () => {
+    const snippets = [
+      generateDslSnippet({ id: 'bg_room', category: 'background' }),
+      generateDslSnippet({ id: 'alice.sad', category: 'sprite' }),
+      generateDslSnippet({ id: 'theme', category: 'bgm' }),
+      generateDslSnippet({ id: 'click', category: 'sfx' }),
+      generateDslSnippet({ id: 'hello', category: 'voice' }),
+    ];
+    for (const snippet of snippets) {
+      expect(snippet).not.toBeNull();
+      expect(snippet).not.toMatch(/["']/);
+    }
   });
 });
