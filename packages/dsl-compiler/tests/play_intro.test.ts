@@ -12,7 +12,7 @@ import {
 describe('DSL Compiler: Play Music with Intro Parameter (TASK-audio-intro-loop)', () => {
   const dslWithIntro = `
     scene audio_intro_test {
-      play music "loop.mp3" intro: "intro.mp3" volume: 0.8 loop: true
+      play music bgm_loop intro: bgm_intro volume: 0.8 loop: true
     }
   `;
 
@@ -52,8 +52,8 @@ describe('DSL Compiler: Play Music with Intro Parameter (TASK-audio-intro-loop)'
       PlayStatement | undefined;
     expect(playStmt).toBeDefined();
     expect(playStmt?.channel).toBe('music');
-    expect(playStmt?.assetId).toBe('loop.mp3');
-    expect(playStmt?.intro).toBe('intro.mp3');
+    expect(playStmt?.assetId).toBe('bgm_loop');
+    expect(playStmt?.intro).toBe('bgm_intro');
     expect(playStmt?.volume).toBe(0.8);
     expect(playStmt?.loop).toBe(true);
 
@@ -62,8 +62,8 @@ describe('DSL Compiler: Play Music with Intro Parameter (TASK-audio-intro-loop)'
     expect(playInstr).toBeDefined();
     expect(playInstr?.type).toBe('PLAY');
     expect(playInstr?.channel).toBe('music');
-    expect(playInstr?.assetId).toBe('loop.mp3');
-    expect(playInstr?.intro).toBe('intro.mp3');
+    expect(playInstr?.assetId).toBe('bgm_loop');
+    expect(playInstr?.intro).toBe('bgm_intro');
     expect(playInstr?.volume).toBe(0.8);
     expect(playInstr?.loop).toBe(true);
   });
@@ -71,33 +71,28 @@ describe('DSL Compiler: Play Music with Intro Parameter (TASK-audio-intro-loop)'
   // ---------------------------------------------------------------------------
   // TC-DSL-AUDIO-03 (Asset References)
   // ---------------------------------------------------------------------------
-  it('TC-DSL-AUDIO-03: extractScriptReferences should extract both intro and loop audio assets with category and expectedType "audio"', () => {
+  it('TC-DSL-AUDIO-03: extractScriptReferences should extract both the loop (play-music) and intro (intro) references', () => {
     const result = compileString(dslWithIntro, 'audio_intro.vns');
     expect(result.success).toBe(true);
     expect(result.ast).toBeDefined();
 
     const refs = extractScriptReferences(result.ast!);
-    const audioAssets = refs.assets.filter(
-      a => a.category === 'audio' || a.expectedType === 'audio',
-    );
 
     // Must extract exactly 2 audio references: main loop and intro track
-    expect(audioAssets).toHaveLength(2);
+    expect(refs.assets).toHaveLength(2);
 
-    const mainTrack = audioAssets.find(a => a.assetKey === 'loop.mp3');
+    const mainTrack = refs.assets.find(a => a.assetId === 'bgm_loop');
     expect(mainTrack).toBeDefined();
     expect(mainTrack).toMatchObject({
-      assetKey: 'loop.mp3',
-      category: 'audio',
-      expectedType: 'audio',
+      assetId: 'bgm_loop',
+      kind: 'play-music',
     });
 
-    const introTrack = audioAssets.find(a => a.assetKey === 'intro.mp3');
+    const introTrack = refs.assets.find(a => a.assetId === 'bgm_intro');
     expect(introTrack).toBeDefined();
     expect(introTrack).toMatchObject({
-      assetKey: 'intro.mp3',
-      category: 'audio',
-      expectedType: 'audio',
+      assetId: 'bgm_intro',
+      kind: 'intro',
     });
   });
 
@@ -107,23 +102,23 @@ describe('DSL Compiler: Play Music with Intro Parameter (TASK-audio-intro-loop)'
   it('TC-DSL-AUDIO-04: formatVns should keep intro parameter intact and properly normalized', () => {
     const raw = `
 scene audio_scene {
-play music "bgm_battle_loop.mp3" intro: "bgm_battle_intro.mp3" volume: 0.8 loop: true
+play music bgm_battle_loop intro: bgm_battle_intro volume: 0.8 loop: true
 }
 `;
     const formatted = formatVns(raw, { indentSize: 2 });
     expect(formatted).toContain(
-      'play music "bgm_battle_loop.mp3" intro: "bgm_battle_intro.mp3" volume: 0.8 loop: true',
+      'play music bgm_battle_loop intro: bgm_battle_intro volume: 0.8 loop: true',
     );
 
     // Also test formatting unnormalized spacing around intro:
     const unnormalized = `
 scene audio_scene {
-play music "bgm_battle_loop.mp3" intro:"bgm_battle_intro.mp3" volume:0.8 loop:true
+play music bgm_battle_loop intro:bgm_battle_intro volume:0.8 loop:true
 }
 `;
     const formattedUnnormalized = formatVns(unnormalized, { indentSize: 2 });
     expect(formattedUnnormalized).toContain(
-      'play music "bgm_battle_loop.mp3" intro: "bgm_battle_intro.mp3" volume: 0.8 loop: true',
+      'play music bgm_battle_loop intro: bgm_battle_intro volume: 0.8 loop: true',
     );
   });
 
@@ -133,8 +128,8 @@ play music "bgm_battle_loop.mp3" intro:"bgm_battle_intro.mp3" volume:0.8 loop:tr
   it('TC-DSL-AUDIO-05: play statement without intro should compile normally and intro should be undefined', () => {
     const legacyDsl = `
       scene audio_legacy {
-        play music "classic_bgm.mp3" volume: 0.7 loop: true
-        play sound "click.mp3"
+        play music bgm_classic volume: 0.7 loop: true
+        play sound sfx_click
       }
     `;
     const result = compileString(legacyDsl, 'legacy.vns');
@@ -148,7 +143,7 @@ play music "bgm_battle_loop.mp3" intro:"bgm_battle_intro.mp3" volume:0.8 loop:tr
     expect(playInstructions[0]).toMatchObject({
       type: 'PLAY',
       channel: 'music',
-      assetId: 'classic_bgm.mp3',
+      assetId: 'bgm_classic',
       volume: 0.7,
       loop: true,
     });
@@ -158,7 +153,7 @@ play music "bgm_battle_loop.mp3" intro:"bgm_battle_intro.mp3" volume:0.8 loop:tr
     expect(playInstructions[1]).toMatchObject({
       type: 'PLAY',
       channel: 'sound',
-      assetId: 'click.mp3',
+      assetId: 'sfx_click',
     });
     expect(playInstructions[1]?.intro).toBeUndefined();
   });
@@ -169,7 +164,7 @@ play music "bgm_battle_loop.mp3" intro:"bgm_battle_intro.mp3" volume:0.8 loop:tr
   it('should compile play statement with intro and fade_in duration literal', () => {
     const fadeDsl = `
       scene audio_fade {
-        play music "loop.ogg" intro: "intro.ogg" fade_in: 1.5s volume: 0.9 loop: true
+        play music bgm_loop intro: bgm_intro fade_in: 1.5s volume: 0.9 loop: true
       }
     `;
     const result = compileString(fadeDsl, 'fade.vns');
@@ -180,8 +175,8 @@ play music "bgm_battle_loop.mp3" intro:"bgm_battle_intro.mp3" volume:0.8 loop:tr
     expect(playInstr).toMatchObject({
       type: 'PLAY',
       channel: 'music',
-      assetId: 'loop.ogg',
-      intro: 'intro.ogg',
+      assetId: 'bgm_loop',
+      intro: 'bgm_intro',
       fadeIn: 1.5,
       volume: 0.9,
       loop: true,

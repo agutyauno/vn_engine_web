@@ -88,7 +88,7 @@ wait 0.5s
 show amiya(x:0.5, y:1, duration:0.6s)
 wait 0.6s
 stop music fade_out: 1.5s
-play sound "sfx_ping" volume: 0.8
+play sound sfx_ping volume: 0.8
 amiya: "Hello doctor"
 }
 `;
@@ -99,7 +99,7 @@ amiya: "Hello doctor"
   show amiya(x: 0.5, y: 1, duration: 0.6s)
   wait 0.6s
   stop music fade_out: 1.5s
-  play sound "sfx_ping" volume: 0.8
+  play sound sfx_ping volume: 0.8
   amiya: "Hello doctor"
 }
 `;

@@ -4,7 +4,7 @@ define affection = 0
 scene chapter1_alice_route ui: "phone_message_style" {
     background bg_classroom
     show alice.happy(position: "left")
-    play music "bgm_school.mp3" volume: 0.7 loop: true
+    play music bgm_school volume: 0.7 loop: true
 
     "???": "Cậu... là ai vậy?"
     "???": "Đừng lo, tôi không hại cậu đâu."

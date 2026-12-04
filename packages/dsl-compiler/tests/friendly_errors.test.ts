@@ -55,7 +55,7 @@ describe('Friendly Diagnostics & Error Formatter (TDD RED)', () => {
 
   // TC-FE-05: Missing voice asset (Decoupled: missing audio does not block compilation)
   it('TC-FE-05: Missing voice asset does not block compilation and emits bytecode', () => {
-    const code = 'scene intro {\n  play voice "unregistered_voice"\n}';
+    const code = 'scene intro {\n  play voice unregistered_voice\n}';
     const result = compileString(code, 'test.vns', {
       assets: [],
     });

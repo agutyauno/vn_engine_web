@@ -222,7 +222,7 @@ scene main {
 scene decoy {
   background bg_a
   show bob(position: "right")
-  play music "bgm_a.mp3" loop: true
+  play music bgm_a loop: true
   "decoy line"
   end
 }
@@ -235,7 +235,7 @@ scene early {
 scene late {
   background bg_b
   show alice.happy(position: "left")
-  play music "bgm_b.mp3" loop: true
+  play music bgm_b loop: true
   "late line"
   goto early
 }
@@ -255,12 +255,12 @@ scene late {
     expect(state.activeBackground?.assetId).toBe('bg_b');
     expect(Object.keys(state.activeSprites ?? {})).toEqual(['alice']);
     expect(state.activeSprites?.['alice']?.variant).toBe('happy');
-    expect(state.activeAudio?.['music']?.assetId).toBe('bgm_b.mp3');
+    expect(state.activeAudio?.['music']?.assetId).toBe('bgm_b');
 
     const catchUp = vm.getStateCatchUp();
     expect(catchUp.background?.assetId).toBe('bg_b');
     expect([...catchUp.sprites.keys()]).toEqual(['alice']);
-    expect(catchUp.audio.get('music')?.assetId).toBe('bgm_b.mp3');
+    expect(catchUp.audio.get('music')?.assetId).toBe('bgm_b');
   });
 
   it('TC-14: the real branch of if/else still reaches the target, so it is taken without warning', () => {

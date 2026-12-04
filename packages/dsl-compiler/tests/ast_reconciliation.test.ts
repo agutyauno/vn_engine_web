@@ -22,9 +22,8 @@ describe('AST Reference Visitor (extractScriptReferences)', () => {
     const refs: ScriptReferences = extractScriptReferences(result.ast!);
     expect(refs.assets).toHaveLength(1);
     expect(refs.assets[0]).toMatchObject<AssetReference>({
-      assetKey: 'bg_room',
-      category: 'background',
-      expectedType: 'image',
+      assetId: 'bg_room',
+      kind: 'background',
       loc: {
         fileId: 'intro.vns',
         line: 2,
@@ -44,19 +43,16 @@ describe('AST Reference Visitor (extractScriptReferences)', () => {
     const refs: ScriptReferences = extractScriptReferences(result.ast!);
     expect(refs.assets).toHaveLength(2);
     expect(refs.assets[0]).toMatchObject<AssetReference>({
-      assetKey: 'alice',
-      variant: 'happy',
-      category: 'sprite',
-      expectedType: 'image',
+      assetId: 'alice.happy',
+      kind: 'sprite',
       loc: {
         fileId: 'intro.vns',
         line: 2,
       },
     });
     expect(refs.assets[1]).toMatchObject<AssetReference>({
-      assetKey: 'bob',
-      category: 'sprite',
-      expectedType: 'image',
+      assetId: 'bob',
+      kind: 'sprite-character',
       loc: {
         fileId: 'intro.vns',
         line: 3,
@@ -66,17 +62,11 @@ describe('AST Reference Visitor (extractScriptReferences)', () => {
 
   it('TC-AST-REC-03: should extract audio play statements for music, sound, and voice', () => {
     const dsl = `scene intro {
-  play music "bgm_theme"
-  play sound "sfx_click"
-  play voice "voice_greeting"
+  play music bgm_theme
+  play sound sfx_click
+  play voice voice_greeting
 }`;
-    const result = compileString(dsl, 'audio.vns', {
-      assets: [
-        { id: 'bgm_theme', category: 'audio' },
-        { id: 'sfx_click', category: 'audio' },
-        { id: 'voice_greeting', category: 'audio' },
-      ],
-    });
+    const result = compileString(dsl, 'audio.vns');
     expect(result.success).toBe(true);
     expect(result.ast).toBeDefined();
 
@@ -84,21 +74,18 @@ describe('AST Reference Visitor (extractScriptReferences)', () => {
     expect(refs.assets).toHaveLength(3);
 
     expect(refs.assets[0]).toMatchObject<AssetReference>({
-      assetKey: 'bgm_theme',
-      category: 'audio',
-      expectedType: 'audio',
+      assetId: 'bgm_theme',
+      kind: 'play-music',
       loc: { fileId: 'audio.vns', line: 2 },
     });
     expect(refs.assets[1]).toMatchObject<AssetReference>({
-      assetKey: 'sfx_click',
-      category: 'audio',
-      expectedType: 'audio',
+      assetId: 'sfx_click',
+      kind: 'play-sound',
       loc: { fileId: 'audio.vns', line: 3 },
     });
     expect(refs.assets[2]).toMatchObject<AssetReference>({
-      assetKey: 'voice_greeting',
-      category: 'audio',
-      expectedType: 'audio',
+      assetId: 'voice_greeting',
+      kind: 'play-voice',
       loc: { fileId: 'audio.vns', line: 4 },
     });
   });
@@ -106,7 +93,7 @@ describe('AST Reference Visitor (extractScriptReferences)', () => {
   it('TC-AST-REC-04: should extract inspect statement asset and nested statements inside inspect body', () => {
     const dsl = `scene intro {
   inspect item_map {
-    play sound "sfx_open"
+    play sound sfx_open
   }
 }`;
     const result = compileString(dsl, 'inspect.vns');
@@ -118,17 +105,15 @@ describe('AST Reference Visitor (extractScriptReferences)', () => {
 
     expect(refs.assets).toContainEqual(
       expect.objectContaining({
-        assetKey: 'item_map',
-        category: 'inspect',
-        expectedType: 'image',
+        assetId: 'item_map',
+        kind: 'inspect',
         loc: expect.objectContaining({ fileId: 'inspect.vns', line: 2 }),
       }),
     );
     expect(refs.assets).toContainEqual(
       expect.objectContaining({
-        assetKey: 'sfx_open',
-        category: 'audio',
-        expectedType: 'audio',
+        assetId: 'sfx_open',
+        kind: 'play-sound',
         loc: expect.objectContaining({ fileId: 'inspect.vns', line: 3 }),
       }),
     );
@@ -154,24 +139,21 @@ describe('AST Reference Visitor (extractScriptReferences)', () => {
 
     const refs: ScriptReferences = extractScriptReferences(result.ast!);
 
-    const assetKeys = refs.assets.map(a => a.assetKey);
-    expect(assetKeys).toContain('bg_if');
-    expect(assetKeys).toContain('bg_while');
-    expect(assetKeys).toContain('alice');
-    expect(assetKeys).toContain('bob');
+    const assetIds = refs.assets.map(a => a.assetId);
+    expect(assetIds).toContain('bg_if');
+    expect(assetIds).toContain('bg_while');
+    expect(assetIds).toContain('alice.smile');
+    expect(assetIds).toContain('bob.surprised');
     expect(refs.assets).toHaveLength(4);
 
-    const bgIf = refs.assets.find(a => a.assetKey === 'bg_if');
-    expect(bgIf).toMatchObject({
-      category: 'background',
-      expectedType: 'image',
-    });
+    const bgIf = refs.assets.find(a => a.assetId === 'bg_if');
+    expect(bgIf).toMatchObject({ kind: 'background' });
 
-    const bgWhile = refs.assets.find(a => a.assetKey === 'bg_while');
-    expect(bgWhile).toMatchObject({
-      category: 'background',
-      expectedType: 'image',
-    });
+    const bgWhile = refs.assets.find(a => a.assetId === 'bg_while');
+    expect(bgWhile).toMatchObject({ kind: 'background' });
+
+    const bobSurprised = refs.assets.find(a => a.assetId === 'bob.surprised');
+    expect(bobSurprised).toMatchObject({ kind: 'sprite' });
   });
 
   it('TC-AST-REC-06: should NOT produce asset references for dialogue statements or narration', () => {
@@ -204,7 +186,12 @@ scene scene_two {
 
     const refs = extractScriptReferences(result.ast!);
     expect(refs.assets).toHaveLength(4);
-    expect(refs.assets.map(a => a.assetKey)).toEqual(['bg_one', 'alice', 'bg_two', 'bob']);
+    expect(refs.assets.map(a => a.assetId)).toEqual([
+      'bg_one',
+      'alice.normal',
+      'bg_two',
+      'bob.normal',
+    ]);
   });
 
   it('TC-AST-REC-08: should return empty collections for scenes with no media references', () => {
@@ -242,7 +229,7 @@ scene next_scene {
     expect(result.ast).toBeDefined();
 
     const refs = extractScriptReferences(result.ast!);
-    expect(refs.assets.map(a => a.assetKey)).toEqual(['alice', 'bob', 'clare']);
+    expect(refs.assets.map(a => a.assetId)).toEqual(['alice.happy', 'bob.sad', 'clare.neutral']);
   });
 
   it('TC-AST-REC-10: should preserve accurate fileId and line numbers in loc', () => {
@@ -319,19 +306,19 @@ scene next_scene {
 
     expect(refs.assets).toHaveLength(2);
     expect(refs.assets[0]?.loc).toBeDefined();
+    // `  background bg_room`: bg_room chiếm cột 14..20, endCol (không bao gồm) = 21.
     expect(refs.assets[0]?.loc?.col).toBe(14);
     expect(refs.assets[0]?.loc?.endLine).toBe(2);
-    expect(refs.assets[0]?.loc?.endCol).toBeDefined();
-    expect(refs.assets[0]?.loc?.endCol).toBeGreaterThan(refs.assets[0]!.loc!.col!);
+    expect(refs.assets[0]?.loc?.endCol).toBe(21);
 
+    // `  show alice.happy`: alice.happy chiếm cột 8..18, endCol (không bao gồm) = 19.
     expect(refs.assets[1]?.loc).toBeDefined();
     expect(refs.assets[1]?.loc?.col).toBe(8);
     expect(refs.assets[1]?.loc?.endLine).toBe(3);
-    expect(refs.assets[1]?.loc?.endCol).toBeDefined();
-    expect(refs.assets[1]?.loc?.endCol).toBeGreaterThan(refs.assets[1]!.loc!.col!);
+    expect(refs.assets[1]?.loc?.endCol).toBe(19);
   });
 
-  it('TC-SPRITE-COMP-05: should extract sprite AssetReferences with tag, variant, category "sprite"', () => {
+  it('TC-SPRITE-COMP-05: should extract sprite AssetReferences with full key and kind sprite / sprite-character', () => {
     const dsl = `scene sprite_demo {
   show alice.happy
   show sword
@@ -346,26 +333,22 @@ scene next_scene {
 
     // show alice.happy
     expect(refs.assets[0]).toMatchObject({
-      assetKey: 'alice',
-      variant: 'happy',
-      category: 'sprite',
-      expectedType: 'image',
+      assetId: 'alice.happy',
+      kind: 'sprite',
       loc: { fileId: 'sprite_demo.vns', line: 2 },
     });
 
     // show sword (without variant)
     expect(refs.assets[1]).toMatchObject({
-      assetKey: 'sword',
-      category: 'sprite',
-      expectedType: 'image',
+      assetId: 'sword',
+      kind: 'sprite',
       loc: { fileId: 'sprite_demo.vns', line: 3 },
     });
 
     // hide alice (no variant)
     expect(refs.assets[2]).toMatchObject({
-      assetKey: 'alice',
-      category: 'sprite',
-      expectedType: 'image',
+      assetId: 'alice',
+      kind: 'sprite-character',
       loc: { fileId: 'sprite_demo.vns', line: 4 },
     });
   });

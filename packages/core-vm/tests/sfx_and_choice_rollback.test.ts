@@ -15,8 +15,8 @@ describe('Bug 3.2 & 3.4: SFX Persistence and Choice Rollback Behavior', () => {
     it('does not retain one-shot sound in activeAudio while retaining looping music', () => {
       const dsl = `
         scene main {
-          play music "bgm_theme" loop: true volume: 0.8
-          play sound "sfx_bell" volume: 0.9
+          play music bgm_theme loop: true volume: 0.8
+          play sound sfx_bell volume: 0.9
           alice: "Line 1"
           alice: "Line 2"
         }

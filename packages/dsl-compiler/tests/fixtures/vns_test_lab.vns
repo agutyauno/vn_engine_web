@@ -41,7 +41,7 @@ define visits = 0
 # ---------------------------------------------------------------------
 scene hub {
     background bg_hub transition: "fade"
-    play music "bgm_lab" volume: 0.5 loop: true fade_in: 1s
+    play music bgm_lab volume: 0.5 loop: true fade_in: 1s
     ~ visits = visits + 1
     narrator: "VNS TEST LAB — hub trang 1, lần ghé thứ {visits}. Vàng: {gold:comma}. Phím 1-9 chọn nhanh."
     choice {
@@ -292,7 +292,7 @@ scene lab_flow {
 # =====================================================================
 scene lab_catchup {
     background bg_catch_a transition: "fade"
-    play music "bgm_catch_a" volume: 0.6 loop: true
+    play music bgm_catch_a volume: 0.6 loop: true
     show doctor.happy(position: "left")
     narrator: "[S1] Cảnh gốc: bg_catch_a, doctor bên trái, nhạc bgm_catch_a."
     narrator: "Hãy chọn NHÁNH A. Tới [S3] bấm Q.SAVE, đi tiếp, bấm Q.LOAD rồi BACK nhiều lần."
@@ -304,8 +304,8 @@ scene lab_catchup {
     scene .branch_a {
         background bg_catch_a2 transition: "fade"
         show bob.serious(position: "right")
-        play music "bgm_catch_a2" volume: 0.6 loop: true
-        play sound "sfx_bell" volume: 0.7
+        play music bgm_catch_a2 volume: 0.6 loop: true
+        play sound sfx_bell volume: 0.7
         narrator: "[S2-A] KỲ VỌNG: bg_catch_a2, doctor trái, bob phải, KHÔNG có zed, nhạc bgm_catch_a2."
         goto .join
     }
@@ -313,7 +313,7 @@ scene lab_catchup {
     scene .branch_b {
         background bg_catch_b transition: "fade"
         show zed.happy(position: "center")
-        play music "bgm_catch_b" volume: 0.6 loop: true
+        play music bgm_catch_b volume: 0.6 loop: true
         narrator: "[S2-B] KỲ VỌNG: bg_catch_b, doctor trái, zed giữa, KHÔNG có bob, nhạc bgm_catch_b."
         goto .join
     }
@@ -355,13 +355,13 @@ scene lab_inspect {
 # =====================================================================
 scene lab_audio {
     narrator: "[A1] Mở MENU → AUDIO, kéo BGM xuống 20% rồi tiếp tục."
-    play music "bgm_audio_1" volume: 0.8 loop: true
+    play music bgm_audio_1 volume: 0.8 loop: true
     narrator: "[A2] KỲ VỌNG nhạc nhỏ theo slider (lỗi: volume trong script ghi đè mức người chơi đã chỉnh). [BUG mục 4]"
-    play music "bgm_audio_2" volume: 0.8 loop: true fade_in: 2s
+    play music bgm_audio_2 volume: 0.8 loop: true fade_in: 2s
     narrator: "[A3] Đổi bài (bgm_audio_2 vào dần 2 giây)."
-    play sound "sfx_one" volume: 0.7
-    play ambience "amb_rain" volume: 0.4 loop: true
-    play voice "voice_001"
+    play sound sfx_one volume: 0.7
+    play ambience amb_rain volume: 0.4 loop: true
+    play voice voice_001
     narrator: "[A4] Kênh tuỳ ý ambience và voice. Mở MENU → DEBUG VM để xem kênh đang hoạt động. Asset chưa có: chỉ được cảnh báo Console, không crash."
     stop music fade_out: 2s
     stop ambience
