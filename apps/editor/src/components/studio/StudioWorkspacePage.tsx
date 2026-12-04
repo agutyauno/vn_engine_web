@@ -310,12 +310,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         return;
       }
 
-      useDiagnosticsStore
-        .getState()
-        .setAllDiagnostics(
-          compileResult.diagnostics,
-          compileResult.reconciliationDiagnostics || [],
-        );
+      useDiagnosticsStore.getState().setAllDiagnostics(compileResult.diagnostics, []);
 
       if (!compileResult.success || !compileResult.bytecode) {
         usePreviewStore.getState().appendConsoleLog('error', 'Fix compile errors before playing');

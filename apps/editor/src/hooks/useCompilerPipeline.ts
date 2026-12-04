@@ -3,6 +3,7 @@ import type { Instruction, Project } from '@vn-engine/shared-types';
 import { useProjectStore } from '../core/stores/projectStore';
 import { useDiagnosticsStore } from '../core/stores/diagnosticsStore';
 import { buildHotReloadPayload } from '../core/services/hotReloadPayload';
+import { buildAssetUsageIndex } from '../core/services/assetUsage';
 import type { PreviewBridge } from '../core/services/previewBridge';
 import type { CompilerService } from '../core/services/compilerService';
 
@@ -25,17 +26,34 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
 
   const runCompile = useCallback(
     async (currentProject: Project) => {
-      // 1. DSL Compilation & Worker AST Reconciliation
+      // 1. DSL Compilation
       const output = await compilerService.compile(currentProject.files, {
         assets: currentProject.assets,
       });
 
-      // 2. Atomic Batch Update for Diagnostics (loại bỏ re-render kép)
-      useDiagnosticsStore
-        .getState()
-        .setAllDiagnostics(output.diagnostics, output.reconciliationDiagnostics || []);
+      // Bỏ qua kết quả nếu đã đổi project hoặc có yêu cầu mới hơn
+      if (
+        useProjectStore.getState().project?.id !== currentProject.id ||
+        output.requestId < compilerService.getLatestRequestId()
+      ) {
+        return;
+      }
 
-      // 3. Hot reload if compilation succeeded
+      // 2. Atomic Batch Update for Diagnostics (loại bỏ re-render kép)
+      useDiagnosticsStore.getState().setAllDiagnostics(output.diagnostics, []);
+
+      // 3. Update Asset Usage Index (single calculation per compile)
+      const usageIndex =
+        output.assetReferences !== undefined
+          ? buildAssetUsageIndex(
+              output.assetReferences,
+              currentProject.assets,
+              currentProject.titleSettings,
+            )
+          : null;
+      useProjectStore.getState().applyAssetUsage(usageIndex, currentProject.files);
+
+      // 4. Hot reload if compilation succeeded
       if (output.success && output.bytecode) {
         lastBytecodeRef.current = output.bytecode;
         previewBridge.hotReload(buildHotReloadPayload(currentProject, output.bytecode));
@@ -55,7 +73,7 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
       prevFilesRef.current = project.files;
       prevAssetsRef.current = project.assets;
 
-      runCompile(project);
+      void runCompile(project);
       return;
     }
 
@@ -71,11 +89,15 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
         clearTimeout(compileTimerRef.current);
       }
       compileTimerRef.current = setTimeout(() => {
-        runCompile(project);
+        compileTimerRef.current = null;
+        void runCompile(project);
       }, debounceMs);
     } else if (assetsChanged) {
-      // Cập nhật lại diagnostics qua Worker/Sync và hot reload
-      runCompile(project);
+      if (compileTimerRef.current) {
+        clearTimeout(compileTimerRef.current);
+        compileTimerRef.current = null;
+      }
+      void runCompile(project);
     }
   }, [project, debounceMs, runCompile]);
 

@@ -130,6 +130,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       isDirty: false,
       dirtyFileIds: [],
       isSaving: false,
+      assetUsage: null,
+      assetUsageStale: true,
     });
   },
 
@@ -141,6 +143,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       isDirty: false,
       dirtyFileIds: [],
       isSaving: false,
+      assetUsage: null,
+      assetUsageStale: true,
     });
   },
 
@@ -179,6 +183,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       },
       isDirty: true,
       dirtyFileIds,
+      assetUsageStale: true,
     });
 
     // Schedule debounced auto-save if enabled
@@ -338,6 +343,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       },
       dirtyFileIds: [...get().dirtyFileIds, newFileId],
       isDirty: true,
+      assetUsageStale: true,
     });
   },
 
@@ -371,6 +377,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       },
       dirtyFileIds,
       isDirty: true,
+      assetUsageStale: true,
     });
   },
 
@@ -397,6 +404,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       },
       dirtyFileIds,
       isDirty: true,
+      assetUsageStale: true,
     });
   },
 
@@ -413,6 +421,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       },
       isDirty: true,
       dirtyFileIds: changedDraftFileIds(currentProject.files, copiedFiles),
+      assetUsageStale: true,
     });
   },
 
@@ -472,5 +481,14 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     });
   },
 
-  applyAssetUsage: (_index, _compiledFiles) => {},
+  applyAssetUsage: (index, compiledFiles) => {
+    if (index === null) {
+      set({ assetUsageStale: true });
+      return;
+    }
+    set({
+      assetUsage: index,
+      assetUsageStale: get().project?.files !== compiledFiles,
+    });
+  },
 }));

@@ -1,6 +1,6 @@
-import { Compiler, type ScriptReferences, type AssetReference } from '@vn-engine/dsl-compiler';
+import { Compiler, type AssetReference } from '@vn-engine/dsl-compiler';
 import type { ScriptFile, Instruction, EngineDiagnostic, AssetRef } from '@vn-engine/shared-types';
-import { computeReconciliationDiagnostics } from './reconciliation';
+import { toEngineDiagnostics } from './compilerDiagnostics';
 
 export interface CompilerWorkerRequest {
   requestId: number;
@@ -15,71 +15,20 @@ export interface CompilerWorkerResponse {
   success: boolean;
   bytecode?: Instruction[];
   diagnostics: EngineDiagnostic[];
-  reconciliationDiagnostics?: EngineDiagnostic[];
   assetReferences?: AssetReference[];
 }
 
 const compiler = new Compiler();
-const fileReferencesCache = new Map<string, ScriptReferences>();
 
 self.onmessage = (event: MessageEvent<CompilerWorkerRequest>) => {
   const { requestId, files, options } = event.data;
 
   try {
-    const reconciliationDiagnostics = computeReconciliationDiagnostics(
-      files,
-      options,
-      fileReferencesCache,
-    );
-
     const result = compiler.compile(files, {
       assets: options?.assets,
     });
 
-    const compilerDiagnostics: EngineDiagnostic[] = [
-      ...(result.errors || []).map((err, idx) => ({
-        id: `diag-compile-${requestId}-${idx}`,
-        timestamp: Date.now(),
-        category: 'compiler' as const,
-        severity: 'error' as const,
-        code: err.code,
-        message: err.message,
-        fileId: err.loc?.fileId,
-        line: err.loc?.line,
-        col: err.loc?.col,
-        endLine: err.loc?.endLine,
-        endCol: err.loc?.endCol,
-        ...(err.targetId
-          ? {
-              quickFix: {
-                type: 'define_variable' as const,
-                targetId: err.targetId,
-              },
-            }
-          : {}),
-      })),
-      ...(result.warnings || []).map((warn, idx) => ({
-        id: `diag-compile-warn-${requestId}-${idx}`,
-        timestamp: Date.now(),
-        category: 'compiler' as const,
-        severity: 'warning' as const,
-        code: warn.code,
-        message: warn.message,
-        fileId: warn.loc?.fileId,
-        line: warn.loc?.line,
-        col: warn.loc?.col,
-        endLine: warn.loc?.endLine,
-        endCol: warn.loc?.endCol,
-        ...(warn.targetId
-          ? {
-              quickFix: {
-                type: 'define_variable' as const,
-                targetId: warn.targetId,
-              },
-            }
-          : {}),
-      })),
-    ];
+    const compilerDiagnostics = toEngineDiagnostics(result, requestId);
 
     if (result.success && result.program) {
       const response: CompilerWorkerResponse = {
@@ -87,7 +36,9 @@ self.onmessage = (event: MessageEvent<CompilerWorkerRequest>) => {
         success: true,
         bytecode: result.program,
         diagnostics: compilerDiagnostics,
-        reconciliationDiagnostics,
+        ...(result.assetReferences !== undefined
+          ? { assetReferences: result.assetReferences }
+          : {}),
       };
       self.postMessage(response);
     } else {
@@ -96,7 +47,9 @@ self.onmessage = (event: MessageEvent<CompilerWorkerRequest>) => {
         success: false,
         bytecode: undefined,
         diagnostics: compilerDiagnostics,
-        reconciliationDiagnostics,
+        ...(result.assetReferences !== undefined
+          ? { assetReferences: result.assetReferences }
+          : {}),
       };
       self.postMessage(response);
     }
@@ -115,7 +68,6 @@ self.onmessage = (event: MessageEvent<CompilerWorkerRequest>) => {
           message: errorMessage,
         },
       ],
-      reconciliationDiagnostics: [],
     };
     self.postMessage(response);
   }

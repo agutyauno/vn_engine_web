@@ -1,7 +1,7 @@
-import { Compiler, type ScriptReferences, type AssetReference } from '@vn-engine/dsl-compiler';
+import { Compiler, type AssetReference } from '@vn-engine/dsl-compiler';
 import type { ScriptFile, Instruction, EngineDiagnostic, AssetRef } from '@vn-engine/shared-types';
 import type { CompilerWorkerRequest, CompilerWorkerResponse } from './compiler.worker';
-import { computeReconciliationDiagnostics } from './reconciliation';
+import { toEngineDiagnostics } from './compilerDiagnostics';
 
 export interface CompileExecutionOptions {
   assets?: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>;
@@ -13,7 +13,6 @@ export interface CompileOutput {
   success: boolean;
   bytecode?: Instruction[];
   diagnostics: EngineDiagnostic[];
-  reconciliationDiagnostics?: EngineDiagnostic[];
   assetReferences?: AssetReference[];
 }
 
@@ -32,7 +31,6 @@ export class CompilerService {
   private workerFactory?: () => Worker;
   private pendingRequests = new Map<number, PendingCompileRequest>();
   private latestProgram: Instruction[] | null = null;
-  private syncFileReferencesCache = new Map<string, ScriptReferences>();
 
   constructor(workerFactory?: () => Worker) {
     this.workerFactory = workerFactory;
@@ -69,45 +67,12 @@ export class CompilerService {
     files: ScriptFile[],
     options?: CompileExecutionOptions,
   ): CompileOutput {
-    const reconciliationDiagnostics = computeReconciliationDiagnostics(
-      files,
-      options,
-      this.syncFileReferencesCache,
-    );
-
     const compiler = new Compiler();
     const result = compiler.compile(files, {
       assets: options?.assets,
     });
 
-    const compilerDiagnostics: EngineDiagnostic[] = [
-      ...(result.errors || []).map((err, idx) => ({
-        id: `diag-compile-${requestId}-${idx}`,
-        timestamp: Date.now(),
-        category: 'compiler' as const,
-        severity: 'error' as const,
-        code: err.code,
-        message: err.message,
-        fileId: err.loc?.fileId,
-        line: err.loc?.line,
-        col: err.loc?.col,
-        endLine: err.loc?.endLine,
-        endCol: err.loc?.endCol,
-      })),
-      ...(result.warnings || []).map((warn, idx) => ({
-        id: `diag-compile-warn-${requestId}-${idx}`,
-        timestamp: Date.now(),
-        category: 'compiler' as const,
-        severity: 'warning' as const,
-        code: warn.code,
-        message: warn.message,
-        fileId: warn.loc?.fileId,
-        line: warn.loc?.line,
-        col: warn.loc?.col,
-        endLine: warn.loc?.endLine,
-        endCol: warn.loc?.endCol,
-      })),
-    ];
+    const compilerDiagnostics = toEngineDiagnostics(result, requestId);
 
     if (result.success && result.program) {
       this.latestProgram = result.program;
@@ -116,7 +81,9 @@ export class CompilerService {
         success: true,
         bytecode: result.program,
         diagnostics: compilerDiagnostics,
-        reconciliationDiagnostics,
+        ...(result.assetReferences !== undefined
+          ? { assetReferences: result.assetReferences }
+          : {}),
       };
     }
 
@@ -125,7 +92,7 @@ export class CompilerService {
       success: false,
       bytecode: undefined,
       diagnostics: compilerDiagnostics,
-      reconciliationDiagnostics,
+      ...(result.assetReferences !== undefined ? { assetReferences: result.assetReferences } : {}),
     };
   }
 
@@ -185,7 +152,7 @@ export class CompilerService {
         success: data.success,
         bytecode: data.bytecode,
         diagnostics: data.diagnostics || [],
-        reconciliationDiagnostics: data.reconciliationDiagnostics || [],
+        ...(data.assetReferences !== undefined ? { assetReferences: data.assetReferences } : {}),
       });
     }
   }
@@ -225,7 +192,6 @@ export class CompilerService {
             message: errorMsg,
           },
         ],
-        reconciliationDiagnostics: [],
       });
     }
     this.pendingRequests.clear();
@@ -277,7 +243,6 @@ export class CompilerService {
                   message: `Compilation timeout: execution exceeded ${timeoutMs}ms limit (Watchdog terminated worker)`,
                 },
               ],
-              reconciliationDiagnostics: [],
             });
           }
         }

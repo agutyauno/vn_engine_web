@@ -2,16 +2,17 @@
 
 ## Overview
 
-Core application services powering compilation, sandboxed runtime communication, static AST reconciliation, Monaco editor marker synchronization, and VNS language context provision.
+Core application services powering compilation, sandboxed runtime communication, asset usage indexing, compiler diagnostic mapping, Monaco editor marker synchronization, and VNS language context provision.
 
 ## Interface
 
 - `CompilerService`: Web Worker and synchronous fallback DSL compilation coordinator with sequence guards and a watchdog timer (10000ms for the first compile on a newly created worker, 2000ms for subsequent compiles) (`compile`, `terminate`, `getLatestRequestId`)
-- `CompilerWorkerRequest`, `CompilerWorkerResponse`: Message contracts for worker compilation
-- `CompileExecutionOptions`, `CompileOutput`: Public compilation interfaces
+- `CompilerWorkerRequest`, `CompilerWorkerResponse`: Message contracts for worker compilation (`assetReferences?: AssetReference[]`)
+- `CompileExecutionOptions`, `CompileOutput`: Public compilation interfaces (`assetReferences?: AssetReference[]`)
+- `toEngineDiagnostics(result: CompileResult, requestId: number): EngineDiagnostic[]` (`compilerDiagnostics.ts`): Shared compiler diagnostic and quick-fix mapper (`W_ASSET_MISSING` → `create_asset` with inferred category, `E_ASSET_WRONG_CATEGORY` → no quick-fix, other diagnostics with `targetId` → `define_variable`)
+- `buildAssetUsageIndex(refs: readonly AssetReference[], assets, titleSettings?): AssetUsageIndex` (`assetUsage.ts`): Builds `exactById`, `resolvedById`, `byCharacter`, and `unused` from the latest compiler `assetReferences`
 - `PreviewBridge` (asset requests are answered for `getProjectId()` only, `NOT_FOUND` without an open project): Bidirectional `postMessage` bridge between Editor and the pop-out player window (`probeReady`, `hotReload`, `sendVariable`, `handleMessage`, `dispose`, `buildPreviewUrl`, `resolvePreviewUrl`, `isAllowedPreviewOrigin`); records connection, variable injection/queuing, watchdog timeout, and `ENGINE_DIAGNOSTIC` events to `usePreviewStore.consoleLogs`
 - `scanActiveReconciliation(project: Project): ReconciliationReport`: Scans scripts for uncreated/unused assets and characters. Sprite assets (`category: 'sprite'` or with `tag`) count as used when a `show tag[.variant]` ref matches `tag` (case-insensitive) and `variant || 'default'`
-- `computeReconciliationDiagnostics(files, options?: { characters?, assets?: Array<{ id; name?; type?; category?; tag?; variant? }> }, cache): GeneratedEditorDiagnostic[]`: Cached AST reconciliation. A sprite ref is satisfied by id/name/stem or by a sprite asset with matching `tag` + `variant || 'default'`; missing ones report `Missing sprite asset '<tag>[.<variant>]'`
 - `checkAssetDeletionSafety(assetIdOrName: string, project: Project): DeletionSafetyResult`: Assesses safety of asset deletion
 - `syncMonacoMarkers(options: MonacoMarkerSyncOptions): void`: Synchronizes diagnostics into Monaco editor markers
 - `extractScenesFromFile(fileName: string, content: string): SceneItem[]`: AST/regex scene and subscene extractor
