@@ -127,6 +127,8 @@ export interface ShowStatement extends BaseASTNode, TransformProperties, MotionP
   type: 'ShowStatement';
   targetId: string;
   variant?: string;
+  /** Vị trí bao từ đầu tên nhân vật tới hết biểu cảm. */
+  assetLoc?: SourceLocation;
   position?: NamedPosition | CoordinatePosition;
   anchorX?: number;
   anchorY?: number;
@@ -145,7 +147,11 @@ export interface PlayStatement extends BaseASTNode {
   type: 'PlayStatement';
   channel: string; // "music", "sound", "voice", ...
   assetId: string;
+  /** Vị trí id của asset trong script. */
+  assetLoc?: SourceLocation;
   intro?: string;
+  /** Vị trí id của intro trong script. */
+  introLoc?: SourceLocation;
   volume?: number;
   fadeIn?: number;
   loop?: boolean;
