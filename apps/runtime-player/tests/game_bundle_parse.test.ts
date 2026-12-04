@@ -20,9 +20,8 @@ function createValidBundleRaw(): Record<string, unknown> {
     assets: [
       {
         id: 'asset_bg',
-        name: 'bg.png',
-        type: 'image',
         category: 'background',
+        ext: 'png',
         storageUrl: 'assets/bg.png',
         sizeBytes: 1024,
       },
@@ -262,7 +261,7 @@ describe('parseGameBundle', () => {
       });
     });
 
-    it('returns invalid_field when asset element is not an object, lacks id/name, or has invalid type', () => {
+    it('returns invalid_field when asset element is not an object, lacks id/ext, or has invalid category', () => {
       expect(parseGameBundle({ ...createValidBundleRaw(), assets: [null] })).toEqual({
         ok: false,
         error: 'invalid_field',
@@ -276,53 +275,53 @@ describe('parseGameBundle', () => {
       expect(
         parseGameBundle({
           ...createValidBundleRaw(),
-          assets: [{ name: 'bg.png', type: 'image', storageUrl: 'bg.png' }],
+          assets: [{ category: 'background', ext: 'png', storageUrl: 'bg.png' }],
         }),
       ).toEqual({ ok: false, error: 'invalid_field' });
       expect(
         parseGameBundle({
           ...createValidBundleRaw(),
-          assets: [{ id: '', name: 'bg.png', type: 'image', storageUrl: 'bg.png' }],
+          assets: [{ id: '', category: 'background', ext: 'png', storageUrl: 'bg.png' }],
         }),
       ).toEqual({ ok: false, error: 'invalid_field' });
       expect(
         parseGameBundle({
           ...createValidBundleRaw(),
-          assets: [{ id: 123, name: 'bg.png', type: 'image', storageUrl: 'bg.png' }],
-        }),
-      ).toEqual({ ok: false, error: 'invalid_field' });
-
-      // Missing or non-string name
-      expect(
-        parseGameBundle({
-          ...createValidBundleRaw(),
-          assets: [{ id: 'a1', type: 'image', storageUrl: 'bg.png' }],
-        }),
-      ).toEqual({ ok: false, error: 'invalid_field' });
-      expect(
-        parseGameBundle({
-          ...createValidBundleRaw(),
-          assets: [{ id: 'a1', name: 123, type: 'image', storageUrl: 'bg.png' }],
+          assets: [{ id: 123, category: 'background', ext: 'png', storageUrl: 'bg.png' }],
         }),
       ).toEqual({ ok: false, error: 'invalid_field' });
 
-      // Missing or invalid type (outside image|audio|video|font)
+      // Missing or non-string ext
       expect(
         parseGameBundle({
           ...createValidBundleRaw(),
-          assets: [{ id: 'a1', name: 'bg.png', storageUrl: 'bg.png' }],
+          assets: [{ id: 'a1', category: 'background', storageUrl: 'bg.png' }],
         }),
       ).toEqual({ ok: false, error: 'invalid_field' });
       expect(
         parseGameBundle({
           ...createValidBundleRaw(),
-          assets: [{ id: 'a1', name: 'bg.png', type: 'script', storageUrl: 'bg.png' }],
+          assets: [{ id: 'a1', category: 'background', ext: 123, storageUrl: 'bg.png' }],
+        }),
+      ).toEqual({ ok: false, error: 'invalid_field' });
+
+      // Missing or invalid category (outside the 6 categories)
+      expect(
+        parseGameBundle({
+          ...createValidBundleRaw(),
+          assets: [{ id: 'a1', ext: 'png', storageUrl: 'bg.png' }],
         }),
       ).toEqual({ ok: false, error: 'invalid_field' });
       expect(
         parseGameBundle({
           ...createValidBundleRaw(),
-          assets: [{ id: 'a1', name: 'bg.png', type: 'unknown', storageUrl: 'bg.png' }],
+          assets: [{ id: 'a1', category: 'script', ext: 'png', storageUrl: 'bg.png' }],
+        }),
+      ).toEqual({ ok: false, error: 'invalid_field' });
+      expect(
+        parseGameBundle({
+          ...createValidBundleRaw(),
+          assets: [{ id: 'a1', category: 'unknown', ext: 'png', storageUrl: 'bg.png' }],
         }),
       ).toEqual({ ok: false, error: 'invalid_field' });
     });
@@ -361,8 +360,8 @@ describe('parseGameBundle', () => {
       raw.assets = [
         {
           id: 'asset_a',
-          name: 'a.png',
-          type: 'image',
+          category: 'background',
+          ext: 'png',
           storageUrl: 'assets/a.png',
           sizeBytes: 100,
         },
@@ -383,8 +382,8 @@ describe('parseGameBundle', () => {
       raw.assets = [
         {
           id: 'asset_a',
-          name: 'a.png',
-          type: 'image',
+          category: 'background',
+          ext: 'png',
           storageUrl: 'assets/a.png',
           sizeBytes: 100,
         },
@@ -403,8 +402,8 @@ describe('parseGameBundle', () => {
       raw.assets = [
         {
           id: 'asset_cdn',
-          name: 'a.png',
-          type: 'image',
+          category: 'background',
+          ext: 'png',
           storageUrl: 'https://cdn.x/a.png',
           sizeBytes: 100,
         },
@@ -423,15 +422,15 @@ describe('parseGameBundle', () => {
       raw.assets = [
         {
           id: 'asset_data_img',
-          name: 'icon.png',
-          type: 'image',
+          category: 'background',
+          ext: 'png',
           storageUrl: 'data:image/png;base64,AAA',
           sizeBytes: 3,
         },
         {
           id: 'asset_data_aud',
-          name: 'sfx.mp3',
-          type: 'audio',
+          category: 'sfx',
+          ext: 'mp3',
           storageUrl: 'data:audio/mpeg;base64,AAA',
           sizeBytes: 3,
         },
@@ -460,15 +459,15 @@ describe('parseGameBundle', () => {
         raw.assets = [
           {
             id: item.id,
-            name: 'bad_asset.png',
-            type: 'image',
+            category: 'background',
+            ext: 'png',
             storageUrl: item.url,
             sizeBytes: 100,
           },
           {
             id: 'safe_asset',
-            name: 'safe.png',
-            type: 'image',
+            category: 'background',
+            ext: 'png',
             storageUrl: 'assets/safe.png',
             sizeBytes: 100,
           },
@@ -603,17 +602,14 @@ describe('parseGameBundle', () => {
   });
 
   describe('asset metadata and sizeBytes handling', () => {
-    it('preserves category, tag, and variant when they are strings', () => {
+    it('TC-14: keeps a valid sprite asset with only the AssetRef keys (no name/type/tag/variant)', () => {
       const raw = createValidBundleRaw();
       raw.assets = [
         {
-          id: 'sprite_01',
-          name: 'hero_happy.png',
-          type: 'image',
+          id: 'alice.happy',
           category: 'sprite',
-          tag: 'hero',
-          variant: 'happy',
-          storageUrl: 'assets/hero_happy.png',
+          ext: 'png',
+          storageUrl: 'assets/alice.happy.png',
           sizeBytes: 2048,
         },
       ];
@@ -624,40 +620,36 @@ describe('parseGameBundle', () => {
         const asset = result.bundle.assets[0];
         expect(asset).toBeDefined();
         if (asset) {
-          expect(asset.category).toBe('sprite');
-          expect(asset.tag).toBe('hero');
-          expect(asset.variant).toBe('happy');
-          expect(asset.sizeBytes).toBe(2048);
+          expect(asset).toStrictEqual({
+            id: 'alice.happy',
+            category: 'sprite',
+            ext: 'png',
+            storageUrl: 'assets/alice.happy.png',
+            sizeBytes: 2048,
+          });
+          expect(Object.keys(asset).sort()).toEqual([
+            'category',
+            'ext',
+            'id',
+            'sizeBytes',
+            'storageUrl',
+          ]);
         }
       }
     });
 
-    it('omits category, tag, and variant when they are not strings', () => {
+    it('TC-14: returns invalid_field when category is not a string', () => {
       const raw = createValidBundleRaw();
       raw.assets = [
         {
           id: 'sprite_02',
-          name: 'hero.png',
-          type: 'image',
           category: 123,
-          tag: null,
-          variant: {},
+          ext: 'png',
           storageUrl: 'assets/hero.png',
           sizeBytes: 2048,
         },
       ];
-      const result = parseGameBundle(raw);
-
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        const asset = result.bundle.assets[0];
-        expect(asset).toBeDefined();
-        if (asset) {
-          expect(asset.category).toBeUndefined();
-          expect(asset.tag).toBeUndefined();
-          expect(asset.variant).toBeUndefined();
-        }
-      }
+      expect(parseGameBundle(raw)).toEqual({ ok: false, error: 'invalid_field' });
     });
 
     it('defaults sizeBytes to 0 when sizeBytes is not a number or is NaN', () => {
@@ -668,8 +660,8 @@ describe('parseGameBundle', () => {
         raw.assets = [
           {
             id: 'asset_size_test',
-            name: 'test.png',
-            type: 'image',
+            category: 'background',
+            ext: 'png',
             storageUrl: 'assets/test.png',
             sizeBytes: invalidSize,
           },
@@ -692,8 +684,8 @@ describe('parseGameBundle', () => {
       raw.assets = [
         {
           id: 'asset_clean',
-          name: 'clean.png',
-          type: 'image',
+          category: 'background',
+          ext: 'png',
           storageUrl: 'assets/clean.png',
           sizeBytes: 100,
           extraField: 'unauthorized_meta',
@@ -726,8 +718,8 @@ describe('parseGameBundle', () => {
         raw.assets = [
           {
             id: item.id,
-            name: 'test.png',
-            type: 'image',
+            category: 'background',
+            ext: 'png',
             storageUrl: item.url,
             sizeBytes: 100,
           },
@@ -761,8 +753,8 @@ describe('parseGameBundle', () => {
         raw.assets = [
           {
             id: item.id,
-            name: 'test.png',
-            type: 'image',
+            category: 'background',
+            ext: 'png',
             storageUrl: item.url,
             sizeBytes: 100,
           },
@@ -796,8 +788,8 @@ describe('parseGameBundle', () => {
         raw.assets = [
           {
             id: 'asset_valid',
-            name: 'valid.png',
-            type: 'image',
+            category: 'background',
+            ext: 'png',
             storageUrl: item.url,
             sizeBytes: 100,
           },
@@ -915,5 +907,96 @@ describe('TASK-APPLY-SETTINGS: project settings in the bundle (AC-10)', () => {
       expect(result.bundle).not.toHaveProperty('gameplaySettings');
       expect(result.bundle).not.toHaveProperty('displaySettings');
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// TASK-asset-identity Pha A4, AC-02/AC-11: bundle chỉ nhận asset theo AssetRef mới.
+// Spec: docs/tasks/TASK-asset-identity.md §2 AC-11, §4.4, TC-14.
+// ---------------------------------------------------------------------------
+describe('TASK-asset-identity: asset validation in the bundle (AC-02, AC-11)', () => {
+  function bundleWithAsset(asset: unknown): Record<string, unknown> {
+    return { ...createValidBundleRaw(), assets: [asset] };
+  }
+
+  const validAsset = {
+    id: 'bg_room',
+    category: 'background',
+    ext: 'png',
+    storageUrl: 'assets/bg_room.png',
+    sizeBytes: 10,
+  };
+
+  it('TC-14: accepts the valid baseline asset (control case)', () => {
+    const result = parseGameBundle(bundleWithAsset(validAsset));
+    expect(result.ok).toBe(true);
+  });
+
+  it('TC-14: returns invalid_field when ext is missing', () => {
+    const withoutExt = {
+      id: 'bg_room',
+      category: 'background',
+      storageUrl: 'assets/bg_room.png',
+      sizeBytes: 10,
+    };
+    expect(parseGameBundle(bundleWithAsset(withoutExt))).toEqual({
+      ok: false,
+      error: 'invalid_field',
+    });
+  });
+
+  it('TC-14: returns invalid_field when ext is an empty string', () => {
+    expect(parseGameBundle(bundleWithAsset({ ...validAsset, ext: '' }))).toEqual({
+      ok: false,
+      error: 'invalid_field',
+    });
+  });
+
+  it("TC-14: returns invalid_field for category 'other' (only 6 categories remain)", () => {
+    expect(parseGameBundle(bundleWithAsset({ ...validAsset, category: 'other' }))).toEqual({
+      ok: false,
+      error: 'invalid_field',
+    });
+  });
+
+  it.each(['background', 'sprite', 'bgm', 'sfx', 'voice', 'ui'])(
+    "TC-14: accepts category '%s'",
+    category => {
+      const result = parseGameBundle(bundleWithAsset({ ...validAsset, category }));
+      expect(result.ok).toBe(true);
+    },
+  );
+
+  it.each([
+    ['uppercase id', { id: 'Alice', category: 'sprite' }],
+    ['expression on a non-sprite id', { id: 'bg.room', category: 'background' }],
+    ['DSL keyword as id', { id: 'show', category: 'background' }],
+  ])('TC-14: returns invalid_field for an id that breaks the id rules (%s)', (_label, patch) => {
+    expect(parseGameBundle(bundleWithAsset({ ...validAsset, ...patch }))).toEqual({
+      ok: false,
+      error: 'invalid_field',
+    });
+  });
+
+  it('TC-14: returns invalid_field for the old asset shape {id, name, type} without category', () => {
+    expect(
+      parseGameBundle(
+        bundleWithAsset({
+          id: 'bg_room',
+          name: 'bg_room.png',
+          type: 'image',
+          storageUrl: 'assets/bg_room.png',
+          sizeBytes: 10,
+        }),
+      ),
+    ).toEqual({ ok: false, error: 'invalid_field' });
+  });
+
+  it('TC-14: returns invalid_field when one asset among valid ones is invalid', () => {
+    const raw = {
+      ...createValidBundleRaw(),
+      assets: [validAsset, { ...validAsset, id: 'bgm_x', category: 'other' }],
+    };
+    expect(parseGameBundle(raw)).toEqual({ ok: false, error: 'invalid_field' });
   });
 });

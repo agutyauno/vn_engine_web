@@ -24,9 +24,8 @@ function createValidBundle(): PublishedGameBundle {
     assets: [
       {
         id: 'asset_bg',
-        name: 'bg.png',
-        type: 'image',
         category: 'background',
+        ext: 'png',
         storageUrl: 'assets/bg.png',
         sizeBytes: 1024,
       },
@@ -295,15 +294,15 @@ describe('loadGameBundle (Phase L2b RED)', () => {
         assets: [
           {
             id: 'asset_rel',
-            name: 'a.png',
-            type: 'image',
+            category: 'background',
+            ext: 'png',
             storageUrl: 'assets/a.png',
             sizeBytes: 1024,
           },
           {
             id: 'asset_danger',
-            name: 'evil.png',
-            type: 'image',
+            category: 'background',
+            ext: 'png',
             storageUrl: 'javascript:alert(1)',
             sizeBytes: 100,
           },
@@ -338,8 +337,8 @@ describe('loadGameBundle (Phase L2b RED)', () => {
         assets: [
           {
             id: 'asset_emb',
-            name: 'bg.png',
-            type: 'image',
+            category: 'background',
+            ext: 'png',
             storageUrl: 'assets/bg.png',
             sizeBytes: 2048,
           },

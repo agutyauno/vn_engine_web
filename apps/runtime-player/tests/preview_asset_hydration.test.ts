@@ -235,26 +235,23 @@ describe('Cross-Origin Asset Blob Hydration & Preview Bridge', () => {
 
       const assets: AssetRef[] = [
         {
-          id: 'asset-foreign-bg',
-          name: 'bg_classroom.png',
-          type: 'image',
+          id: 'bg_foreign',
           category: 'background',
+          ext: 'png',
           storageUrl: foreignBlobUrl,
           sizeBytes: 1024,
         },
         {
-          id: 'asset-local-bg',
-          name: 'bg_park.png',
-          type: 'image',
+          id: 'bg_local',
           category: 'background',
+          ext: 'png',
           storageUrl: localBlobUrl,
           sizeBytes: 2048,
         },
         {
-          id: 'asset-cdn-bg',
-          name: 'bg_hallway.webp',
-          type: 'image',
+          id: 'bg_cdn',
           category: 'background',
+          ext: 'webp',
           storageUrl: cdnUrl,
           sizeBytes: 4096,
         },
@@ -263,7 +260,7 @@ describe('Cross-Origin Asset Blob Hydration & Preview Bridge', () => {
       const sampleBinaryBlob = new Blob(['image-content-bytes'], { type: 'image/png' });
       const mockBridge = {
         requestAssetBlob: vi.fn().mockImplementation(async (assetId: string) => {
-          if (assetId === 'asset-foreign-bg') {
+          if (assetId === 'bg_foreign') {
             return sampleBinaryBlob;
           }
           return null;
@@ -277,7 +274,7 @@ describe('Cross-Origin Asset Blob Hydration & Preview Bridge', () => {
 
       // 1. Only foreign blob should trigger requestAssetBlob
       expect(mockBridge.requestAssetBlob).toHaveBeenCalledTimes(1);
-      expect(mockBridge.requestAssetBlob).toHaveBeenCalledWith('asset-foreign-bg');
+      expect(mockBridge.requestAssetBlob).toHaveBeenCalledWith('bg_foreign');
 
       // 2. createObjectURL should be called with the received Blob
       expect(createObjectURLSpy).toHaveBeenCalledWith(sampleBinaryBlob);
@@ -296,9 +293,9 @@ describe('Cross-Origin Asset Blob Hydration & Preview Bridge', () => {
       const deadBlobUrl = 'blob:http://localhost:3001/missing-in-editor';
       const assets: AssetRef[] = [
         {
-          id: 'asset-missing-in-editor',
-          name: 'lost.png',
-          type: 'image',
+          id: 'bg_missing_in_editor',
+          category: 'background',
+          ext: 'png',
           storageUrl: deadBlobUrl,
           sizeBytes: 500,
         },
@@ -310,7 +307,7 @@ describe('Cross-Origin Asset Blob Hydration & Preview Bridge', () => {
 
       const result = await hydrateForeignAssetBlobs(assets, mockBridge, 'http://localhost:3000');
 
-      expect(mockBridge.requestAssetBlob).toHaveBeenCalledWith('asset-missing-in-editor');
+      expect(mockBridge.requestAssetBlob).toHaveBeenCalledWith('bg_missing_in_editor');
       // Fallback: storageUrl is not overwritten with empty or broken value
       expect(result[0]!.storageUrl).toBe(deadBlobUrl);
     });
@@ -327,9 +324,9 @@ describe('Cross-Origin Asset Blob Hydration & Preview Bridge', () => {
 
       const assetsWithEmptyUrl: AssetRef[] = [
         {
-          id: 'asset-no-url',
-          name: 'nourl.png',
-          type: 'image',
+          id: 'bg_no_url',
+          category: 'background',
+          ext: 'png',
           storageUrl: '',
           sizeBytes: 0,
         },
