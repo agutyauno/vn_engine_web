@@ -64,6 +64,21 @@ export interface ProjectRepository {
    * không ghi gì. Từ chối nếu ID project đã tồn tại.
    */
   createProjectWithAssets(project: Project, blobs: ReadonlyMap<string, Blob>): Promise<void>;
+  /**
+   * Lưu project và đổi khoá blob trong một transaction trên project và kho blob;
+   * lỗi thì không đổi gì.
+   */
+  saveProjectWithAssetRenames(
+    project: Project,
+    renames: ReadonlyArray<{ from: string; to: string }>,
+  ): Promise<void>;
+}
+
+export class LegacyAssetFormatError extends Error {
+  constructor(message = 'Project này dùng định dạng asset cũ') {
+    super(message);
+    this.name = 'LegacyAssetFormatError';
+  }
 }
 
 export interface DraftSnapshot {

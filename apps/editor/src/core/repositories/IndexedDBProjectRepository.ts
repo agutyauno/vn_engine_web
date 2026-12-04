@@ -417,6 +417,13 @@ export class IndexedDBProjectRepository implements ProjectRepository {
     return done;
   }
 
+  async saveProjectWithAssetRenames(
+    _project: Project,
+    _renames: ReadonlyArray<{ from: string; to: string }>,
+  ): Promise<void> {
+    throw new Error('not implemented');
+  }
+
   async getAssetBlob(projectId: string, assetId: string): Promise<Blob | null> {
     const db = await this.getDB();
     return new Promise((resolve, reject) => {

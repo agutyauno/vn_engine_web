@@ -8,6 +8,7 @@ import type {
   AssetRef,
   ScriptFile,
 } from '@vn-engine/shared-types';
+import type { AssetIdError } from '@vn-engine/dsl-compiler';
 import type { ProjectRepository } from '../contracts/repository';
 import { useDiagnosticsStore } from './diagnosticsStore';
 import { removeAssetFromTitleSettings } from '../utils/titleSettings';
@@ -17,6 +18,10 @@ import {
 } from '../utils/projectSettings';
 import { changedDraftFileIds } from '../services/draftSnapshot';
 import type { AssetUsageIndex } from '../services/assetUsage';
+
+export type RenameAssetResult =
+  | { ok: true }
+  | { ok: false; reason: 'stale_index' | 'not_found' | 'storage_error' | AssetIdError };
 
 export interface ProjectStoreState {
   project: Project | null;
@@ -46,6 +51,20 @@ export interface ProjectStoreState {
   saveAsset: (asset: AssetRef, blob?: Blob) => Promise<void>;
   deleteAsset: (assetId: string) => Promise<void>;
   /**
+   * Đổi id của một asset: kiểm tra id mới, cập nhật tham chiếu khớp chính xác trong script,
+   * `titleSettings` và khoá blob trong một transaction; bị chặn khi chỉ mục đã cũ.
+   */
+  renameAsset: (oldId: string, newId: string) => Promise<RenameAssetResult>;
+  /**
+   * Đổi tên nhân vật sprite (`oldName` và mọi `oldName.*` thành `newName` và `newName.*`),
+   * cập nhật mọi `show`/`hide` liên quan, `titleSettings` và khoá blob; bị chặn khi chỉ mục cũ.
+   */
+  renameSpriteCharacter: (oldName: string, newName: string) => Promise<RenameAssetResult>;
+  /** Xoá mọi asset sprite thuộc nhân vật `name` cùng blob và tham chiếu trong `titleSettings`. */
+  deleteSpriteCharacter: (name: string) => Promise<void>;
+  /** Đặt lại store về trạng thái ban đầu và huỷ timer auto-save đang chờ. */
+  clearProject: () => void;
+  /**
    * Cập nhật chỉ mục tham chiếu asset từ kết quả compile.
    * `index` null nghĩa là lần compile không dựng được AST (giữ chỉ mục cũ, bật cờ cũ);
    * ngược lại đặt chỉ mục, cờ cũ = `project.files !== compiledFiles`.
@@ -72,6 +91,10 @@ export const initialProjectState: Omit<
   | 'deleteCharacter'
   | 'saveAsset'
   | 'deleteAsset'
+  | 'renameAsset'
+  | 'renameSpriteCharacter'
+  | 'deleteSpriteCharacter'
+  | 'clearProject'
   | 'applyAssetUsage'
 > = {
   project: null,
@@ -479,6 +502,22 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       project: finalProject,
       isDirty: true,
     });
+  },
+
+  renameAsset: async (_oldId, _newId) => {
+    throw new Error('not implemented');
+  },
+
+  renameSpriteCharacter: async (_oldName, _newName) => {
+    throw new Error('not implemented');
+  },
+
+  deleteSpriteCharacter: async _name => {
+    throw new Error('not implemented');
+  },
+
+  clearProject: () => {
+    throw new Error('not implemented');
   },
 
   applyAssetUsage: (index, compiledFiles) => {
