@@ -121,6 +121,8 @@ export interface MotionProperties {
 export interface BackgroundStatement extends BaseASTNode, TransformProperties, MotionProperties {
   type: 'BackgroundStatement';
   assetId: string;
+  /** Vị trí id asset trong script. */
+  assetLoc?: SourceLocation;
 }
 
 export interface ShowStatement extends BaseASTNode, TransformProperties, MotionProperties {
@@ -137,6 +139,8 @@ export interface ShowStatement extends BaseASTNode, TransformProperties, MotionP
 export interface HideStatement extends BaseASTNode {
   type: 'HideStatement';
   targetId: string;
+  /** Vị trí id asset trong script. */
+  assetLoc?: SourceLocation;
 }
 
 export interface HideDialogueStatement extends BaseASTNode {
@@ -233,6 +237,8 @@ export interface SpawnScriptStatement extends BaseASTNode {
 export interface InspectStatement extends BaseASTNode {
   type: 'InspectStatement';
   assetId: string;
+  /** Vị trí id asset trong script. */
+  assetLoc?: SourceLocation;
   title?: string;
   body: StatementAST[];
 }
