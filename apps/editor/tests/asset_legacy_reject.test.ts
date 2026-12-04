@@ -14,7 +14,7 @@ import { useProjectStore } from '../src/core/stores/projectStore';
 import { StudioWorkspacePage } from '../src/components/studio/StudioWorkspacePage';
 import { setupTestStore } from './testStoreHelpers';
 
-const LEGACY_MESSAGE = 'Project này dùng định dạng asset cũ';
+const LEGACY_MESSAGE = 'This project uses an outdated asset format.';
 
 function uniqueDbName(): string {
   return `asset_legacy_${Date.now()}_${Math.random().toString(36).slice(2)}`;

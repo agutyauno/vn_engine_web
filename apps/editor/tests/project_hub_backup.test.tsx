@@ -183,7 +183,7 @@ describe('TC-11: Project Hub backup and import', () => {
 
     chooseFile(new File([new Uint8Array(zip)], 'legacy_backup.zip', { type: 'application/zip' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('định dạng asset cũ');
+    expect(await screen.findByRole('alert')).toHaveTextContent('outdated asset format');
     const all = await repo.listProjects();
     expect(all).toHaveLength(1);
     expect(all.some(p => p.title.startsWith('Legacy Story'))).toBe(false);
