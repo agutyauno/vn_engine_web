@@ -22,7 +22,9 @@ import {
   type BackgroundStatement,
   type SourceLocation,
   type ExpressionAST,
+  type AssetRef,
 } from '@vn-engine/shared-types';
+import type { AssetReferenceKind } from './references';
 import { VNS_ERROR_CODES } from './error_formatter';
 
 export interface CompileDiagnostic {
@@ -32,6 +34,8 @@ export interface CompileDiagnostic {
   rawMessage?: string;
   severity?: 'error' | 'warning';
   targetId?: string;
+  /** Chỉ có ở W_ASSET_MISSING / E_ASSET_WRONG_CATEGORY. */
+  assetKind?: AssetReferenceKind;
 }
 
 export type CompileError = CompileDiagnostic;
@@ -282,7 +286,7 @@ export function validateSceneStructure(ast: ProgramAST): CompileError[] {
 }
 
 export interface SemanticOptions {
-  assets?: Array<{ id: string; name?: string; type?: string; category?: string }>;
+  assets?: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>;
 }
 
 export function validateSemantics(

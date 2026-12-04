@@ -8,7 +8,9 @@ import type {
   ProgramAST,
   SceneASTNode,
   StatementAST,
+  AssetRef,
 } from '@vn-engine/shared-types';
+import type { AssetReference } from './references';
 import { VNSLexer } from './lexer';
 import { parserInstance } from './parser';
 import { VNSAstBuilder } from './ast_builder';
@@ -28,7 +30,7 @@ import {
 } from './error_formatter';
 
 export interface CompilerOptions {
-  assets?: Array<{ id: string; name?: string; type?: string; category?: string }>;
+  assets?: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>;
 }
 
 export interface CompileResult {
@@ -38,6 +40,8 @@ export interface CompileResult {
   errors?: CompileError[];
   warnings?: CompileWarning[];
   bytecodeChecksum?: string;
+  /** Có giá trị mỗi khi có `ast`. */
+  assetReferences?: AssetReference[];
 }
 
 /**

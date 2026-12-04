@@ -1,5 +1,6 @@
 import type { AssetCategory, AssetRef } from '@vn-engine/shared-types';
 import { Identifier, allTokens } from './lexer';
+import type { AssetReferenceKind } from './references';
 
 export type AssetIdError =
   | 'empty'
@@ -169,4 +170,13 @@ export function validateAssetId(
   }
 
   return null;
+}
+
+/**
+ * Loại asset hợp lệ cho từng loại tham chiếu; `null` là không kiểm tra loại.
+ * @param kind Loại tham chiếu asset trong script.
+ */
+export function expectedCategoriesFor(kind: AssetReferenceKind): readonly AssetCategory[] | null {
+  void kind;
+  throw new Error('not implemented');
 }
