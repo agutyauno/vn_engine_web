@@ -32,19 +32,18 @@ export function applyScriptTextEdits(
       return file;
     }
 
-    const lineEnding = file.content.includes('\r\n') ? '\r\n' : '\n';
-    const lines = file.content.split(/\r?\n/);
+    const parts = file.content.split(/(\r\n|\n)/);
     const sorted = [...fileEdits].sort(
       (a, b) => b.line - a.line || b.col - a.col || b.endCol - a.endCol,
     );
 
     let modified = false;
     for (const edit of sorted) {
-      const lineIndex = edit.line - 1;
-      if (lineIndex < 0 || lineIndex >= lines.length) {
+      const partIndex = (edit.line - 1) * 2;
+      if (partIndex < 0 || partIndex >= parts.length) {
         continue;
       }
-      const lineText = lines[lineIndex];
+      const lineText = parts[partIndex];
       if (lineText === undefined) {
         continue;
       }
@@ -53,7 +52,7 @@ export function applyScriptTextEdits(
       if (start > lineText.length) {
         continue;
       }
-      lines[lineIndex] = lineText.slice(0, start) + edit.text + lineText.slice(end);
+      parts[partIndex] = lineText.slice(0, start) + edit.text + lineText.slice(end);
       modified = true;
     }
 
@@ -63,7 +62,7 @@ export function applyScriptTextEdits(
 
     return {
       ...file,
-      content: lines.join(lineEnding),
+      content: parts.join(''),
       version: (file.version || 1) + 1,
     };
   });

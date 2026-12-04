@@ -162,8 +162,19 @@ function renameAssetsInTitleSettings(
   return next;
 }
 
+function renameAssetList(
+  assets: readonly AssetRef[],
+  renames: ReadonlyMap<string, string>,
+): AssetRef[] {
+  return assets.map(a => {
+    const nextId = renames.get(a.id);
+    return nextId !== undefined ? { ...a, id: nextId } : a;
+  });
+}
+
 async function applyAndSaveAssetRenames(
   set: (partial: Partial<ProjectStoreState>) => void,
+  get: () => ProjectStoreState,
   currentProject: Project,
   edits: readonly ScriptTextEdit[],
   renames: ReadonlyArray<{ from: string; to: string }>,
@@ -171,10 +182,7 @@ async function applyAndSaveAssetRenames(
   const renameMap = new Map(renames.map(r => [r.from, r.to]));
   const updatedFiles =
     edits.length > 0 ? applyScriptTextEdits(currentProject.files, edits) : currentProject.files;
-  const updatedAssets = currentProject.assets.map(a => {
-    const nextId = renameMap.get(a.id);
-    return nextId !== undefined ? { ...a, id: nextId } : a;
-  });
+  const updatedAssets = renameAssetList(currentProject.assets, renameMap);
   const updatedTitleSettings = renameAssetsInTitleSettings(currentProject, renameMap);
 
   const newProject: Project = {
@@ -186,16 +194,57 @@ async function applyAndSaveAssetRenames(
   };
 
   if (activeRepository) {
+    const generation = projectLoadGeneration;
+    const before = currentProject;
     clearAutoSaveTimer();
     try {
       await activeRepository.saveProjectWithAssetRenames(newProject, renames);
     } catch {
       return { ok: false, reason: 'storage_error' };
     }
+
+    if (projectLoadGeneration !== generation) {
+      return { ok: true };
+    }
+
+    const latest = get().project;
+    if (!latest) {
+      return { ok: true };
+    }
+
+    if (latest === before) {
+      set({
+        project: newProject,
+        isDirty: false,
+        dirtyFileIds: [],
+        assetUsageStale: true,
+      });
+      return { ok: true };
+    }
+
+    const beforeFilesById = new Map(before.files.map(f => [f.id, f]));
+    const newFilesById = new Map(newProject.files.map(f => [f.id, f]));
+    const mergedFiles = latest.files.map(latestFile => {
+      const beforeFile = beforeFilesById.get(latestFile.id);
+      const renamedFile = newFilesById.get(latestFile.id);
+      if (beforeFile !== undefined && latestFile === beforeFile && renamedFile !== undefined) {
+        return renamedFile;
+      }
+      return latestFile;
+    });
+    const mergedTitleSettings = renameAssetsInTitleSettings(latest, renameMap);
+
+    const merged: Project = {
+      ...latest,
+      files: mergedFiles,
+      assets: renameAssetList(latest.assets, renameMap),
+      ...(mergedTitleSettings !== undefined ? { titleSettings: mergedTitleSettings } : {}),
+      updatedAt: Date.now(),
+    };
+
     set({
-      project: newProject,
-      isDirty: false,
-      dirtyFileIds: [],
+      project: merged,
+      isDirty: true,
       assetUsageStale: true,
     });
     return { ok: true };
@@ -606,7 +655,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       });
     }
 
-    return applyAndSaveAssetRenames(set, currentProject, edits, [{ from: oldId, to: newId }]);
+    return applyAndSaveAssetRenames(set, get, currentProject, edits, [{ from: oldId, to: newId }]);
   },
 
   renameSpriteCharacter: async (oldName, newName) => {
@@ -662,7 +711,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       });
     }
 
-    return applyAndSaveAssetRenames(set, currentProject, edits, renames);
+    return applyAndSaveAssetRenames(set, get, currentProject, edits, renames);
   },
 
   deleteSpriteCharacter: async name => {
