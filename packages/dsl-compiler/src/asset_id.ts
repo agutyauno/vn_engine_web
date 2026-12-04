@@ -172,11 +172,22 @@ export function validateAssetId(
   return null;
 }
 
+const EXPECTED_CATEGORIES: Record<AssetReferenceKind, readonly AssetCategory[] | null> = {
+  background: ['background'],
+  sprite: ['sprite'],
+  'sprite-character': ['sprite'],
+  inspect: ['sprite', 'background'],
+  'play-music': ['bgm'],
+  intro: ['bgm'],
+  'play-sound': ['sfx'],
+  'play-voice': ['voice'],
+  'play-other': null,
+};
+
 /**
  * Loại asset hợp lệ cho từng loại tham chiếu; `null` là không kiểm tra loại.
  * @param kind Loại tham chiếu asset trong script.
  */
 export function expectedCategoriesFor(kind: AssetReferenceKind): readonly AssetCategory[] | null {
-  void kind;
-  throw new Error('not implemented');
+  return EXPECTED_CATEGORIES[kind];
 }

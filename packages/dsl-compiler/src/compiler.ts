@@ -10,7 +10,7 @@ import type {
   StatementAST,
   AssetRef,
 } from '@vn-engine/shared-types';
-import type { AssetReference } from './references';
+import { extractScriptReferences, type AssetReference } from './references';
 import { VNSLexer } from './lexer';
 import { parserInstance } from './parser';
 import { VNSAstBuilder } from './ast_builder';
@@ -174,6 +174,7 @@ export class Compiler {
           success: false,
           ast: rawAst,
           errors: structureErrors,
+          assetReferences: extractScriptReferences(rawAst).assets,
         };
       }
 
@@ -185,12 +186,14 @@ export class Compiler {
         mergedAst,
         options,
       );
+      const assetReferences = extractScriptReferences(mergedAst).assets;
       if (semanticErrors.length > 0) {
         return {
           success: false,
           ast: mergedAst,
           errors: semanticErrors,
           warnings: semanticWarnings,
+          assetReferences,
         };
       }
 
@@ -204,6 +207,7 @@ export class Compiler {
         ast: mergedAst,
         warnings: semanticWarnings,
         bytecodeChecksum,
+        assetReferences,
       };
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
