@@ -315,15 +315,8 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
 
   const handleCopySnippet = (asset: AssetRef, e: React.MouseEvent) => {
     e.stopPropagation();
-    const snippet = generateDslSnippet({
-      type: 'asset',
-      assetName: asset.name,
-      category: asset.category,
-      assetType: asset.type,
-      tag: asset.tag,
-      variant: asset.variant,
-    });
-    if (navigator.clipboard) {
+    const snippet = generateDslSnippet({ id: asset.id, category: asset.category });
+    if (snippet && navigator.clipboard) {
       navigator.clipboard.writeText(snippet);
       setCopiedAssetId(asset.id);
       setTimeout(() => {
@@ -334,15 +327,10 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
 
   const handleInsert = (asset: AssetRef, e: React.MouseEvent) => {
     e.stopPropagation();
-    const snippet = generateDslSnippet({
-      type: 'asset',
-      assetName: asset.name,
-      category: asset.category,
-      assetType: asset.type,
-      tag: asset.tag,
-      variant: asset.variant,
-    });
-    onInsertSnippet?.(snippet);
+    const snippet = generateDslSnippet({ id: asset.id, category: asset.category });
+    if (snippet) {
+      onInsertSnippet?.(snippet);
+    }
   };
 
   const formatFileSize = (bytes: number): string => {
@@ -636,14 +624,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
               const isReferenced = !isAssetUnused(asset);
               const isAuditioning = auditioningAsset?.id === asset.id;
               const isCopied = copiedAssetId === asset.id;
-              const snippet = generateDslSnippet({
-                type: 'asset',
-                assetName: asset.name,
-                category: asset.category,
-                assetType: asset.type,
-                tag: asset.tag,
-                variant: asset.variant,
-              });
+              const snippet = generateDslSnippet({ id: asset.id, category: asset.category });
 
               if (assetViewMode === 'grid') {
                 return (
@@ -652,7 +633,9 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
                     data-testid={`asset-item-${asset.id}`}
                     draggable
                     onDragStart={e => {
-                      e.dataTransfer.setData('text/plain', `${snippet}\n`);
+                      if (snippet) {
+                        e.dataTransfer.setData('text/plain', `${snippet}\n`);
+                      }
                     }}
                     className="group relative flex flex-col rounded-lg border border-neutral-800/80 bg-neutral-950/50 p-2 hover:border-neutral-700 hover:bg-neutral-850/60 transition cursor-grab active:cursor-grabbing text-xs overflow-hidden"
                   >
@@ -821,7 +804,9 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
                   data-testid={`asset-item-${asset.id}`}
                   draggable
                   onDragStart={e => {
-                    e.dataTransfer.setData('text/plain', `${snippet}\n`);
+                    if (snippet) {
+                      e.dataTransfer.setData('text/plain', `${snippet}\n`);
+                    }
                   }}
                   className="group flex items-center justify-between rounded border border-neutral-800/80 bg-neutral-950/40 p-2 hover:border-neutral-700 hover:bg-neutral-800/40 transition cursor-grab active:cursor-grabbing text-xs"
                 >
