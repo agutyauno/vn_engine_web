@@ -16,12 +16,15 @@ import {
   DEFAULT_PROJECT_GAMEPLAY_SETTINGS,
 } from '../utils/projectSettings';
 import { changedDraftFileIds } from '../services/draftSnapshot';
+import type { AssetUsageIndex } from '../services/assetUsage';
 
 export interface ProjectStoreState {
   project: Project | null;
   isDirty: boolean;
   dirtyFileIds: string[];
   isSaving: boolean;
+  assetUsage: AssetUsageIndex | null;
+  assetUsageStale: boolean;
 
   initProject: (project: Project, repo?: ProjectRepository) => void;
   setProject: (project: Project) => void;
@@ -42,6 +45,12 @@ export interface ProjectStoreState {
 
   saveAsset: (asset: AssetRef, blob?: Blob) => Promise<void>;
   deleteAsset: (assetId: string) => Promise<void>;
+  /**
+   * Cập nhật chỉ mục tham chiếu asset từ kết quả compile.
+   * `index` null nghĩa là lần compile không dựng được AST (giữ chỉ mục cũ, bật cờ cũ);
+   * ngược lại đặt chỉ mục, cờ cũ = `project.files !== compiledFiles`.
+   */
+  applyAssetUsage: (index: AssetUsageIndex | null, compiledFiles: ScriptFile[]) => void;
 }
 
 export const initialProjectState: Omit<
@@ -63,11 +72,14 @@ export const initialProjectState: Omit<
   | 'deleteCharacter'
   | 'saveAsset'
   | 'deleteAsset'
+  | 'applyAssetUsage'
 > = {
   project: null,
   isDirty: false,
   dirtyFileIds: [],
   isSaving: false,
+  assetUsage: null,
+  assetUsageStale: true,
 };
 
 // Module-scoped state for non-serializable objects and timer handles
@@ -459,4 +471,6 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       isDirty: true,
     });
   },
+
+  applyAssetUsage: (_index, _compiledFiles) => {},
 }));

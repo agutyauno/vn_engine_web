@@ -1,12 +1,12 @@
-import { Compiler, type ScriptReferences } from '@vn-engine/dsl-compiler';
-import type { ScriptFile, Instruction, EngineDiagnostic } from '@vn-engine/shared-types';
+import { Compiler, type ScriptReferences, type AssetReference } from '@vn-engine/dsl-compiler';
+import type { ScriptFile, Instruction, EngineDiagnostic, AssetRef } from '@vn-engine/shared-types';
 import { computeReconciliationDiagnostics } from './reconciliation';
 
 export interface CompilerWorkerRequest {
   requestId: number;
   files: ScriptFile[];
   options?: {
-    assets?: Array<{ id: string; name?: string; type?: string; category?: string }>;
+    assets?: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>;
   };
 }
 
@@ -16,6 +16,7 @@ export interface CompilerWorkerResponse {
   bytecode?: Instruction[];
   diagnostics: EngineDiagnostic[];
   reconciliationDiagnostics?: EngineDiagnostic[];
+  assetReferences?: AssetReference[];
 }
 
 const compiler = new Compiler();

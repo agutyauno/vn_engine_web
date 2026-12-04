@@ -1,10 +1,10 @@
-import { Compiler, type ScriptReferences } from '@vn-engine/dsl-compiler';
-import type { ScriptFile, Instruction, EngineDiagnostic } from '@vn-engine/shared-types';
+import { Compiler, type ScriptReferences, type AssetReference } from '@vn-engine/dsl-compiler';
+import type { ScriptFile, Instruction, EngineDiagnostic, AssetRef } from '@vn-engine/shared-types';
 import type { CompilerWorkerRequest, CompilerWorkerResponse } from './compiler.worker';
 import { computeReconciliationDiagnostics } from './reconciliation';
 
 export interface CompileExecutionOptions {
-  assets?: Array<{ id: string; name?: string; type?: string; category?: string }>;
+  assets?: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>;
   forceSync?: boolean;
 }
 
@@ -14,6 +14,7 @@ export interface CompileOutput {
   bytecode?: Instruction[];
   diagnostics: EngineDiagnostic[];
   reconciliationDiagnostics?: EngineDiagnostic[];
+  assetReferences?: AssetReference[];
 }
 
 interface PendingCompileRequest {
