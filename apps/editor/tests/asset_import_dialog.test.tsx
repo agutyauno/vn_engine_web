@@ -358,6 +358,45 @@ describe('AssetImportDialog (TASK-asset-identity Pha C1)', () => {
       expect(items.some(i => i.asset.id === 'bg_room')).toBe(false);
     });
 
+    it('TC-24 (goldfish F2): Replace file keeps the existing category and version, only ext and size change', () => {
+      const existing: AssetRef = { ...makeAsset('bg_room', 'background', 'jpg'), version: 3 };
+      const room = makeFile('bg_room.png', 'abcdefgh');
+      const { onImport } = renderDialog({ files: [room], existingAssets: [existing] });
+
+      // Đổi Category của dòng sang loại ảnh khác: Replace vẫn giữ category của asset có sẵn.
+      fireEvent.change(screen.getByLabelText('Category for bg_room.png'), {
+        target: { value: 'ui' },
+      });
+      fireEvent.change(screen.getByLabelText('Resolution for bg_room'), {
+        target: { value: 'replace' },
+      });
+      fireEvent.click(importButton());
+
+      const replaced = itemById(importedItems(onImport), 'bg_room');
+      expect(replaced.mode).toBe('replace');
+      expect(replaced.asset).toEqual({
+        id: 'bg_room',
+        category: 'background',
+        ext: 'png',
+        sizeBytes: room.size,
+        storageUrl: '',
+        version: 3,
+      });
+    });
+
+    it('TC-24 (goldfish F2): a file of the other media group cannot replace an existing asset', () => {
+      const existing = [makeAsset('theme', 'bgm', 'mp3')];
+      renderDialog({ files: [makeFile('theme.png')], existingAssets: existing });
+
+      const row = rowOf('theme.png');
+      expect(within(row).getByText('Error')).toBeInTheDocument();
+      expect(
+        within(row).getByText("File type does not match existing bgm 'theme'."),
+      ).toBeInTheDocument();
+      expect(within(row).queryByLabelText(/^Resolution for/)).not.toBeInTheDocument();
+      expect(importButton()).toBeDisabled();
+    });
+
     it('TC-24: two rows with the same id in this import are both Error', () => {
       const files = [makeFile('bg_a.png'), makeFile('bg_a.jpg', 'abcd', 'image/jpeg')];
       renderDialog({ files });
