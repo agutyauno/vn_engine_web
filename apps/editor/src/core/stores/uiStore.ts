@@ -1,12 +1,19 @@
 import { create } from 'zustand';
-import { normalizeCategoryTab } from '../utils/assetCategories';
+import type { AssetCategory } from '@vn-engine/shared-types';
 
 export type PendingNavigationTarget =
   | { type: 'project-hub' }
   | { type: 'close-tab'; fileId: string }
   | { type: 'switch-tab'; fileId: string };
 
-export type ViewMode = 'list' | 'grid';
+export type AssetSortOption = 'name_asc' | 'name_desc' | 'size_desc' | 'size_asc';
+
+export interface AssetLibraryFilter {
+  query: string;
+  category: AssetCategory | 'all';
+  unusedOnly: boolean;
+  sort: AssetSortOption;
+}
 
 export interface EditorUIStoreState {
   // Layout Dimensions (Persisted in localStorage)
@@ -16,8 +23,7 @@ export interface EditorUIStoreState {
 
   // Workspace Navigation
   activeTab: 'scripts' | 'assets' | null;
-  lastAssetCategory: string; // Default: 'all'
-  assetViewMode: ViewMode;
+  assetLibraryFilter: AssetLibraryFilter;
   openFileIds: string[];
   activeFileId: string | null;
   isDrawerOpen: boolean;
@@ -41,8 +47,7 @@ export interface EditorUIStoreState {
   setPreviewStartMode: (mode: 'title' | 'scene') => void;
 
   setActiveTab: (tab: 'scripts' | 'assets' | null) => void;
-  setLastAssetCategory: (category: string) => void;
-  setAssetViewMode: (mode: ViewMode) => void;
+  setAssetLibraryFilter: (patch: Partial<AssetLibraryFilter>) => void;
   selectTab: (fileId: string) => void;
   closeTab: (fileId: string) => void;
 
@@ -61,30 +66,6 @@ export interface EditorUIStoreState {
 }
 
 const STORAGE_KEY = 'vn_editor_layout_dims';
-const ASSET_CATEGORY_STORAGE_KEY = 'vn_editor_last_asset_category';
-const ASSET_VIEW_MODE_STORAGE_KEY = 'vn_editor_asset_view_mode';
-
-function getInitialViewMode(key: string): ViewMode {
-  if (typeof window === 'undefined' || !window.localStorage) return 'list';
-  try {
-    const val = localStorage.getItem(key);
-    return val === 'grid' || val === 'list' ? val : 'list';
-  } catch {
-    return 'list';
-  }
-}
-
-function getInitialAssetCategory(): string {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return 'all';
-  }
-  try {
-    const stored = localStorage.getItem(ASSET_CATEGORY_STORAGE_KEY);
-    return normalizeCategoryTab(stored);
-  } catch {
-    return 'all';
-  }
-}
 
 function getInitialDimensions(): { navWidth: number; previewWidth: number; drawerHeight: number } {
   const defaults = { navWidth: 260, previewWidth: 440, drawerHeight: 200 };
@@ -129,8 +110,7 @@ export const initialUIState: Omit<
   | 'clampCompositeBounds'
   | 'resetDimensions'
   | 'setActiveTab'
-  | 'setLastAssetCategory'
-  | 'setAssetViewMode'
+  | 'setAssetLibraryFilter'
   | 'selectTab'
   | 'closeTab'
   | 'toggleDrawer'
@@ -146,8 +126,12 @@ export const initialUIState: Omit<
   | 'setPreviewStartMode'
 > = {
   ...getInitialDimensions(),
-  lastAssetCategory: getInitialAssetCategory(),
-  assetViewMode: getInitialViewMode(ASSET_VIEW_MODE_STORAGE_KEY),
+  assetLibraryFilter: {
+    query: '',
+    category: 'all',
+    unusedOnly: false,
+    sort: 'name_asc',
+  },
   activeTab: 'scripts',
   openFileIds: [],
   activeFileId: null,
@@ -250,28 +234,10 @@ export const useEditorUIStore = create<EditorUIStoreState>((set, get) => ({
 
   setActiveTab: tab => set({ activeTab: tab }),
 
-  setLastAssetCategory: category => {
-    const normalized = normalizeCategoryTab(category);
-    set({ lastAssetCategory: normalized });
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        localStorage.setItem(ASSET_CATEGORY_STORAGE_KEY, normalized);
-      } catch {
-        // Ignore
-      }
-    }
-  },
-
-  setAssetViewMode: mode => {
-    set({ assetViewMode: mode });
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        localStorage.setItem(ASSET_VIEW_MODE_STORAGE_KEY, mode);
-      } catch {
-        // Ignore
-      }
-    }
-  },
+  setAssetLibraryFilter: patch =>
+    set(state => ({
+      assetLibraryFilter: { ...state.assetLibraryFilter, ...patch },
+    })),
 
   selectTab: fileId => {
     const { openFileIds } = get();

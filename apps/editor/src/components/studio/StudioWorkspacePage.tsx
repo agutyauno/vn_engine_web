@@ -96,6 +96,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
 }) => {
   // --- Project Store Hook Injection ---
   const project = useProjectStore(s => s.project);
+  const assetUsage = useProjectStore(s => s.assetUsage);
   const isDirty = useProjectStore(s => s.isDirty);
   const isSaving = useProjectStore(s => s.isSaving);
   const dirtyFileIds = useProjectStore(s => s.dirtyFileIds);
@@ -979,6 +980,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
               <div data-testid="pane-assets-placeholder" className="flex-1 min-w-0 w-auto h-full">
                 <AssetLibraryPane
                   project={currentProject}
+                  assetUsage={assetUsage}
                   quickFixAsset={pendingQuickFixAsset}
                   quickFixAssetName={pendingQuickFixAsset?.id}
                   onClearQuickFix={() => setPendingQuickFixAsset(null)}

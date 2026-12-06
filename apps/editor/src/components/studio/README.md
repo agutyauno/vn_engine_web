@@ -11,7 +11,9 @@ Core visual novel authoring studio workspace. Integrates the 3-column director w
 - `ActivityBar`: Leftmost icon navigation bar (`ActivityBarProps`, `StudioTab`)
 - `FileExplorerPane`: VNS file explorer pane (`FileExplorerPaneProps`, `cleanChapterName`, `normalizeScriptName`, `validateFileName`, `generateDefaultScriptName`)
 - `StudioHeader`: Top header with title editing, save status indicator, and quick actions (`StudioHeaderProps`, preview start mode toggle)
-- `AssetLibraryPane`: Asset manager pane with category filter, preview, replace, and safe deletion (`AssetLibraryPaneProps`)
+- `AssetLibraryPane`: Asset manager sidetab with search, category/unused filters, sort menu, batch import trigger, sticky audio preview, lightbox, and expanded gallery modal (`AssetLibraryPaneProps`, `assetUsage`)
+- `AssetLibraryView`: Shared categorized asset section and card view (sprite grouping with variant pills/AC-33 warning, image cards, audio strips) used by both the sidetab and `AssetGalleryModal` (`AssetLibraryViewProps`)
+- `AssetGalleryModal`: Expanded Asset Studio modal sharing `assetLibraryFilter` state with the sidetab, featuring category sidebar navigation, active filter chips/reset, and per-card Edit/Delete actions (`AssetGalleryModalProps`)
 - `AssetImportDialog`: Batch asset import review dialog supporting inline category/ID/sprite-variant editing, duplicate/AC-33 checks, and discard confirmation (`AssetImportDialogProps`, `AssetImportItem`)
 - `CreateAssetModal`: Modal for uploading/configuring new assets (`CreateAssetModalProps`)
 - `SafeDeleteModal`: Dependency-aware asset deletion guard modal displaying script references and non-blocking title screen role warnings (`SafeDeleteModalProps`)
@@ -60,7 +62,7 @@ Core visual novel authoring studio workspace. Integrates the 3-column director w
 
 - Spawns compiler Web Worker and terminates it on unmount.
 - Posts messages (`postMessage`) to the pop-out preview window via `PreviewBridge`. The pop-out URL and the bridge's `previewOrigin` both come from `resolvePreviewUrl(import.meta.env.VITE_PREVIEW_URL)` (default `http://localhost:3000`).
-- Reads and writes to `localStorage` for layout panel dimensions and selected asset category.
+- Reads and writes to `localStorage` for layout panel dimensions.
 - Asynchronously loads and persists project state through `ProjectRepository`.
 - Adds a `beforeunload` listener on `window` while mounted.
 - May call `navigator.storage.persist()` (browser permission prompt) after a project loads.
