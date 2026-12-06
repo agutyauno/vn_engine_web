@@ -330,6 +330,17 @@ describe('TC-27: Edit asset modal (AC-02, AC-23)', () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it('TC-27 (goldfish F1): clicking the backdrop does not close or discard pending changes', () => {
+    const { dialog, onSave, onClose } = renderEdit(asset('bg_room', 'background', 'png', 880_640));
+
+    chooseCategory(dialog, 'UI');
+    fireEvent.click(screen.getByTestId('modal-asset-edit'));
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(categorySelect(dialog).value).toBe('ui');
+  });
+
   it('TC-27: "Delete Asset…" calls onRequestDelete with the asset', () => {
     const target = asset('bg_room', 'background', 'png', 880_640);
     const { dialog, onRequestDelete, onSave } = renderEdit(target);
