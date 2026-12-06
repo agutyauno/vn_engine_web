@@ -206,7 +206,6 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
           onClose();
         }
       }}
-      onClick={onClose}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 select-none"
     >
       <div
