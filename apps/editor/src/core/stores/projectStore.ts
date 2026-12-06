@@ -568,23 +568,26 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   },
 
   saveAsset: async (asset, blob) => {
-    const currentProject = get().project;
-    if (!currentProject) return;
+    const initialProject = get().project;
+    if (!initialProject) return;
 
     let storageUrl = asset.storageUrl;
     if (blob) {
       if (activeRepository) {
-        await activeRepository.saveAssetBlob(currentProject.id, asset.id, blob);
+        await activeRepository.saveAssetBlob(initialProject.id, asset.id, blob);
       }
       if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
         storageUrl = URL.createObjectURL(blob);
       }
     }
 
+    const latestProject = get().project;
+    if (!latestProject || latestProject.id !== initialProject.id) return;
+
     const assetToSave = { ...asset, storageUrl };
 
-    const index = currentProject.assets.findIndex(a => a.id === asset.id);
-    const updated = [...currentProject.assets];
+    const index = latestProject.assets.findIndex(a => a.id === asset.id);
+    const updated = [...latestProject.assets];
     if (index >= 0) {
       updated[index] = assetToSave;
     } else {
@@ -593,7 +596,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
     set({
       project: {
-        ...currentProject,
+        ...latestProject,
         assets: updated,
         updatedAt: Date.now(),
       },

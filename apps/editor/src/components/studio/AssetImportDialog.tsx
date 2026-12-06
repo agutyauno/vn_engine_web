@@ -62,6 +62,13 @@ interface EvaluatedRow {
   status: RowStatus;
   message: string;
   importable: boolean;
+  existingAsset?: AssetRef;
+}
+
+type MediaGroup = 'image' | 'audio';
+
+function categoryMediaGroup(category: AssetCategory): MediaGroup {
+  return category === 'bgm' || category === 'sfx' || category === 'voice' ? 'audio' : 'image';
 }
 
 const CATEGORY_OPTIONS: ReadonlyArray<{ value: AssetCategory; label: string }> = [
@@ -211,15 +218,15 @@ function evaluateImportRows(
   rows: ReadonlyArray<ImportRowState>,
   existingAssets: ReadonlyArray<AssetRef>,
 ): EvaluatedRow[] {
-  const existingIds = new Set(existingAssets.map(a => a.id));
+  const existingById = new Map(existingAssets.map(a => [a.id, a]));
 
-  // Kiểm tra cú pháp từng dòng với existingAssets (bỏ qua trùng id vì do Exists xử lý).
+  // Kiểm tra cú pháp từng dòng và đối chiếu với existingAssets (trùng id do Exists/khác nhóm xử lý).
   const prelim = rows.map(row => {
     if (!row.supported) {
       return {
         row,
         id: '',
-        syntaxOrExistingError: null as string | null,
+        prelimError: null as string | null,
       };
     }
 
@@ -228,7 +235,17 @@ function evaluateImportRows(
       return {
         row,
         id,
-        syntaxOrExistingError: formatAssetIdError('empty', id, row.category, existingAssets),
+        prelimError: formatAssetIdError('empty', id, row.category, existingAssets),
+      };
+    }
+
+    const existing = existingById.get(id);
+    const fileGroup: MediaGroup = row.isAudio ? 'audio' : 'image';
+    if (existing && categoryMediaGroup(existing.category) !== fileGroup) {
+      return {
+        row,
+        id,
+        prelimError: `File type does not match existing ${existing.category} '${existing.id}'.`,
       };
     }
 
@@ -236,19 +253,24 @@ function evaluateImportRows(
     return {
       row,
       id,
-      syntaxOrExistingError: err ? formatAssetIdError(err, id, row.category, existingAssets) : null,
+      prelimError: err ? formatAssetIdError(err, id, row.category, existingAssets) : null,
     };
   });
 
-  // Đếm các id tham gia lượt nhập (bỏ qua dòng lỗi cú pháp và dòng Exists đang chọn Skip).
+  // Đếm các id tham gia lượt nhập (bỏ qua dòng lỗi và dòng Exists đang chọn Skip).
   const activeIdCounts = new Map<string, number>();
   const activeBatchAssets: Array<{ idx: number; id: string; category: AssetCategory }> = [];
 
   prelim.forEach((item, idx) => {
-    if (!item.row.supported || item.syntaxOrExistingError !== null) return;
-    if (existingIds.has(item.id) && item.row.existsAction === 'skip') return;
+    if (!item.row.supported || item.prelimError !== null) return;
+    const existing = existingById.get(item.id);
+    if (existing && item.row.existsAction === 'skip') return;
     activeIdCounts.set(item.id, (activeIdCounts.get(item.id) ?? 0) + 1);
-    activeBatchAssets.push({ idx, id: item.id, category: item.row.category });
+    activeBatchAssets.push({
+      idx,
+      id: item.id,
+      category: existing ? existing.category : item.row.category,
+    });
   });
 
   // Gom tập asset kết quả sau khi nhập để phát hiện cảnh báo AC-33 (sprite trần bị che).
@@ -264,7 +286,7 @@ function evaluateImportRows(
   const shadowedSprites = new Set(findShadowedSpriteIds(Array.from(combinedById.values())));
 
   return prelim.map((item, idx) => {
-    const { row, id, syntaxOrExistingError } = item;
+    const { row, id, prelimError } = item;
 
     if (!row.supported) {
       const extLabel = row.ext ? `.${row.ext}` : '';
@@ -277,12 +299,12 @@ function evaluateImportRows(
       };
     }
 
-    if (syntaxOrExistingError !== null) {
+    if (prelimError !== null) {
       return {
         row,
         id,
         status: 'error',
-        message: syntaxOrExistingError,
+        message: prelimError,
         importable: false,
       };
     }
@@ -309,13 +331,15 @@ function evaluateImportRows(
       };
     }
 
-    if (existingIds.has(id)) {
+    const existing = existingById.get(id);
+    if (existing) {
       return {
         row,
         id,
         status: 'exists',
         message: '',
         importable: row.existsAction === 'replace',
+        existingAsset: existing,
       };
     }
 
@@ -450,17 +474,31 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
 
   const handleCommitImport = () => {
     if (importCount === 0) return;
-    const items: AssetImportItem[] = importableRows.map(item => ({
-      asset: {
-        id: item.id,
-        category: item.row.category,
-        ext: item.row.ext,
-        sizeBytes: item.row.file.size,
-        storageUrl: '',
-      },
-      file: item.row.file,
-      mode: item.status === 'exists' ? 'replace' : 'new',
-    }));
+    const items: AssetImportItem[] = importableRows.map(item => {
+      if (item.status === 'exists' && item.existingAsset) {
+        return {
+          asset: {
+            ...item.existingAsset,
+            ext: item.row.ext,
+            sizeBytes: item.row.file.size,
+            storageUrl: '',
+          },
+          file: item.row.file,
+          mode: 'replace',
+        };
+      }
+      return {
+        asset: {
+          id: item.id,
+          category: item.row.category,
+          ext: item.row.ext,
+          sizeBytes: item.row.file.size,
+          storageUrl: '',
+        },
+        file: item.row.file,
+        mode: 'new',
+      };
+    });
     onImport(items);
   };
 
