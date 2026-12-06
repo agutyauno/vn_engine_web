@@ -4,7 +4,6 @@ import '@testing-library/jest-dom/vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import type { AssetRef, Project } from '@vn-engine/shared-types';
 import { AssetLibraryPane } from '../../src/components/studio/AssetLibraryPane';
-import { useEditorUIStore } from '../../src/core/stores/uiStore';
 import { setupTestStore } from '../testStoreHelpers';
 
 /**
@@ -109,91 +108,21 @@ describe('Phase 3: AssetLibraryPane Enhanced (Grid/List, Filter/Sort & Sticky Au
     localStorage.clear();
   });
 
-  it('TC-ASSET-VIEW-01: toggles between list view and grid view', () => {
-    render(<AssetLibraryPane {...defaultProps} />);
-
-    // Default view mode is 'list'
-    const btnGrid = screen.getByRole('button', { name: /grid view/i });
-    const btnList = screen.getByRole('button', { name: /list view/i });
-    expect(btnGrid).toBeInTheDocument();
-    expect(btnList).toBeInTheDocument();
-
-    const assetContainer = screen.getByTestId('asset-list-container');
-    expect(assetContainer).toHaveAttribute('data-view-mode', 'list');
-
-    // Toggle to grid view
-    fireEvent.click(btnGrid);
-    expect(useEditorUIStore.getState().assetViewMode).toBe('grid');
-    expect(assetContainer).toHaveAttribute('data-view-mode', 'grid');
-
-    // Toggle back to list view
-    fireEvent.click(btnList);
-    expect(useEditorUIStore.getState().assetViewMode).toBe('list');
-    expect(assetContainer).toHaveAttribute('data-view-mode', 'list');
-  });
-
-  it('TC-ASSET-FILTER-01: filters assets by status (all, in_use, unused)', () => {
-    render(<AssetLibraryPane {...defaultProps} />);
-
-    const filterSelect = screen.getByTestId('select-status-filter') as HTMLSelectElement;
-    expect(filterSelect.value).toBe('all');
-
-    // In 'all', all 5 assets are present
-    expect(screen.getByTestId('asset-item-bg_forest')).toBeInTheDocument();
-    expect(screen.getByTestId('asset-item-bg_town')).toBeInTheDocument();
-    expect(screen.getByTestId('asset-item-char_alice_smile')).toBeInTheDocument();
-    expect(screen.getByTestId('asset-item-theme_epic')).toBeInTheDocument();
-    expect(screen.getByTestId('asset-item-ui_click')).toBeInTheDocument();
-
-    // Filter by 'in_use': only bg_forest and char_alice_smile are in use
-    fireEvent.change(filterSelect, { target: { value: 'in_use' } });
-    expect(screen.getByTestId('asset-item-bg_forest')).toBeInTheDocument();
-    expect(screen.getByTestId('asset-item-char_alice_smile')).toBeInTheDocument();
-    expect(screen.queryByTestId('asset-item-bg_town')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('asset-item-theme_epic')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('asset-item-ui_click')).not.toBeInTheDocument();
-
-    // Filter by 'unused': bg_town, theme_epic, ui_click are unused
-    fireEvent.change(filterSelect, { target: { value: 'unused' } });
-    expect(screen.queryByTestId('asset-item-bg_forest')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('asset-item-char_alice_smile')).not.toBeInTheDocument();
-    expect(screen.getByTestId('asset-item-bg_town')).toBeInTheDocument();
-    expect(screen.getByTestId('asset-item-theme_epic')).toBeInTheDocument();
-    expect(screen.getByTestId('asset-item-ui_click')).toBeInTheDocument();
-  });
-
-  it('TC-ASSET-SORT-01: sorts assets by name and sizeBytes', () => {
-    render(<AssetLibraryPane {...defaultProps} />);
-
-    const sortSelect = screen.getByTestId('select-sort-by') as HTMLSelectElement;
-    expect(sortSelect.value).toBe('name_asc');
-
-    // Sort by size_desc (largest first)
-    fireEvent.change(sortSelect, { target: { value: 'size_desc' } });
-    let items = screen.getAllByTestId(/^asset-item-/);
-    // theme_epic (20000) -> bg_town (10000) -> bg_forest (5000) -> char_alice_smile (2000) -> ui_click (1000)
-    expect(items[0]).toHaveAttribute('data-testid', 'asset-item-theme_epic');
-    expect(items[1]).toHaveAttribute('data-testid', 'asset-item-bg_town');
-    expect(items[4]).toHaveAttribute('data-testid', 'asset-item-ui_click');
-
-    // Sort by size_asc (smallest first)
-    fireEvent.change(sortSelect, { target: { value: 'size_asc' } });
-    items = screen.getAllByTestId(/^asset-item-/);
-    expect(items[0]).toHaveAttribute('data-testid', 'asset-item-ui_click');
-    expect(items[4]).toHaveAttribute('data-testid', 'asset-item-theme_epic');
-  });
+  // TC-ASSET-VIEW-01 (list/grid), TC-ASSET-FILTER-01 (select trạng thái in_use/unused quét bằng
+  // reconciliation) và TC-ASSET-SORT-01 (select sắp xếp) đã bỏ: Pha C2a (TASK-asset-identity) thay
+  // bằng nút Unused theo prop assetUsage và menu "Sort assets: ...", phủ bởi TC-26 trong
+  // tests/asset_library.test.tsx.
 
   it('TC-ASSET-PLAYER-01: auditions audio asset via sticky audio player and closes cleanly', () => {
     render(<AssetLibraryPane {...defaultProps} />);
 
-    // Click audition button on theme_epic
-    const btnAuditionTheme = screen.getByTestId('btn-audition-asset-theme_epic');
-    fireEvent.click(btnAuditionTheme);
+    // Pha C2a: dòng audio có nút "Play <id>"; StickyAudioPlayer hiện id thay cho tên file.
+    fireEvent.click(screen.getByRole('button', { name: 'Play theme_epic' }));
 
     // Sticky audio player appears at the bottom
     const player = screen.getByTestId('sticky-audio-player');
     expect(player).toBeInTheDocument();
-    expect(screen.getByTestId('sticky-player-track-name')).toHaveTextContent('theme_epic.mp3');
+    expect(screen.getByTestId('sticky-player-track-name')).toHaveTextContent(/^theme_epic$/);
 
     // Close audio player
     const btnClose = screen.getByTestId('btn-sticky-player-close');

@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom';
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { AssetRef, Project } from '@vn-engine/shared-types';
 import {
   scanActiveReconciliation,
@@ -12,6 +12,8 @@ import {
 import { SafeDeleteModal } from '../src/components/studio/SafeDeleteModal';
 import { AssetLibraryPane } from '../src/components/studio/AssetLibraryPane';
 import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
+import { useEditorUIStore } from '../src/core/stores/uiStore';
+import type { AssetUsageIndex } from '../src/core/services/assetUsage';
 
 /**
  * AssetRef mới (TASK-asset-identity) cộng `name`/`type`. AssetLibraryPane và dịch vụ reconciliation
@@ -313,79 +315,464 @@ play music "bg_rain.mp3"
       expect(quickFixBadge).toHaveTextContent('bg_sunset.png');
     });
   });
+});
 
-  // ========================================================================
-  // AssetLibraryPane UI Tests: Tabs, Search, List, Replace, Delete trigger
-  // ========================================================================
-  describe('AssetLibraryPane component UI', () => {
-    it('renders tabs: Backgrounds, Audio, Sprites and filters assets correctly', () => {
-      render(
-        <AssetLibraryPane
-          project={sampleProject}
-          onAddAsset={vi.fn()}
-          onReplaceAsset={vi.fn()}
-          onDeleteAsset={vi.fn()}
-        />,
-      );
+// ==========================================================================
+// TC-26 (TASK-asset-identity, Pha C2a): thư viện sidetab và Gallery
+// AC-21, AC-22; contract ở mục "Làm rõ khi vào pha (2026-12-07)".
+// ==========================================================================
 
-      // Verify tabs exist
-      expect(screen.getByTestId('tab-asset-backgrounds')).toBeInTheDocument();
-      expect(screen.getByTestId('tab-asset-audio')).toBeInTheDocument();
-      expect(screen.getByTestId('tab-asset-sprites')).toBeInTheDocument();
+const DEFAULT_FILTER = {
+  query: '',
+  category: 'all',
+  unusedOnly: false,
+  sort: 'name_asc',
+} as const;
 
-      // Switch to Backgrounds tab
-      fireEvent.click(screen.getByTestId('tab-asset-backgrounds'));
-      expect(screen.getByText('bg_classroom.png')).toBeInTheDocument();
-      expect(screen.getByText('bg_school.png')).toBeInTheDocument();
-      expect(screen.queryByText('bg_rain.mp3')).not.toBeInTheDocument();
+function lib(id: string, category: AssetRef['category'], sizeBytes: number, ext = 'png'): AssetRef {
+  return { id, category, ext, storageUrl: `blob:${id}`, sizeBytes };
+}
 
-      // Switch to Audio tab
-      fireEvent.click(screen.getByTestId('tab-asset-audio'));
-      expect(screen.getByText('bg_rain.mp3')).toBeInTheDocument();
-      expect(screen.queryByText('bg_classroom.png')).not.toBeInTheDocument();
+/**
+ * Kích thước chọn để bốn kiểu sắp xếp cho thứ tự khác nhau ở cả khu Background
+ * và khu Sprite (thẻ nhân vật lấy biểu cảm nặng nhất: alice 900 000, carol 500 000, bob 20 000;
+ * nếu lấy biểu cảm nhẹ nhất thì Smallest sẽ ra bob, alice, carol).
+ */
+const libraryAssets: AssetRef[] = [
+  lib('bg_school', 'background', 100_000),
+  lib('bg_park', 'background', 300_000),
+  lib('bg_beach', 'background', 200_000),
+  lib('alice', 'sprite', 50_000),
+  lib('alice.happy', 'sprite', 900_000),
+  lib('alice.sad', 'sprite', 200_000),
+  lib('bob.default', 'sprite', 10_000),
+  lib('bob.happy', 'sprite', 20_000),
+  lib('carol.smile', 'sprite', 500_000),
+  lib('theme_opening', 'bgm', 2_048_000, 'mp3'),
+  lib('click', 'sfx', 5_000, 'wav'),
+  lib('voice_01', 'voice', 30_000, 'ogg'),
+  lib('btn_start', 'ui', 40_000),
+];
 
-      // Search filter
-      const searchInput = screen.getByTestId('input-asset-search');
-      fireEvent.change(searchInput, { target: { value: 'nonexistent' } });
-      expect(screen.queryByText('bg_rain.mp3')).not.toBeInTheDocument();
-      expect(screen.getByText(/No assets found/i)).toBeInTheDocument();
+function makeLibraryProject(assets: AssetRef[] = libraryAssets): Project {
+  return {
+    id: 'proj-library',
+    title: 'Library Project',
+    version: 1,
+    ownerId: 'owner-1',
+    defaultLanguage: 'en',
+    files: [{ id: 'f1', name: 'main.vns', order: 0, version: 1, content: '"Hello"\n' }],
+    variables: [],
+    assets,
+    uiScreens: [],
+    customScripts: [],
+  };
+}
+
+function makeUsage(unusedIds: string[]): AssetUsageIndex {
+  return {
+    exactById: new Map(),
+    resolvedById: new Map(),
+    bySprite: new Map(),
+    unused: new Set(unusedIds),
+  };
+}
+
+function renderLibrary(
+  options: { assets?: AssetRef[]; assetUsage?: AssetUsageIndex | null } = {},
+) {
+  const assetUsage = 'assetUsage' in options ? options.assetUsage : makeUsage([]);
+  return render(
+    <AssetLibraryPane
+      project={makeLibraryProject(options.assets)}
+      assetUsage={assetUsage}
+      onAddAsset={vi.fn()}
+      onReplaceAsset={vi.fn()}
+      onDeleteAsset={vi.fn()}
+      onInsertSnippet={vi.fn()}
+    />,
+  );
+}
+
+function getSearchInput(): HTMLInputElement {
+  const labelled = screen.queryAllByLabelText('Search assets');
+  const byPlaceholder = labelled.length > 0 ? labelled : screen.queryAllByPlaceholderText('Search assets');
+  const input = byPlaceholder[0];
+  if (!input) throw new Error('Search assets input not found');
+  return input as HTMLInputElement;
+}
+
+function getCategorySelect(): HTMLSelectElement {
+  return screen.getByRole('combobox', { name: 'Filter by category' }) as HTMLSelectElement;
+}
+
+function selectCategoryByLabel(label: string) {
+  const select = getCategorySelect();
+  const option = Array.from(select.options).find(o => o.textContent?.trim() === label);
+  if (!option) throw new Error(`Category option "${label}" not found`);
+  fireEvent.change(select, { target: { value: option.value } });
+}
+
+function spriteCard(name: string): HTMLElement {
+  return screen.getByRole('group', { name: `Sprite ${name}` });
+}
+
+function querySpriteCard(name: string): HTMLElement | null {
+  return screen.queryByRole('group', { name: `Sprite ${name}` });
+}
+
+function spriteCardNamesInOrder(): string[] {
+  return screen
+    .getAllByRole('group', { name: /^Sprite / })
+    .map(el => (el.getAttribute('aria-label') ?? '').replace(/^Sprite /, ''));
+}
+
+function zoomIdsInOrder(container: HTMLElement | Document = document): string[] {
+  return within(container as HTMLElement)
+    .queryAllByRole('button', { name: /^Zoom / })
+    .map(el => (el.getAttribute('aria-label') ?? el.textContent ?? '').replace(/^Zoom /, ''));
+}
+
+function clickSortOption(label: string) {
+  fireEvent.click(screen.getByRole('button', { name: /^Sort assets: / }));
+  const roles = ['menuitemradio', 'menuitem', 'option', 'button'] as const;
+  for (const role of roles) {
+    const match = screen.queryAllByRole(role, { name: label });
+    if (match[0]) {
+      fireEvent.click(match[0]);
+      return;
+    }
+  }
+  throw new Error(`Sort option "${label}" not found`);
+}
+
+function openGallery(): HTMLElement {
+  fireEvent.click(screen.getByRole('button', { name: 'Expand asset gallery' }));
+  return screen.getByRole('dialog', { name: 'Expanded Asset Studio' });
+}
+
+describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
+  beforeEach(() => {
+    useEditorUIStore.setState({ assetLibraryFilter: { ...DEFAULT_FILTER } });
+  });
+
+  it('TC-26: groups sprite variants into one card per sprite with variant labels', () => {
+    renderLibrary();
+
+    // Mỗi nhân vật một thẻ; không có thẻ riêng cho từng biểu cảm.
+    expect(spriteCardNamesInOrder()).toEqual(['alice', 'bob', 'carol']);
+
+    const alice = spriteCard('alice');
+    expect(within(alice).getByText('alice (3)')).toBeInTheDocument();
+    // `alice` (không có alice.default) hiện là `default`.
+    const aliceDefault = within(alice).getByRole('button', { name: 'default' });
+    expect(within(alice).getByRole('button', { name: 'happy' })).toBeInTheDocument();
+    expect(within(alice).getByRole('button', { name: 'sad' })).toBeInTheDocument();
+    expect(within(alice).queryByRole('button', { name: 'alice' })).not.toBeInTheDocument();
+
+    // Biểu cảm đang chọn mặc định là bản default; ảnh lớn có alt = id.
+    expect(aliceDefault).toHaveAttribute('aria-pressed', 'true');
+    expect(within(alice).getByRole('img', { name: 'alice' })).toBeInTheDocument();
+
+    fireEvent.click(within(alice).getByRole('button', { name: 'happy' }));
+    expect(within(alice).getByRole('button', { name: 'happy' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(alice).getByRole('button', { name: 'default' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(within(alice).getByRole('img', { name: 'alice.happy' })).toBeInTheDocument();
+
+    // `bob.default` hiện là `default`.
+    const bob = spriteCard('bob');
+    expect(within(bob).getByText('bob (2)')).toBeInTheDocument();
+    expect(within(bob).getByRole('button', { name: 'default' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(bob).getByRole('button', { name: 'happy' })).toBeInTheDocument();
+  });
+
+  it('TC-26: shadowed bare sprite shows its id with an AC-33 warning title when sprite.default exists', () => {
+    renderLibrary({
+      assets: [
+        lib('alice', 'sprite', 50_000),
+        lib('alice.default', 'sprite', 60_000),
+        lib('alice.happy', 'sprite', 70_000),
+      ],
     });
 
-    it('opens SafeDeleteModal when delete button is clicked on an asset item', () => {
-      render(
-        <AssetLibraryPane
-          project={sampleProject}
-          onAddAsset={vi.fn()}
-          onReplaceAsset={vi.fn()}
-          onDeleteAsset={vi.fn()}
-        />,
-      );
+    const alice = spriteCard('alice');
+    expect(within(alice).getByText('alice (3)')).toBeInTheDocument();
 
-      // Find delete button for bg_classroom.png
-      const deleteButtons = screen.getAllByTestId('btn-delete-asset');
-      fireEvent.click(deleteButtons[0]!);
+    // Chỉ `alice.default` mang nhãn `default` và là bản được chọn mặc định.
+    const defaults = within(alice).getAllByRole('button', { name: 'default' });
+    expect(defaults).toHaveLength(1);
+    expect(defaults[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(within(alice).getByRole('img', { name: 'alice.default' })).toBeInTheDocument();
 
-      // SafeDeleteModal should open
-      expect(screen.getByTestId('safe-delete-modal')).toBeInTheDocument();
-    });
+    // `alice` bị che: nút hiện `alice` kèm title cảnh báo.
+    const shadowed = within(alice).getByTitle(
+      'alice will not be used because alice.default takes priority',
+    );
+    const shadowedButton = shadowed.closest('button');
+    expect(shadowedButton).not.toBeNull();
+    expect(shadowedButton!.textContent).toContain('alice');
+    expect(shadowedButton).toHaveAttribute('aria-pressed', 'false');
+  });
 
-    it('triggers replace file input when replace button is clicked', () => {
-      const handleReplace = vi.fn();
-      render(
-        <AssetLibraryPane
-          project={sampleProject}
-          onAddAsset={vi.fn()}
-          onReplaceAsset={handleReplace}
-          onDeleteAsset={vi.fn()}
-        />,
-      );
+  it('TC-26: searching "happy" shows matching variants on sprite cards and hides non-matching assets', () => {
+    renderLibrary();
+    expect(screen.getByRole('button', { name: 'Zoom bg_school' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Play theme_opening' })).toBeInTheDocument();
 
-      const replaceButtons = screen.getAllByTestId('btn-replace-asset');
-      expect(replaceButtons.length).toBeGreaterThan(0);
-      fireEvent.click(replaceButtons[0]!);
+    fireEvent.change(getSearchInput(), { target: { value: 'happy' } });
+    expect(useEditorUIStore.getState().assetLibraryFilter.query).toBe('happy');
 
-      // Verify replace file trigger
-      expect(screen.getByTestId('asset-replace-file-input')).toBeInTheDocument();
-    });
+    const alice = spriteCard('alice');
+    // Thẻ vẫn hiện mọi biểu cảm, biểu cảm khớp được đánh dấu.
+    expect(within(alice).getByRole('button', { name: 'happy' })).toHaveAttribute(
+      'data-search-match',
+      'true',
+    );
+    expect(within(alice).getByRole('button', { name: 'sad' })).not.toHaveAttribute(
+      'data-search-match',
+      'true',
+    );
+    expect(within(alice).getByRole('button', { name: 'default' })).toBeInTheDocument();
+    expect(within(spriteCard('bob')).getByRole('button', { name: 'happy' })).toHaveAttribute(
+      'data-search-match',
+      'true',
+    );
+
+    expect(querySpriteCard('carol')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Zoom bg_school' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Play theme_opening' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Zoom btn_start' })).not.toBeInTheDocument();
+  });
+
+  it('TC-26: searching a sprite name (case-insensitive) shows the whole character card', () => {
+    renderLibrary();
+
+    fireEvent.change(getSearchInput(), { target: { value: 'Alice' } });
+
+    const alice = spriteCard('alice');
+    expect(within(alice).getByRole('button', { name: 'default' })).toBeInTheDocument();
+    expect(within(alice).getByRole('button', { name: 'happy' })).toBeInTheDocument();
+    expect(within(alice).getByRole('button', { name: 'sad' })).toBeInTheDocument();
+    expect(querySpriteCard('bob')).not.toBeInTheDocument();
+    expect(querySpriteCard('carol')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Zoom bg_school' })).not.toBeInTheDocument();
+  });
+
+  it('TC-26: category filter offers the six categories and shows only the chosen one', () => {
+    renderLibrary();
+
+    const labels = Array.from(getCategorySelect().options).map(o => o.textContent?.trim());
+    expect(labels).toEqual(['All', 'Background', 'Sprite', 'BGM', 'SFX', 'Voice', 'UI']);
+
+    selectCategoryByLabel('BGM');
+    expect(useEditorUIStore.getState().assetLibraryFilter.category).toBe('bgm');
+
+    expect(screen.getByRole('button', { name: 'Play theme_opening' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Play click' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Zoom bg_school' })).not.toBeInTheDocument();
+    expect(querySpriteCard('alice')).not.toBeInTheDocument();
+    // Khu rỗng bị ẩn.
+    expect(screen.queryByText(/^Background · /)).not.toBeInTheDocument();
+    expect(screen.getByText('BGM · 1')).toBeInTheDocument();
+  });
+
+  it('TC-26: Unused toggle shows only assets listed in assetUsage.unused', () => {
+    renderLibrary({ assetUsage: makeUsage(['bg_park', 'alice.sad', 'click']) });
+
+    const unusedBtn = screen.getByRole('button', { name: 'Unused' });
+    expect(unusedBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(unusedBtn).not.toBeDisabled();
+
+    fireEvent.click(unusedBtn);
+    expect(screen.getByRole('button', { name: 'Unused' })).toHaveAttribute('aria-pressed', 'true');
+    expect(useEditorUIStore.getState().assetLibraryFilter.unusedOnly).toBe(true);
+
+    expect(zoomIdsInOrder()).toEqual(['bg_park']);
+    expect(screen.getByRole('button', { name: 'Play click' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Play theme_opening' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Play voice_01' })).not.toBeInTheDocument();
+    // Thẻ nhân vật hiện khi có ít nhất một biểu cảm Unused.
+    expect(spriteCard('alice')).toBeInTheDocument();
+    expect(querySpriteCard('bob')).not.toBeInTheDocument();
+    expect(querySpriteCard('carol')).not.toBeInTheDocument();
+  });
+
+  it('TC-26: Unused toggle is disabled with a waiting title when assetUsage is null', () => {
+    renderLibrary({ assetUsage: null });
+
+    const unusedBtn = screen.getByRole('button', { name: 'Unused' });
+    expect(unusedBtn).toBeDisabled();
+    expect(unusedBtn).toHaveAttribute('title', 'Waiting for the script check to finish');
+    // Không asset nào bị coi là Unused: mọi asset vẫn hiện.
+    expect(zoomIdsInOrder()).toEqual(['bg_beach', 'bg_park', 'bg_school', 'btn_start']);
+  });
+
+  it('TC-26: sorts by id A–Z / Z–A and by size Largest / Smallest (sprite cards use the heaviest variant)', () => {
+    renderLibrary();
+
+    // Mặc định A–Z.
+    expect(screen.getByRole('button', { name: 'Sort assets: A–Z' })).toBeInTheDocument();
+    expect(zoomIdsInOrder().filter(id => id.startsWith('bg_'))).toEqual([
+      'bg_beach',
+      'bg_park',
+      'bg_school',
+    ]);
+    expect(spriteCardNamesInOrder()).toEqual(['alice', 'bob', 'carol']);
+
+    clickSortOption('Z–A');
+    expect(useEditorUIStore.getState().assetLibraryFilter.sort).toBe('name_desc');
+    expect(screen.getByRole('button', { name: 'Sort assets: Z–A' })).toBeInTheDocument();
+    expect(zoomIdsInOrder().filter(id => id.startsWith('bg_'))).toEqual([
+      'bg_school',
+      'bg_park',
+      'bg_beach',
+    ]);
+    expect(spriteCardNamesInOrder()).toEqual(['carol', 'bob', 'alice']);
+
+    clickSortOption('Largest');
+    expect(useEditorUIStore.getState().assetLibraryFilter.sort).toBe('size_desc');
+    expect(screen.getByRole('button', { name: 'Sort assets: Largest' })).toBeInTheDocument();
+    expect(zoomIdsInOrder().filter(id => id.startsWith('bg_'))).toEqual([
+      'bg_park',
+      'bg_beach',
+      'bg_school',
+    ]);
+    expect(spriteCardNamesInOrder()).toEqual(['alice', 'carol', 'bob']);
+
+    clickSortOption('Smallest');
+    expect(useEditorUIStore.getState().assetLibraryFilter.sort).toBe('size_asc');
+    expect(screen.getByRole('button', { name: 'Sort assets: Smallest' })).toBeInTheDocument();
+    expect(zoomIdsInOrder().filter(id => id.startsWith('bg_'))).toEqual([
+      'bg_school',
+      'bg_beach',
+      'bg_park',
+    ]);
+    expect(spriteCardNamesInOrder()).toEqual(['bob', 'carol', 'alice']);
+  });
+
+  it('TC-26: section headings read "<Label> · <count>" in category order', () => {
+    renderLibrary();
+
+    const headings = [
+      'Background · 3',
+      'Sprite · 6',
+      'BGM · 1',
+      'SFX · 1',
+      'Voice · 1',
+      'UI · 1',
+    ].map(text => screen.getByText(text));
+
+    for (let i = 1; i < headings.length; i++) {
+      const prev = headings[i - 1]!;
+      const curr = headings[i]!;
+      expect(prev.compareDocumentPosition(curr) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it('TC-26: shows "No assets match current filters." when nothing matches', () => {
+    renderLibrary();
+
+    fireEvent.change(getSearchInput(), { target: { value: 'zzz-no-match' } });
+
+    expect(screen.getByText('No assets match current filters.')).toBeInTheDocument();
+    expect(querySpriteCard('alice')).not.toBeInTheDocument();
+  });
+
+  it('TC-26: never shows file extensions or file sizes on library cards', () => {
+    renderLibrary();
+
+    // Có thẻ đã render (tránh pass rỗng).
+    expect(screen.getByRole('button', { name: 'Zoom bg_school' })).toBeInTheDocument();
+
+    const pane = screen.getByTestId('pane-asset-library');
+    const text = pane.textContent ?? '';
+    expect(text).not.toMatch(/\.(png|mp3|wav|ogg)\b/i);
+    expect(text).not.toMatch(/\d+(\.\d+)?\s?(B|KB|MB)\b/);
+  });
+
+  it('TC-26: gallery opened after typing in the sidetab keeps the search, and category changes sync back', () => {
+    renderLibrary();
+
+    fireEvent.change(getSearchInput(), { target: { value: 'happy' } });
+    const gallery = openGallery();
+
+    expect(within(gallery).getByText('Search: "happy"')).toBeInTheDocument();
+    expect(within(gallery).getByRole('group', { name: 'Sprite alice' })).toBeInTheDocument();
+    expect(within(gallery).getByRole('group', { name: 'Sprite bob' })).toBeInTheDocument();
+    expect(within(gallery).queryByRole('group', { name: 'Sprite carol' })).not.toBeInTheDocument();
+    expect(within(gallery).queryByRole('button', { name: 'Zoom bg_school' })).not.toBeInTheDocument();
+    expect(
+      within(gallery).queryByRole('button', { name: 'Play theme_opening' }),
+    ).not.toBeInTheDocument();
+
+    // Đổi category trong Gallery thì ô chọn của sidetab đổi theo.
+    const nav = within(gallery).getByRole('navigation', { name: 'Filter by Category' });
+    fireEvent.click(within(nav).getByRole('button', { name: /^BGM/ }));
+    expect(within(nav).getByRole('button', { name: /^BGM/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(useEditorUIStore.getState().assetLibraryFilter.category).toBe('bgm');
+
+    const select = getCategorySelect();
+    expect(select.options[select.selectedIndex]?.textContent?.trim()).toBe('BGM');
+  });
+
+  it('TC-26: "Reset filters" in the gallery clears query and Unused but keeps category', () => {
+    renderLibrary({ assetUsage: makeUsage(['alice.sad']) });
+
+    selectCategoryByLabel('Sprite');
+    fireEvent.change(getSearchInput(), { target: { value: 'sad' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Unused' }));
+
+    const gallery = openGallery();
+    expect(within(gallery).getByText('Unused only')).toBeInTheDocument();
+    expect(within(gallery).getByText('Search: "sad"')).toBeInTheDocument();
+
+    fireEvent.click(within(gallery).getByRole('button', { name: 'Reset filters' }));
+
+    const filter = useEditorUIStore.getState().assetLibraryFilter;
+    expect(filter.query).toBe('');
+    expect(filter.unusedOnly).toBe(false);
+    expect(filter.category).toBe('sprite');
+    expect(within(gallery).queryByText('Unused only')).not.toBeInTheDocument();
+    expect(within(gallery).queryByText(/^Search: /)).not.toBeInTheDocument();
+    expect(getSearchInput().value).toBe('');
+    expect(screen.getByRole('button', { name: 'Unused' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('TC-26: dropping files onto the alice card opens the import dialog with Sprite alice', () => {
+    renderLibrary();
+
+    // Tên file không có tiền tố `alice_`: không có context thì không thể ra Sprite `alice`.
+    const smile = new File(['a'], 'smile.png', { type: 'image/png' });
+    const angry = new File(['b'], 'angry.png', { type: 'image/png' });
+    fireEvent.drop(spriteCard('alice'), { dataTransfer: { files: [smile, angry], types: ['Files'] } });
+
+    const dialog = screen.getByRole('dialog', { name: 'Import Assets' });
+    expect(within(dialog).getByLabelText('Sprite name for smile.png')).toHaveValue('alice');
+    expect(within(dialog).getByLabelText('Sprite name for angry.png')).toHaveValue('alice');
+    expect(within(dialog).getByLabelText('Variant name for smile.png')).toHaveValue('smile');
+  });
+
+  it('TC-26: gallery closes with Escape and with the close button', () => {
+    renderLibrary();
+
+    const gallery = openGallery();
+    fireEvent.keyDown(gallery, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Expanded Asset Studio' })).not.toBeInTheDocument();
+
+    openGallery();
+    fireEvent.click(screen.getByRole('button', { name: 'Close expanded gallery' }));
+    expect(screen.queryByRole('dialog', { name: 'Expanded Asset Studio' })).not.toBeInTheDocument();
   });
 });
