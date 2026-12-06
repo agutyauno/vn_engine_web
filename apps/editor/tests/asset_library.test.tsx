@@ -295,24 +295,47 @@ play music "bg_rain.mp3"
   });
 
   // ========================================================================
-  // IT-EDT-02: 1-Click Quick Fix tạo nhanh Asset
+  // IT-EDT-02: Quick-fix banner (TASK-asset-identity Pha C2b): "Uncreated: <id>" có nút
+  // "Import…" mở chọn nhiều file rồi vào bảng duyệt. Điền sẵn id/category (AC-26) ở C4.
   // ========================================================================
-  describe('IT-EDT-02: Quick Fix creates asset with pre-populated name', () => {
-    it('pre-populates asset name when triggered with quickFixAssetName prop', () => {
-      const onAddAsset = vi.fn();
-      render(
-        <AssetLibraryPane
-          project={sampleProject}
-          quickFixAssetName="bg_sunset.png"
-          onAddAsset={onAddAsset}
-          onReplaceAsset={vi.fn()}
-          onDeleteAsset={vi.fn()}
-        />,
-      );
+  describe('IT-EDT-02: Quick-fix banner opens the file picker and the import dialog', () => {
+    it('shows "Uncreated: <id>" with an "Import…" button that opens a multi-file picker, then the import dialog', () => {
+      const clicked: HTMLInputElement[] = [];
+      const clickSpy = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (
+        this: HTMLInputElement,
+      ) {
+        clicked.push(this);
+      });
+      try {
+        render(
+          <AssetLibraryPane
+            project={{ ...sampleProject, assets: [] }}
+            quickFixAsset={{ id: 'bg_sunset', category: 'background' }}
+            onAddAsset={vi.fn()}
+            onDeleteAsset={vi.fn()}
+          />,
+        );
 
-      const quickFixBadge = screen.getByTestId('quickfix-pending-badge');
-      expect(quickFixBadge).toBeInTheDocument();
-      expect(quickFixBadge).toHaveTextContent('bg_sunset.png');
+        const quickFixBadge = screen.getByTestId('quickfix-pending-badge');
+        expect(quickFixBadge).toHaveTextContent('Uncreated: bg_sunset');
+
+        fireEvent.click(within(quickFixBadge).getByRole('button', { name: 'Import…' }));
+
+        expect(clickSpy).toHaveBeenCalledTimes(1);
+        const picker = clicked[0];
+        expect(picker).toBeDefined();
+        expect(picker!.type).toBe('file');
+        expect(picker!.multiple).toBe(true);
+        // Không mở modal tạo asset cũ.
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+        const file = new File(['img'], 'bg_sunset.png', { type: 'image/png' });
+        fireEvent.change(picker!, { target: { files: [file] } });
+
+        expect(screen.getByRole('dialog', { name: 'Import Assets' })).toBeInTheDocument();
+      } finally {
+        clickSpy.mockRestore();
+      }
     });
   });
 });
@@ -379,15 +402,20 @@ function makeUsage(unusedIds: string[]): AssetUsageIndex {
 }
 
 function renderLibrary(
-  options: { assets?: AssetRef[]; assetUsage?: AssetUsageIndex | null } = {},
+  options: {
+    assets?: AssetRef[];
+    assetUsage?: AssetUsageIndex | null;
+    onAddAsset?: (asset: AssetRef, fileBlob?: Blob) => void;
+    onUpdateAsset?: (asset: AssetRef, fileBlob?: Blob) => void;
+  } = {},
 ) {
   const assetUsage = 'assetUsage' in options ? options.assetUsage : makeUsage([]);
   return render(
     <AssetLibraryPane
       project={makeLibraryProject(options.assets)}
       assetUsage={assetUsage}
-      onAddAsset={vi.fn()}
-      onReplaceAsset={vi.fn()}
+      onAddAsset={options.onAddAsset ?? vi.fn()}
+      onUpdateAsset={options.onUpdateAsset}
       onDeleteAsset={vi.fn()}
       onInsertSnippet={vi.fn()}
     />,
@@ -396,7 +424,8 @@ function renderLibrary(
 
 function getSearchInput(): HTMLInputElement {
   const labelled = screen.queryAllByLabelText('Search assets');
-  const byPlaceholder = labelled.length > 0 ? labelled : screen.queryAllByPlaceholderText('Search assets');
+  const byPlaceholder =
+    labelled.length > 0 ? labelled : screen.queryAllByPlaceholderText('Search assets');
   const input = byPlaceholder[0];
   if (!input) throw new Error('Search assets input not found');
   return input as HTMLInputElement;
@@ -709,7 +738,9 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
     expect(within(gallery).getByRole('group', { name: 'Sprite alice' })).toBeInTheDocument();
     expect(within(gallery).getByRole('group', { name: 'Sprite bob' })).toBeInTheDocument();
     expect(within(gallery).queryByRole('group', { name: 'Sprite carol' })).not.toBeInTheDocument();
-    expect(within(gallery).queryByRole('button', { name: 'Zoom bg_school' })).not.toBeInTheDocument();
+    expect(
+      within(gallery).queryByRole('button', { name: 'Zoom bg_school' }),
+    ).not.toBeInTheDocument();
     expect(
       within(gallery).queryByRole('button', { name: 'Play theme_opening' }),
     ).not.toBeInTheDocument();
@@ -756,7 +787,9 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
     // Tên file không có tiền tố `alice_`: không có context thì không thể ra Sprite `alice`.
     const smile = new File(['a'], 'smile.png', { type: 'image/png' });
     const angry = new File(['b'], 'angry.png', { type: 'image/png' });
-    fireEvent.drop(spriteCard('alice'), { dataTransfer: { files: [smile, angry], types: ['Files'] } });
+    fireEvent.drop(spriteCard('alice'), {
+      dataTransfer: { files: [smile, angry], types: ['Files'] },
+    });
 
     const dialog = screen.getByRole('dialog', { name: 'Import Assets' });
     expect(within(dialog).getByLabelText('Sprite name for smile.png')).toHaveValue('alice');
@@ -779,10 +812,9 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
     renderLibrary();
 
     const gallery = openGallery();
-    const actionsBtn = within(within(gallery).getByRole('group', { name: 'Sprite alice' })).getByRole(
-      'button',
-      { name: 'Sprite actions' },
-    );
+    const actionsBtn = within(
+      within(gallery).getByRole('group', { name: 'Sprite alice' }),
+    ).getByRole('button', { name: 'Sprite actions' });
     fireEvent.click(actionsBtn);
     expect(within(gallery).getByRole('menuitem', { name: 'Delete variant…' })).toBeInTheDocument();
 
@@ -830,5 +862,64 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
       'false',
     );
     expect(within(zed).getByRole('img', { name: 'zed.angry' })).toBeInTheDocument();
+  });
+});
+
+// ==========================================================================
+// TC-27 (TASK-asset-identity, Pha C2b): modal Edit mở từ Gallery
+// AC-23; contract ở mục "Pha C2b › Làm rõ khi vào pha (2026-12-07)".
+// ==========================================================================
+
+describe('TC-27: gallery Edit opens the edit modal (AC-23)', () => {
+  beforeEach(() => {
+    useEditorUIStore.setState({ assetLibraryFilter: { ...DEFAULT_FILTER } });
+  });
+
+  it('TC-27: gallery Edit opens the edit modal and Save stores the change', () => {
+    const onAddAsset = vi.fn();
+    const onUpdateAsset = vi.fn();
+    renderLibrary({ onAddAsset, onUpdateAsset });
+
+    const gallery = openGallery();
+    fireEvent.click(within(gallery).getByRole('button', { name: 'Edit bg_school' }));
+
+    const edit = screen.getByRole('dialog', { name: 'Edit Asset · bg_school' });
+    const select = within(edit).getByRole('combobox', { name: 'Category' }) as HTMLSelectElement;
+    const uiOption = Array.from(select.options).find(o => o.textContent?.trim() === 'UI');
+    if (!uiOption) throw new Error('Category option "UI" not found');
+    fireEvent.change(select, { target: { value: uiOption.value } });
+    fireEvent.click(within(edit).getByRole('button', { name: 'Save Changes' }));
+
+    const saveCalls = [...onUpdateAsset.mock.calls, ...onAddAsset.mock.calls];
+    expect(saveCalls).toHaveLength(1);
+    const saved = saveCalls[0]![0] as AssetRef;
+    expect(saved.id).toBe('bg_school');
+    expect(saved.category).toBe('ui');
+    expect(saved.ext).toBe('png');
+    expect(saved.sizeBytes).toBe(100_000);
+    expect(onUpdateAsset).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByRole('dialog', { name: 'Edit Asset · bg_school' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('TC-27: Delete Asset… in the edit modal opens the safe delete dialog', () => {
+    renderLibrary();
+
+    const gallery = openGallery();
+    fireEvent.click(within(gallery).getByRole('button', { name: 'Edit bg_school' }));
+    const edit = screen.getByRole('dialog', { name: 'Edit Asset · bg_school' });
+
+    fireEvent.click(within(edit).getByRole('button', { name: 'Delete Asset…' }));
+
+    expect(
+      screen.queryByRole('dialog', { name: 'Edit Asset · bg_school' }),
+    ).not.toBeInTheDocument();
+    const safeDelete = screen.getByTestId('safe-delete-modal');
+    expect(safeDelete).toHaveAttribute('role', 'dialog');
+    expect(within(safeDelete).getByText('Delete Asset')).toBeInTheDocument();
+    expect(within(safeDelete).getByTestId('btn-confirm-delete-asset')).toHaveTextContent(
+      'Delete Asset',
+    );
   });
 });

@@ -2,13 +2,13 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import {
   validateAssetFile,
   slugifyAssetId,
   parseSpriteFilename,
 } from '../src/core/utils/assetValidation';
-import { CreateAssetModal } from '../src/components/studio/CreateAssetModal';
+import { EditAssetModal } from '../src/components/studio/EditAssetModal';
 import type { AssetRef } from '@vn-engine/shared-types';
 
 describe('Asset File Whitelist Validation & ID Slugification', () => {
@@ -81,234 +81,6 @@ describe('Asset File Whitelist Validation & ID Slugification', () => {
     expect(vnsIdentifierRegex.test(slugifyAssetId('School Rooftop (Evening).png'))).toBe(true);
     expect(vnsIdentifierRegex.test(slugifyAssetId('123 Intro.png'))).toBe(true);
   });
-});
-
-describe('CreateAssetModal Component', () => {
-  const mockImageFile = new File(['image-data'], 'School Rooftop (Evening).png', {
-    type: 'image/png',
-  });
-
-  // TC-ASSET-05: CreateAssetModal cảnh báo lỗi nếu Asset ID bị trùng với existingAssetIds
-  it('TC-ASSET-05: should warn and prevent saving if Asset ID already exists in existingAssetIds', async () => {
-    const onSave = vi.fn();
-    const onClose = vi.fn();
-
-    render(
-      <CreateAssetModal
-        isOpen={true}
-        initialFile={mockImageFile}
-        existingAssetIds={['school_rooftop_evening', 'bg_classroom']}
-        onClose={onClose}
-        onSave={onSave}
-      />,
-    );
-
-    const errorBadge = await screen.findByTestId('asset-id-duplicate-error');
-    expect(errorBadge).toBeInTheDocument();
-    expect(errorBadge.textContent).toMatch(/đã tồn tại|already exists|trùng/i);
-
-    const saveBtn = screen.getByTestId('btn-save-asset');
-    expect(saveBtn).toBeDisabled();
-
-    fireEvent.click(saveBtn);
-    expect(onSave).not.toHaveBeenCalled();
-  });
-
-  // TC-ASSET-06: Render preview ảnh với nền checkerboard và cho phép click-to-zoom
-  it('TC-ASSET-06: should render preview with checkerboard background and allow click-to-zoom (lightbox)', async () => {
-    render(
-      <CreateAssetModal
-        isOpen={true}
-        initialFile={mockImageFile}
-        existingAssetIds={[]}
-        onClose={() => {}}
-        onSave={() => {}}
-      />,
-    );
-
-    const previewContainer = screen.getByTestId('asset-preview-container');
-    expect(previewContainer).toBeInTheDocument();
-    expect(
-      previewContainer.className.includes('checkerboard') ||
-        previewContainer.getAttribute('style')?.includes('url') ||
-        previewContainer.className.includes('bg-'),
-    ).toBe(true);
-
-    const previewImage = screen.getByTestId('asset-preview-image');
-    expect(previewImage).toBeInTheDocument();
-
-    fireEvent.click(previewImage);
-    const lightboxOverlay = await screen.findByTestId('asset-lightbox-overlay');
-    expect(lightboxOverlay).toBeInTheDocument();
-  });
-
-  // TC-ASSET-07: Khi điền form hợp lệ và submit, gọi callback onSave với AssetRef và Blob
-  it('TC-ASSET-07: should invoke onSave callback with valid AssetRef and Blob when form is submitted', async () => {
-    const onSave = vi.fn();
-    const onClose = vi.fn();
-
-    render(
-      <CreateAssetModal
-        isOpen={true}
-        initialFile={mockImageFile}
-        existingAssetIds={['other_asset']}
-        onClose={onClose}
-        onSave={onSave}
-      />,
-    );
-
-    const idInput = screen.getByTestId('input-asset-id');
-    const categorySelect = screen.getByTestId('select-asset-category');
-
-    expect((idInput as HTMLInputElement).value).toBe('school_rooftop_evening');
-
-    fireEvent.change(categorySelect, { target: { value: 'background' } });
-
-    const saveBtn = screen.getByTestId('btn-save-asset');
-    expect(saveBtn).not.toBeDisabled();
-    fireEvent.click(saveBtn);
-
-    await waitFor(() => {
-      expect(onSave).toHaveBeenCalledTimes(1);
-    });
-
-    const [savedAsset, savedBlob] = onSave.mock.calls[0] as [AssetRef, Blob];
-    expect(savedAsset.id).toBe('school_rooftop_evening');
-    expect(savedAsset.name).toBe('School Rooftop (Evening).png');
-    expect(savedAsset.type).toBe('image');
-    expect(savedAsset.category).toBe('background');
-    expect(savedBlob).toBeInstanceOf(Blob);
-  });
-
-  // TC-MODAL-01: Honors initialAssetId and initialCategory
-  it('TC-MODAL-01: should prefill Asset ID from initialAssetId and preserve it', async () => {
-    const onSave = vi.fn();
-    render(
-      <CreateAssetModal
-        isOpen={true}
-        initialFile={null}
-        initialAssetId="bg_uncreated_hall"
-        initialCategory="background"
-        existingAssetIds={[]}
-        onClose={() => {}}
-        onSave={onSave}
-      />,
-    );
-
-    const idInput = screen.getByTestId('input-asset-id');
-    expect((idInput as HTMLInputElement).value).toBe('bg_uncreated_hall');
-
-    const categorySelect = screen.getByTestId('select-asset-category');
-    expect((categorySelect as HTMLSelectElement).value).toBe('background');
-  });
-
-  // TC-MODAL-02: Unified single-mode local asset dialog (no remote url tabs)
-  it('TC-MODAL-02: should render as a unified single-mode dialog without remote tabs, requiring a valid local file to save new assets', async () => {
-    const onSave = vi.fn();
-    render(
-      <CreateAssetModal
-        isOpen={true}
-        initialFile={null}
-        initialAssetId="bgm_local_theme"
-        initialCategory="bgm"
-        existingAssetIds={[]}
-        onClose={() => {}}
-        onSave={onSave}
-      />,
-    );
-
-    // 1. Khẳng định không còn tồn tại các tab chuyển chế độ hay input remote url
-    expect(screen.queryByTestId('btn-mode-remote')).toBeNull();
-    expect(screen.queryByTestId('btn-mode-upload')).toBeNull();
-    expect(screen.queryByTestId('input-remote-url')).toBeNull();
-
-    // 2. Ban đầu chưa chọn file thì nút Save bị disabled
-    const saveBtn = screen.getByTestId('btn-save-asset');
-    expect(saveBtn).toBeDisabled();
-
-    // 3. Khẳng định có vùng dropzone để chọn file
-    const dropzone = screen.getByTestId('asset-dropzone');
-    expect(dropzone).toBeInTheDocument();
-
-    // 4. Chọn một file âm thanh hợp lệ
-    const mockAudioFile = new File(['audio-binary'], 'bgm_theme.mp3', { type: 'audio/mpeg' });
-    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
-    expect(fileInput).not.toBeNull();
-    fireEvent.change(fileInput, { target: { files: [mockAudioFile] } });
-
-    // 5. Sau khi có file hợp lệ, nút Save được kích hoạt
-    await waitFor(() => {
-      expect(saveBtn).not.toBeDisabled();
-    });
-
-    fireEvent.click(saveBtn);
-
-    await waitFor(() => {
-      expect(onSave).toHaveBeenCalledTimes(1);
-    });
-
-    const [savedAsset, savedBlob] = onSave.mock.calls[0] as [AssetRef, Blob | undefined];
-    expect(savedAsset.id).toBe('bgm_local_theme');
-    expect(savedAsset.name).toBe('bgm_theme.mp3');
-    expect(savedAsset.category).toBe('bgm');
-    expect(savedBlob).toBeInstanceOf(Blob);
-  });
-});
-
-describe('TC-SPRITE-ED-06: CreateAssetModal Sprite Tag/Variant Support & parseSpriteFilename', () => {
-  it('renders tag and variant input fields when category is sprite or initialCategory is sprite', () => {
-    render(
-      <CreateAssetModal
-        isOpen={true}
-        initialFile={null}
-        initialCategory="sprite"
-        initialTag="alice"
-        initialVariant="happy"
-        existingAssetIds={[]}
-        onClose={() => {}}
-        onSave={() => {}}
-      />,
-    );
-
-    const tagInput = screen.getByTestId('input-sprite-tag');
-    const variantInput = screen.getByTestId('input-sprite-variant');
-
-    expect(tagInput).toBeInTheDocument();
-    expect(variantInput).toBeInTheDocument();
-    expect((tagInput as HTMLInputElement).value).toBe('alice');
-    expect((variantInput as HTMLInputElement).value).toBe('happy');
-  });
-
-  it('invokes onSave with tag and variant in AssetRef when submitting category sprite', async () => {
-    const onSave = vi.fn();
-    const mockFile = new File(['mock'], 'alice_smile.png', { type: 'image/png' });
-
-    render(
-      <CreateAssetModal
-        isOpen={true}
-        initialFile={mockFile}
-        initialCategory="sprite"
-        initialTag="alice"
-        initialVariant="smile"
-        existingAssetIds={[]}
-        onClose={() => {}}
-        onSave={onSave}
-      />,
-    );
-
-    const saveBtn = screen.getByTestId('btn-save-asset');
-    expect(saveBtn).not.toBeDisabled();
-    fireEvent.click(saveBtn);
-
-    await waitFor(() => {
-      expect(onSave).toHaveBeenCalledTimes(1);
-    });
-
-    const [savedAsset] = onSave.mock.calls[0] as [AssetRef, Blob | undefined];
-    expect(savedAsset.category).toBe('sprite');
-    expect(savedAsset.tag).toBe('alice');
-    expect(savedAsset.variant).toBe('smile');
-  });
 
   it('parseSpriteFilename accurately extracts tag and variant from filenames', () => {
     expect(parseSpriteFilename('alice_happy.png')).toEqual({ tag: 'alice', variant: 'happy' });
@@ -318,5 +90,254 @@ describe('TC-SPRITE-ED-06: CreateAssetModal Sprite Tag/Variant Support & parseSp
     });
     expect(parseSpriteFilename('bob-smile.jpg')).toEqual({ tag: 'bob', variant: 'smile' });
     expect(parseSpriteFilename('hero.png')).toEqual({ tag: 'hero', variant: 'default' });
+  });
+});
+
+// ==========================================================================
+// TC-27 (TASK-asset-identity, Pha C2b): modal Edit
+// AC-02, AC-23; contract `EditAssetModalProps` ở mục "Làm rõ khi vào pha (2026-12-07)".
+// ==========================================================================
+
+function asset(
+  id: string,
+  category: AssetRef['category'],
+  ext: string,
+  sizeBytes: number,
+  version?: number,
+): AssetRef {
+  const base: AssetRef = { id, category, ext, storageUrl: `blob:${id}`, sizeBytes };
+  return version === undefined ? base : { ...base, version };
+}
+
+function makeFile(name: string, size: number, type = ''): File {
+  return new File(['x'.repeat(size)], name, { type });
+}
+
+function renderEdit(target: AssetRef, existingAssets: AssetRef[] = [target]) {
+  const onSave = vi.fn();
+  const onRequestDelete = vi.fn();
+  const onClose = vi.fn();
+  const utils = render(
+    <EditAssetModal
+      asset={target}
+      existingAssets={existingAssets}
+      onSave={onSave}
+      onRequestDelete={onRequestDelete}
+      onClose={onClose}
+    />,
+  );
+  const dialog = screen.getByRole('dialog', { name: `Edit Asset · ${target.id}` });
+  return { ...utils, dialog, onSave, onRequestDelete, onClose };
+}
+
+function categorySelect(dialog: HTMLElement): HTMLSelectElement {
+  return within(dialog).getByRole('combobox', { name: 'Category' }) as HTMLSelectElement;
+}
+
+function categoryLabels(dialog: HTMLElement): string[] {
+  return Array.from(categorySelect(dialog).options).map(o => o.textContent?.trim() ?? '');
+}
+
+function chooseCategory(dialog: HTMLElement, label: string) {
+  const select = categorySelect(dialog);
+  const option = Array.from(select.options).find(o => o.textContent?.trim() === label);
+  if (!option) throw new Error(`Category option "${label}" not found`);
+  fireEvent.change(select, { target: { value: option.value } });
+}
+
+function changeFile(dialog: HTMLElement, file: File) {
+  const input = dialog.querySelector('input[type="file"]');
+  if (!input) throw new Error('File input not found in edit dialog');
+  fireEvent.change(input, { target: { files: [file] } });
+}
+
+function saveButton(dialog: HTMLElement): HTMLElement {
+  return within(dialog).getByRole('button', { name: 'Save Changes' });
+}
+
+describe('TC-27: Edit asset modal (AC-02, AC-23)', () => {
+  it('TC-27: dialog is titled "Edit Asset · <id>" and the id is read-only', () => {
+    const { dialog } = renderEdit(asset('bg_room', 'background', 'png', 880_640));
+
+    expect(within(dialog).getByRole('img', { name: 'bg_room' })).toBeInTheDocument();
+    // Không có ô nhập nào chứa id.
+    const textboxes = within(dialog).queryAllByRole('textbox') as HTMLInputElement[];
+    expect(textboxes.filter(el => el.value === 'bg_room')).toHaveLength(0);
+    expect(dialog.querySelector('input[value="bg_room"]')).toBeNull();
+  });
+
+  it('TC-27: Category of an image asset lists only Background, Sprite, UI (no Other)', () => {
+    const { dialog } = renderEdit(asset('bg_room', 'background', 'png', 880_640));
+
+    expect(categoryLabels(dialog)).toEqual(['Background', 'Sprite', 'UI']);
+    expect(categoryLabels(dialog)).not.toContain('Other');
+    const select = categorySelect(dialog);
+    expect(select.options[select.selectedIndex]?.textContent?.trim()).toBe('Background');
+  });
+
+  it('TC-27: Category of an audio asset lists only BGM, SFX, Voice (no Other)', () => {
+    const { dialog } = renderEdit(asset('theme', 'bgm', 'ogg', 2_202_009));
+
+    expect(categoryLabels(dialog)).toEqual(['BGM', 'SFX', 'Voice']);
+    expect(categoryLabels(dialog)).not.toContain('Other');
+  });
+
+  it('TC-27: info line shows "<EXT> · <size>" in KB below 1 MB', () => {
+    const { dialog } = renderEdit(asset('bg_room', 'background', 'png', 880_640));
+
+    expect(dialog).toHaveTextContent('PNG · 860 KB');
+  });
+
+  it('TC-27: info line shows one decimal in MB from 1 MB', () => {
+    const { dialog } = renderEdit(asset('theme', 'bgm', 'ogg', 2_202_009));
+
+    expect(dialog).toHaveTextContent('OGG · 2.1 MB');
+  });
+
+  it('TC-27: Change File with a same-group .webp updates the info line and Save keeps id, category, bumps version', () => {
+    const original = asset('bg_room', 'background', 'png', 880_640, 2);
+    const { dialog, onSave } = renderEdit(original);
+    const file = makeFile('new_room.webp', 3000, 'image/webp');
+
+    changeFile(dialog, file);
+    expect(dialog).toHaveTextContent('WEBP · 3 KB');
+    expect(dialog).not.toHaveTextContent('PNG · 860 KB');
+    // Chưa lưu cho tới khi bấm Save Changes.
+    expect(onSave).not.toHaveBeenCalled();
+
+    expect(saveButton(dialog)).not.toBeDisabled();
+    fireEvent.click(saveButton(dialog));
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    const [saved, savedFile] = onSave.mock.calls[0] as [AssetRef, File | undefined];
+    expect(saved).toEqual({
+      ...original,
+      id: 'bg_room',
+      category: 'background',
+      ext: 'webp',
+      sizeBytes: file.size,
+      version: 3,
+    });
+    expect(savedFile).toBe(file);
+  });
+
+  it('TC-27: Change File on an asset without version saves version 2', () => {
+    const original = asset('bg_room', 'background', 'png', 880_640);
+    const { dialog, onSave } = renderEdit(original);
+    const file = makeFile('room.webp', 2000, 'image/webp');
+
+    changeFile(dialog, file);
+    fireEvent.click(saveButton(dialog));
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    const [saved, savedFile] = onSave.mock.calls[0] as [AssetRef, File | undefined];
+    expect(saved.version).toBe(2);
+    expect(saved.ext).toBe('webp');
+    expect(saved.sizeBytes).toBe(file.size);
+    expect(savedFile).toBe(file);
+  });
+
+  it('TC-27: Change File with an audio file on a background shows a group mismatch error and locks Save', () => {
+    const { dialog, onSave } = renderEdit(asset('bg_room', 'background', 'png', 880_640));
+
+    changeFile(dialog, makeFile('rain.ogg', 1000, 'audio/ogg'));
+
+    expect(within(dialog).getByText('File type does not match background.')).toBeInTheDocument();
+    expect(saveButton(dialog)).toBeDisabled();
+    fireEvent.click(saveButton(dialog));
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('TC-27: Change File with an unsupported .txt shows "Unsupported file type (.txt)." and locks Save', () => {
+    const { dialog, onSave } = renderEdit(asset('bg_room', 'background', 'png', 880_640));
+
+    changeFile(dialog, makeFile('notes.txt', 100, 'text/plain'));
+
+    expect(within(dialog).getByText('Unsupported file type (.txt).')).toBeInTheDocument();
+    expect(saveButton(dialog)).toBeDisabled();
+    fireEvent.click(saveButton(dialog));
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('TC-27: changing Category then Cancel does not save and closes', () => {
+    const { dialog, onSave, onClose } = renderEdit(asset('bg_room', 'background', 'png', 880_640));
+
+    chooseCategory(dialog, 'UI');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('TC-27: changing Category then Save stores the new category and keeps ext, size and version', () => {
+    const original = asset('bg_room', 'background', 'png', 880_640, 2);
+    const { dialog, onSave } = renderEdit(original);
+
+    chooseCategory(dialog, 'UI');
+    expect(saveButton(dialog)).not.toBeDisabled();
+    fireEvent.click(saveButton(dialog));
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    const [saved, savedFile] = onSave.mock.calls[0] as [AssetRef, File | undefined];
+    expect(saved).toEqual({ ...original, category: 'ui' });
+    expect(saved.ext).toBe('png');
+    expect(saved.sizeBytes).toBe(880_640);
+    expect(saved.version).toBe(2);
+    expect(savedFile).toBeUndefined();
+  });
+
+  it('TC-27: sprite variant alice.happy changed to Background shows "Only sprites can have a variant." and locks Save', () => {
+    const target = asset('alice.happy', 'sprite', 'png', 50_000);
+    const { dialog, onSave } = renderEdit(target, [
+      target,
+      asset('alice', 'sprite', 'png', 40_000),
+      asset('bg_room', 'background', 'png', 880_640),
+    ]);
+
+    chooseCategory(dialog, 'Background');
+
+    expect(within(dialog).getByText('Only sprites can have a variant.')).toBeInTheDocument();
+    expect(saveButton(dialog)).toBeDisabled();
+    fireEvent.click(saveButton(dialog));
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('TC-27: Save Changes is disabled while nothing has changed', () => {
+    const { dialog, onSave } = renderEdit(asset('bg_room', 'background', 'png', 880_640));
+
+    expect(saveButton(dialog)).toBeDisabled();
+    fireEvent.click(saveButton(dialog));
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('TC-27: Escape closes without saving', () => {
+    const { dialog, onSave, onClose } = renderEdit(asset('bg_room', 'background', 'png', 880_640));
+
+    chooseCategory(dialog, 'UI');
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+
+    expect(onClose).toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('TC-27: the X button "Close edit asset dialog" closes without saving', () => {
+    const { dialog, onSave, onClose } = renderEdit(asset('bg_room', 'background', 'png', 880_640));
+
+    chooseCategory(dialog, 'UI');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close edit asset dialog' }));
+
+    expect(onClose).toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('TC-27: "Delete Asset…" calls onRequestDelete with the asset', () => {
+    const target = asset('bg_room', 'background', 'png', 880_640);
+    const { dialog, onRequestDelete, onSave } = renderEdit(target);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete Asset…' }));
+
+    expect(onRequestDelete).toHaveBeenCalledTimes(1);
+    expect(onRequestDelete).toHaveBeenCalledWith(target);
+    expect(onSave).not.toHaveBeenCalled();
   });
 });
