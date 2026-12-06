@@ -20,15 +20,20 @@ import {
 } from '../common/Icons';
 import { SafeDeleteModal } from './SafeDeleteModal';
 import { CreateAssetModal } from './CreateAssetModal';
+import { AssetImportDialog } from './AssetImportDialog';
 import { StickyAudioPlayer } from './StickyAudioPlayer';
 import {
   checkAssetDeletionSafety,
   scanActiveReconciliation,
 } from '../../core/services/reconciliation';
-import { validateAssetFile, parseSpriteFilename } from '../../core/utils/assetValidation';
+import { AUDIO_EXTENSIONS, IMAGE_EXTENSIONS } from '../../core/utils/assetImport';
 import { generateDslSnippet } from '../../core/utils/dslSnippetGenerator';
 import { useEditorUIStore } from '../../core/stores/uiStore';
 import { normalizeCategoryTab, type ConsolidatedCategory } from '../../core/utils/assetCategories';
+
+const ASSET_FILE_ACCEPT = [...IMAGE_EXTENSIONS, ...AUDIO_EXTENSIONS]
+  .map(ext => `.${ext}`)
+  .join(',');
 
 export interface AssetLibraryPaneProps {
   project: Project;
@@ -88,8 +93,10 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   const [targetReplaceAssetId, setTargetReplaceAssetId] = useState<string | null>(null);
   const [copiedAssetId, setCopiedAssetId] = useState<string | null>(null);
 
-  // Create Asset Modal & Drag-and-Drop States
+  // Create Asset Modal, Import Dialog & Drag-and-Drop States
   const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
+  const [isImportDialogOpen, setIsImportDialogOpen] = useState<boolean>(false);
+  const [importFiles, setImportFiles] = useState<File[]>([]);
   const [stagedFile, setStagedFile] = useState<File | null>(null);
   const [modalPrefillId, setModalPrefillId] = useState<string | undefined>(undefined);
   const [modalPrefillCategory, setModalPrefillCategory] = useState<AssetCategory | undefined>(
@@ -213,56 +220,16 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
     });
   }, [project.assets, activeTab, searchQuery, statusFilter, sortBy, unusedSet]);
 
-  const stageIncomingFile = (file: File) => {
-    const validation = validateAssetFile(file);
-    if (!validation.valid) {
-      setUploadError(validation.error || 'Unsupported file format');
-      setTimeout(() => setUploadError(null), 5000);
-      return;
-    }
+  const openImportWithFiles = (incoming: FileList | File[] | null | undefined) => {
+    const picked = incoming ? Array.from(incoming) : [];
+    if (picked.length === 0) return;
     setUploadError(null);
-    setStagedFile(file);
-    if (activeTab === 'sprites') {
-      const parsed = parseSpriteFilename(file.name);
-      setModalPrefillCategory('sprite');
-      setModalPrefillTag(parsed.tag);
-      setModalPrefillVariant(parsed.variant);
-    } else {
-      setModalPrefillTag(undefined);
-      setModalPrefillVariant(undefined);
-    }
-    setIsCreateModalOpen(true);
-  };
-
-  const handleOpenCreateModal = () => {
-    setStagedFile(null);
-    setModalPrefillId(undefined);
-    setModalPrefillTag(undefined);
-    setModalPrefillVariant(undefined);
-    setModalPrefillCategory(
-      activeTab === 'backgrounds'
-        ? 'background'
-        : activeTab === 'sprites'
-          ? 'sprite'
-          : activeTab === 'bgm' || activeTab === 'audio'
-            ? 'bgm'
-            : activeTab === 'sfx'
-              ? 'sfx'
-              : activeTab === 'voice'
-                ? 'voice'
-                : activeTab === 'ui'
-                  ? 'ui'
-                  : activeTab === 'other'
-                    ? 'other'
-                    : undefined,
-    );
-    setIsCreateModalOpen(true);
+    setImportFiles(picked);
+    setIsImportDialogOpen(true);
   };
 
   const handleUploadFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    stageIncomingFile(file);
+    openImportWithFiles(e.target.files);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -281,10 +248,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) {
-      stageIncomingFile(file);
-    }
+    openImportWithFiles(e.dataTransfer.files);
   };
 
   const handleSaveCreatedAsset = (asset: AssetRef, fileBlob?: Blob) => {
@@ -352,6 +316,8 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
       <input
         ref={fileInputRef}
         type="file"
+        multiple
+        accept={ASSET_FILE_ACCEPT}
         data-testid="asset-file-input"
         className="hidden"
         onChange={handleUploadFileChange}
@@ -409,7 +375,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
           <button
             type="button"
             data-testid="btn-add-asset"
-            onClick={handleOpenCreateModal}
+            onClick={() => fileInputRef.current?.click()}
             draggable={false}
             className="flex items-center gap-1 rounded bg-neutral-800 hover:bg-neutral-700 px-2 py-1 text-xs text-neutral-200 hover:text-white transition"
             title="Add new asset"
@@ -1022,6 +988,24 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
           </div>
         </div>
       )}
+
+      {/* Import Assets Review Dialog */}
+      <AssetImportDialog
+        isOpen={isImportDialogOpen}
+        files={importFiles}
+        existingAssets={project.assets || []}
+        onImport={items => {
+          for (const item of items) {
+            onAddAsset?.(item.asset, item.file);
+          }
+          setIsImportDialogOpen(false);
+          setImportFiles([]);
+        }}
+        onClose={() => {
+          setIsImportDialogOpen(false);
+          setImportFiles([]);
+        }}
+      />
 
       {/* Create Asset Modal */}
       <CreateAssetModal

@@ -101,47 +101,6 @@ describe('AssetLibraryPane: Category Dropdown & Direct Modal Creation', () => {
     expect(screen.queryByText('alice_smile.png')).not.toBeInTheDocument();
     expect(screen.queryByText('school_bell.wav')).not.toBeInTheDocument();
   });
-
-  it('TC-ASSET-MODAL-01: clicking "Add Asset" button opens CreateAssetModal directly without triggering file dialog', () => {
-    render(
-      <AssetLibraryPane
-        project={mockProject}
-        onAddAsset={vi.fn()}
-        onReplaceAsset={vi.fn()}
-        onDeleteAsset={vi.fn()}
-      />,
-    );
-
-    // Modal should not be open initially
-    expect(screen.queryByText('New Asset')).not.toBeInTheDocument();
-
-    const addBtn = screen.getByTestId('btn-add-asset');
-    fireEvent.click(addBtn);
-
-    // Modal should now be visible
-    expect(screen.getByText('New Asset')).toBeInTheDocument();
-    expect(screen.getByTestId('btn-save-asset')).toBeInTheDocument();
-  });
-
-  it('TC-ASSET-MODAL-02: clicking "Add Asset" when category is "sprites" prefills category to sprite in modal', () => {
-    render(
-      <AssetLibraryPane
-        project={mockProject}
-        onAddAsset={vi.fn()}
-        onReplaceAsset={vi.fn()}
-        onDeleteAsset={vi.fn()}
-      />,
-    );
-
-    const categorySelect = screen.getByTestId('select-asset-category-filter');
-    fireEvent.change(categorySelect, { target: { value: 'sprites' } });
-
-    const addBtn = screen.getByTestId('btn-add-asset');
-    fireEvent.click(addBtn);
-
-    expect(screen.getByText('New Asset')).toBeInTheDocument();
-    // In modal, the select category should have value 'sprite'
-    const modalCategorySelect = screen.getByTestId('select-asset-category') as HTMLSelectElement;
-    expect(modalCategorySelect.value).toBe('sprite');
-  });
+  // TC-ASSET-MODAL-01/02 (Add mở thẳng CreateAssetModal) đã bỏ: AC-19 thay bằng bảng duyệt nhập,
+  // phủ bởi TC-23 trong asset_import_dialog.test.tsx.
 });

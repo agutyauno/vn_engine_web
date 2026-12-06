@@ -12,6 +12,7 @@ Core visual novel authoring studio workspace. Integrates the 3-column director w
 - `FileExplorerPane`: VNS file explorer pane (`FileExplorerPaneProps`, `cleanChapterName`, `normalizeScriptName`, `validateFileName`, `generateDefaultScriptName`)
 - `StudioHeader`: Top header with title editing, save status indicator, and quick actions (`StudioHeaderProps`, preview start mode toggle)
 - `AssetLibraryPane`: Asset manager pane with category filter, preview, replace, and safe deletion (`AssetLibraryPaneProps`)
+- `AssetImportDialog`: Batch asset import review dialog supporting inline category/ID/sprite-variant editing, duplicate/AC-33 checks, and discard confirmation (`AssetImportDialogProps`, `AssetImportItem`)
 - `CreateAssetModal`: Modal for uploading/configuring new assets (`CreateAssetModalProps`)
 - `SafeDeleteModal`: Dependency-aware asset deletion guard modal displaying script references and non-blocking title screen role warnings (`SafeDeleteModalProps`)
 - `EditorTabBar`: Multi-file tab bar with dirty indicators (`EditorTabBarProps`)

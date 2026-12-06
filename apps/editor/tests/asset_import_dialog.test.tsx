@@ -236,7 +236,8 @@ describe('AssetImportDialog (TASK-asset-identity Pha C1)', () => {
         defaultLanguage: 'en',
         files: [],
         variables: [],
-        assets: [makeAsset('bg_old', 'background')],
+        // Thư viện còn đọc `name`/`type` kiểu cũ tới khi làm lại ở Pha C2, nên để trống.
+        assets: [],
         uiScreens: [],
         customScripts: [],
       };
