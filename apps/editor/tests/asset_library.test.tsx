@@ -1014,3 +1014,36 @@ describe('TC-28, TC-29: rename and delete entry points in the asset library (AC-
     });
   });
 });
+
+describe('TC-29 (goldfish F1): jumping to a reference from the gallery', () => {
+  beforeEach(() => {
+    useEditorUIStore.setState({ assetLibraryFilter: { ...DEFAULT_FILTER } });
+  });
+
+  it('TC-29 (goldfish F1): clicking a reference row in Delete opened from the gallery closes the gallery and jumps', () => {
+    const usage = makeUsage([]);
+    usage.resolvedById.set('bg_school', [
+      { assetId: 'bg_school', kind: 'background', loc: { fileId: 'f1', line: 1, col: 12 } },
+    ]);
+    const onJumpToReference = vi.fn();
+    render(
+      <AssetLibraryPane
+        project={makeLibraryProject()}
+        assetUsage={usage}
+        assetUsageStale={false}
+        onAddAsset={vi.fn()}
+        onDeleteAsset={vi.fn()}
+        onJumpToReference={onJumpToReference}
+      />,
+    );
+
+    const gallery = openGallery();
+    fireEvent.click(within(gallery).getByRole('button', { name: 'Delete bg_school' }));
+    const del = screen.getByRole('dialog', { name: 'Delete Asset' });
+    fireEvent.click(within(del).getByRole('button', { name: 'main.vns · L1' }));
+
+    expect(onJumpToReference).toHaveBeenCalledWith({ fileId: 'f1', line: 1, column: 12 });
+    expect(screen.queryByRole('dialog', { name: 'Delete Asset' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Expanded Asset Studio' })).not.toBeInTheDocument();
+  });
+});
