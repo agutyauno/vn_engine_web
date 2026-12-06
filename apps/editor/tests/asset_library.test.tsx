@@ -775,4 +775,60 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close expanded gallery' }));
     expect(screen.queryByRole('dialog', { name: 'Expanded Asset Studio' })).not.toBeInTheDocument();
   });
+  it('TC-26 (goldfish F1): Escape closes the open Sprite actions menu first, the gallery only on the next Escape', () => {
+    renderLibrary();
+
+    const gallery = openGallery();
+    const actionsBtn = within(within(gallery).getByRole('group', { name: 'Sprite alice' })).getByRole(
+      'button',
+      { name: 'Sprite actions' },
+    );
+    fireEvent.click(actionsBtn);
+    expect(within(gallery).getByRole('menuitem', { name: 'Delete variant…' })).toBeInTheDocument();
+
+    // Sự kiện bắt đầu ở nút vừa bấm và nổi lên qua dialog như khi người dùng gõ phím thật.
+    fireEvent.keyDown(actionsBtn, { key: 'Escape' });
+    expect(screen.queryByRole('menuitem', { name: 'Delete variant…' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Expanded Asset Studio' })).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Expanded Asset Studio' }), {
+      key: 'Escape',
+    });
+    expect(screen.queryByRole('dialog', { name: 'Expanded Asset Studio' })).not.toBeInTheDocument();
+  });
+
+  it('TC-26 (goldfish F2): stored unusedOnly with assetUsage null shows Unused off and no "Unused only" chip', () => {
+    useEditorUIStore.setState({ assetLibraryFilter: { ...DEFAULT_FILTER, unusedOnly: true } });
+    renderLibrary({ assetUsage: null });
+
+    const unusedBtn = screen.getByRole('button', { name: 'Unused' });
+    expect(unusedBtn).toBeDisabled();
+    expect(unusedBtn).toHaveAttribute('aria-pressed', 'false');
+
+    const gallery = openGallery();
+    expect(within(gallery).queryByText('Unused only')).not.toBeInTheDocument();
+    // Mọi asset vẫn hiện trong Gallery.
+    expect(zoomIdsInOrder(gallery)).toEqual(['bg_beach', 'bg_park', 'bg_school', 'btn_start']);
+    expect(within(gallery).getByRole('group', { name: 'Sprite alice' })).toBeInTheDocument();
+    expect(within(gallery).getByRole('group', { name: 'Sprite bob' })).toBeInTheDocument();
+    expect(within(gallery).getByRole('group', { name: 'Sprite carol' })).toBeInTheDocument();
+    expect(within(gallery).getByRole('button', { name: 'Play theme_opening' })).toBeInTheDocument();
+  });
+
+  it('TC-26 (goldfish F3): sprite without a default variant selects the first variant A–Z, not the first declared', () => {
+    renderLibrary({
+      assets: [lib('zed.smile', 'sprite', 10_000), lib('zed.angry', 'sprite', 20_000)],
+    });
+
+    const zed = spriteCard('zed');
+    expect(within(zed).getByRole('button', { name: 'angry' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(zed).getByRole('button', { name: 'smile' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(within(zed).getByRole('img', { name: 'zed.angry' })).toBeInTheDocument();
+  });
 });
