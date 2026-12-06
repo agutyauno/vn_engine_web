@@ -520,7 +520,17 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
               {`${group.spriteName} (${group.variants.length})`}
             </span>
 
-            <div ref={isMenuOpen ? menuContainerRef : undefined} className="relative shrink-0">
+            <div
+              ref={isMenuOpen ? menuContainerRef : undefined}
+              onKeyDown={e => {
+                if (isMenuOpen && e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setOpenMenuSprite(null);
+                }
+              }}
+              className="relative shrink-0"
+            >
               <button
                 type="button"
                 draggable={false}

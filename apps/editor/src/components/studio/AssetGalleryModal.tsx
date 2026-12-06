@@ -69,7 +69,7 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
     if (!isOpen || hasNestedModalOpen) return;
 
     const handleDocKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
         e.preventDefault();
         onClose();
       }
@@ -83,8 +83,9 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
 
   if (!isOpen) return null;
 
+  const unusedActive = filter.unusedOnly && assetUsage !== null;
   const trimmedQuery = filter.query.trim();
-  const hasFilterChips = filter.unusedOnly || trimmedQuery.length > 0;
+  const hasFilterChips = unusedActive || trimmedQuery.length > 0;
 
   return (
     <div
@@ -93,7 +94,7 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
       aria-modal="true"
       aria-labelledby="asset-gallery-modal-title"
       onKeyDown={e => {
-        if (e.key === 'Escape' && !hasNestedModalOpen) {
+        if (e.key === 'Escape' && !hasNestedModalOpen && !e.defaultPrevented) {
           e.preventDefault();
           e.stopPropagation();
           onClose();
@@ -191,7 +192,7 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
             {hasFilterChips && (
               <div className="flex items-center justify-between gap-2 border-b border-neutral-800 bg-neutral-950/40 px-4 py-2 text-xs shrink-0">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {filter.unusedOnly && (
+                  {unusedActive && (
                     <span className="rounded border border-amber-700/60 bg-amber-950/50 px-2 py-0.5 text-[11px] text-amber-200">
                       Unused only
                     </span>

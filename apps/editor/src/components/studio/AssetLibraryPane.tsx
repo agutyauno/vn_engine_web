@@ -149,6 +149,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   }, [isSortMenuOpen]);
 
   const normalizedUsage = assetUsage ?? null;
+  const unusedActive = filter.unusedOnly && normalizedUsage !== null;
   const projectAssets = project.assets || [];
   const activeAuditioningAsset = auditioningAsset
     ? (projectAssets.find(a => a.id === auditioningAsset.id) ?? null)
@@ -368,7 +369,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             type="button"
             draggable={false}
             disabled={normalizedUsage === null}
-            aria-pressed={filter.unusedOnly}
+            aria-pressed={unusedActive}
             title={
               normalizedUsage === null
                 ? 'Waiting for the script check to finish'
@@ -378,7 +379,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             className={`flex h-7 shrink-0 items-center gap-1 rounded border px-2 text-xs transition ${
               normalizedUsage === null
                 ? 'border-neutral-800 bg-neutral-950 text-neutral-600 cursor-not-allowed opacity-60'
-                : filter.unusedOnly
+                : unusedActive
                   ? 'border-amber-600/70 bg-amber-950/50 text-amber-200'
                   : 'border-neutral-800 bg-neutral-950 text-neutral-300 hover:bg-neutral-800 hover:text-white'
             }`}
