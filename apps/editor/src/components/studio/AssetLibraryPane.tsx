@@ -469,7 +469,10 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
         target={deleteTarget}
         project={project}
         assetUsage={normalizedUsage}
-        onJumpToReference={onJumpToReference}
+        onJumpToReference={ref => {
+          setIsGalleryOpen(false);
+          onJumpToReference?.(ref);
+        }}
         onClose={() => setDeleteTarget(null)}
         onConfirmDelete={target => {
           if (target.mode === 'asset') {
