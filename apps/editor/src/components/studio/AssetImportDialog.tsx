@@ -1,17 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AssetCategory, AssetRef } from '@vn-engine/shared-types';
-import {
-  RESERVED_ASSET_WORDS,
-  findShadowedSpriteIds,
-  parseAssetId,
-  validateAssetId,
-  type AssetIdError,
-} from '@vn-engine/dsl-compiler';
+import { findShadowedSpriteIds, parseAssetId, validateAssetId } from '@vn-engine/dsl-compiler';
 import {
   AUDIO_EXTENSIONS,
   suggestAssetFromFileName,
   type AssetImportContext,
 } from '../../core/utils/assetImport';
+import { formatAssetIdError } from '../../core/utils/assetIdMessages';
 import {
   AlertCircleIcon,
   AlertTriangleIcon,
@@ -81,7 +76,6 @@ const CATEGORY_OPTIONS: ReadonlyArray<{ value: AssetCategory; label: string }> =
 ];
 
 const AUDIO_EXT_SET: ReadonlySet<string> = new Set(AUDIO_EXTENSIONS);
-const RESERVED_WORD_SET: ReadonlySet<string> = new Set(RESERVED_ASSET_WORDS);
 
 function extractLowerExt(fileName: string): string {
   const lastDot = fileName.lastIndexOf('.');
@@ -167,51 +161,6 @@ function withRowCategory(row: ImportRowState, nextCategory: AssetCategory): Impo
     category: nextCategory,
     rawId: currentId,
   };
-}
-
-function findConflictTarget(
-  id: string,
-  category: AssetCategory,
-  pool: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>,
-): { category: AssetCategory; name: string } | null {
-  if (category === 'sprite') {
-    const spriteName = parseAssetId(id).sprite;
-    const conflict = pool.find(a => a.category !== 'sprite' && a.id === spriteName);
-    return conflict ? { category: conflict.category, name: conflict.id } : null;
-  }
-  const conflict = pool.find(a => a.category === 'sprite' && parseAssetId(a.id).sprite === id);
-  return conflict ? { category: 'sprite', name: id } : null;
-}
-
-function formatAssetIdError(
-  error: AssetIdError,
-  id: string,
-  category: AssetCategory,
-  pool: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>,
-): string {
-  switch (error) {
-    case 'empty':
-      return 'ID is required.';
-    case 'invalid_segment':
-      return 'Invalid characters (use a-z, 0-9, _).';
-    case 'too_many_segments':
-      return 'Use at most one dot (sprite.variant).';
-    case 'non_sprite_has_variant':
-      return 'Only sprites can have a variant.';
-    case 'reserved_word': {
-      const reservedSeg = id.split('.').find(seg => RESERVED_WORD_SET.has(seg)) ?? id;
-      return `'${reservedSeg}' is a reserved word.`;
-    }
-    case 'sprite_conflict': {
-      const target = findConflictTarget(id, category, pool);
-      if (target) {
-        return `Conflicts with ${target.category} '${target.name}'.`;
-      }
-      return `Conflicts with existing '${id}'.`;
-    }
-    case 'duplicate':
-      return 'Duplicate ID in this import.';
-  }
 }
 
 function evaluateImportRows(

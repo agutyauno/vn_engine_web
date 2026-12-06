@@ -10,7 +10,7 @@ import {
   XIcon,
 } from '../common/Icons';
 import { SafeDeleteModal } from './SafeDeleteModal';
-import { CreateAssetModal } from './CreateAssetModal';
+import { EditAssetModal } from './EditAssetModal';
 import { AssetImportDialog } from './AssetImportDialog';
 import { StickyAudioPlayer } from './StickyAudioPlayer';
 import { AssetLibraryView } from './AssetLibraryView';
@@ -58,14 +58,11 @@ export interface AssetLibraryPaneProps {
   quickFixAsset?: {
     id?: string;
     category?: AssetCategory;
-    tag?: string;
-    variant?: string;
   } | null;
   quickFixAssetName?: string;
   onClearQuickFix?: () => void;
   onAddAsset?: (asset: AssetRef, fileBlob?: Blob) => void;
   onUpdateAsset?: (asset: AssetRef, fileBlob?: Blob) => void;
-  onReplaceAsset?: (assetId: string, newBlob: Blob, newFileName?: string) => void;
   onDeleteAsset?: (assetId: string) => void;
   onInsertSnippet?: (snippet: string) => void;
 }
@@ -78,7 +75,6 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   onClearQuickFix,
   onAddAsset,
   onUpdateAsset,
-  onReplaceAsset: _onReplaceAsset,
   onDeleteAsset,
   onInsertSnippet,
 }) => {
@@ -91,18 +87,10 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   const [selectedAssetForDelete, setSelectedAssetForDelete] = useState<AssetRef | null>(null);
   const [copiedAssetId, setCopiedAssetId] = useState<string | null>(null);
 
-  // Luồng nhập hàng loạt (Pha C1) & Quick-fix modal
+  // Luồng nhập hàng loạt (Pha C1)
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
   const [importFiles, setImportFiles] = useState<File[]>([]);
   const [importContext, setImportContext] = useState<AssetImportContext | undefined>(undefined);
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [stagedFile, setStagedFile] = useState<File | null>(null);
-  const [modalPrefillId, setModalPrefillId] = useState<string | undefined>(undefined);
-  const [modalPrefillCategory, setModalPrefillCategory] = useState<AssetCategory | undefined>(
-    undefined,
-  );
-  const [modalPrefillTag, setModalPrefillTag] = useState<string | undefined>(undefined);
-  const [modalPrefillVariant, setModalPrefillVariant] = useState<string | undefined>(undefined);
   const [isDragging, setIsDragging] = useState(false);
 
   // Nghe thử âm thanh & Lightbox xem ảnh
@@ -221,20 +209,8 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
     }
   };
 
-  const handleSaveCreatedAsset = (asset: AssetRef, fileBlob?: Blob) => {
-    onAddAsset?.(asset, fileBlob);
-    setIsCreateModalOpen(false);
-    setStagedFile(null);
-    setModalPrefillId(undefined);
-    setModalPrefillCategory(undefined);
-    setModalPrefillTag(undefined);
-    setModalPrefillVariant(undefined);
-    onClearQuickFix?.();
-  };
-
   const hasNestedModalOpen =
     isImportDialogOpen ||
-    isCreateModalOpen ||
     editingAsset !== null ||
     selectedAssetForDelete !== null ||
     lightboxAsset !== null;
@@ -404,17 +380,10 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             type="button"
             data-testid="btn-quickfix-create-asset"
             draggable={false}
-            onClick={() => {
-              setModalPrefillId(quickFixAsset?.id || quickFixAssetName);
-              setModalPrefillCategory(quickFixAsset?.category || 'background');
-              setModalPrefillTag(quickFixAsset?.tag);
-              setModalPrefillVariant(quickFixAsset?.variant);
-              setStagedFile(null);
-              setIsCreateModalOpen(true);
-            }}
+            onClick={() => fileInputRef.current?.click()}
             className="shrink-0 rounded bg-amber-500/20 px-2 py-0.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/30 transition"
           >
-            Create
+            Import…
           </button>
         </div>
       )}
@@ -538,6 +507,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
           setIsImportDialogOpen(false);
           setImportFiles([]);
           setImportContext(undefined);
+          onClearQuickFix?.();
         }}
         onClose={() => {
           setIsImportDialogOpen(false);
@@ -546,41 +516,19 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
         }}
       />
 
-      {/* Quick-Fix Create Asset Modal */}
-      <CreateAssetModal
-        isOpen={isCreateModalOpen}
-        initialFile={stagedFile}
-        initialAssetId={modalPrefillId}
-        initialTag={modalPrefillTag}
-        initialVariant={modalPrefillVariant}
-        initialCategory={
-          modalPrefillCategory || (filter.category !== 'all' ? filter.category : undefined)
-        }
-        existingAssetIds={projectAssets.map(a => a.id)}
-        onClose={() => {
-          setIsCreateModalOpen(false);
-          setStagedFile(null);
-          setModalPrefillId(undefined);
-          setModalPrefillCategory(undefined);
-          setModalPrefillTag(undefined);
-          setModalPrefillVariant(undefined);
-          onClearQuickFix?.();
-        }}
-        onSave={handleSaveCreatedAsset}
-      />
-
       {/* Edit Asset Modal */}
       {editingAsset && (
-        <CreateAssetModal
-          isOpen={true}
-          initialFile={null}
-          initialAsset={editingAsset}
-          isEditMode={true}
-          existingAssetIds={projectAssets.map(a => a.id)}
+        <EditAssetModal
+          key={editingAsset.id}
+          asset={editingAsset}
+          existingAssets={projectAssets}
           onClose={() => setEditingAsset(null)}
-          onSave={(updatedAsset, fileBlob) => {
-            (onUpdateAsset || onAddAsset)?.(updatedAsset, fileBlob);
+          onSave={(updatedAsset, file) => {
+            (onUpdateAsset || onAddAsset)?.(updatedAsset, file);
+          }}
+          onRequestDelete={asset => {
             setEditingAsset(null);
+            setSelectedAssetForDelete(asset);
           }}
         />
       )}

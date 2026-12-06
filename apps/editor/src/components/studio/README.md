@@ -15,7 +15,7 @@ Core visual novel authoring studio workspace. Integrates the 3-column director w
 - `AssetLibraryView`: Shared categorized asset section and card view (sprite grouping with variant pills/AC-33 warning, image cards, audio strips) used by both the sidetab and `AssetGalleryModal` (`AssetLibraryViewProps`)
 - `AssetGalleryModal`: Expanded Asset Studio modal sharing `assetLibraryFilter` state with the sidetab, featuring category sidebar navigation, active filter chips/reset, and per-card Edit/Delete actions (`AssetGalleryModalProps`)
 - `AssetImportDialog`: Batch asset import review dialog supporting inline category/ID/sprite-variant editing, duplicate/AC-33 checks, and discard confirmation (`AssetImportDialogProps`, `AssetImportItem`)
-- `CreateAssetModal`: Modal for uploading/configuring new assets (`CreateAssetModalProps`)
+- `EditAssetModal`: Modal for editing an existing asset's category within its media group or replacing its source file (`EditAssetModalProps`)
 - `SafeDeleteModal`: Dependency-aware asset deletion guard modal displaying script references and non-blocking title screen role warnings (`SafeDeleteModalProps`)
 - `EditorTabBar`: Multi-file tab bar with dirty indicators (`EditorTabBarProps`)
 - `MonacoEditorContainer`: Monaco editor wrapper with VNS syntax highlighting and marker synchronization (`MonacoEditorContainerProps`)

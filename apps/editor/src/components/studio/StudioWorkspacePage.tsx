@@ -9,7 +9,6 @@ import { ActivityBar, type StudioTab } from './ActivityBar';
 import { FileExplorerPane, generateDefaultScriptName } from './FileExplorerPane';
 import { StudioHeader } from './StudioHeader';
 import { AssetLibraryPane } from './AssetLibraryPane';
-import { CreateAssetModal } from './CreateAssetModal';
 import { calculateVariableInsertion } from '../../core/services/quickFixService';
 import { EditorTabBar } from './EditorTabBar';
 import { MonacoEditorContainer, type MonacoEditorHandle } from './MonacoEditorContainer';
@@ -151,7 +150,6 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const [loading, setLoading] = useState<boolean>(!initialProject && !project);
   const [error, setError] = useState<string | null>(null);
   const [currentCursorLine, setCurrentCursorLine] = useState<number>(1);
-  const [isAssetModalOpen, setIsAssetModalOpen] = useState<boolean>(false);
   const [isExportOpen, setIsExportOpen] = useState<boolean>(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [exportErrorMessage, setExportErrorMessage] = useState<string | undefined>(undefined);
@@ -159,8 +157,6 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const [pendingQuickFixAsset, setPendingQuickFixAsset] = useState<{
     id?: string;
     category?: AssetCategory;
-    tag?: string;
-    variant?: string;
   } | null>(null);
   const [pendingDraft, setPendingDraft] = useState<DraftSnapshot | null>(null);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('problems');
@@ -626,29 +622,6 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     [saveAsset, saveProject, repository],
   );
 
-  const handleReplaceAsset = useCallback(
-    async (assetId: string, newBlob: Blob, newFileName?: string) => {
-      const current = useProjectStore.getState().project;
-      const existing = current?.assets.find(a => a.id === assetId);
-      if (!existing) return;
-
-      const updatedAsset: AssetRef = {
-        ...existing,
-        name: newFileName || existing.name,
-        sizeBytes: newBlob.size,
-        version: (existing.version || 1) + 1,
-      };
-
-      try {
-        await saveAsset(updatedAsset, newBlob);
-        await saveProject(repository);
-      } catch (err) {
-        console.error('Failed to replace asset:', err);
-      }
-    },
-    [saveAsset, saveProject, repository],
-  );
-
   const handleDeleteAsset = useCallback(
     async (assetId: string) => {
       try {
@@ -691,10 +664,8 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         setPendingQuickFixAsset({
           id: editorDiag.quickFix.targetId,
           category: (editorDiag.quickFix.prefillData?.category as AssetCategory) || 'background',
-          tag: editorDiag.quickFix.prefillData?.tag as string | undefined,
-          variant: editorDiag.quickFix.prefillData?.variant as string | undefined,
         });
-        setIsAssetModalOpen(true);
+        setActiveTab('assets');
       } else if (editorDiag.quickFix?.type === 'define_variable') {
         const varName = editorDiag.quickFix.targetId;
         const currentProj = useProjectStore.getState().project;
@@ -725,20 +696,25 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         }
       }
     },
-    [updateFileContent, handleSelectTab, setCursorJumpTarget, saveProject, repository],
+    [
+      updateFileContent,
+      handleSelectTab,
+      setCursorJumpTarget,
+      saveProject,
+      repository,
+      setActiveTab,
+    ],
   );
 
   const handleRequestCreateAsset = useCallback(
-    (targetId: string, category?: AssetCategory, tag?: string, variant?: string) => {
+    (targetId: string, category?: AssetCategory) => {
       setPendingQuickFixAsset({
         id: targetId,
         category: category || 'background',
-        tag,
-        variant,
       });
-      setIsAssetModalOpen(true);
+      setActiveTab('assets');
     },
-    [],
+    [setActiveTab],
   );
 
   // Settings & Export Handlers
@@ -985,7 +961,6 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
                   quickFixAssetName={pendingQuickFixAsset?.id}
                   onClearQuickFix={() => setPendingQuickFixAsset(null)}
                   onAddAsset={handleAddAsset}
-                  onReplaceAsset={handleReplaceAsset}
                   onDeleteAsset={handleDeleteAsset}
                   onInsertSnippet={handleInsertSnippet}
                 />
@@ -1066,28 +1041,6 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
             </DockDrawer>
           </div>
         </main>
-      )}
-
-      {/* QuickFix Create Asset Modal Dialog */}
-      {currentProject && isAssetModalOpen && (
-        <CreateAssetModal
-          isOpen={isAssetModalOpen}
-          initialFile={null}
-          initialAssetId={pendingQuickFixAsset?.id}
-          initialCategory={pendingQuickFixAsset?.category}
-          initialTag={pendingQuickFixAsset?.tag}
-          initialVariant={pendingQuickFixAsset?.variant}
-          existingAssetIds={(currentProject.assets || []).map(a => a.id)}
-          onClose={() => {
-            setIsAssetModalOpen(false);
-            setPendingQuickFixAsset(null);
-          }}
-          onSave={async (newAsset, fileBlob) => {
-            await handleAddAsset(newAsset, fileBlob);
-            setIsAssetModalOpen(false);
-            setPendingQuickFixAsset(null);
-          }}
-        />
       )}
 
       {/* Project Settings Modal Dialog */}
