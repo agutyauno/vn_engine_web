@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
 import 'fake-indexeddb/auto';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect } from 'vitest';
 import type { Project, AssetRef, ScriptFile } from '@vn-engine/shared-types';
 
 interface Character {
@@ -43,7 +42,6 @@ const sampleCharacters: Character[] = [
     },
   },
 ];
-import { SafeDeleteModal } from '../../src/components/studio/SafeDeleteModal';
 
 import { checkAssetDeletionSafety } from '../../src/core/services/reconciliation';
 
@@ -135,89 +133,7 @@ show bob.default
 }
 
 describe('Phase 2.2: Safe Delete Unblock (RED)', () => {
-  let sampleProject: Project;
-
-  beforeEach(() => {
-    sampleProject = createMockProject();
-  });
-
-  // ========================================================================
-  // TC-DEL-01: Asset Safe Delete Unblocked (SafeDeleteModal)
-  // ========================================================================
-  describe('TC-DEL-01: Asset Safe Delete Unblocked', () => {
-    it('renders "Delete Anyway" label and is NOT disabled when asset has script references (isBlocked = true)', () => {
-      const targetAsset = sampleProject.assets.find(a => a.name === 'bg_school.png')!;
-      const handleClose = vi.fn();
-      const handleConfirm = vi.fn();
-
-      render(
-        <SafeDeleteModal
-          isOpen={true}
-          asset={targetAsset}
-          project={sampleProject}
-          onClose={handleClose}
-          onConfirmDelete={handleConfirm}
-        />,
-      );
-
-      // Modal container should be in document
-      expect(screen.getByTestId('safe-delete-modal')).toBeInTheDocument();
-
-      // Script reference list must be displayed
-      expect(screen.getByText(/chapter2.vns/i)).toBeInTheDocument();
-
-      // Confirm button must NOT be disabled and have label "Delete Anyway"
-      const confirmBtn = screen.getByTestId('btn-confirm-delete-asset');
-      expect(confirmBtn).toHaveTextContent(/Delete Anyway/i);
-      expect(confirmBtn).not.toBeDisabled();
-    });
-
-    it('renders "Cancel" button and displays warning state', () => {
-      const targetAsset = sampleProject.assets.find(a => a.name === 'bg_school.png')!;
-      const handleClose = vi.fn();
-
-      render(
-        <SafeDeleteModal
-          isOpen={true}
-          asset={targetAsset}
-          project={sampleProject}
-          onClose={handleClose}
-          onConfirmDelete={vi.fn()}
-        />,
-      );
-
-      const cancelBtn = screen.getByTestId('btn-cancel-safe-delete');
-      expect(cancelBtn).toBeInTheDocument();
-      expect(cancelBtn).toHaveTextContent(/Cancel/i);
-    });
-  });
-
-  // ========================================================================
-  // TC-DEL-02: Asset Delete Anyway Click
-  // ========================================================================
-  describe('TC-DEL-02: Asset Delete Anyway Click', () => {
-    it('calls onConfirmDelete with target asset when clicking "Delete Anyway"', () => {
-      const targetAsset = sampleProject.assets.find(a => a.name === 'bg_school.png')!;
-      const handleClose = vi.fn();
-      const handleConfirm = vi.fn();
-
-      render(
-        <SafeDeleteModal
-          isOpen={true}
-          asset={targetAsset}
-          project={sampleProject}
-          onClose={handleClose}
-          onConfirmDelete={handleConfirm}
-        />,
-      );
-
-      const confirmBtn = screen.getByTestId('btn-confirm-delete-asset');
-      fireEvent.click(confirmBtn);
-
-      expect(handleConfirm).toHaveBeenCalledTimes(1);
-      expect(handleConfirm).toHaveBeenCalledWith(targetAsset);
-    });
-  });
+  // TC-DEL-01, TC-DEL-02 (SafeDeleteModal) chuyển sang tests/safe_delete_modal.test.tsx (TC-29, props mới).
 
   // ========================================================================
   // TC-DEL-05: Asset Used in Character Sprite Safety Check

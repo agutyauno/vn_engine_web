@@ -2,18 +2,18 @@
 import '@testing-library/jest-dom';
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import type { AssetRef, Project } from '@vn-engine/shared-types';
 import {
   scanActiveReconciliation,
   checkAssetDeletionSafety,
   type ReconciliationReport,
 } from '../src/core/services/reconciliation';
-import { SafeDeleteModal } from '../src/components/studio/SafeDeleteModal';
 import { AssetLibraryPane } from '../src/components/studio/AssetLibraryPane';
 import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
 import { useEditorUIStore } from '../src/core/stores/uiStore';
 import type { AssetUsageIndex } from '../src/core/services/assetUsage';
+import type { RenameAssetResult } from '../src/core/stores/projectStore';
 
 /**
  * AssetRef mới (TASK-asset-identity) cộng `name`/`type`. AssetLibraryPane và dịch vụ reconciliation
@@ -158,60 +158,6 @@ play music "bg_rain.mp3"
       expect(result.safe).toBe(true);
       expect(result.references).toHaveLength(0);
       expect(result.error).toBeUndefined();
-    });
-
-    it('SafeDeleteModal renders dependency warning but allows deletion with "Delete Anyway" button when asset is referenced', () => {
-      const handleDelete = vi.fn();
-      const handleClose = vi.fn();
-      const targetAsset = sampleProject.assets.find(a => a.id === 'ast-bg-school')!;
-
-      render(
-        <SafeDeleteModal
-          isOpen={true}
-          asset={targetAsset}
-          project={sampleProject}
-          onClose={handleClose}
-          onConfirmDelete={handleDelete}
-        />,
-      );
-
-      // Warning should be displayed
-      expect(screen.getByTestId('safe-delete-modal')).toBeInTheDocument();
-      expect(screen.getByText(/chapter2.vns/i)).toBeInTheDocument();
-
-      // Delete button must NOT be disabled and should display "Delete Anyway"
-      const deleteBtn = screen.getByTestId('btn-confirm-delete-asset');
-      expect(deleteBtn).toHaveTextContent(/Delete Anyway/i);
-      expect(deleteBtn).not.toBeDisabled();
-
-      // Clicking "Delete Anyway" must execute handleDelete with target asset
-      fireEvent.click(deleteBtn);
-      expect(handleDelete).toHaveBeenCalledTimes(1);
-      expect(handleDelete).toHaveBeenCalledWith(targetAsset);
-    });
-
-    it('SafeDeleteModal allows deletion when asset is unused', () => {
-      const handleDelete = vi.fn();
-      const handleClose = vi.fn();
-
-      render(
-        <SafeDeleteModal
-          isOpen={true}
-          asset={sampleProject.assets.find(a => a.id === 'ast-unused')!}
-          project={sampleProject}
-          onClose={handleClose}
-          onConfirmDelete={handleDelete}
-        />,
-      );
-
-      expect(screen.getByTestId('safe-delete-modal')).toBeInTheDocument();
-      expect(screen.getByText(/Are you sure you want to delete/i)).toBeInTheDocument();
-
-      const deleteBtn = screen.getByTestId('btn-confirm-delete-asset');
-      expect(deleteBtn).not.toBeDisabled();
-
-      fireEvent.click(deleteBtn);
-      expect(handleDelete).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -903,8 +849,7 @@ describe('TC-27: gallery Edit opens the edit modal (AC-23)', () => {
     ).not.toBeInTheDocument();
   });
 
-  // Tạm bỏ qua tới Pha C3: SafeDeleteModal còn gọi reconciliation cũ (đọc asset.name) nên vỡ với asset kiểu mới; C3 viết lại theo AssetUsageIndex (AC-25, TC-29) rồi bật lại test này.
-  it.skip('TC-27: Delete Asset… in the edit modal opens the safe delete dialog', () => {
+  it('TC-27: Delete Asset… in the edit modal opens the safe delete dialog', () => {
     renderLibrary();
 
     const gallery = openGallery();
@@ -918,9 +863,154 @@ describe('TC-27: gallery Edit opens the edit modal (AC-23)', () => {
     ).not.toBeInTheDocument();
     const safeDelete = screen.getByTestId('safe-delete-modal');
     expect(safeDelete).toHaveAttribute('role', 'dialog');
-    expect(within(safeDelete).getByText('Delete Asset')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Delete Asset' })).toBe(safeDelete);
     expect(within(safeDelete).getByTestId('btn-confirm-delete-asset')).toHaveTextContent(
       'Delete Asset',
     );
+  });
+});
+
+// ==========================================================================
+// TC-28, TC-29 (TASK-asset-identity, Pha C3a): lối vào dialog Rename và Delete trong pane
+// AC-24, AC-25; mục "Pha C3a › Làm rõ khi vào pha (2026-12-07)" › Lối vào.
+// ==========================================================================
+
+function renderLibraryWithActions(
+  options: {
+    onRenameAsset?: (oldId: string, newId: string) => Promise<RenameAssetResult>;
+    onRenameSprite?: (oldName: string, newName: string) => Promise<RenameAssetResult>;
+  } = {},
+) {
+  const handlers = {
+    onDeleteAsset: vi.fn(),
+    onDeleteSprite: vi.fn(),
+    onJumpToReference: vi.fn(),
+    onRenameAsset:
+      options.onRenameAsset ?? vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true })),
+    onRenameSprite:
+      options.onRenameSprite ?? vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true })),
+  };
+  render(
+    <AssetLibraryPane
+      project={makeLibraryProject()}
+      assetUsage={makeUsage([])}
+      assetUsageStale={false}
+      onAddAsset={vi.fn()}
+      onUpdateAsset={vi.fn()}
+      onInsertSnippet={vi.fn()}
+      {...handlers}
+    />,
+  );
+  return handlers;
+}
+
+function openSpriteActions(name: string): void {
+  fireEvent.click(within(spriteCard(name)).getByRole('button', { name: 'Sprite actions' }));
+}
+
+describe('TC-28, TC-29: rename and delete entry points in the asset library (AC-24, AC-25)', () => {
+  beforeEach(() => {
+    useEditorUIStore.setState({ assetLibraryFilter: { ...DEFAULT_FILTER } });
+  });
+
+  it('TC-28: the Sprite actions menu offers sprite and variant actions with the selected variant label', () => {
+    renderLibraryWithActions();
+
+    openSpriteActions('alice');
+
+    const menu = screen.getByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'Rename sprite…' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Delete Sprite…' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Rename variant…' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Delete variant…' })).toBeInTheDocument();
+    // Biểu cảm đang chọn mặc định của alice là `alice` (nhãn `default`).
+    expect(within(menu).getByText('Selected: default')).toBeInTheDocument();
+  });
+
+  it('TC-28: the selected label in the Sprite actions menu follows the chosen variant', () => {
+    renderLibraryWithActions();
+
+    fireEvent.click(within(spriteCard('alice')).getByRole('button', { name: 'happy' }));
+    openSpriteActions('alice');
+
+    expect(within(screen.getByRole('menu')).getByText('Selected: happy')).toBeInTheDocument();
+  });
+
+  it('TC-28: "Rename sprite…" opens the "Rename sprite" dialog for that sprite', () => {
+    renderLibraryWithActions();
+
+    openSpriteActions('alice');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename sprite…' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Rename sprite' });
+    expect(within(dialog).getByLabelText('New sprite name')).toHaveValue('alice');
+  });
+
+  it('TC-28: "Rename variant…" opens the "Rename variant" dialog for the selected variant', () => {
+    renderLibraryWithActions();
+
+    fireEvent.click(within(spriteCard('alice')).getByRole('button', { name: 'happy' }));
+    openSpriteActions('alice');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename variant…' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Rename variant' });
+    expect(within(dialog).getByLabelText('New variant name')).toHaveValue('happy');
+  });
+
+  it('TC-29: "Delete Sprite…" opens "Delete sprite alice" and confirming calls onDeleteSprite("alice")', () => {
+    const { onDeleteSprite, onDeleteAsset } = renderLibraryWithActions();
+
+    openSpriteActions('alice');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete Sprite…' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Delete sprite alice' });
+    expect(within(dialog).getByText('Variants to delete (3)')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByTestId('btn-confirm-delete-asset'));
+
+    expect(onDeleteSprite).toHaveBeenCalledTimes(1);
+    expect(onDeleteSprite).toHaveBeenCalledWith('alice');
+    expect(onDeleteAsset).not.toHaveBeenCalled();
+  });
+
+  it('TC-29: gallery "Delete bg_school" opens "Delete Asset" and confirming calls onDeleteAsset("bg_school")', () => {
+    const { onDeleteAsset, onDeleteSprite } = renderLibraryWithActions();
+
+    const gallery = openGallery();
+    fireEvent.click(within(gallery).getByRole('button', { name: 'Delete bg_school' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Delete Asset' });
+    expect(
+      within(dialog).getByText('Remove bg_school (Background) from this project?'),
+    ).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByTestId('btn-confirm-delete-asset'));
+
+    expect(onDeleteAsset).toHaveBeenCalledTimes(1);
+    expect(onDeleteAsset).toHaveBeenCalledWith('bg_school');
+    expect(onDeleteSprite).not.toHaveBeenCalled();
+  });
+
+  it('TC-28: "Rename…" in the edit modal opens "Rename asset"; a successful Apply closes both dialogs', async () => {
+    const onRenameAsset = vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true }));
+    renderLibraryWithActions({ onRenameAsset });
+
+    const gallery = openGallery();
+    fireEvent.click(within(gallery).getByRole('button', { name: 'Edit bg_school' }));
+    const edit = screen.getByRole('dialog', { name: 'Edit Asset · bg_school' });
+
+    fireEvent.click(within(edit).getByRole('button', { name: 'Rename…' }));
+
+    const rename = screen.getByRole('dialog', { name: 'Rename asset' });
+    const input = within(rename).getByLabelText('New ID');
+    expect(input).toHaveValue('bg_school');
+    fireEvent.change(input, { target: { value: 'bg_hall' } });
+    fireEvent.click(within(rename).getByRole('button', { name: 'Apply' }));
+
+    expect(onRenameAsset).toHaveBeenCalledWith('bg_school', 'bg_hall');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Rename asset' })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('dialog', { name: 'Edit Asset · bg_school' }),
+      ).not.toBeInTheDocument();
+    });
   });
 });
