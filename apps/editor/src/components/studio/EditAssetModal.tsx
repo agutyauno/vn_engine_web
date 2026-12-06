@@ -8,7 +8,9 @@ import { AlertCircleIcon, CloseIcon, ImageIcon, MusicIcon } from '../common/Icon
 export interface EditAssetModalProps {
   asset: AssetRef;
   existingAssets: ReadonlyArray<AssetRef>;
+  hasNestedModalOpen?: boolean;
   onSave: (asset: AssetRef, file?: File) => void;
+  onRequestRename?: (asset: AssetRef) => void;
   onRequestDelete: (asset: AssetRef) => void;
   onClose: () => void;
 }
@@ -64,7 +66,9 @@ function formatFileSize(bytes: number): string {
 export const EditAssetModal: React.FC<EditAssetModalProps> = ({
   asset,
   existingAssets,
+  hasNestedModalOpen = false,
   onSave,
+  onRequestRename,
   onRequestDelete,
   onClose,
 }) => {
@@ -105,6 +109,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
   }, [pendingFile, asset.storageUrl]);
 
   useEffect(() => {
+    if (hasNestedModalOpen) return;
     const handleDocKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
         e.preventDefault();
@@ -115,7 +120,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
     return () => {
       document.removeEventListener('keydown', handleDocKeyDown);
     };
-  }, []);
+  }, [hasNestedModalOpen]);
 
   const mediaGroup = getMediaGroup(asset.category);
   const categoryOptions = mediaGroup === 'audio' ? AUDIO_CATEGORIES : IMAGE_CATEGORIES;
@@ -200,7 +205,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
       aria-modal="true"
       aria-labelledby="edit-asset-modal-title"
       onKeyDown={e => {
-        if (e.key === 'Escape' && !e.defaultPrevented) {
+        if (e.key === 'Escape' && !hasNestedModalOpen && !e.defaultPrevented) {
           e.preventDefault();
           e.stopPropagation();
           onClose();
@@ -276,8 +281,19 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
             {/* Read-only ID */}
             <div className="space-y-1">
               <span className="block text-xs font-medium text-neutral-400">ID</span>
-              <div className="rounded border border-neutral-800 bg-neutral-950 px-3 py-2 font-mono text-xs text-neutral-200 truncate">
-                {asset.id}
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1 rounded border border-neutral-800 bg-neutral-950 px-3 py-2 font-mono text-xs text-neutral-200 truncate">
+                  {asset.id}
+                </div>
+                {onRequestRename && (
+                  <button
+                    type="button"
+                    onClick={() => onRequestRename(asset)}
+                    className="rounded border border-neutral-700 bg-neutral-800 px-3 py-2 text-xs font-medium text-neutral-200 hover:bg-neutral-700 hover:text-white transition shrink-0"
+                  >
+                    Rename…
+                  </button>
+                )}
               </div>
             </div>
 

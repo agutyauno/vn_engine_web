@@ -24,6 +24,9 @@ export interface AssetGalleryModalProps {
   onInsertSnippet?: (asset: AssetRef, e: React.MouseEvent) => void;
   onEditAsset: (asset: AssetRef) => void;
   onDeleteAsset: (asset: AssetRef) => void;
+  onRenameSprite?: (spriteName: string) => void;
+  onRenameVariant?: (asset: AssetRef) => void;
+  onDeleteSprite?: (spriteName: string) => void;
 }
 
 const GALLERY_CATEGORIES: ReadonlyArray<{
@@ -62,6 +65,9 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
   onInsertSnippet,
   onEditAsset,
   onDeleteAsset,
+  onRenameSprite,
+  onRenameVariant,
+  onDeleteSprite,
 }) => {
   const [isDragging, setIsDragging] = useState(false);
 
@@ -228,6 +234,9 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
                 onInsertSnippet={onInsertSnippet}
                 onEditAsset={onEditAsset}
                 onDeleteAsset={onDeleteAsset}
+                onRenameSprite={onRenameSprite}
+                onRenameVariant={onRenameVariant}
+                onDeleteSprite={onDeleteSprite}
                 onDropFilesOnSprite={onDropFilesOnSprite}
               />
             </div>

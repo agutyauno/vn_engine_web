@@ -33,6 +33,9 @@ export interface AssetLibraryViewProps {
   onInsertSnippet?: (asset: AssetRef, e: React.MouseEvent) => void;
   onEditAsset?: (asset: AssetRef) => void;
   onDeleteAsset: (asset: AssetRef) => void;
+  onRenameSprite?: (spriteName: string) => void;
+  onRenameVariant?: (asset: AssetRef) => void;
+  onDeleteSprite?: (spriteName: string) => void;
   onDropFilesOnSprite: (spriteName: string, files: FileList) => void;
 }
 
@@ -172,6 +175,9 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
   onInsertSnippet,
   onEditAsset,
   onDeleteAsset,
+  onRenameSprite,
+  onRenameVariant,
+  onDeleteSprite,
   onDropFilesOnSprite,
 }) => {
   const [selectedVariantBySprite, setSelectedVariantBySprite] = useState<Record<string, string>>(
@@ -550,8 +556,48 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
               {isMenuOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 top-full z-30 mt-1 min-w-[140px] rounded-md border border-neutral-700 bg-neutral-900 py-1 shadow-xl"
+                  className="absolute right-0 top-full z-30 mt-1 min-w-[160px] rounded-md border border-neutral-700 bg-neutral-900 py-1 shadow-xl"
                 >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={e => {
+                      e.stopPropagation();
+                      setOpenMenuSprite(null);
+                      onRenameSprite?.(group.spriteName);
+                    }}
+                    className="block w-full px-3 py-1.5 text-left text-xs text-neutral-200 hover:bg-neutral-800 hover:text-white transition"
+                  >
+                    Rename sprite…
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={e => {
+                      e.stopPropagation();
+                      setOpenMenuSprite(null);
+                      onDeleteSprite?.(group.spriteName);
+                    }}
+                    className="block w-full px-3 py-1.5 text-left text-xs text-red-300 hover:bg-neutral-800 transition"
+                  >
+                    Delete Sprite…
+                  </button>
+                  <div role="separator" className="my-1 border-t border-neutral-800" />
+                  <div className="px-3 py-1 text-[11px] font-medium text-neutral-400">
+                    {`Selected: ${activeVariant.label}`}
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={e => {
+                      e.stopPropagation();
+                      setOpenMenuSprite(null);
+                      onRenameVariant?.(activeVariant.asset);
+                    }}
+                    className="block w-full px-3 py-1.5 text-left text-xs text-neutral-200 hover:bg-neutral-800 hover:text-white transition"
+                  >
+                    Rename variant…
+                  </button>
                   <button
                     type="button"
                     role="menuitem"

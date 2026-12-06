@@ -96,6 +96,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   // --- Project Store Hook Injection ---
   const project = useProjectStore(s => s.project);
   const assetUsage = useProjectStore(s => s.assetUsage);
+  const assetUsageStale = useProjectStore(s => s.assetUsageStale);
   const isDirty = useProjectStore(s => s.isDirty);
   const isSaving = useProjectStore(s => s.isSaving);
   const dirtyFileIds = useProjectStore(s => s.dirtyFileIds);
@@ -107,6 +108,9 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const deleteFile = useProjectStore(s => s.deleteFile);
   const saveAsset = useProjectStore(s => s.saveAsset);
   const deleteAsset = useProjectStore(s => s.deleteAsset);
+  const renameAsset = useProjectStore(s => s.renameAsset);
+  const renameSprite = useProjectStore(s => s.renameSprite);
+  const deleteSprite = useProjectStore(s => s.deleteSprite);
 
   // --- UI Store Hook Injection ---
   const navWidth = useEditorUIStore(s => s.navWidth);
@@ -548,6 +552,16 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     [selectTab],
   );
 
+  const handleJumpToReference = useCallback(
+    (ref: { fileId: string; line: number; column: number }) => {
+      if (ref.fileId) {
+        handleSelectTab(ref.fileId);
+      }
+      setCursorJumpTarget({ line: ref.line, col: ref.column });
+    },
+    [handleSelectTab, setCursorJumpTarget],
+  );
+
   // File Creation
   const handleCreateFile = useCallback(
     async (normalizedName: string) => {
@@ -632,6 +646,18 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       }
     },
     [deleteAsset, saveProject, repository],
+  );
+
+  const handleDeleteSprite = useCallback(
+    async (spriteName: string) => {
+      try {
+        await deleteSprite(spriteName);
+        await saveProject(repository);
+      } catch (err) {
+        console.error('Failed to delete sprite:', err);
+      }
+    },
+    [deleteSprite, saveProject, repository],
   );
 
   // Diagnostic Click & QuickFix
@@ -957,11 +983,16 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
                 <AssetLibraryPane
                   project={currentProject}
                   assetUsage={assetUsage}
+                  assetUsageStale={assetUsageStale}
                   quickFixAsset={pendingQuickFixAsset}
                   quickFixAssetName={pendingQuickFixAsset?.id}
                   onClearQuickFix={() => setPendingQuickFixAsset(null)}
                   onAddAsset={handleAddAsset}
                   onDeleteAsset={handleDeleteAsset}
+                  onDeleteSprite={handleDeleteSprite}
+                  onRenameAsset={renameAsset}
+                  onRenameSprite={renameSprite}
+                  onJumpToReference={handleJumpToReference}
                   onInsertSnippet={handleInsertSnippet}
                 />
               </div>

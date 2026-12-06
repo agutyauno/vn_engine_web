@@ -9,13 +9,15 @@ import {
   SearchIcon,
   XIcon,
 } from '../common/Icons';
-import { SafeDeleteModal } from './SafeDeleteModal';
+import { SafeDeleteModal, type DeleteTarget } from './SafeDeleteModal';
+import { RenameAssetDialog, type RenameTarget } from './RenameAssetDialog';
 import { EditAssetModal } from './EditAssetModal';
 import { AssetImportDialog } from './AssetImportDialog';
 import { StickyAudioPlayer } from './StickyAudioPlayer';
 import { AssetLibraryView } from './AssetLibraryView';
 import { AssetGalleryModal } from './AssetGalleryModal';
 import type { AssetUsageIndex } from '../../core/services/assetUsage';
+import type { RenameAssetResult } from '../../core/stores/projectStore';
 import {
   AUDIO_EXTENSIONS,
   IMAGE_EXTENSIONS,
@@ -55,6 +57,7 @@ const SORT_LABELS: Record<AssetSortOption, string> = {
 export interface AssetLibraryPaneProps {
   project: Project;
   assetUsage?: AssetUsageIndex | null;
+  assetUsageStale?: boolean;
   quickFixAsset?: {
     id?: string;
     category?: AssetCategory;
@@ -64,18 +67,27 @@ export interface AssetLibraryPaneProps {
   onAddAsset?: (asset: AssetRef, fileBlob?: Blob) => void;
   onUpdateAsset?: (asset: AssetRef, fileBlob?: Blob) => void;
   onDeleteAsset?: (assetId: string) => void;
+  onDeleteSprite?: (spriteName: string) => void;
+  onRenameAsset?: (oldId: string, newId: string) => Promise<RenameAssetResult>;
+  onRenameSprite?: (oldName: string, newName: string) => Promise<RenameAssetResult>;
+  onJumpToReference?: (ref: { fileId: string; line: number; column: number }) => void;
   onInsertSnippet?: (snippet: string) => void;
 }
 
 export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   project,
   assetUsage = null,
+  assetUsageStale = false,
   quickFixAsset,
   quickFixAssetName,
   onClearQuickFix,
   onAddAsset,
   onUpdateAsset,
   onDeleteAsset,
+  onDeleteSprite,
+  onRenameAsset,
+  onRenameSprite,
+  onJumpToReference,
   onInsertSnippet,
 }) => {
   const filter = useEditorUIStore(s => s.assetLibraryFilter);
@@ -84,7 +96,8 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState<AssetRef | null>(null);
-  const [selectedAssetForDelete, setSelectedAssetForDelete] = useState<AssetRef | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null);
   const [copiedAssetId, setCopiedAssetId] = useState<string | null>(null);
 
   // Luồng nhập hàng loạt (Pha C1)
@@ -212,7 +225,8 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   const hasNestedModalOpen =
     isImportDialogOpen ||
     editingAsset !== null ||
-    selectedAssetForDelete !== null ||
+    deleteTarget !== null ||
+    renameTarget !== null ||
     lightboxAsset !== null;
 
   return (
@@ -401,7 +415,10 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
           onToggleAudition={handleToggleAudition}
           onCopySnippet={handleCopySnippet}
           onInsertSnippet={handleInsert}
-          onDeleteAsset={asset => setSelectedAssetForDelete(asset)}
+          onDeleteAsset={asset => setDeleteTarget({ mode: 'asset', id: asset.id })}
+          onRenameSprite={spriteName => setRenameTarget({ mode: 'sprite', sprite: spriteName })}
+          onRenameVariant={asset => setRenameTarget({ mode: 'variant', id: asset.id })}
+          onDeleteSprite={spriteName => setDeleteTarget({ mode: 'sprite', sprite: spriteName })}
           onDropFilesOnSprite={(spriteName, files) =>
             openImportWithFiles(files, { sprite: spriteName })
           }
@@ -441,18 +458,26 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
         onCopySnippet={handleCopySnippet}
         onInsertSnippet={handleInsert}
         onEditAsset={asset => setEditingAsset(asset)}
-        onDeleteAsset={asset => setSelectedAssetForDelete(asset)}
+        onDeleteAsset={asset => setDeleteTarget({ mode: 'asset', id: asset.id })}
+        onRenameSprite={spriteName => setRenameTarget({ mode: 'sprite', sprite: spriteName })}
+        onRenameVariant={asset => setRenameTarget({ mode: 'variant', id: asset.id })}
+        onDeleteSprite={spriteName => setDeleteTarget({ mode: 'sprite', sprite: spriteName })}
       />
 
       {/* Safe Delete Modal */}
       <SafeDeleteModal
-        isOpen={selectedAssetForDelete !== null}
-        asset={selectedAssetForDelete}
+        target={deleteTarget}
         project={project}
-        onClose={() => setSelectedAssetForDelete(null)}
-        onConfirmDelete={asset => {
-          onDeleteAsset?.(asset.id);
-          setSelectedAssetForDelete(null);
+        assetUsage={normalizedUsage}
+        onJumpToReference={onJumpToReference}
+        onClose={() => setDeleteTarget(null)}
+        onConfirmDelete={target => {
+          if (target.mode === 'asset') {
+            onDeleteAsset?.(target.id);
+          } else {
+            onDeleteSprite?.(target.sprite);
+          }
+          setDeleteTarget(null);
         }}
       />
 
@@ -522,14 +547,46 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
           key={editingAsset.id}
           asset={editingAsset}
           existingAssets={projectAssets}
+          hasNestedModalOpen={renameTarget !== null}
           onClose={() => setEditingAsset(null)}
           onSave={(updatedAsset, file) => {
             (onUpdateAsset || onAddAsset)?.(updatedAsset, file);
           }}
+          onRequestRename={asset => setRenameTarget({ mode: 'asset', id: asset.id })}
           onRequestDelete={asset => {
             setEditingAsset(null);
-            setSelectedAssetForDelete(asset);
+            setDeleteTarget({ mode: 'asset', id: asset.id });
           }}
+        />
+      )}
+
+      {/* Rename Asset / Sprite / Variant Dialog */}
+      {renameTarget && (
+        <RenameAssetDialog
+          key={
+            renameTarget.mode === 'sprite'
+              ? `sprite:${renameTarget.sprite}`
+              : `${renameTarget.mode}:${renameTarget.id}`
+          }
+          target={renameTarget}
+          project={project}
+          assetUsage={normalizedUsage}
+          assetUsageStale={assetUsageStale}
+          onRenameAsset={async (oldId, newId) => {
+            const result = onRenameAsset
+              ? await onRenameAsset(oldId, newId)
+              : ({ ok: false, reason: 'not_found' } as const);
+            if (result.ok && editingAsset?.id === oldId) {
+              setEditingAsset(null);
+            }
+            return result;
+          }}
+          onRenameSprite={async (oldName, newName) =>
+            onRenameSprite
+              ? onRenameSprite(oldName, newName)
+              : ({ ok: false, reason: 'not_found' } as const)
+          }
+          onClose={() => setRenameTarget(null)}
         />
       )}
     </div>
