@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect, expectTypeOf } from 'vitest';
 import {
   PUBLISHED_BUNDLE_FORMAT_VERSION,
@@ -15,7 +17,7 @@ describe('PublishedGameBundle contract', () => {
     expectTypeOf(PUBLISHED_BUNDLE_FORMAT_VERSION).toEqualTypeOf<1>();
   });
 
-  it('PublishedGameBundle has exactly the expected fields and types', () => {
+  it('TC-00: PublishedGameBundle has exactly the expected fields and types', () => {
     expectTypeOf<PublishedGameBundle>().toEqualTypeOf<{
       formatVersion: 1;
       projectId: string;
@@ -24,6 +26,8 @@ describe('PublishedGameBundle contract', () => {
       entryScene?: string;
       displaySettings?: ProjectDisplaySettings;
       gameplaySettings?: ProjectGameplaySettings;
+      author?: string;
+      gameVersion?: string;
       program: Instruction[];
       assets: AssetRef[];
       publishedAt: number;
@@ -42,6 +46,8 @@ describe('PublishedGameBundle contract', () => {
     expectTypeOf<PublishedGameBundle['gameplaySettings']>().toEqualTypeOf<
       ProjectGameplaySettings | undefined
     >();
+    expectTypeOf<PublishedGameBundle['author']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<PublishedGameBundle['gameVersion']>().toEqualTypeOf<string | undefined>();
     expectTypeOf<PublishedGameBundle['program']>().toEqualTypeOf<Instruction[]>();
     expectTypeOf<PublishedGameBundle['assets']>().toEqualTypeOf<AssetRef[]>();
     expectTypeOf<PublishedGameBundle['publishedAt']>().toEqualTypeOf<number>();
@@ -104,5 +110,44 @@ describe('PublishedGameBundle contract', () => {
     expect(minimalBundle.titleSettings).toBeUndefined();
     expect(minimalBundle.entryScene).toBeUndefined();
     expect(JSON.parse(JSON.stringify(minimalBundle))).toEqual(minimalBundle);
+  });
+
+  it('TC-00: bundle with author and gameVersion is assignable and round-trips through JSON; both stay optional', () => {
+    const credited: PublishedGameBundle = {
+      formatVersion: 1,
+      projectId: 'proj_credits_003',
+      title: 'Credited Project',
+      author: 'Jane Writer',
+      gameVersion: '1.2.0',
+      program: [],
+      assets: [],
+      publishedAt: 1774345200000,
+    };
+
+    const roundTripped = JSON.parse(JSON.stringify(credited)) as PublishedGameBundle;
+    expect(roundTripped).toEqual(credited);
+    expect(roundTripped.author).toBe('Jane Writer');
+    expect(roundTripped.gameVersion).toBe('1.2.0');
+
+    const uncredited: PublishedGameBundle = {
+      formatVersion: 1,
+      projectId: 'proj_credits_004',
+      title: 'Uncredited Project',
+      program: [],
+      assets: [],
+      publishedAt: 1774345200000,
+    };
+    expect(uncredited.author).toBeUndefined();
+    expect(uncredited.gameVersion).toBeUndefined();
+    expect(JSON.parse(JSON.stringify(uncredited))).toEqual(uncredited);
+  });
+
+  it('TC-00: README lists author and gameVersion', () => {
+    const readme = readFileSync(resolve(__dirname, '../src/README.md'), 'utf8');
+    const bundleLine = readme.split(/\r?\n/).find(line => line.includes('`PublishedGameBundle`'));
+
+    expect(bundleLine).toBeDefined();
+    expect(bundleLine).toContain('`author?`');
+    expect(bundleLine).toContain('`gameVersion?`');
   });
 });
