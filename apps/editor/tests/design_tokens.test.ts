@@ -143,7 +143,8 @@ function parseTfDeclarations(css: string): Map<string, string> {
   const re = /(?<![\w-])(--tf-[\w-]+)\s*:\s*([^;{}]+);/g;
   let match: RegExpExecArray | null;
   while ((match = re.exec(css)) !== null) {
-    declarations.set(match[1], normalizeValue(match[2]));
+    const [, name, value] = match;
+    if (name !== undefined && value !== undefined) declarations.set(name, normalizeValue(value));
   }
   return declarations;
 }
@@ -154,7 +155,7 @@ function isColorValue(value: string): boolean {
 
 function extractThemeBlock(css: string): string | null {
   const match = /@theme(?:\s+inline)?\s*\{([^}]*)\}/.exec(css);
-  return match ? match[1] : null;
+  return match?.[1] ?? null;
 }
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
