@@ -89,7 +89,7 @@ describe('TC-42: export warns about missing assets before generating the web pac
   };
 
   /** Số lần compile cho export (export luôn gọi với forceSync: true). */
-  const exportCompileCount = (spy: ReturnType<typeof vi.spyOn>) =>
+  const exportCompileCount = (spy: { mock: { calls: ReadonlyArray<ReadonlyArray<unknown>> } }) =>
     spy.mock.calls.filter(call => {
       const options = call[1] as { forceSync?: boolean } | undefined;
       return options?.forceSync === true;
