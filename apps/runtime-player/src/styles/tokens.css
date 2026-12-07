@@ -16,7 +16,6 @@
   --pf-viewport-deep: #1e1715;
   --pf-stage: #f8efe9;
   --pf-panel-solid: #fffaf6;
-  --pf-panel: rgba(255, 250, 246, var(--vn-dialogue-opacity, 0.97));
   --pf-panel-modal: #fffaf6;
   --pf-hud-bar: #fffaf6;
   --pf-control-bg: #fffaf6;
@@ -115,4 +114,10 @@
   --pf-radius-sm: calc(var(--pf-u) * 6);
   --pf-radius-md: calc(var(--pf-u) * 10);
   --pf-radius-lg: calc(var(--pf-u) * 14);
+}
+
+/* Không khai ở :root vì CSS custom property được tính một lần tại phần tử khai báo;
+   khai tại .dialogue-box để --pf-panel đọc đúng --vn-dialogue-opacity gán inline trên #dialogue-box. */
+.dialogue-box {
+  --pf-panel: rgba(255, 250, 246, var(--vn-dialogue-opacity, 0.97));
 }

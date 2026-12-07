@@ -46,7 +46,7 @@ export function TitleScreen(): JSX.Element {
   useEffect(() => {
     if (view === 'menu' && shouldFocusCreditsRef.current) {
       shouldFocusCreditsRef.current = false;
-      creditsBtnRef.current?.focus();
+      creditsBtnRef.current?.focus({ preventScroll: true });
     }
   }, [view]);
 

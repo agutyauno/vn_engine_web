@@ -151,7 +151,7 @@ html {
   aspect-ratio: 16 / 9;
   background-color: var(--vn-canvas-bg);
   overflow: hidden;
-  border: var(--vn-border-width) solid #000000;
+  border: var(--vn-border-width) solid var(--pf-border-strong);
 }
 
 /* Khi nhúng trong iframe (Editor Live Preview) hoặc Pop-out dev window */
@@ -538,16 +538,21 @@ body.is-embedded #game-root {
 /* HỘP THOẠI CHÍNH (DIALOGUE BOX) */
 .dialogue-box {
   /* Độ mờ nền điều khiển bởi settings.boxOpacity (DialogueBox gán --vn-dialogue-opacity inline) */
-  background: rgba(0, 0, 0, var(--vn-dialogue-opacity, 0.85));
-  border: var(--vn-border-width) solid rgba(255, 255, 255, 0.28);
+  background: var(
+    --pf-panel,
+    color-mix(
+      in srgb,
+      var(--pf-panel-solid) calc(var(--vn-dialogue-opacity, 0.97) * 100%),
+      transparent
+    )
+  );
+  border: var(--vn-border-width) solid var(--pf-border);
   border-radius: var(--vn-radius-base);
   padding: 20px 26px 16px 26px;
   min-height: 110px;
   position: relative;
   cursor: pointer;
-  box-shadow:
-    0 4px 24px rgba(0, 0, 0, 0.6),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  box-shadow: var(--pf-shadow-soft);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   transition:
@@ -561,9 +566,7 @@ body.is-embedded #game-root {
 
 .dialogue-box:hover {
   border-color: var(--vn-border-active);
-  box-shadow:
-    0 6px 28px rgba(0, 0, 0, 0.75),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  box-shadow: var(--pf-shadow-panel);
 }
 
 /* NỘI DUNG VĂN BẢN THOẠI (TYPEWRITER TEXT) */
@@ -599,7 +602,7 @@ body.is-embedded #game-root {
   font-family: var(--vn-font-mono);
   font-size: 14px;
   line-height: 1;
-  color: #ffffff;
+  color: var(--pf-accent-fg);
   user-select: none;
   animation: indicatorBounce 1s infinite ease-in-out;
   transition: opacity var(--vn-transition-fast);
@@ -660,7 +663,7 @@ body.is-embedded #game-root {
 
 .wf-btn:active:not(:disabled) {
   background: var(--vn-btn-active-bg);
-  color: #000000;
+  color: var(--pf-accent-on);
 }
 
 .wf-btn:disabled {
@@ -671,9 +674,9 @@ body.is-embedded #game-root {
 }
 
 .wf-btn.active {
-  background: #ffffff;
-  color: #000000;
-  border-color: #ffffff;
+  background: var(--pf-accent);
+  color: var(--pf-accent-on);
+  border-color: var(--pf-accent);
   font-weight: 700;
 }
 
@@ -685,9 +688,9 @@ body.is-embedded #game-root {
   top: 24px;
   left: 50%;
   transform: translateX(-50%);
-  background: #000000;
-  color: #ffffff;
-  border: 1px solid #ffffff;
+  background: var(--pf-panel-modal);
+  color: var(--pf-ink);
+  border: 1px solid var(--pf-border-strong);
   padding: 8px 22px;
   font-family: var(--vn-font-mono);
   font-size: 13px;
@@ -695,7 +698,7 @@ body.is-embedded #game-root {
   letter-spacing: 0.8px;
   z-index: 100;
   pointer-events: none;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.7);
+  box-shadow: var(--pf-shadow-soft);
   transition:
     opacity var(--vn-transition-normal),
     transform var(--vn-transition-normal);
@@ -719,7 +722,7 @@ body.is-embedded #game-root {
   align-items: center;
   justify-content: center;
   pointer-events: auto;
-  background: rgba(0, 0, 0, 0.82);
+  background: var(--pf-scrim);
   z-index: 20;
 }
 
@@ -805,7 +808,7 @@ body.is-embedded #game-root {
   left: 0;
   width: 100%;
   height: 100%;
-  background: rgba(0, 0, 0, 0.85);
+  background: var(--pf-backdrop);
   z-index: 30;
   display: flex;
   align-items: center;
@@ -861,9 +864,9 @@ body.is-embedded #game-root {
 }
 
 .settings-tab-btn.active {
-  color: #000000;
-  background: #ffffff;
-  border-color: #ffffff;
+  color: var(--pf-accent-on);
+  background: var(--pf-accent);
+  border-color: var(--pf-accent);
   font-weight: 700;
 }
 
@@ -888,9 +891,9 @@ body.is-embedded #game-root {
 }
 
 .mode-tab-btn.active {
-  background: #ffffff;
-  color: #000000;
-  border-color: #ffffff;
+  background: var(--pf-accent);
+  color: var(--pf-accent-on);
+  border-color: var(--pf-accent);
   font-weight: 700;
 }
 
@@ -934,11 +937,11 @@ body.is-embedded #game-root {
 }
 
 kbd {
-  background: #222222;
-  border: 1px solid #555555;
+  background: var(--pf-surface);
+  border: 1px solid var(--pf-border-strong);
   padding: 1px 6px;
   border-radius: 2px;
-  color: #ffffff;
+  color: var(--pf-ink);
   font-weight: 600;
   font-size: 11px;
 }
@@ -982,9 +985,9 @@ kbd {
 }
 
 .save-page-btn.active {
-  background: #ffffff;
-  color: #000000;
-  border-color: #ffffff;
+  background: var(--pf-accent);
+  color: var(--pf-accent-on);
+  border-color: var(--pf-accent);
   font-weight: 700;
 }
 
@@ -997,7 +1000,7 @@ kbd {
 }
 
 .save-slot-card {
-  background: #0a0a0a;
+  background: var(--pf-surface);
   border: var(--vn-border-width) solid var(--vn-border-secondary);
   border-radius: var(--vn-radius-base);
   padding: 10px;
@@ -1031,9 +1034,9 @@ kbd {
 }
 
 .slot-badge.saved {
-  border-color: #ffffff;
-  color: #000000;
-  background: #ffffff;
+  border-color: var(--pf-accent);
+  color: var(--pf-accent-on);
+  background: var(--pf-accent);
   font-weight: 700;
 }
 
@@ -1041,7 +1044,7 @@ kbd {
 .slot-thumbnail-placeholder {
   width: 100%;
   aspect-ratio: 16 / 9;
-  background: #000000;
+  background: var(--pf-input-bg);
   border: var(--vn-border-width) solid var(--vn-border-secondary);
   border-radius: var(--vn-radius-base);
   object-fit: cover;
@@ -1081,14 +1084,14 @@ kbd {
 }
 
 .slot-btn-action:hover {
-  color: #ffffff;
-  border-color: #ffffff;
-  background: #111111;
+  color: var(--pf-ink);
+  border-color: var(--pf-border-strong);
+  background: var(--pf-hover);
 }
 
 .slot-btn-delete:hover {
-  color: #ef4444;
-  border-color: #ef4444;
+  color: var(--pf-danger-fg);
+  border-color: var(--pf-danger-bd);
 }
 
 /* LỊCH SỬ THOẠI (BACKLOG) */
@@ -1163,7 +1166,7 @@ kbd {
 
 .audio-slider-row input[type='range'] {
   width: 60%;
-  accent-color: #ffffff;
+  accent-color: var(--pf-accent-bd);
 }
 
 /* ================================================================
@@ -1182,7 +1185,7 @@ kbd {
   font-size: 13px;
   font-weight: 600;
   z-index: 2000;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.8);
+  box-shadow: var(--pf-shadow-soft);
   transition:
     opacity var(--vn-transition-fast),
     transform var(--vn-transition-fast);
@@ -1216,7 +1219,7 @@ kbd {
   z-index: 3000;
   cursor: pointer;
   pointer-events: auto;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.8);
+  box-shadow: var(--pf-shadow-soft);
   transition:
     opacity var(--vn-transition-fast),
     transform var(--vn-transition-fast);
@@ -1225,7 +1228,7 @@ kbd {
 
 #toast-notification:hover,
 .toast-notification:hover {
-  background: #111111;
+  background: var(--pf-hover);
 }
 
 #toast-notification:focus-visible,
@@ -1253,22 +1256,22 @@ kbd {
 /* Tone variants */
 #toast-notification.toast-success,
 .toast-notification.toast-success {
-  border-color: #22c55e;
+  border-color: var(--pf-success-bd);
 }
 
 #toast-notification.toast-success .toast-icon,
 .toast-notification.toast-success .toast-icon {
-  color: #22c55e;
+  color: var(--pf-success-fg);
 }
 
 #toast-notification.toast-error,
 .toast-notification.toast-error {
-  border-color: #ef4444;
+  border-color: var(--pf-danger-bd);
 }
 
 #toast-notification.toast-error .toast-icon,
 .toast-notification.toast-error .toast-icon {
-  color: #ef4444;
+  color: var(--pf-danger-fg);
 }
 
 #toast-notification.toast-info,
@@ -1287,7 +1290,7 @@ kbd {
 .public-footer {
   width: 100%;
   height: 38px;
-  background: rgba(10, 10, 10, 0.95);
+  background: var(--pf-panel-header);
   border-top: var(--vn-border-width) solid var(--vn-border-muted);
   display: flex;
   align-items: center;
@@ -1349,7 +1352,7 @@ body.is-embedded .public-footer {
 .inspect-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.75);
+  background: var(--pf-backdrop);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   z-index: 1;
@@ -1377,8 +1380,8 @@ body.is-embedded .public-footer {
 }
 
 .inspect-title {
-  background: #000000;
-  color: #ffffff;
+  background: var(--pf-panel-header);
+  color: var(--pf-ink);
   border: 1.5px solid var(--vn-border-primary);
   font-family: var(--vn-font-mono);
   font-size: 14px;
@@ -1387,7 +1390,7 @@ body.is-embedded .public-footer {
   text-transform: uppercase;
   padding: 6px 20px;
   margin-bottom: 14px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.7);
+  box-shadow: var(--pf-shadow-soft);
 }
 
 .inspect-title.hidden {
@@ -1396,13 +1399,13 @@ body.is-embedded .public-footer {
 
 .inspect-image-wrapper {
   position: relative;
-  background: rgba(10, 10, 10, 0.95);
+  background: var(--pf-panel-modal);
   border: 2px solid var(--vn-border-primary);
   padding: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.85);
+  box-shadow: var(--pf-shadow-panel);
   min-width: 240px;
   min-height: 200px;
   max-width: 480px;
@@ -1420,8 +1423,8 @@ body.is-embedded .public-footer {
   position: absolute;
   top: -14px;
   right: -14px;
-  background: #000000;
-  color: #ffffff;
+  background: var(--pf-surface);
+  color: var(--pf-ink);
   border: 1.5px solid var(--vn-border-primary);
   font-family: var(--vn-font-mono);
   font-size: 12px;
@@ -1433,8 +1436,9 @@ body.is-embedded .public-footer {
 }
 
 .inspect-close-btn:hover {
-  background: #ffffff;
-  color: #000000;
+  background: var(--pf-accent);
+  color: var(--pf-accent-on);
+  border-color: var(--pf-accent);
 }
 
 /* ================================================================
@@ -1492,8 +1496,8 @@ body.is-embedded .public-footer {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background-color: #000000;
-  box-shadow: 0 0 50px rgba(0, 0, 0, 0.9);
+  background-color: var(--pf-stage);
+  box-shadow: var(--pf-shadow-panel);
   transform-origin: center center;
 }
 
@@ -1619,7 +1623,7 @@ body.is-embedded #game-stage {
 
 .control-bar-btn:active:not(:disabled) {
   background: var(--vn-btn-active-bg);
-  color: #000000;
+  color: var(--pf-accent-on);
 }
 
 .control-bar-btn:disabled {
@@ -1630,9 +1634,9 @@ body.is-embedded #game-stage {
 }
 
 .control-bar-btn.active {
-  background: #ffffff;
-  color: #000000;
-  border-color: #ffffff;
+  background: var(--pf-accent);
+  color: var(--pf-accent-on);
+  border-color: var(--pf-accent);
   font-weight: 700;
 }
 
@@ -1647,7 +1651,7 @@ body.is-embedded #game-stage {
   align-items: center;
   justify-content: center;
   pointer-events: auto;
-  background: rgba(0, 0, 0, 0.82);
+  background: var(--pf-scrim);
   z-index: 20;
 }
 
@@ -1740,7 +1744,7 @@ body.is-embedded #game-stage {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.72);
+  background: var(--pf-backdrop);
   z-index: 22;
   pointer-events: auto;
 }
@@ -1775,9 +1779,9 @@ body.is-embedded #game-stage {
 
 .input-field {
   width: 100%;
-  background: #000000;
+  background: var(--pf-input-bg);
   color: var(--vn-text-primary);
-  border: var(--vn-border-width) solid var(--vn-border-secondary);
+  border: var(--vn-border-width) solid var(--pf-input-border);
   border-radius: var(--vn-radius-base);
   padding: 10px 14px;
   font-family: var(--vn-font-body);
@@ -1798,9 +1802,9 @@ body.is-embedded #game-stage {
 
 .emergency-rollback-btn {
   margin-top: 16px;
-  background: #7f1d1d;
-  color: #fef2f2;
-  border: 1px solid #ef4444;
+  background: var(--pf-danger-bg-solid);
+  color: var(--pf-danger-fg);
+  border: 1px solid var(--pf-danger-bd);
   padding: 10px 24px;
   font-family: var(--vn-font-mono);
   font-size: 13px;
@@ -1811,8 +1815,9 @@ body.is-embedded #game-stage {
 }
 
 .emergency-rollback-btn:hover {
-  background: #991b1b;
-  border-color: #f87171;
+  background: var(--pf-danger);
+  border-color: var(--pf-danger-bd);
+  color: var(--pf-danger-on);
 }
 
 .modal-saveload-backdrop,
@@ -1826,7 +1831,7 @@ body.is-embedded #game-stage {
   left: 0;
   width: 100%;
   height: 100%;
-  background: rgba(0, 0, 0, 0.85);
+  background: var(--pf-backdrop);
   z-index: 30;
   display: flex;
   align-items: center;
@@ -1867,7 +1872,7 @@ body.is-embedded #game-stage {
 .save-slot-card {
   position: relative;
   border: 1px solid var(--vn-border-secondary);
-  background: rgba(20, 20, 20, 0.8);
+  background: var(--pf-surface);
   padding: 12px;
   cursor: pointer;
   display: flex;
@@ -1912,9 +1917,9 @@ body.is-embedded #game-stage {
 }
 
 .btn-delete-slot:hover {
-  color: #ef4444;
-  border-color: #ef4444;
-  background: rgba(239, 68, 68, 0.1);
+  color: var(--pf-danger-fg);
+  border-color: var(--pf-danger-bd);
+  background: var(--pf-danger-bg);
 }
 
 .slot-empty-label {
@@ -1936,7 +1941,7 @@ body.is-embedded #game-stage {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.85);
+  background: var(--pf-backdrop);
   z-index: 50;
 }
 
@@ -1990,7 +1995,7 @@ body.is-embedded #game-stage {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid var(--pf-border);
   padding-bottom: 8px;
 }
 
@@ -2071,7 +2076,7 @@ body.is-embedded #game-stage {
   left: 0;
   width: 100%;
   height: 100%;
-  background: rgba(0, 0, 0, 0.85);
+  background: var(--pf-backdrop);
   z-index: 30;
   display: flex;
   align-items: center;
@@ -2126,7 +2131,7 @@ body.is-embedded #game-stage {
   margin-top: 16px;
   padding: 12px;
   border: 1px solid var(--vn-border-secondary);
-  background: rgba(20, 20, 20, 0.8);
+  background: var(--pf-input-bg);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -2301,25 +2306,28 @@ body.is-embedded #game-stage {
 
 /* Button color modifiers */
 .wf-btn.wf-btn-danger {
-  color: #ef4444;
-  border-color: #ef4444;
+  background: var(--pf-danger-bg);
+  color: var(--pf-danger-fg);
+  border-color: var(--pf-danger-bd);
 }
 
 .wf-btn.wf-btn-danger:hover:not(:disabled) {
-  background: #ef4444;
-  color: #000000;
-  border-color: #ef4444;
+  background: var(--pf-danger);
+  color: var(--pf-danger-on);
+  border-color: var(--pf-danger);
 }
 
 .wf-btn.wf-btn-primary {
-  background: var(--vn-btn-hover-bg);
-  color: var(--vn-btn-hover-text);
-  border-color: var(--vn-btn-border-hover);
+  background: var(--pf-accent);
+  color: var(--pf-accent-on);
+  border-color: var(--pf-accent);
   font-weight: 700;
 }
 
 .wf-btn.wf-btn-primary:hover:not(:disabled) {
-  background: #dddddd;
+  background: var(--pf-accent-hover);
+  border-color: var(--pf-accent-hover);
+  color: var(--pf-accent-on);
 }
 
 /* Inline "Return to Title" confirmation, covers the settings window only */
@@ -2329,7 +2337,7 @@ body.is-embedded #game-stage {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.85);
+  background: var(--pf-backdrop);
   z-index: 50;
 }
 
@@ -2357,7 +2365,7 @@ body.is-embedded #game-stage {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.85);
+  background: var(--pf-backdrop);
   z-index: 50;
   pointer-events: auto;
 }
@@ -2389,8 +2397,8 @@ body.is-embedded #game-stage {
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--vn-bg-viewport, #0a0a0a);
-  color: var(--vn-text-primary, #ffffff);
+  background-color: var(--pf-stage);
+  color: var(--vn-text-primary);
   font-family: var(--vn-font-body);
   z-index: 9999;
   padding: 24px;
@@ -2401,9 +2409,10 @@ body.is-embedded #game-stage {
   max-width: 480px;
   width: 100%;
   padding: 32px;
-  background: var(--vn-panel-bg, rgba(0, 0, 0, 0.94));
-  border: var(--vn-border-width, 1px) solid var(--vn-border-primary, #ffffff);
-  border-radius: var(--vn-radius-base, 0px);
+  background: var(--vn-panel-bg);
+  border: var(--vn-border-width, 1px) solid var(--vn-border-primary);
+  border-radius: var(--vn-radius-base);
+  box-shadow: var(--pf-shadow-panel);
   text-align: center;
   box-sizing: border-box;
 }
@@ -2413,7 +2422,7 @@ body.is-embedded #game-stage {
   align-items: center;
   justify-content: center;
   margin-bottom: 20px;
-  color: var(--vn-text-primary, #ffffff);
+  color: var(--pf-danger-fg);
 }
 
 .game-data-error-title {
@@ -2421,14 +2430,14 @@ body.is-embedded #game-stage {
   font-size: 1.25rem;
   font-weight: 600;
   letter-spacing: -0.01em;
-  color: var(--vn-text-primary, #ffffff);
+  color: var(--vn-text-primary);
 }
 
 .game-data-error-description {
   margin: 0 0 20px 0;
   font-size: 0.95rem;
   line-height: 1.5;
-  color: var(--vn-text-secondary, #cccccc);
+  color: var(--vn-text-secondary);
 }
 
 .game-data-error-meta {
@@ -2438,11 +2447,11 @@ body.is-embedded #game-stage {
 .game-data-error-code {
   display: inline-block;
   padding: 4px 10px;
-  background: var(--vn-btn-bg, #000000);
-  border: 1px solid var(--vn-border-muted, #333333);
-  border-radius: var(--vn-radius-base, 0px);
+  background: var(--pf-input-bg);
+  border: 1px solid var(--vn-border-muted);
+  border-radius: var(--vn-radius-base);
   font-family: var(--vn-font-mono, monospace);
   font-size: 0.85rem;
-  color: var(--vn-text-muted, #777777);
+  color: var(--pf-danger-fg);
   user-select: text;
 }

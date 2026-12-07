@@ -24,7 +24,7 @@ export function CreditsScreen({ titleConfig, onBack }: CreditsScreenProps): JSX.
   onBackRef.current = onBack;
 
   useEffect(() => {
-    backBtnRef.current?.focus();
+    backBtnRef.current?.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
