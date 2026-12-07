@@ -20,6 +20,11 @@ import {
   TrashIcon,
 } from '../common/Icons';
 
+export interface AssetSelectionProps {
+  selectedIds: ReadonlySet<string>;
+  onToggle: (ids: string[], selected: boolean) => void;
+}
+
 export interface AssetLibraryViewProps {
   assets: ReadonlyArray<AssetRef>;
   filter: AssetLibraryFilter;
@@ -27,6 +32,7 @@ export interface AssetLibraryViewProps {
   auditioningAssetId: string | null;
   copiedAssetId: string | null;
   inGallery?: boolean;
+  selection?: AssetSelectionProps;
   onZoomAsset: (asset: AssetRef) => void;
   onToggleAudition: (asset: AssetRef) => void;
   onCopySnippet: (asset: AssetRef, e: React.MouseEvent) => void;
@@ -170,6 +176,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
   auditioningAssetId,
   copiedAssetId,
   inGallery = false,
+  selection,
   onZoomAsset,
   onToggleAudition,
   onCopySnippet,
@@ -416,6 +423,16 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         className="group flex flex-col rounded-lg border border-neutral-800/90 bg-neutral-950/60 overflow-hidden hover:border-neutral-700 transition"
       >
         <div className="relative aspect-video w-full bg-neutral-900 border-b border-neutral-800 overflow-hidden">
+          {selection && (
+            <input
+              type="checkbox"
+              aria-label={`Select ${asset.id}`}
+              checked={selection.selectedIds.has(asset.id)}
+              onClick={e => e.stopPropagation()}
+              onChange={e => selection.onToggle([asset.id], e.target.checked)}
+              className="absolute left-1.5 top-1.5 z-10 h-3.5 w-3.5 rounded border-neutral-600 bg-neutral-950/90 accent-sky-500 cursor-pointer"
+            />
+          )}
           <button
             type="button"
             draggable={false}
@@ -466,6 +483,14 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
     });
     const isMenuOpen = openMenuSprite === group.spriteName;
     const isDropTarget = dragOverSprite === group.spriteName;
+    const variantIds = group.variants.map(v => v.asset.id);
+    const selectedCount = selection
+      ? variantIds.filter(id => selection.selectedIds.has(id)).length
+      : 0;
+    const allSelected =
+      selection !== undefined && variantIds.length > 0 && selectedCount === variantIds.length;
+    const isPartial =
+      selection !== undefined && selectedCount > 0 && selectedCount < variantIds.length;
 
     return (
       <div
@@ -528,9 +553,27 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
 
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate font-mono text-xs font-semibold text-neutral-100">
-              {`${group.spriteName} (${group.variants.length})`}
-            </span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              {selection && (
+                <input
+                  type="checkbox"
+                  aria-label={`Select sprite ${group.spriteName}`}
+                  checked={allSelected}
+                  aria-checked={isPartial ? 'mixed' : allSelected}
+                  ref={el => {
+                    if (el) {
+                      el.indeterminate = isPartial;
+                    }
+                  }}
+                  onClick={e => e.stopPropagation()}
+                  onChange={() => selection.onToggle(variantIds, !allSelected)}
+                  className="h-3.5 w-3.5 shrink-0 rounded border-neutral-600 bg-neutral-950 accent-sky-500 cursor-pointer"
+                />
+              )}
+              <span className="truncate font-mono text-xs font-semibold text-neutral-100">
+                {`${group.spriteName} (${group.variants.length})`}
+              </span>
+            </div>
 
             <div
               ref={isMenuOpen ? menuContainerRef : undefined}
@@ -646,9 +689,9 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                   ? UNUSED_TITLE
                   : undefined;
 
-              return (
+              const variantButton = (
                 <button
-                  key={v.asset.id}
+                  key={selection ? undefined : v.asset.id}
                   type="button"
                   draggable={false}
                   aria-pressed={isSelected}
@@ -681,6 +724,22 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                   <span>{v.label}</span>
                 </button>
               );
+
+              return selection ? (
+                <div key={v.asset.id} className="inline-flex items-center gap-1">
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${v.asset.id}`}
+                    checked={selection.selectedIds.has(v.asset.id)}
+                    onClick={e => e.stopPropagation()}
+                    onChange={e => selection.onToggle([v.asset.id], e.target.checked)}
+                    className="h-3.5 w-3.5 shrink-0 rounded border-neutral-600 bg-neutral-950 accent-sky-500 cursor-pointer"
+                  />
+                  {variantButton}
+                </div>
+              ) : (
+                variantButton
+              );
             })}
           </div>
 
@@ -704,6 +763,16 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         }}
         className="flex items-center gap-2 rounded-lg border border-neutral-800/90 bg-neutral-950/60 px-2.5 py-2 hover:border-neutral-700 transition"
       >
+        {selection && (
+          <input
+            type="checkbox"
+            aria-label={`Select ${asset.id}`}
+            checked={selection.selectedIds.has(asset.id)}
+            onClick={e => e.stopPropagation()}
+            onChange={e => selection.onToggle([asset.id], e.target.checked)}
+            className="h-3.5 w-3.5 shrink-0 rounded border-neutral-600 bg-neutral-950 accent-sky-500 cursor-pointer"
+          />
+        )}
         <button
           type="button"
           draggable={false}

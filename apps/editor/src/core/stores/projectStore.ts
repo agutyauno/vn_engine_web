@@ -6,6 +6,7 @@ import type {
   ProjectGameplaySettings,
   ProjectEditorSettings,
   ProjectTitleSettings,
+  AssetCategory,
   AssetRef,
   ScriptFile,
 } from '@vn-engine/shared-types';
@@ -64,6 +65,10 @@ export interface ProjectStoreState {
   renameSprite: (oldName: string, newName: string) => Promise<RenameAssetResult>;
   /** Xoá mọi asset sprite thuộc `name` cùng blob và tham chiếu trong `titleSettings`. */
   deleteSprite: (name: string) => Promise<void>;
+  /** Xoá hàng loạt asset theo danh sách id (blob, metadata, `titleSettings`), bỏ qua id lạ, một lần cập nhật store. */
+  deleteAssets: (ids: ReadonlyArray<string>) => Promise<void>;
+  /** Đổi category cho các asset theo danh sách id, bỏ qua id lạ, một lần cập nhật store. */
+  setAssetsCategory: (ids: ReadonlyArray<string>, category: AssetCategory) => void;
   /** Đặt lại store về trạng thái ban đầu và huỷ timer auto-save đang chờ. */
   clearProject: () => void;
   /**
@@ -96,6 +101,8 @@ export const initialProjectState: Omit<
   | 'renameAsset'
   | 'renameSprite'
   | 'deleteSprite'
+  | 'deleteAssets'
+  | 'setAssetsCategory'
   | 'clearProject'
   | 'applyAssetUsage'
 > = {
@@ -746,6 +753,59 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
     set({
       project: updatedProject,
+      isDirty: true,
+    });
+  },
+
+  deleteAssets: async ids => {
+    const currentProject = get().project;
+    if (!currentProject) return;
+
+    const idSet = new Set(ids);
+    const toDelete = currentProject.assets.filter(a => idSet.has(a.id));
+    if (toDelete.length === 0) return;
+
+    const deletedIds = new Set(toDelete.map(a => a.id));
+
+    if (activeRepository) {
+      for (const asset of toDelete) {
+        await activeRepository.deleteAssetBlob(currentProject.id, asset.id);
+      }
+    }
+
+    let updatedProject: Project = {
+      ...currentProject,
+      assets: currentProject.assets.filter(a => !deletedIds.has(a.id)),
+      updatedAt: Date.now(),
+    };
+
+    for (const id of deletedIds) {
+      updatedProject = removeAssetFromTitleSettings(updatedProject, id);
+    }
+
+    set({
+      project: updatedProject,
+      isDirty: true,
+    });
+  },
+
+  setAssetsCategory: (ids, category) => {
+    const currentProject = get().project;
+    if (!currentProject) return;
+
+    const idSet = new Set(ids);
+    if (!currentProject.assets.some(a => idSet.has(a.id))) return;
+
+    const updatedAssets = currentProject.assets.map(a =>
+      idSet.has(a.id) ? { ...a, category } : a,
+    );
+
+    set({
+      project: {
+        ...currentProject,
+        assets: updatedAssets,
+        updatedAt: Date.now(),
+      },
       isDirty: true,
     });
   },

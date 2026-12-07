@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import type { AssetCategory, AssetRef } from '@vn-engine/shared-types';
 import type { AssetUsageIndex } from '../../core/services/assetUsage';
 import type { AssetLibraryFilter } from '../../core/stores/uiStore';
-import { CloseIcon, PlusIcon } from '../common/Icons';
+import { CheckIcon, CloseIcon, PlusIcon } from '../common/Icons';
+import { AssetBulkActionBar } from './AssetBulkActions';
 import { AssetLibraryView } from './AssetLibraryView';
 
 export interface AssetGalleryModalProps {
@@ -13,6 +14,14 @@ export interface AssetGalleryModalProps {
   auditioningAssetId: string | null;
   copiedAssetId: string | null;
   hasNestedModalOpen?: boolean;
+  isSelecting?: boolean;
+  selectedIds?: ReadonlySet<string>;
+  selectedAssets?: ReadonlyArray<AssetRef>;
+  onToggleSelectMode?: () => void;
+  onToggleSelectIds?: (ids: string[], selected: boolean) => void;
+  onRequestBulkDelete?: () => void;
+  onRequestBulkCategory?: () => void;
+  onDoneSelecting?: () => void;
   onFilterChange: (patch: Partial<AssetLibraryFilter>) => void;
   onClose: () => void;
   onTriggerAdd: () => void;
@@ -55,6 +64,14 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
   auditioningAssetId,
   copiedAssetId,
   hasNestedModalOpen = false,
+  isSelecting = false,
+  selectedIds,
+  selectedAssets = [],
+  onToggleSelectMode,
+  onToggleSelectIds,
+  onRequestBulkDelete,
+  onRequestBulkCategory,
+  onDoneSelecting,
   onFilterChange,
   onClose,
   onTriggerAdd,
@@ -142,6 +159,22 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
           </h2>
 
           <div className="flex items-center gap-2">
+            {onToggleSelectMode && (
+              <button
+                type="button"
+                data-testid="btn-select-assets"
+                aria-pressed={isSelecting}
+                onClick={onToggleSelectMode}
+                className={`flex items-center gap-1 rounded border px-2.5 py-1 text-xs font-medium transition ${
+                  isSelecting
+                    ? 'border-sky-600/70 bg-sky-950/50 text-sky-200'
+                    : 'border-neutral-700 bg-neutral-900 text-neutral-300 hover:bg-neutral-800 hover:text-white'
+                }`}
+              >
+                <CheckIcon size={12} aria-hidden="true" />
+                <span>Select</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onTriggerAdd}
@@ -230,6 +263,11 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
                 auditioningAssetId={auditioningAssetId}
                 copiedAssetId={copiedAssetId}
                 inGallery={true}
+                selection={
+                  isSelecting && selectedIds && onToggleSelectIds
+                    ? { selectedIds, onToggle: onToggleSelectIds }
+                    : undefined
+                }
                 onZoomAsset={onZoomAsset}
                 onToggleAudition={onToggleAudition}
                 onCopySnippet={onCopySnippet}
@@ -245,6 +283,15 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
             </div>
           </div>
         </div>
+
+        {isSelecting && onRequestBulkDelete && onRequestBulkCategory && onDoneSelecting && (
+          <AssetBulkActionBar
+            selectedAssets={selectedAssets}
+            onRequestDelete={onRequestBulkDelete}
+            onRequestChangeCategory={onRequestBulkCategory}
+            onDone={onDoneSelecting}
+          />
+        )}
       </div>
     </div>
   );

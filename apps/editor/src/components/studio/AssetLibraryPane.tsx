@@ -1,15 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AssetCategory, AssetRef, Project } from '@vn-engine/shared-types';
 import { parseAssetId } from '@vn-engine/dsl-compiler';
 import {
   AlertTriangleIcon,
   ArrowUpDownIcon,
   BanIcon,
+  CheckIcon,
   MaximizeIcon,
   PlusIcon,
   SearchIcon,
   XIcon,
 } from '../common/Icons';
+import { AssetBulkActionBar, BulkCategoryDialog, BulkDeleteDialog } from './AssetBulkActions';
 import { SafeDeleteModal, type DeleteTarget } from './SafeDeleteModal';
 import { RenameAssetDialog, type RenameTarget } from './RenameAssetDialog';
 import { EditAssetModal } from './EditAssetModal';
@@ -111,6 +113,8 @@ export interface AssetLibraryPaneProps {
   onUpdateAsset?: (asset: AssetRef, fileBlob?: Blob) => void;
   onDeleteAsset?: (assetId: string) => void;
   onDeleteSprite?: (spriteName: string) => void;
+  onDeleteAssets?: (ids: string[]) => void | Promise<void>;
+  onChangeAssetsCategory?: (ids: string[], category: AssetCategory) => void | Promise<void>;
   onRenameAsset?: (oldId: string, newId: string) => Promise<RenameAssetResult>;
   onRenameSprite?: (oldName: string, newName: string) => Promise<RenameAssetResult>;
   onJumpToReference?: (ref: { fileId: string; line: number; column: number }) => void;
@@ -128,6 +132,8 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   onUpdateAsset,
   onDeleteAsset,
   onDeleteSprite,
+  onDeleteAssets,
+  onChangeAssetsCategory,
   onRenameAsset,
   onRenameSprite,
   onJumpToReference,
@@ -144,6 +150,10 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null);
   const [copiedAssetId, setCopiedAssetId] = useState<string | null>(null);
+  const [isSelecting, setIsSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false);
+  const [isBulkCategoryOpen, setIsBulkCategoryOpen] = useState(false);
 
   // Luồng nhập hàng loạt (Pha C1)
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
@@ -189,6 +199,90 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   const activeAuditioningAsset = auditioningAsset
     ? (projectAssets.find(a => a.id === auditioningAsset.id) ?? null)
     : null;
+
+  // Luôn cắt lựa chọn theo các asset hiện còn trong project.assets.
+  const activeSelectedIds = useMemo(() => {
+    if (selectedIds.size === 0) return selectedIds;
+    const existingIds = new Set(projectAssets.map(a => a.id));
+    const next = new Set<string>();
+    for (const id of selectedIds) {
+      if (existingIds.has(id)) {
+        next.add(id);
+      }
+    }
+    return next;
+  }, [selectedIds, projectAssets]);
+
+  const selectedAssets = useMemo(
+    () => projectAssets.filter(a => activeSelectedIds.has(a.id)),
+    [projectAssets, activeSelectedIds],
+  );
+
+  useEffect(() => {
+    if (activeSelectedIds.size !== selectedIds.size) {
+      setSelectedIds(activeSelectedIds);
+    }
+    if (selectedAssets.length === 0) {
+      setIsBulkDeleteOpen(false);
+      setIsBulkCategoryOpen(false);
+    }
+  }, [activeSelectedIds, selectedIds.size, selectedAssets.length]);
+
+  const handleToggleSelectMode = () => {
+    setIsSelecting(curr => {
+      if (curr) {
+        setSelectedIds(new Set());
+      }
+      return !curr;
+    });
+  };
+
+  const handleDoneSelecting = () => {
+    setIsSelecting(false);
+    setSelectedIds(new Set());
+  };
+
+  const handleToggleSelectIds = (ids: string[], selected: boolean) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      for (const id of ids) {
+        if (selected) {
+          next.add(id);
+        } else {
+          next.delete(id);
+        }
+      }
+      return next;
+    });
+  };
+
+  const handleConfirmBulkDelete = () => {
+    const idsToDelete = selectedAssets.map(a => a.id);
+    if (idsToDelete.length === 0) return;
+    void onDeleteAssets?.(idsToDelete);
+    setSelectedIds(new Set());
+    setIsBulkDeleteOpen(false);
+    if (editingSprite) {
+      const deletedSet = new Set(idsToDelete);
+      const hasRemaining = projectAssets.some(
+        a =>
+          a.category === 'sprite' &&
+          parseAssetId(a.id).sprite === editingSprite.sprite &&
+          !deletedSet.has(a.id),
+      );
+      if (!hasRemaining) {
+        setEditingSprite(null);
+      }
+    }
+  };
+
+  const handleApplyBulkCategory = (category: AssetCategory) => {
+    const idsToUpdate = selectedAssets.map(a => a.id);
+    if (idsToUpdate.length === 0) return;
+    void onChangeAssetsCategory?.(idsToUpdate, category);
+    setSelectedIds(new Set());
+    setIsBulkCategoryOpen(false);
+  };
 
   const openEditSprite = (spriteName: string, initialVariantId?: string) => {
     editSpriteSessionRef.current += 1;
@@ -312,7 +406,9 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
     editingSprite !== null ||
     deleteTarget !== null ||
     renameTarget !== null ||
-    lightboxAsset !== null;
+    lightboxAsset !== null ||
+    isBulkDeleteOpen ||
+    isBulkCategoryOpen;
 
   return (
     <div
@@ -506,6 +602,23 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             <BanIcon size={12} aria-hidden="true" />
             <span>Unused</span>
           </button>
+
+          <button
+            type="button"
+            data-testid="btn-select-assets"
+            draggable={false}
+            aria-pressed={isSelecting}
+            title={isSelecting ? 'Exit select mode' : 'Select multiple assets'}
+            onClick={handleToggleSelectMode}
+            className={`flex h-7 shrink-0 items-center gap-1 rounded border px-2 text-xs transition ${
+              isSelecting
+                ? 'border-sky-600/70 bg-sky-950/50 text-sky-200'
+                : 'border-neutral-800 bg-neutral-950 text-neutral-300 hover:bg-neutral-800 hover:text-white'
+            }`}
+          >
+            <CheckIcon size={12} aria-hidden="true" />
+            <span>Select</span>
+          </button>
         </div>
       </div>
 
@@ -547,6 +660,11 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
           auditioningAssetId={activeAuditioningAsset?.id ?? null}
           copiedAssetId={copiedAssetId}
           inGallery={false}
+          selection={
+            isSelecting
+              ? { selectedIds: activeSelectedIds, onToggle: handleToggleSelectIds }
+              : undefined
+          }
           onZoomAsset={handleZoomAsset}
           onToggleAudition={handleToggleAudition}
           onCopySnippet={handleCopySnippet}
@@ -574,6 +692,16 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
         />
       )}
 
+      {/* Bulk Action Bar */}
+      {isSelecting && (
+        <AssetBulkActionBar
+          selectedAssets={selectedAssets}
+          onRequestDelete={() => setIsBulkDeleteOpen(true)}
+          onRequestChangeCategory={() => setIsBulkCategoryOpen(true)}
+          onDone={handleDoneSelecting}
+        />
+      )}
+
       {/* Expanded Asset Gallery Modal */}
       <AssetGalleryModal
         isOpen={isGalleryOpen}
@@ -583,6 +711,14 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
         auditioningAssetId={activeAuditioningAsset?.id ?? null}
         copiedAssetId={copiedAssetId}
         hasNestedModalOpen={hasNestedModalOpen}
+        isSelecting={isSelecting}
+        selectedIds={activeSelectedIds}
+        selectedAssets={selectedAssets}
+        onToggleSelectMode={handleToggleSelectMode}
+        onToggleSelectIds={handleToggleSelectIds}
+        onRequestBulkDelete={() => setIsBulkDeleteOpen(true)}
+        onRequestBulkCategory={() => setIsBulkCategoryOpen(true)}
+        onDoneSelecting={handleDoneSelecting}
         onFilterChange={setAssetLibraryFilter}
         onClose={() => setIsGalleryOpen(false)}
         onTriggerAdd={() => triggerFilePicker()}
@@ -799,6 +935,25 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
           onClose={() => setRenameTarget(null)}
         />
       )}
+
+      {/* Bulk Delete Dialog */}
+      <BulkDeleteDialog
+        isOpen={isBulkDeleteOpen}
+        assets={selectedAssets}
+        project={project}
+        assetUsage={normalizedUsage}
+        onConfirm={handleConfirmBulkDelete}
+        onClose={() => setIsBulkDeleteOpen(false)}
+      />
+
+      {/* Bulk Change Category Dialog */}
+      <BulkCategoryDialog
+        isOpen={isBulkCategoryOpen}
+        assets={selectedAssets}
+        project={project}
+        onApply={handleApplyBulkCategory}
+        onClose={() => setIsBulkCategoryOpen(false)}
+      />
     </div>
   );
 };

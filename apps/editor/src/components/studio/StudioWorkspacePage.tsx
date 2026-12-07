@@ -155,6 +155,8 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const renameAsset = useProjectStore(s => s.renameAsset);
   const renameSprite = useProjectStore(s => s.renameSprite);
   const deleteSprite = useProjectStore(s => s.deleteSprite);
+  const deleteAssets = useProjectStore(s => s.deleteAssets);
+  const setAssetsCategory = useProjectStore(s => s.setAssetsCategory);
 
   // --- UI Store Hook Injection ---
   const navWidth = useEditorUIStore(s => s.navWidth);
@@ -712,6 +714,30 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     [deleteSprite, saveProject, repository],
   );
 
+  const handleDeleteAssets = useCallback(
+    async (ids: string[]) => {
+      try {
+        await deleteAssets(ids);
+        await saveProject(repository);
+      } catch (err) {
+        console.error('Failed to delete assets:', err);
+      }
+    },
+    [deleteAssets, saveProject, repository],
+  );
+
+  const handleChangeAssetsCategory = useCallback(
+    async (ids: string[], category: AssetCategory) => {
+      try {
+        setAssetsCategory(ids, category);
+        await saveProject(repository);
+      } catch (err) {
+        console.error('Failed to change assets category:', err);
+      }
+    },
+    [setAssetsCategory, saveProject, repository],
+  );
+
   // Diagnostic Click & QuickFix
   const allDiagnostics = useMemo<DiagnosticItem[]>(() => {
     return [...compilerDiagnostics, ...reconciliationDiagnostics, ...runtimeDiagnostics];
@@ -1097,6 +1123,8 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
                   onAddAsset={handleAddAsset}
                   onDeleteAsset={handleDeleteAsset}
                   onDeleteSprite={handleDeleteSprite}
+                  onDeleteAssets={handleDeleteAssets}
+                  onChangeAssetsCategory={handleChangeAssetsCategory}
                   onRenameAsset={renameAsset}
                   onRenameSprite={renameSprite}
                   onJumpToReference={handleJumpToReference}
