@@ -11,7 +11,13 @@ import {
   SearchIcon,
   XIcon,
 } from '../common/Icons';
-import { AssetBulkActionBar, BulkCategoryDialog, BulkDeleteDialog } from './AssetBulkActions';
+import {
+  AssetBulkActionBar,
+  BulkCategoryDialog,
+  BulkDeleteDialog,
+  CleanupUnusedDialog,
+  getCleanupUnusedButtonState,
+} from './AssetBulkActions';
 import { SafeDeleteModal, type DeleteTarget } from './SafeDeleteModal';
 import { RenameAssetDialog, type RenameTarget } from './RenameAssetDialog';
 import { EditAssetModal } from './EditAssetModal';
@@ -154,6 +160,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false);
   const [isBulkCategoryOpen, setIsBulkCategoryOpen] = useState(false);
+  const [isCleanupUnusedOpen, setIsCleanupUnusedOpen] = useState(false);
 
   // Luồng nhập hàng loạt (Pha C1)
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
@@ -196,6 +203,13 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   const normalizedUsage = assetUsage ?? null;
   const unusedActive = filter.unusedOnly && normalizedUsage !== null;
   const projectAssets = project.assets || [];
+  const unusedAssets = useMemo(() => {
+    if (!normalizedUsage) return [];
+    return projectAssets
+      .filter(a => normalizedUsage.unused.has(a.id))
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  }, [projectAssets, normalizedUsage]);
+  const cleanupButtonState = getCleanupUnusedButtonState(unusedAssets.length, assetUsageStale);
   const activeAuditioningAsset = auditioningAsset
     ? (projectAssets.find(a => a.id === auditioningAsset.id) ?? null)
     : null;
@@ -256,24 +270,39 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
     });
   };
 
+  const closeEditingSpriteIfEmpty = (deletedIds: ReadonlyArray<string>) => {
+    if (!editingSprite) return;
+    const deletedSet = new Set(deletedIds);
+    const hasRemaining = projectAssets.some(
+      a =>
+        a.category === 'sprite' &&
+        parseAssetId(a.id).sprite === editingSprite.sprite &&
+        !deletedSet.has(a.id),
+    );
+    if (!hasRemaining) {
+      setEditingSprite(null);
+    }
+  };
+
   const handleConfirmBulkDelete = () => {
     const idsToDelete = selectedAssets.map(a => a.id);
     if (idsToDelete.length === 0) return;
     void onDeleteAssets?.(idsToDelete);
     setSelectedIds(new Set());
     setIsBulkDeleteOpen(false);
-    if (editingSprite) {
-      const deletedSet = new Set(idsToDelete);
-      const hasRemaining = projectAssets.some(
-        a =>
-          a.category === 'sprite' &&
-          parseAssetId(a.id).sprite === editingSprite.sprite &&
-          !deletedSet.has(a.id),
-      );
-      if (!hasRemaining) {
-        setEditingSprite(null);
-      }
-    }
+    closeEditingSpriteIfEmpty(idsToDelete);
+  };
+
+  const handleOpenCleanupUnused = () => {
+    if (cleanupButtonState.disabled) return;
+    setIsCleanupUnusedOpen(true);
+  };
+
+  const handleConfirmCleanupUnused = (idsToDelete: string[]) => {
+    if (idsToDelete.length === 0 || assetUsageStale) return;
+    void onDeleteAssets?.(idsToDelete);
+    setIsCleanupUnusedOpen(false);
+    closeEditingSpriteIfEmpty(idsToDelete);
   };
 
   const handleApplyBulkCategory = (category: AssetCategory) => {
@@ -408,7 +437,8 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
     renameTarget !== null ||
     lightboxAsset !== null ||
     isBulkDeleteOpen ||
-    isBulkCategoryOpen;
+    isBulkCategoryOpen ||
+    isCleanupUnusedOpen;
 
   return (
     <div
@@ -622,6 +652,26 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
         </div>
       </div>
 
+      {/* Unused Cleanup Row */}
+      {unusedActive && (
+        <div
+          data-testid="unused-cleanup-row"
+          className="flex items-center justify-between gap-2 border-b border-neutral-800 bg-neutral-950/60 px-3 py-1.5 text-xs shrink-0"
+        >
+          <span className="text-neutral-300 tabular-nums">{`${unusedAssets.length} unused`}</span>
+          <button
+            type="button"
+            data-testid="btn-cleanup-unused"
+            disabled={cleanupButtonState.disabled}
+            title={cleanupButtonState.title}
+            onClick={handleOpenCleanupUnused}
+            className="rounded border border-amber-700/60 bg-amber-950/40 px-2 py-0.5 text-[11px] font-medium text-amber-200 hover:bg-amber-900/50 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed transition"
+          >
+            Clean up unused…
+          </button>
+        </div>
+      )}
+
       {/* Quick Fix Pending Notification */}
       {quickFixAsset && (
         <div
@@ -708,6 +758,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
         assets={projectAssets}
         filter={filter}
         assetUsage={normalizedUsage}
+        assetUsageStale={assetUsageStale}
         auditioningAssetId={activeAuditioningAsset?.id ?? null}
         copiedAssetId={copiedAssetId}
         hasNestedModalOpen={hasNestedModalOpen}
@@ -719,6 +770,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
         onRequestBulkDelete={() => setIsBulkDeleteOpen(true)}
         onRequestBulkCategory={() => setIsBulkCategoryOpen(true)}
         onDoneSelecting={handleDoneSelecting}
+        onRequestCleanupUnused={handleOpenCleanupUnused}
         onFilterChange={setAssetLibraryFilter}
         onClose={() => setIsGalleryOpen(false)}
         onTriggerAdd={() => triggerFilePicker()}
@@ -953,6 +1005,15 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
         project={project}
         onApply={handleApplyBulkCategory}
         onClose={() => setIsBulkCategoryOpen(false)}
+      />
+
+      {/* Clean up Unused Assets Dialog */}
+      <CleanupUnusedDialog
+        isOpen={isCleanupUnusedOpen}
+        unusedAssets={unusedAssets}
+        assetUsageStale={assetUsageStale}
+        onConfirm={handleConfirmCleanupUnused}
+        onClose={() => setIsCleanupUnusedOpen(false)}
       />
     </div>
   );

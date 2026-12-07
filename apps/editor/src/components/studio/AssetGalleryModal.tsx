@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { AssetCategory, AssetRef } from '@vn-engine/shared-types';
 import type { AssetUsageIndex } from '../../core/services/assetUsage';
 import type { AssetLibraryFilter } from '../../core/stores/uiStore';
 import { CheckIcon, CloseIcon, PlusIcon } from '../common/Icons';
-import { AssetBulkActionBar } from './AssetBulkActions';
+import { AssetBulkActionBar, getCleanupUnusedButtonState } from './AssetBulkActions';
 import { AssetLibraryView } from './AssetLibraryView';
 
 export interface AssetGalleryModalProps {
@@ -11,6 +11,7 @@ export interface AssetGalleryModalProps {
   assets: ReadonlyArray<AssetRef>;
   filter: AssetLibraryFilter;
   assetUsage: AssetUsageIndex | null;
+  assetUsageStale?: boolean;
   auditioningAssetId: string | null;
   copiedAssetId: string | null;
   hasNestedModalOpen?: boolean;
@@ -22,6 +23,7 @@ export interface AssetGalleryModalProps {
   onRequestBulkDelete?: () => void;
   onRequestBulkCategory?: () => void;
   onDoneSelecting?: () => void;
+  onRequestCleanupUnused?: () => void;
   onFilterChange: (patch: Partial<AssetLibraryFilter>) => void;
   onClose: () => void;
   onTriggerAdd: () => void;
@@ -61,6 +63,7 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
   assets,
   filter,
   assetUsage,
+  assetUsageStale = false,
   auditioningAssetId,
   copiedAssetId,
   hasNestedModalOpen = false,
@@ -72,6 +75,7 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
   onRequestBulkDelete,
   onRequestBulkCategory,
   onDoneSelecting,
+  onRequestCleanupUnused,
   onFilterChange,
   onClose,
   onTriggerAdd,
@@ -89,6 +93,19 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
   onDeleteSprite,
 }) => {
   const [isDragging, setIsDragging] = useState(false);
+
+  const unusedCount = useMemo(() => {
+    if (!assetUsage) return 0;
+    let count = 0;
+    for (const asset of assets) {
+      if (assetUsage.unused.has(asset.id)) {
+        count += 1;
+      }
+    }
+    return count;
+  }, [assets, assetUsage]);
+
+  const cleanupButtonState = getCleanupUnusedButtonState(unusedCount, assetUsageStale);
 
   useEffect(() => {
     if (!isOpen || hasNestedModalOpen) return;
@@ -234,9 +251,23 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
               <div className="flex items-center justify-between gap-2 border-b border-neutral-800 bg-neutral-950/40 px-4 py-2 text-xs shrink-0">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {unusedActive && (
-                    <span className="rounded border border-amber-700/60 bg-amber-950/50 px-2 py-0.5 text-[11px] text-amber-200">
-                      Unused only
-                    </span>
+                    <>
+                      <span className="rounded border border-amber-700/60 bg-amber-950/50 px-2 py-0.5 text-[11px] text-amber-200">
+                        Unused only
+                      </span>
+                      {onRequestCleanupUnused && (
+                        <button
+                          type="button"
+                          data-testid="btn-cleanup-unused"
+                          disabled={cleanupButtonState.disabled}
+                          title={cleanupButtonState.title}
+                          onClick={onRequestCleanupUnused}
+                          className="rounded border border-amber-700/60 bg-amber-950/40 px-2 py-0.5 text-[11px] font-medium text-amber-200 hover:bg-amber-900/50 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed transition"
+                        >
+                          Clean up unused…
+                        </button>
+                      )}
+                    </>
                   )}
                   {trimmedQuery.length > 0 && (
                     <span className="rounded border border-neutral-700 bg-neutral-800 px-2 py-0.5 text-[11px] text-neutral-200">

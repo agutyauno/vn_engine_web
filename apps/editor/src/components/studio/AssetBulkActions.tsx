@@ -422,3 +422,234 @@ export const BulkCategoryDialog: React.FC<BulkCategoryDialogProps> = ({
     </div>
   );
 };
+
+const CATEGORY_LABELS: Record<AssetCategory, string> = {
+  background: 'Background',
+  sprite: 'Sprite',
+  bgm: 'BGM',
+  sfx: 'SFX',
+  voice: 'Voice',
+  ui: 'UI',
+};
+
+function sortAssetsById(assets: ReadonlyArray<AssetRef>): AssetRef[] {
+  return [...assets].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/**
+ * Trạng thái disabled và title cho nút Clean up unused ở sidetab và Gallery (AC-31).
+ */
+export function getCleanupUnusedButtonState(
+  unusedCount: number,
+  assetUsageStale: boolean,
+): { disabled: boolean; title?: string } {
+  if (assetUsageStale) {
+    return { disabled: true, title: 'Fix syntax errors to refresh asset usage' };
+  }
+  if (unusedCount === 0) {
+    return { disabled: true, title: 'No unused assets' };
+  }
+  return { disabled: false };
+}
+
+export interface CleanupUnusedDialogProps {
+  isOpen: boolean;
+  unusedAssets: ReadonlyArray<AssetRef>;
+  assetUsageStale: boolean;
+  onConfirm: (ids: string[]) => void;
+  onClose: () => void;
+}
+
+/**
+ * Dialog dọn các asset không được tham chiếu trong script hay màn tiêu đề (AC-31).
+ */
+export const CleanupUnusedDialog: React.FC<CleanupUnusedDialogProps> = ({
+  isOpen,
+  unusedAssets,
+  assetUsageStale,
+  onConfirm,
+  onClose,
+}) => {
+  const cancelButtonRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const unusedAssetsRef = useRef(unusedAssets);
+  unusedAssetsRef.current = unusedAssets;
+  const wasOpenRef = useRef(isOpen);
+
+  const [snapshotAssets, setSnapshotAssets] = useState<ReadonlyArray<AssetRef>>(() =>
+    isOpen ? sortAssetsById(unusedAssets) : [],
+  );
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(() =>
+    isOpen ? new Set(unusedAssets.map(a => a.id)) : new Set(),
+  );
+
+  useEffect(() => {
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      setSnapshotAssets([]);
+      setCheckedIds(new Set());
+      return;
+    }
+
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      const sorted = sortAssetsById(unusedAssetsRef.current);
+      setSnapshotAssets(sorted);
+      setCheckedIds(new Set(sorted.map(a => a.id)));
+    }
+    cancelButtonRef.current?.focus();
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleDocKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault();
+        onCloseRef.current();
+      }
+    };
+    document.addEventListener('keydown', handleDocKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleDocKeyDown);
+    };
+  }, [isOpen]);
+
+  if (!isOpen) return null;
+
+  const totalCount = snapshotAssets.length;
+  const selectedIds = snapshotAssets.filter(a => checkedIds.has(a.id)).map(a => a.id);
+  const selectedCount = selectedIds.length;
+  const deleteLabel = selectedCount === 1 ? 'Delete 1 asset' : `Delete ${selectedCount} assets`;
+
+  const handleToggleId = (id: string) => {
+    setCheckedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const handleConfirm = () => {
+    if (selectedCount === 0 || assetUsageStale) return;
+    onConfirm(selectedIds);
+  };
+
+  return (
+    <div
+      data-testid="cleanup-unused-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cleanup-unused-dialog-title"
+      onKeyDown={e => {
+        if (e.key === 'Escape' && !e.defaultPrevented) {
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }
+      }}
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 select-none"
+    >
+      <div
+        onClick={e => e.stopPropagation()}
+        className="flex w-full max-w-md flex-col rounded-lg border border-neutral-800 bg-neutral-900 shadow-2xl overflow-hidden font-sans"
+      >
+        <div className="flex items-center justify-between border-b border-neutral-800 bg-neutral-950 px-5 py-3.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <TrashIcon size={16} className="shrink-0 text-red-400" aria-hidden="true" />
+            <h2
+              id="cleanup-unused-dialog-title"
+              className="truncate text-sm font-semibold text-neutral-100"
+            >
+              Clean up unused assets
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close clean up unused dialog"
+            title="Close"
+            className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white transition shrink-0"
+          >
+            <CloseIcon size={16} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3.5">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-neutral-300">
+              Select unused assets to remove. Scripts will not be modified.
+            </span>
+            <span className="font-medium text-neutral-200 tabular-nums shrink-0">
+              {`${selectedCount} of ${totalCount} selected`}
+            </span>
+          </div>
+
+          {assetUsageStale && (
+            <p
+              role="alert"
+              className="flex items-center gap-1.5 rounded border border-amber-500/40 bg-amber-950/30 px-3 py-2 text-xs text-amber-300"
+            >
+              <AlertTriangleIcon size={14} className="shrink-0 text-amber-400" aria-hidden="true" />
+              <span>Fix syntax errors to refresh asset usage.</span>
+            </p>
+          )}
+
+          {totalCount === 0 ? (
+            <p className="text-xs text-neutral-400">No unused assets found.</p>
+          ) : (
+            <div className="max-h-60 overflow-y-auto rounded border border-neutral-800 bg-neutral-950 p-1.5 space-y-1">
+              {snapshotAssets.map(asset => {
+                const checked = checkedIds.has(asset.id);
+                return (
+                  <div
+                    key={asset.id}
+                    className="flex items-center justify-between gap-2 rounded bg-neutral-900/60 px-2.5 py-1.5 text-xs text-neutral-200 hover:bg-neutral-800/70 transition"
+                  >
+                    <label className="flex flex-1 min-w-0 items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        aria-label={asset.id}
+                        checked={checked}
+                        onChange={() => handleToggleId(asset.id)}
+                        className="h-3.5 w-3.5 shrink-0 rounded border-neutral-600 bg-neutral-950 accent-sky-500 cursor-pointer"
+                      />
+                      <span className="font-mono truncate">{asset.id}</span>
+                    </label>
+                    <span className="text-[11px] text-neutral-400 shrink-0">
+                      {CATEGORY_LABELS[asset.category]}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-end gap-2 border-t border-neutral-800 bg-neutral-950/80 px-5 py-3.5">
+          <button
+            ref={cancelButtonRef}
+            type="button"
+            onClick={onClose}
+            className="rounded border border-neutral-700 bg-neutral-800 px-3.5 py-1.5 text-xs font-medium text-neutral-300 hover:bg-neutral-700 hover:text-white transition"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={selectedCount === 0 || assetUsageStale}
+            onClick={handleConfirm}
+            className="rounded bg-red-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed transition"
+          >
+            {deleteLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
