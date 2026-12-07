@@ -26,22 +26,22 @@ function createMockProject(options?: {
 }
 
 describe('Monaco VNS Completion & Dynamic Store Binding', () => {
-  it('TC-AUTO-01: getAssets returns asset.id (DSL 1.1.0 compliant) alongside asset.name for background and audio', () => {
-    let currentProject = createMockProject({
+  // TASK-asset-identity C4b: contract mới getAssets() trả thẳng project.assets (AssetRef[]).
+  // Bỏ phần "fallback theo asset.name" vì AssetRef không còn trường name (trái spec C4b).
+  it('TC-AUTO-01: getAssets returns the project AssetRef list (DSL 1.1.0 asset.id)', () => {
+    const currentProject = createMockProject({
       assets: [
         {
           id: 'bg_classroom',
-          name: 'Classroom Sunset.png',
-          type: 'image',
           category: 'background',
+          ext: 'png',
           storageUrl: '/assets/classroom.png',
           sizeBytes: 1024,
         },
         {
           id: 'bgm_peaceful',
-          name: 'Peaceful Afternoon.mp3',
-          type: 'audio',
           category: 'bgm',
+          ext: 'mp3',
           storageUrl: '/assets/peaceful.mp3',
           sizeBytes: 2048,
         },
@@ -49,15 +49,10 @@ describe('Monaco VNS Completion & Dynamic Store Binding', () => {
     });
 
     const context = createVnsProjectContext(() => currentProject);
-    const { backgrounds, audio } = context.getAssets();
+    const ids = context.getAssets().map(a => `${a.category}:${a.id}`);
 
-    // Must contain DSL 1.1.0 identifier asset.id
-    expect(backgrounds.has('bg_classroom')).toBe(true);
-    expect(audio.has('bgm_peaceful')).toBe(true);
-
-    // Also support fallback by asset.name
-    expect(backgrounds.has('Classroom Sunset.png')).toBe(true);
-    expect(audio.has('Peaceful Afternoon.mp3')).toBe(true);
+    expect(ids).toContain('background:bg_classroom');
+    expect(ids).toContain('bgm:bgm_peaceful');
   });
 
   it('TC-AUTO-02: dynamically reflects live project updates from store without stale closure', () => {
@@ -65,9 +60,8 @@ describe('Monaco VNS Completion & Dynamic Store Binding', () => {
       assets: [
         {
           id: 'bg_initial',
-          name: 'initial.png',
-          type: 'image',
           category: 'background',
+          ext: 'png',
           storageUrl: '/assets/initial.png',
           sizeBytes: 100,
         },
@@ -75,10 +69,11 @@ describe('Monaco VNS Completion & Dynamic Store Binding', () => {
     });
 
     const context = createVnsProjectContext(() => projectState);
+    const ids = () => context.getAssets().map(a => a.id);
 
     // Initial check
-    expect(context.getAssets().backgrounds.has('bg_initial')).toBe(true);
-    expect(context.getAssets().backgrounds.has('bg_courtyard')).toBe(false);
+    expect(ids()).toContain('bg_initial');
+    expect(ids()).not.toContain('bg_courtyard');
 
     // Simulate project update in store (e.g. user added asset bg_courtyard)
     projectState = {
@@ -87,9 +82,8 @@ describe('Monaco VNS Completion & Dynamic Store Binding', () => {
         ...projectState.assets,
         {
           id: 'bg_courtyard',
-          name: 'courtyard.png',
-          type: 'image',
           category: 'background',
+          ext: 'png',
           storageUrl: '/assets/courtyard.png',
           sizeBytes: 200,
         },
@@ -97,7 +91,7 @@ describe('Monaco VNS Completion & Dynamic Store Binding', () => {
     };
 
     // Live query through context provider MUST reflect new data without restarting
-    expect(context.getAssets().backgrounds.has('bg_courtyard')).toBe(true);
+    expect(ids()).toContain('bg_courtyard');
   });
 });
 
@@ -171,8 +165,7 @@ describe('Monaco DSL 1.1.0 Features, Scoped Interpolation & Hover Provider (TDD 
       getFiles: () => ({}),
       getScenes: () => [{ name: 'intro', file: 'prologue.vns', line: 12 }],
       getCharacters: () => new Map(),
-      getAssets: () => ({ backgrounds: new Set(), audio: new Set(), voices: new Set() }),
-      getAssetDetails: () => new Map(),
+      getAssets: () => [],
       getVariables: () => [],
       switchActiveFile: () => {},
     };
@@ -201,8 +194,7 @@ describe('Monaco DSL 1.1.0 Features, Scoped Interpolation & Hover Provider (TDD 
       getFiles: () => ({}),
       getScenes: () => [],
       getCharacters: () => new Map(),
-      getAssets: () => ({ backgrounds: new Set(), audio: new Set(), voices: new Set() }),
-      getAssetDetails: () => new Map(),
+      getAssets: () => [],
       getVariables: () => [],
       switchActiveFile: () => {},
     };
@@ -225,17 +217,21 @@ describe('Monaco DSL 1.1.0 Features, Scoped Interpolation & Hover Provider (TDD 
   });
 
   // TC-MC-03: DSL 1.1.0 play voice snippet
-  it('TC-MC-03: Suggests voice assets from context.getAssets().voices after play voice', () => {
+  // TASK-asset-identity C4b: voice lấy từ AssetRef category 'voice' của getAssets().
+  it('TC-MC-03: Suggests voice assets (category voice) from context.getAssets() after play voice', () => {
     const mockContext: VnsProjectContext = {
       getFiles: () => ({}),
       getScenes: () => [],
       getCharacters: () => new Map(),
-      getAssets: () => ({
-        backgrounds: new Set(),
-        audio: new Set(),
-        voices: new Set(['voice_alice_hello']),
-      }),
-      getAssetDetails: () => new Map(),
+      getAssets: () => [
+        {
+          id: 'voice_alice_hello',
+          category: 'voice',
+          ext: 'ogg',
+          storageUrl: '/voice/hello.ogg',
+          sizeBytes: 10,
+        },
+      ],
       getVariables: () => [],
       switchActiveFile: () => {},
     };
@@ -260,8 +256,7 @@ describe('Monaco DSL 1.1.0 Features, Scoped Interpolation & Hover Provider (TDD 
       getFiles: () => ({}),
       getScenes: () => [],
       getCharacters: () => new Map(),
-      getAssets: () => ({ backgrounds: new Set(), audio: new Set(), voices: new Set() }),
-      getAssetDetails: () => new Map(),
+      getAssets: () => [],
       getVariables: () => ['playerName', 'playerScore'],
       switchActiveFile: () => {},
     };
@@ -289,8 +284,7 @@ describe('Monaco DSL 1.1.0 Features, Scoped Interpolation & Hover Provider (TDD 
       getFiles: () => ({}),
       getScenes: () => [],
       getCharacters: () => new Map(),
-      getAssets: () => ({ backgrounds: new Set(), audio: new Set(), voices: new Set() }),
-      getAssetDetails: () => new Map(),
+      getAssets: () => [],
       getVariables: () => ['playerName'],
       switchActiveFile: () => {},
     };
@@ -319,8 +313,7 @@ describe('Monaco DSL 1.1.0 Features, Scoped Interpolation & Hover Provider (TDD 
         new Map([
           ['alice', { displayName: 'Alice Wonderland', sprites: new Set(['happy', 'sad']) }],
         ]),
-      getAssets: () => ({ backgrounds: new Set(), audio: new Set(), voices: new Set() }),
-      getAssetDetails: () => new Map(),
+      getAssets: () => [],
       getVariables: () => [],
       switchActiveFile: () => {},
     };
@@ -347,14 +340,21 @@ describe('Monaco DSL 1.1.0 Features, Scoped Interpolation & Hover Provider (TDD 
   });
 
   // TC-MC-07: Monaco Hover Asset details
-  it('TC-MC-07: Hover provider displays asset details metadata including category, type, and size', () => {
+  // TASK-asset-identity C4b: hover chỉ còn Asset và Category; bỏ assert 'image' (dòng Type bị bỏ theo spec).
+  it('TC-MC-07: Hover provider displays asset id and category', () => {
     const mockContext: VnsProjectContext = {
       getFiles: () => ({}),
       getScenes: () => [],
       getCharacters: () => new Map(),
-      getAssets: () => ({ backgrounds: new Set(), audio: new Set(), voices: new Set() }),
-      getAssetDetails: () =>
-        new Map([['bg_classroom', { category: 'background', type: 'image', sizeBytes: 20480 }]]),
+      getAssets: () => [
+        {
+          id: 'bg_classroom',
+          category: 'background',
+          ext: 'png',
+          storageUrl: '/img/classroom.png',
+          sizeBytes: 20480,
+        },
+      ],
       getVariables: () => [],
       switchActiveFile: () => {},
     };
@@ -374,7 +374,6 @@ describe('Monaco DSL 1.1.0 Features, Scoped Interpolation & Hover Provider (TDD 
     const card = hover.contents[0] as monaco.IMarkdownString;
     expect(card.value).toContain('bg_classroom');
     expect(card.value).toContain('background');
-    expect(card.value).toContain('image');
   });
 
   // =========================================================================
@@ -387,8 +386,7 @@ describe('Monaco DSL 1.1.0 Features, Scoped Interpolation & Hover Provider (TDD 
       getFiles: () => ({}),
       getScenes: () => [{ name: 'scene_next', file: 'main.vns', line: 10 }],
       getCharacters: () => new Map(),
-      getAssets: () => ({ backgrounds: new Set(), audio: new Set(), voices: new Set() }),
-      getAssetDetails: () => new Map(),
+      getAssets: () => [],
       getVariables: () => [],
       switchActiveFile: () => {},
     };
@@ -429,8 +427,7 @@ describe('Monaco DSL 1.1.0 Features, Scoped Interpolation & Hover Provider (TDD 
       getFiles: () => ({}),
       getScenes: () => [{ name: 'scene_good_end', file: 'endings.vns', line: 42 }],
       getCharacters: () => new Map(),
-      getAssets: () => ({ backgrounds: new Set(), audio: new Set(), voices: new Set() }),
-      getAssetDetails: () => new Map(),
+      getAssets: () => [],
       getVariables: () => [],
       switchActiveFile: () => {},
     };
@@ -477,8 +474,7 @@ describe('Monaco DSL 1.1.0 Features, Scoped Interpolation & Hover Provider (TDD 
       getFiles: () => ({}),
       getScenes: () => [],
       getCharacters: () => new Map(),
-      getAssets: () => ({ backgrounds: new Set(), audio: new Set(), voices: new Set() }),
-      getAssetDetails: () => new Map(),
+      getAssets: () => [],
       getVariables: () => ['gold', 'hasKey', 'affinity'],
       switchActiveFile: () => {},
     };
@@ -525,8 +521,7 @@ describe('Monaco DSL 1.1.0 Features, Scoped Interpolation & Hover Provider (TDD 
       getFiles: () => ({}),
       getScenes: () => [],
       getCharacters: () => new Map(),
-      getAssets: () => ({ backgrounds: new Set(), audio: new Set(), voices: new Set() }),
-      getAssetDetails: () => new Map(),
+      getAssets: () => [],
       getVariables: () => ['gold', 'bonus'],
       switchActiveFile: () => {},
     };
@@ -561,8 +556,7 @@ describe('Monaco DSL 1.1.0 Features, Scoped Interpolation & Hover Provider (TDD 
       getFiles: () => ({}),
       getScenes: () => [{ name: 'chapter1.intro', file: 'act1.vns', line: 15 }],
       getCharacters: () => new Map(),
-      getAssets: () => ({ backgrounds: new Set(), audio: new Set(), voices: new Set() }),
-      getAssetDetails: () => new Map(),
+      getAssets: () => [],
       getVariables: () => [],
       switchActiveFile: () => {},
     };
@@ -613,8 +607,7 @@ describe('Monaco DSL 1.1.0 Features, Scoped Interpolation & Hover Provider (TDD 
       getFiles: () => ({}),
       getScenes: () => [],
       getCharacters: () => new Map(),
-      getAssets: () => ({ backgrounds: new Set(), audio: new Set(), voices: new Set() }),
-      getAssetDetails: () => new Map(),
+      getAssets: () => [],
       getVariables: () => [],
       switchActiveFile: () => {},
     };
@@ -655,8 +648,7 @@ describe('Monaco DSL 1.1.0 Features, Scoped Interpolation & Hover Provider (TDD 
       getFiles: () => ({}),
       getScenes: () => [],
       getCharacters: () => new Map(),
-      getAssets: () => ({ backgrounds: new Set(), audio: new Set(), voices: new Set() }),
-      getAssetDetails: () => new Map(),
+      getAssets: () => [],
       getVariables: () => [],
       switchActiveFile: () => {},
     };
@@ -713,8 +705,7 @@ describe('Monaco DSL 1.1.0 Features, Scoped Interpolation & Hover Provider (TDD 
             },
           ],
         ]),
-      getAssets: () => ({ backgrounds: new Set(), audio: new Set(), voices: new Set() }),
-      getAssetDetails: () => new Map(),
+      getAssets: () => [],
       getVariables: () => [],
       switchActiveFile: () => {},
     };
@@ -763,8 +754,7 @@ describe('Monaco DSL 1.1.0 Features, Scoped Interpolation & Hover Provider (TDD 
       getFiles: () => ({}),
       getScenes: () => [],
       getCharacters: () => new Map(),
-      getAssets: () => ({ backgrounds: new Set(), audio: new Set(), voices: new Set() }),
-      getAssetDetails: () => new Map(),
+      getAssets: () => [],
       getVariables: () => [],
       switchActiveFile: () => {},
     };
@@ -822,8 +812,7 @@ describe('Monaco DSL 1.1.0 Features, Scoped Interpolation & Hover Provider (TDD 
             },
           ],
         ]),
-      getAssets: () => ({ backgrounds: new Set(), audio: new Set(), voices: new Set() }),
-      getAssetDetails: () => new Map(),
+      getAssets: () => [],
       getVariables: () => [],
       switchActiveFile: () => {},
     };
@@ -882,26 +871,33 @@ describe('Monaco DSL 1.1.0 Features, Scoped Interpolation & Hover Provider (TDD 
     expect(whileItem?.sortText).toMatch(/^04_/);
   });
 
-  // TC-SPRITE-ED-04: Monaco Completion for Sprite Tag/Variant & Removal of Reveal/As
-  it('TC-SPRITE-ED-04: suggests <tag>.<variant> from project.assets (category: sprite) after "show ", and does NOT suggest reveal or as snippets', () => {
+  // TC-SPRITE-ED-04: Monaco Completion for Sprite ids & Removal of Reveal/As
+  // TASK-asset-identity C4b: sprite là AssetRef id '<sprite>.<variant>' (bỏ tag/variant, getAssetDetails).
+  // Thêm assert bg_room không còn được gợi ý sau "show " (bỏ gợi ý background làm đạo cụ theo spec C4b).
+  it('TC-SPRITE-ED-04: suggests <sprite>.<variant> ids from project.assets (category: sprite) after "show ", and does NOT suggest reveal or as snippets', () => {
+    const sprite = (id: string): AssetRef => ({
+      id,
+      category: 'sprite',
+      ext: 'png',
+      storageUrl: `/img/${id}.png`,
+      sizeBytes: 1,
+    });
     const mockContext: VnsProjectContext = {
       getFiles: () => ({}),
       getScenes: () => [],
       getCharacters: () => new Map(),
-      getAssets: () => ({
-        backgrounds: new Set(['bg_room']),
-        audio: new Set(),
-        voices: new Set(),
-      }),
-      getAssetDetails: () =>
-        new Map([
-          [
-            'ast-alice-happy',
-            { category: 'sprite', type: 'image', tag: 'alice', variant: 'happy' },
-          ],
-          ['ast-alice-sad', { category: 'sprite', type: 'image', tag: 'alice', variant: 'sad' }],
-          ['ast-bob-smile', { category: 'sprite', type: 'image', tag: 'bob', variant: 'smile' }],
-        ]),
+      getAssets: () => [
+        {
+          id: 'bg_room',
+          category: 'background',
+          ext: 'png',
+          storageUrl: '/img/bg.png',
+          sizeBytes: 1,
+        },
+        sprite('alice.happy'),
+        sprite('alice.sad'),
+        sprite('bob.smile'),
+      ],
       getVariables: () => [],
       switchActiveFile: () => {},
     };
@@ -926,6 +922,7 @@ describe('Monaco DSL 1.1.0 Features, Scoped Interpolation & Hover Provider (TDD 
     expect(labels).toContain('alice.happy');
     expect(labels).toContain('alice.sad');
     expect(labels).toContain('bob.smile');
+    expect(labels).not.toContain('bg_room');
 
     // Root keywords must not contain 'reveal' or 'as'
     const rootModel = createMockModel('');
@@ -948,8 +945,7 @@ describe('Phase 6: Language Feature Provider Lifecycle & Disposable Management',
     getFiles: () => ({}),
     getScenes: () => [],
     getCharacters: () => new Map(),
-    getAssets: () => ({ backgrounds: new Set(), audio: new Set(), voices: new Set() }),
-    getAssetDetails: () => new Map(),
+    getAssets: () => [],
     getVariables: () => [],
     switchActiveFile: () => {},
   };
@@ -1114,8 +1110,7 @@ describe('TASK-dsl-input-command Pha 7: input keyword highlight', () => {
       getFiles: () => ({}),
       getScenes: () => [{ name: 'intro', file: 'main.vns', line: 1 }],
       getCharacters: () => new Map(),
-      getAssets: () => ({ backgrounds: new Set(), audio: new Set(), voices: new Set() }),
-      getAssetDetails: () => new Map(),
+      getAssets: () => [],
       getVariables: () => [],
       switchActiveFile: () => {},
     };

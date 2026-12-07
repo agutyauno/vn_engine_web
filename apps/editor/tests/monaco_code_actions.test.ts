@@ -32,7 +32,16 @@ describe('Integration Tests: Monaco CodeActionProvider (QuickFix Lightbulb & Ctr
       }),
       getScenes: () => [{ name: 'intro', file: 'main.vns', line: 1 }],
       getCharacters: () => new Map([['alice', { sprites: new Set(['happy']) }]]),
-      getAssets: () => ({ backgrounds: new Set(['bg_school.png']), audio: new Set() }),
+      // TASK-asset-identity C4b: contract mới getAssets() trả AssetRef[] (id không còn đuôi file).
+      getAssets: () => [
+        {
+          id: 'bg_school',
+          category: 'background',
+          ext: 'png',
+          storageUrl: '/img/bg_school.png',
+          sizeBytes: 1,
+        },
+      ],
       getVariables: () => ['score'],
       switchActiveFile: vi.fn(),
     };
