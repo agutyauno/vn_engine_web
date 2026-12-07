@@ -226,6 +226,8 @@ describe('TC-01: design tokens in apps/editor/src/index.css', () => {
 const MIGRATED: readonly string[] = [
   'src/components/studio/MonacoEditorContainer.tsx',
   'src/App.tsx',
+  'src/components/common/Modal.tsx',
+  'src/components/common/ToastHost.tsx',
 ];
 
 const COLOR_PREFIXES =
