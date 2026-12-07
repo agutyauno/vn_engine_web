@@ -25,6 +25,7 @@ import {
   IMAGE_EXTENSIONS,
   type AssetImportContext,
 } from '../../core/utils/assetImport';
+import { collectDroppedFiles, filterFolderFiles } from '../../core/utils/folderImport';
 import { generateDslSnippet } from '../../core/utils/dslSnippetGenerator';
 import { useEditorUIStore, type AssetSortOption } from '../../core/stores/uiStore';
 
@@ -60,6 +61,38 @@ interface EditingSpriteState {
   sprite: string;
   initialVariantId?: string;
   sessionKey: number;
+}
+
+function useMenuDismiss(
+  isOpen: boolean,
+  menuRef: React.RefObject<HTMLElement | null>,
+  onDismiss: () => void,
+) {
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleDocMouseDown = (e: MouseEvent) => {
+      if (menuRef.current && e.target instanceof Node && !menuRef.current.contains(e.target)) {
+        onDismissRef.current();
+      }
+    };
+
+    const handleDocKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onDismissRef.current();
+      }
+    };
+
+    document.addEventListener('mousedown', handleDocMouseDown);
+    document.addEventListener('keydown', handleDocKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleDocMouseDown);
+      document.removeEventListener('keydown', handleDocKeyDown);
+    };
+  }, [isOpen, menuRef]);
 }
 
 export interface AssetLibraryPaneProps {
@@ -104,6 +137,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   const setAssetLibraryFilter = useEditorUIStore(s => s.setAssetLibraryFilter);
 
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
+  const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState<AssetRef | null>(null);
   const [editingSprite, setEditingSprite] = useState<EditingSpriteState | null>(null);
@@ -123,49 +157,31 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   const [lightboxAsset, setLightboxAsset] = useState<AssetRef | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
   const pendingPickerContextRef = useRef<AssetImportContext | undefined>(undefined);
   const pendingPickerPrefillRef = useRef<AssetImportPrefill | undefined>(undefined);
   const lastQuickFixRequestIdRef = useRef<number | null>(null);
   const onQuickFixPickerOpenedRef = useRef(onQuickFixPickerOpened);
   onQuickFixPickerOpenedRef.current = onQuickFixPickerOpened;
   const editSpriteSessionRef = useRef(0);
+  const addMenuRef = useRef<HTMLDivElement>(null);
   const sortMenuRef = useRef<HTMLDivElement>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
 
   useEffect(() => {
+    isMountedRef.current = true;
+    folderInputRef.current?.setAttribute('webkitdirectory', '');
     return () => {
+      isMountedRef.current = false;
       if (copyTimerRef.current !== null) {
         clearTimeout(copyTimerRef.current);
       }
     };
   }, []);
 
-  useEffect(() => {
-    if (!isSortMenuOpen) return;
-
-    const handleDocMouseDown = (e: MouseEvent) => {
-      if (
-        sortMenuRef.current &&
-        e.target instanceof Node &&
-        !sortMenuRef.current.contains(e.target)
-      ) {
-        setIsSortMenuOpen(false);
-      }
-    };
-
-    const handleDocKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsSortMenuOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleDocMouseDown);
-    document.addEventListener('keydown', handleDocKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleDocMouseDown);
-      document.removeEventListener('keydown', handleDocKeyDown);
-    };
-  }, [isSortMenuOpen]);
+  useMenuDismiss(isSortMenuOpen, sortMenuRef, () => setIsSortMenuOpen(false));
+  useMenuDismiss(isAddMenuOpen, addMenuRef, () => setIsAddMenuOpen(false));
 
   const normalizedUsage = assetUsage ?? null;
   const unusedActive = filter.unusedOnly && normalizedUsage !== null;
@@ -224,6 +240,14 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
     }
   };
 
+  const handleUploadFolderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const filtered = e.target.files ? filterFolderFiles(Array.from(e.target.files)) : [];
+    openImportWithFiles(filtered);
+    if (folderInputRef.current) {
+      folderInputRef.current.value = '';
+    }
+  };
+
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(true);
@@ -237,7 +261,17 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    openImportWithFiles(e.dataTransfer?.files);
+    if (!e.dataTransfer) return;
+    void collectDroppedFiles(e.dataTransfer).then(
+      files => {
+        if (isMountedRef.current) {
+          openImportWithFiles(files);
+        }
+      },
+      () => {
+        // Bỏ qua nếu trình duyệt không đọc được entry từ thao tác kéo thả
+      },
+    );
   };
 
   const handleCopySnippet = (asset: AssetRef, e: React.MouseEvent) => {
@@ -299,6 +333,14 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
         className="hidden"
         onChange={handleUploadFileChange}
       />
+      <input
+        ref={folderInputRef}
+        type="file"
+        multiple
+        data-testid="asset-folder-input"
+        className="hidden"
+        onChange={handleUploadFolderChange}
+      />
 
       {/* Toolbar */}
       <div className="border-b border-neutral-800 px-3 py-2.5 space-y-2 shrink-0">
@@ -331,17 +373,53 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             <MaximizeIcon size={13} aria-hidden="true" />
           </button>
 
-          <button
-            type="button"
-            data-testid="btn-add-asset"
-            draggable={false}
-            onClick={() => triggerFilePicker()}
-            title="Add assets"
-            className="flex h-7 shrink-0 items-center gap-1 rounded bg-neutral-100 px-2.5 text-xs font-semibold text-neutral-900 hover:bg-neutral-200 transition"
-          >
-            <PlusIcon size={13} aria-hidden="true" />
-            <span>Add</span>
-          </button>
+          <div ref={addMenuRef} className="relative shrink-0">
+            <button
+              type="button"
+              data-testid="btn-add-asset"
+              draggable={false}
+              aria-haspopup="menu"
+              aria-expanded={isAddMenuOpen}
+              onClick={() => setIsAddMenuOpen(open => !open)}
+              title="Add assets"
+              className="flex h-7 shrink-0 items-center gap-1 rounded bg-neutral-100 px-2.5 text-xs font-semibold text-neutral-900 hover:bg-neutral-200 transition"
+            >
+              <PlusIcon size={13} aria-hidden="true" />
+              <span>Add</span>
+            </button>
+
+            {isAddMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-full z-30 mt-1 min-w-[120px] rounded-md border border-neutral-700 bg-neutral-900 py-1 shadow-xl"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="menu-add-files"
+                  onClick={() => {
+                    setIsAddMenuOpen(false);
+                    triggerFilePicker();
+                  }}
+                  className="block w-full px-3 py-1.5 text-left text-xs text-neutral-300 transition hover:bg-neutral-800/60 hover:text-white"
+                >
+                  Files…
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="menu-add-folder"
+                  onClick={() => {
+                    setIsAddMenuOpen(false);
+                    folderInputRef.current?.click();
+                  }}
+                  className="block w-full px-3 py-1.5 text-left text-xs text-neutral-300 transition hover:bg-neutral-800/60 hover:text-white"
+                >
+                  Folder…
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center gap-1.5">
