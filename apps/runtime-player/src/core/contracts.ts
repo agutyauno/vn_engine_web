@@ -36,6 +36,8 @@ export interface PlayerSettingsData {
   fontSize: DialogueFontSize;
   boxOpacity: number;
   stageScaleMode: 'auto' | 'native';
+  /** Ẩn Control Bar (Hide System UI), lưu như cài đặt người chơi (TASK-player-ui-redesign AC-11). */
+  hideSystemUI: boolean;
 }
 
 /** Kích thước sân khấu player đang áp dụng (TASK-APPLY-SETTINGS Pha 3, AC-12). */
@@ -63,6 +65,7 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerSettingsData = {
   fontSize: 'medium',
   boxOpacity: 0.85,
   stageScaleMode: 'auto',
+  hideSystemUI: false,
 };
 
 /** Các key PlayerSettingsData mà cài đặt dự án điều khiển (TASK-APPLY-SETTINGS). */
@@ -287,6 +290,9 @@ export interface PlayerUIActions {
   rollback: () => void;
   toggleAuto: () => void;
   toggleSkip: () => void;
+  /** Giữ Ctrl để skip (AC-12); tuỳ chọn để mock cũ vẫn hợp kiểu. */
+  startHeldSkip?: () => void;
+  endHeldSkip?: () => void;
   toggleHideControls: () => void;
   toggleCleanArt: () => void;
   toggleMute: () => void;
