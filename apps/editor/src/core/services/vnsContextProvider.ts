@@ -149,61 +149,7 @@ export function createVnsProjectContext(
 
     getAssets: () => {
       const proj = getCurProject();
-      const backgrounds = new Set<string>();
-      const audio = new Set<string>();
-      const voices = new Set<string>();
-
-      for (const a of proj?.assets || []) {
-        const isVoice = a.category === 'voice';
-        const isAudio =
-          a.type === 'audio' || a.category === 'bgm' || a.category === 'sfx' || isVoice;
-
-        // Prioritize DSL 1.1.0 asset identifier (e.g. bg_classroom, bgm_peaceful, voice_alice_01)
-        if (a.id) {
-          if (isVoice) {
-            voices.add(a.id);
-          }
-          if (isAudio) {
-            audio.add(a.id);
-          } else {
-            backgrounds.add(a.id);
-          }
-        }
-
-        // Support fallback display/filename reference
-        if (a.name) {
-          if (isVoice) {
-            voices.add(a.name);
-          }
-          if (isAudio) {
-            audio.add(a.name);
-          } else {
-            backgrounds.add(a.name);
-          }
-        }
-      }
-
-      return { backgrounds, audio, voices };
-    },
-
-    getAssetDetails: () => {
-      const proj = getCurProject();
-      const map = new Map<
-        string,
-        { category?: string; type: string; sizeBytes?: number; tag?: string; variant?: string }
-      >();
-      for (const a of proj?.assets || []) {
-        const meta = {
-          category: a.category,
-          type: a.type,
-          sizeBytes: a.sizeBytes,
-          tag: a.tag,
-          variant: a.variant,
-        };
-        if (a.id) map.set(a.id, meta);
-        if (a.name) map.set(a.name, meta);
-      }
-      return map;
+      return proj?.assets ?? [];
     },
 
     getVariables: () => {

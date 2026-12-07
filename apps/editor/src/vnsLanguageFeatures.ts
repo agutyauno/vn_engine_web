@@ -4,12 +4,17 @@
 // ================================================================
 
 import * as monaco from 'monaco-editor';
-import { formatVns } from '@vn-engine/dsl-compiler';
+import {
+  formatVns,
+  expectedCategoriesFor,
+  parseAssetId,
+  type AssetReferenceKind,
+} from '@vn-engine/dsl-compiler';
 import { useDiagnosticsStore } from './core/stores/diagnosticsStore';
 import { useEditorUIStore } from './core/stores/uiStore';
 import { resolveQuickFixActions, type QuickFixContext } from './core/services/quickFixService';
 import type { EditorDiagnostic } from './core/services/reconciliation';
-import type { AssetCategory } from '@vn-engine/shared-types';
+import type { AssetCategory, AssetRef } from '@vn-engine/shared-types';
 
 export interface SceneItem {
   name: string;
@@ -24,14 +29,17 @@ export interface VnsProjectContext {
     string,
     { displayName?: string; colorHex?: string; sprites: Set<string> }
   >;
-  getAssets: () => { backgrounds: Set<string>; audio: Set<string>; voices?: Set<string> };
-  getAssetDetails?: () => Map<
-    string,
-    { category?: string; type: string; sizeBytes?: number; tag?: string; variant?: string }
-  >;
+  getAssets: () => ReadonlyArray<AssetRef>;
   getVariables: () => string[];
   getDiagnostics?: () => EditorDiagnostic[];
   switchActiveFile: (fileName: string) => void;
+}
+
+function filterAssetsByKind(assets: ReadonlyArray<AssetRef>, kind: AssetReferenceKind): AssetRef[] {
+  const allowed = expectedCategoriesFor(kind);
+  if (!allowed) return [];
+  const allowedSet = new Set<AssetCategory>(allowed);
+  return assets.filter(asset => allowedSet.has(asset.category));
 }
 
 let featureDisposables: monaco.IDisposable[] = [];
@@ -170,19 +178,21 @@ export function registerVnsLanguageFeatures(context: VnsProjectContext): monaco.
         return { suggestions };
       }
 
-      // B. Gợi ý Nhân vật hoặc dialogue sau show hoặc hide
-      if (/\b(show|hide)\s+[a-zA-Z0-9_]*$/.test(textUntilPosition)) {
-        if (/\bhide\s+[a-zA-Z0-9_]*$/.test(textUntilPosition)) {
-          suggestions.push({
-            label: 'dialogue',
-            kind: monaco.languages.CompletionItemKind.Keyword,
-            documentation: 'Hide dialogue box without blocking script flow (cutscene mode)',
-            insertText: 'dialogue',
-            range,
-          });
-        }
+      // B. Gợi ý tên sprite hoặc dialogue sau hide
+      if (/\bhide\s+[a-zA-Z0-9_]*$/.test(textUntilPosition)) {
+        const seenLabels = new Set<string>(['dialogue']);
+        suggestions.push({
+          label: 'dialogue',
+          kind: monaco.languages.CompletionItemKind.Keyword,
+          documentation: 'Hide dialogue box without blocking script flow (cutscene mode)',
+          insertText: 'dialogue',
+          range,
+        });
+
         const chars = context.getCharacters();
         for (const [charId, info] of chars) {
+          if (seenLabels.has(charId)) continue;
+          seenLabels.add(charId);
           suggestions.push({
             label: charId,
             kind: monaco.languages.CompletionItemKind.Class,
@@ -194,77 +204,103 @@ export function registerVnsLanguageFeatures(context: VnsProjectContext): monaco.
           });
         }
 
-        // Gợi ý cả Image Assets làm đạo cụ sân khấu (Props / Items) và Sprites (tag.variant)
-        if (/\bshow\s+[a-zA-Z0-9_]*$/.test(textUntilPosition)) {
-          if (context.getAssetDetails) {
-            const details = context.getAssetDetails();
-            const seenSprites = new Set<string>();
-            for (const [, meta] of details) {
-              if (meta.category === 'sprite' && meta.tag) {
-                const spriteLabel = meta.variant ? `${meta.tag}.${meta.variant}` : meta.tag;
-                if (!seenSprites.has(spriteLabel)) {
-                  seenSprites.add(spriteLabel);
-                  suggestions.push({
-                    label: spriteLabel,
-                    kind: monaco.languages.CompletionItemKind.File,
-                    documentation: `Sprite asset: ${spriteLabel}`,
-                    insertText: spriteLabel,
-                    range,
-                  });
-                }
-              }
-            }
-          }
-
-          const assets = context.getAssets();
-          for (const assetId of assets.backgrounds) {
-            if (!chars.has(assetId)) {
-              suggestions.push({
-                label: assetId,
-                kind: monaco.languages.CompletionItemKind.File,
-                documentation: `Prop / Item asset: ${assetId} (Default center anchor 0.5, 0.5)`,
-                insertText: assetId,
-                range,
-              });
-            }
-          }
+        for (const asset of filterAssetsByKind(context.getAssets(), 'sprite-name')) {
+          const { sprite } = parseAssetId(asset.id);
+          if (seenLabels.has(sprite)) continue;
+          seenLabels.add(sprite);
+          suggestions.push({
+            label: sprite,
+            kind: monaco.languages.CompletionItemKind.Class,
+            documentation: `Sprite: ${sprite}`,
+            insertText: sprite,
+            range,
+          });
         }
+
         return { suggestions };
       }
 
-      // B1. Gợi ý Image Assets sau inspect
-      if (/\binspect\s+[a-zA-Z0-9_]*$/.test(textUntilPosition)) {
-        const assets = context.getAssets();
-        for (const assetId of assets.backgrounds) {
+      // B0. Gợi ý tên sprite và id sprite đầy đủ sau show
+      if (/\bshow\s+[a-zA-Z0-9_]*$/.test(textUntilPosition)) {
+        const seenLabels = new Set<string>();
+        const chars = context.getCharacters();
+        for (const [charId, info] of chars) {
+          if (seenLabels.has(charId)) continue;
+          seenLabels.add(charId);
           suggestions.push({
-            label: assetId,
+            label: charId,
+            kind: monaco.languages.CompletionItemKind.Class,
+            documentation: info.displayName
+              ? `Character: ${charId} (${info.displayName})`
+              : `Character: ${charId}`,
+            insertText: charId,
+            range,
+          });
+        }
+
+        for (const asset of filterAssetsByKind(context.getAssets(), 'sprite')) {
+          const { sprite } = parseAssetId(asset.id);
+          if (!seenLabels.has(sprite)) {
+            seenLabels.add(sprite);
+            suggestions.push({
+              label: sprite,
+              kind: monaco.languages.CompletionItemKind.Class,
+              documentation: `Sprite: ${sprite}`,
+              insertText: sprite,
+              range,
+            });
+          }
+          if (!seenLabels.has(asset.id)) {
+            seenLabels.add(asset.id);
+            suggestions.push({
+              label: asset.id,
+              kind: monaco.languages.CompletionItemKind.File,
+              documentation: `Sprite asset: ${asset.id}`,
+              insertText: asset.id,
+              range,
+            });
+          }
+        }
+
+        return { suggestions };
+      }
+
+      // B1. Gợi ý Asset (sprite, background) sau inspect
+      if (/\binspect\s+[a-zA-Z0-9_]*$/.test(textUntilPosition)) {
+        const seenLabels = new Set<string>();
+        for (const asset of filterAssetsByKind(context.getAssets(), 'inspect')) {
+          if (seenLabels.has(asset.id)) continue;
+          seenLabels.add(asset.id);
+          suggestions.push({
+            label: asset.id,
             kind: monaco.languages.CompletionItemKind.File,
-            documentation: `Inspect item / asset: ${assetId}`,
-            insertText: assetId,
+            documentation: `Inspect item / asset: ${asset.id}`,
+            insertText: asset.id,
             range,
           });
         }
         return { suggestions };
       }
 
-      // C. Gợi ý Sprite sau "show <character>." hoặc "show <character> "
-      const showMatch = textUntilPosition.match(/\bshow\s+([a-zA-Z0-9_]+)[\.\s]([a-zA-Z0-9_]*)$/);
+      // C. Gợi ý biểu cảm của sprite sau "show <sprite>."
+      const showMatch = textUntilPosition.match(/\bshow\s+([a-zA-Z0-9_]+)\.([a-zA-Z0-9_]*)$/);
       if (showMatch && showMatch[1]) {
-        const charId = showMatch[1];
-        const chars = context.getCharacters();
-        const charInfo = chars.get(charId);
-        if (charInfo) {
-          for (const sp of charInfo.sprites) {
+        const targetSprite = showMatch[1];
+        const seenVariants = new Set<string>();
+        for (const asset of filterAssetsByKind(context.getAssets(), 'sprite')) {
+          const { sprite, variant } = parseAssetId(asset.id);
+          if (sprite === targetSprite && variant !== undefined && !seenVariants.has(variant)) {
+            seenVariants.add(variant);
             suggestions.push({
-              label: sp,
+              label: variant,
               kind: monaco.languages.CompletionItemKind.EnumMember,
-              documentation: `Sprite expression "${sp}" of ${charId}`,
-              insertText: sp,
+              documentation: `Sprite expression "${variant}" of ${targetSprite}`,
+              insertText: variant,
               range,
             });
           }
-          return { suggestions };
         }
+        return { suggestions };
       }
 
       // C1. Gợi ý giá trị cho transition:
@@ -396,13 +432,32 @@ export function registerVnsLanguageFeatures(context: VnsProjectContext): monaco.
 
       // D. Gợi ý Hình nền sau background
       if (/\bbackground\s+[a-zA-Z0-9_]*$/.test(textUntilPosition)) {
-        const assets = context.getAssets();
-        for (const bg of assets.backgrounds) {
+        const seenLabels = new Set<string>();
+        for (const asset of filterAssetsByKind(context.getAssets(), 'background')) {
+          if (seenLabels.has(asset.id)) continue;
+          seenLabels.add(asset.id);
           suggestions.push({
-            label: bg,
+            label: asset.id,
             kind: monaco.languages.CompletionItemKind.File,
-            documentation: `Background: ${bg}`,
-            insertText: bg,
+            documentation: `Background: ${asset.id}`,
+            insertText: asset.id,
+            range,
+          });
+        }
+        return { suggestions };
+      }
+
+      // E0. Gợi ý BGM sau intro: trong lệnh play music
+      if (/\bplay\s+music\b[^\n]*\bintro:\s*[a-zA-Z0-9_]*$/.test(textUntilPosition)) {
+        const seenLabels = new Set<string>();
+        for (const asset of filterAssetsByKind(context.getAssets(), 'intro')) {
+          if (seenLabels.has(asset.id)) continue;
+          seenLabels.add(asset.id);
+          suggestions.push({
+            label: asset.id,
+            kind: monaco.languages.CompletionItemKind.File,
+            documentation: `Intro BGM asset: ${asset.id}`,
+            insertText: asset.id,
             range,
           });
         }
@@ -410,16 +465,21 @@ export function registerVnsLanguageFeatures(context: VnsProjectContext): monaco.
       }
 
       // E. Gợi ý Âm thanh sau play music / play sound / play voice
-      if (/\bplay\s+(music|sound|voice)\s+[a-zA-Z0-9_]*$/.test(textUntilPosition)) {
-        const assets = context.getAssets();
-        const isVoice = /\bplay\s+voice\s+[a-zA-Z0-9_]*$/.test(textUntilPosition);
-        const targetSet = isVoice ? assets.voices || new Set() : assets.audio;
-        for (const aud of targetSet) {
+      const playMatch = textUntilPosition.match(/\bplay\s+(music|sound|voice)\s+[a-zA-Z0-9_]*$/);
+      if (playMatch && playMatch[1]) {
+        const channel = playMatch[1];
+        const kind: AssetReferenceKind =
+          channel === 'music' ? 'play-music' : channel === 'sound' ? 'play-sound' : 'play-voice';
+        const labelPrefix = channel === 'voice' ? 'Voice' : 'Audio';
+        const seenLabels = new Set<string>();
+        for (const asset of filterAssetsByKind(context.getAssets(), kind)) {
+          if (seenLabels.has(asset.id)) continue;
+          seenLabels.add(asset.id);
           suggestions.push({
-            label: aud,
+            label: asset.id,
             kind: monaco.languages.CompletionItemKind.File,
-            documentation: `${isVoice ? 'Voice' : 'Audio'} asset: ${aud}`,
-            insertText: aud,
+            documentation: `${labelPrefix} asset: ${asset.id}`,
+            insertText: asset.id,
             range,
           });
         }
@@ -870,23 +930,23 @@ export function registerVnsLanguageFeatures(context: VnsProjectContext): monaco.
         },
         {
           label: 'play music',
-          doc: 'Play looping background music: play music "bgm_id" volume: 0.8 loop: true',
-          snippet: 'play music "${1:bgm_asset}" volume: ${2:0.8} loop: true',
+          doc: 'Play looping background music: play music bgm_id volume: 0.8 loop: true',
+          snippet: 'play music ${1:bgm_asset} volume: ${2:0.8} loop: true',
         },
         {
           label: 'play music (with intro)',
-          doc: 'Play music with non-looping intro before looping main track: play music "loop_id" intro: "intro_id" volume: 0.8 loop: true',
-          snippet: 'play music "${1:bgm_loop}" intro: "${2:bgm_intro}" volume: ${3:0.8} loop: true',
+          doc: 'Play music with non-looping intro before looping main track: play music loop_id intro: intro_id volume: 0.8 loop: true',
+          snippet: 'play music ${1:bgm_loop} intro: ${2:bgm_intro} volume: ${3:0.8} loop: true',
         },
         {
           label: 'play sound',
-          doc: 'Play sound effect once: play sound "sfx_id" volume: 0.8',
-          snippet: 'play sound "${1:sfx_asset}" volume: ${2:0.8}',
+          doc: 'Play sound effect once: play sound sfx_id volume: 0.8',
+          snippet: 'play sound ${1:sfx_asset} volume: ${2:0.8}',
         },
         {
           label: 'play voice',
-          doc: 'Play character voice audio: play voice "voice_id" volume: 1.0',
-          snippet: 'play voice "${1:voice_asset}" volume: ${2:1.0}',
+          doc: 'Play character voice audio: play voice voice_id volume: 1.0',
+          snippet: 'play voice ${1:voice_asset} volume: ${2:1.0}',
         },
         {
           label: 'stop',
@@ -1123,24 +1183,39 @@ export function registerVnsLanguageFeatures(context: VnsProjectContext): monaco.
         };
       }
 
-      // B. Asset Details Hover
-      const assetDetails = context.getAssetDetails ? context.getAssetDetails() : null;
-      if (assetDetails && assetDetails.has(token)) {
-        const detail = assetDetails.get(token)!;
-        const mdParts = [
-          `**Asset: ${token}**`,
-          detail.category ? `**Category:** ${detail.category}` : null,
-          detail.type ? `**Type:** ${detail.type}` : null,
-          detail.sizeBytes !== undefined
-            ? `**Size:** ${(detail.sizeBytes / 1024).toFixed(1)} KB (${detail.sizeBytes} bytes)`
-            : null,
-        ].filter(Boolean);
-
+      // B. Asset Hover
+      const isAssetIdChar = (c: string) => /[a-zA-Z0-9_.]/.test(c);
+      let assetStart = start;
+      let assetEnd = end;
+      while (assetStart > 0) {
+        const ch = lineContent[assetStart - 1];
+        if (!ch || !isAssetIdChar(ch)) break;
+        assetStart--;
+      }
+      while (assetEnd < lineContent.length) {
+        const ch = lineContent[assetEnd];
+        if (!ch || !isAssetIdChar(ch)) break;
+        assetEnd++;
+      }
+      while (assetStart < assetEnd && lineContent[assetStart] === '.') {
+        assetStart++;
+      }
+      while (assetEnd > assetStart && lineContent[assetEnd - 1] === '.') {
+        assetEnd--;
+      }
+      const assetToken = lineContent.substring(assetStart, assetEnd);
+      const matchedAsset = context.getAssets().find(a => a.id === assetToken);
+      if (matchedAsset) {
         return {
-          range: wordRange,
+          range: {
+            startLineNumber: position.lineNumber,
+            endLineNumber: position.lineNumber,
+            startColumn: assetStart + 1,
+            endColumn: assetEnd + 1,
+          },
           contents: [
             {
-              value: mdParts.join('\n\n'),
+              value: `**Asset: ${matchedAsset.id}**\n\n**Category:** ${matchedAsset.category}`,
               isTrusted: false,
               supportHtml: false,
             },
@@ -1239,26 +1314,10 @@ export function registerVnsLanguageFeatures(context: VnsProjectContext): monaco.
       }
 
       // Chuẩn bị assets
-      const projectAssets: Array<{ id: string; name?: string; category?: AssetCategory }> = [];
-      const rawAssets = context.getAssets();
-      for (const bg of rawAssets.backgrounds || []) {
-        projectAssets.push({ id: bg, name: bg, category: 'background' });
-      }
-      for (const aud of rawAssets.audio || []) {
-        projectAssets.push({ id: aud, name: aud, category: 'bgm' });
-      }
-      if (context.getAssetDetails) {
-        const details = context.getAssetDetails();
-        for (const [id, det] of details.entries()) {
-          if (!projectAssets.some(a => a.id === id || a.name === id)) {
-            projectAssets.push({
-              id,
-              name: id,
-              category: (det.category as AssetCategory) || 'other',
-            });
-          }
-        }
-      }
+      const projectAssets: QuickFixContext['projectAssets'] = context.getAssets().map(asset => ({
+        id: asset.id,
+        category: asset.category,
+      }));
 
       const projectCharacters = Array.from(context.getCharacters().keys());
       const projectVariables = context.getVariables ? context.getVariables() : [];
