@@ -14,6 +14,7 @@ import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBPr
 import { useEditorUIStore } from '../src/core/stores/uiStore';
 import type { AssetUsageIndex } from '../src/core/services/assetUsage';
 import type { RenameAssetResult } from '../src/core/stores/projectStore';
+import { parseAssetId } from '@vn-engine/dsl-compiler';
 
 /**
  * AssetRef mới (TASK-asset-identity) cộng `name`/`type`. AssetLibraryPane và dịch vụ reconciliation
@@ -1221,6 +1222,81 @@ describe('TC-41 pane wiring', () => {
       'true',
     );
     expect(within(reopened).queryByRole('button', { name: 'happy' })).not.toBeInTheDocument();
+  });
+
+  it('TC-41 (goldfish F1): jumping to a reference from Delete variant in Edit Sprite closes Edit Sprite', () => {
+    const usage = makeUsage([]);
+    usage.resolvedById.set('alice.happy', [
+      { assetId: 'alice.happy', kind: 'sprite', loc: { fileId: 'f1', line: 1, col: 6 } },
+    ]);
+    const onJumpToReference = vi.fn();
+    render(
+      <AssetLibraryPane
+        project={makeLibraryProject()}
+        assetUsage={usage}
+        assetUsageStale={false}
+        onAddAsset={vi.fn()}
+        onDeleteAsset={vi.fn()}
+        onJumpToReference={onJumpToReference}
+      />,
+    );
+
+    const editSprite = openEditSpriteFromMenu('alice');
+    fireEvent.click(within(editSprite).getByRole('button', { name: 'happy' }));
+    fireEvent.click(within(editSprite).getByRole('button', { name: 'Delete variant…' }));
+    const del = screen.getByRole('dialog', { name: 'Delete Asset' });
+    fireEvent.click(within(del).getByRole('button', { name: 'main.vns · L1' }));
+
+    expect(onJumpToReference).toHaveBeenCalledWith({ fileId: 'f1', line: 1, column: 6 });
+    expect(screen.queryByRole('dialog', { name: 'Delete Asset' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Edit Sprite · alice' })).not.toBeInTheDocument();
+  });
+
+  it('TC-41: renaming the sprite keeps the variant selected inside Edit Sprite, not the one it opened with', async () => {
+    const renamedAssets = libraryAssets.map(a => {
+      const { sprite, variant } = parseAssetId(a.id);
+      if (a.category !== 'sprite' || sprite !== 'alice') return a;
+      return { ...a, id: variant === undefined ? 'alicia' : `alicia.${variant}` };
+    });
+    const buildPane = (
+      assets: AssetRef[],
+      onRenameSprite: (oldName: string, newName: string) => Promise<RenameAssetResult>,
+    ) => (
+      <AssetLibraryPane
+        project={makeLibraryProject(assets)}
+        assetUsage={makeUsage([])}
+        assetUsageStale={false}
+        onAddAsset={vi.fn()}
+        onRenameAsset={vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true }))}
+        onRenameSprite={onRenameSprite}
+      />
+    );
+    let rerenderPane: ReturnType<typeof render>['rerender'] | null = null;
+    const onRenameSprite = vi.fn(async (): Promise<RenameAssetResult> => {
+      rerenderPane?.(buildPane(renamedAssets, onRenameSprite));
+      return { ok: true };
+    });
+    const utils = render(buildPane(libraryAssets, onRenameSprite));
+    rerenderPane = utils.rerender;
+
+    const editSprite = openEditSpriteFromMenu('alice');
+    fireEvent.click(within(editSprite).getByRole('button', { name: 'happy' }));
+    fireEvent.click(within(editSprite).getByRole('button', { name: 'Rename sprite…' }));
+    const rename = screen.getByRole('dialog', { name: 'Rename sprite' });
+    fireEvent.change(within(rename).getByLabelText('New sprite name'), {
+      target: { value: 'alicia' },
+    });
+    fireEvent.click(within(rename).getByRole('button', { name: 'Apply' }));
+
+    expect(onRenameSprite).toHaveBeenCalledWith('alice', 'alicia');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Rename sprite' })).not.toBeInTheDocument();
+    });
+    const reopened = screen.getByRole('dialog', { name: 'Edit Sprite · alicia' });
+    expect(within(reopened).getByRole('button', { name: 'happy' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
   it('TC-41: "+ Add variants…" opens the import dialog with Sprite prefilled', () => {

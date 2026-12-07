@@ -308,14 +308,15 @@ describe('TC-41: Edit Sprite modal (AC-22, AC-33, AC-34)', () => {
   });
 
   describe('separate actions (Rename/Delete/Add variants)', () => {
-    it('TC-41: "Rename sprite…" calls onRequestRenameSprite with the sprite name and keeps the modal open', () => {
+    it('TC-41: "Rename sprite…" calls onRequestRenameSprite with the sprite name and the selected variant id and keeps the modal open', () => {
       const { getDialog, onRequestRenameSprite, onClose, onSave } = renderModal();
       const dialog = getDialog();
 
+      selectVariant(dialog, 'happy');
       fireEvent.click(within(dialog).getByRole('button', { name: 'Rename sprite…' }));
 
       expect(onRequestRenameSprite).toHaveBeenCalledTimes(1);
-      expect(onRequestRenameSprite).toHaveBeenCalledWith('alice');
+      expect(onRequestRenameSprite).toHaveBeenCalledWith('alice', 'alice.happy');
       expect(onClose).not.toHaveBeenCalled();
       expect(onSave).not.toHaveBeenCalled();
     });
