@@ -1,5 +1,12 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import type { AssetRef, AssetCategory, Project } from '@vn-engine/shared-types';
+import type {
+  AssetRef,
+  AssetCategory,
+  EngineDiagnostic,
+  Instruction,
+  Project,
+  ScriptFile,
+} from '@vn-engine/shared-types';
 import type {
   DraftSnapshot,
   DraftSnapshotRepository,
@@ -17,7 +24,11 @@ import { DockProblemsTable, type DiagnosticItem } from './DockProblemsTable';
 import { RuntimeCheatInjector } from './RuntimeCheatInjector';
 import { ConsoleLogStream } from './ConsoleLogStream';
 import { ProjectSettingsModal } from './ProjectSettingsModal';
-import { ExportWizardModal, type ExportTarget } from './ExportWizardModal';
+import {
+  ExportWizardModal,
+  type ExportMissingAssetItem,
+  type ExportTarget,
+} from './ExportWizardModal';
 import { ColumnSplitter } from './ColumnSplitter';
 import { UnsavedChangesModal } from './UnsavedChangesModal';
 import { DraftRecoveryModal } from './DraftRecoveryModal';
@@ -57,6 +68,26 @@ const ASSET_CATEGORIES: ReadonlyArray<AssetCategory> = [
 
 function toAssetCategory(value: unknown): AssetCategory | undefined {
   return typeof value === 'string' ? ASSET_CATEGORIES.find(c => c === value) : undefined;
+}
+
+function collectMissingAssetWarnings(
+  diagnostics: ReadonlyArray<EngineDiagnostic>,
+  files: ReadonlyArray<ScriptFile>,
+): ExportMissingAssetItem[] {
+  const fileNamesById = new Map(files.map(f => [f.id, f.name]));
+  const missing: ExportMissingAssetItem[] = [];
+  for (const diag of diagnostics) {
+    if (diag.code !== 'W_ASSET_MISSING') continue;
+    const targetId = diag.quickFix?.targetId;
+    if (!targetId) continue;
+    const fileName = diag.fileId ? (fileNamesById.get(diag.fileId) ?? diag.fileId) : undefined;
+    missing.push({
+      id: targetId,
+      ...(fileName !== undefined ? { fileName } : {}),
+      ...(diag.line !== undefined ? { line: diag.line } : {}),
+    });
+  }
+  return missing;
 }
 
 export interface StudioWorkspacePageProps {
@@ -171,6 +202,11 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [exportErrorMessage, setExportErrorMessage] = useState<string | undefined>(undefined);
   const [exportNoticeMessage, setExportNoticeMessage] = useState<string | undefined>(undefined);
+  const [pendingMissingWebExport, setPendingMissingWebExport] = useState<{
+    project: Project;
+    program: Instruction[];
+    missingAssets: ExportMissingAssetItem[];
+  } | null>(null);
   const [pendingQuickFixAsset, setPendingQuickFixAsset] = useState<{
     id: string;
     category?: AssetCategory;
@@ -783,6 +819,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const handleOpenExportModal = useCallback(() => {
     setExportErrorMessage(undefined);
     setExportNoticeMessage(undefined);
+    setPendingMissingWebExport(null);
     setIsExporting(false);
     setIsExportOpen(true);
     onExport?.();
@@ -791,21 +828,64 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const handleCloseExportModal = useCallback(() => {
     setExportErrorMessage(undefined);
     setExportNoticeMessage(undefined);
+    setPendingMissingWebExport(null);
     setIsExporting(false);
     setIsExportOpen(false);
   }, []);
+
+  const finalizeWebExport = useCallback(
+    async (activeProject: Project, program: Instruction[]) => {
+      const slug = fileSlug(activeProject.title);
+      const runtime = await loadRuntimeFiles({
+        fetchFn: url => fetch(url, { cache: 'no-cache' }),
+        baseUrl: new URL(`${import.meta.env.BASE_URL}runtime/`, window.location.href).href,
+      });
+      if (runtime.kind === 'error') {
+        setExportErrorMessage(runtime.message);
+        return;
+      }
+
+      const { zip, warnings, includesRuntime, limitWarnings } = await buildPublishedGameZip({
+        project: activeProject,
+        program,
+        getAssetBlob: id => repository.getAssetBlob(activeProject.id, id),
+        runtimeFiles: runtime.kind === 'ok' ? runtime.files : undefined,
+      });
+
+      const zipBlob = new Blob([new Uint8Array(zip)], { type: 'application/zip' });
+      triggerFileDownload(zipBlob, `${slug}_web.zip`);
+      setExportErrorMessage(undefined);
+
+      // Asset bị bỏ khỏi gói phải được báo cho tác giả, không chỉ ghi console
+      const notices: string[] = [...warnings];
+      if (!includesRuntime) {
+        notices.push(
+          'Runtime not bundled. Run `pnpm build` to include the player. This ZIP only contains project.json and game-assets/.',
+        );
+      }
+      for (const limitWarning of limitWarnings) {
+        notices.push(limitWarning.message);
+      }
+      if (notices.length > 0) {
+        // Giữ wizard mở để người dùng đọc thông báo; file ZIP vẫn đã được tải về
+        setExportNoticeMessage(notices.join('\n'));
+      } else {
+        setIsExportOpen(false);
+      }
+    },
+    [repository],
+  );
 
   const handlePerformExport = useCallback(
     async (target: ExportTarget) => {
       const activeProject = project ?? currentProject;
       if (!activeProject) return;
 
-      const slug = fileSlug(activeProject.title);
-
       if (target === 'web') {
         setIsExporting(true);
         setExportErrorMessage(undefined);
         setExportNoticeMessage(undefined);
+        setPendingMissingWebExport(null);
         try {
           const compileResult = await compilerService.compile(activeProject.files, {
             assets: activeProject.assets,
@@ -822,42 +902,20 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
             return;
           }
 
-          const runtime = await loadRuntimeFiles({
-            fetchFn: url => fetch(url, { cache: 'no-cache' }),
-            baseUrl: new URL(`${import.meta.env.BASE_URL}runtime/`, window.location.href).href,
-          });
-          if (runtime.kind === 'error') {
-            setExportErrorMessage(runtime.message);
+          const missingAssets = collectMissingAssetWarnings(
+            compileResult.diagnostics,
+            activeProject.files,
+          );
+          if (missingAssets.length > 0) {
+            setPendingMissingWebExport({
+              project: activeProject,
+              program: compileResult.bytecode,
+              missingAssets,
+            });
             return;
           }
 
-          const { zip, warnings, includesRuntime, limitWarnings } = await buildPublishedGameZip({
-            project: activeProject,
-            program: compileResult.bytecode,
-            getAssetBlob: id => repository.getAssetBlob(activeProject.id, id),
-            runtimeFiles: runtime.kind === 'ok' ? runtime.files : undefined,
-          });
-
-          const zipBlob = new Blob([new Uint8Array(zip)], { type: 'application/zip' });
-          triggerFileDownload(zipBlob, `${slug}_web.zip`);
-          setExportErrorMessage(undefined);
-
-          // Asset bị bỏ khỏi gói phải được báo cho tác giả, không chỉ ghi console
-          const notices: string[] = [...warnings];
-          if (!includesRuntime) {
-            notices.push(
-              'Runtime not bundled. Run `pnpm build` to include the player. This ZIP only contains project.json and game-assets/.',
-            );
-          }
-          for (const limitWarning of limitWarnings) {
-            notices.push(limitWarning.message);
-          }
-          if (notices.length > 0) {
-            // Giữ wizard mở để người dùng đọc thông báo; file ZIP vẫn đã được tải về
-            setExportNoticeMessage(notices.join('\n'));
-          } else {
-            setIsExportOpen(false);
-          }
+          await finalizeWebExport(activeProject, compileResult.bytecode);
         } catch (err) {
           console.error('Failed to export web package:', err);
           setExportErrorMessage(
@@ -897,8 +955,31 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         return;
       }
     },
-    [project, currentProject, compilerService, repository],
+    [project, currentProject, compilerService, repository, finalizeWebExport],
   );
+
+  const handleConfirmMissingAssets = useCallback(async () => {
+    if (!pendingMissingWebExport) return;
+    const { project: pendingProject, program } = pendingMissingWebExport;
+    setPendingMissingWebExport(null);
+    setIsExporting(true);
+    setExportErrorMessage(undefined);
+    setExportNoticeMessage(undefined);
+    try {
+      await finalizeWebExport(pendingProject, program);
+    } catch (err) {
+      console.error('Failed to export web package:', err);
+      setExportErrorMessage(
+        err instanceof Error ? err.message : 'Failed to generate web release package.',
+      );
+    } finally {
+      setIsExporting(false);
+    }
+  }, [pendingMissingWebExport, finalizeWebExport]);
+
+  const handleCancelMissingAssets = useCallback(() => {
+    setPendingMissingWebExport(null);
+  }, []);
 
   if (loading) {
     return (
@@ -1118,6 +1199,9 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
           errorMessage={exportErrorMessage}
           noticeMessage={exportNoticeMessage}
           isExporting={isExporting}
+          missingAssets={pendingMissingWebExport?.missingAssets}
+          onConfirmMissingAssets={handleConfirmMissingAssets}
+          onCancelMissingAssets={handleCancelMissingAssets}
           onClose={handleCloseExportModal}
           onExport={handlePerformExport}
         />
