@@ -181,6 +181,38 @@ describe('folderImport helpers (TASK-asset-identity Pha D1)', () => {
       expect(loose.webkitRelativePath || '').toBe('');
     });
 
+    it('TC-43: skips an unreadable file or subfolder and keeps the rest (goldfish F1)', async () => {
+      const ok1 = makeFile('bg_ok.png');
+      const ok2 = makeFile('happy.png');
+      const looseOk = makeFile('cg_end.png');
+      const brokenFile: FakeFileEntry = {
+        isFile: true,
+        isDirectory: false,
+        name: 'locked.png',
+        fullPath: '/pack/locked.png',
+        file: (_cb, err) => err?.(new Error('NotReadableError')),
+      };
+      const brokenLoose: FakeFileEntry = { ...brokenFile, fullPath: '/locked.png' };
+      const brokenDir: FakeDirEntry = {
+        isFile: false,
+        isDirectory: true,
+        name: 'deep',
+        fullPath: '/pack/deep',
+        createReader: () => ({ readEntries: (_cb, err) => err?.(new Error('EncodingError')) }),
+      };
+      const packDir = dirEntry('/pack', [
+        [fileEntry('/pack/bg_ok.png', ok1), brokenFile, brokenDir],
+        [dirEntry('/pack/sprites/alice', [[fileEntry('/pack/sprites/alice/happy.png', ok2)]])],
+      ]);
+
+      const result = await collectDroppedFiles(
+        makeDataTransfer([packDir, brokenLoose, fileEntry('/cg_end.png', looseOk)], []),
+      );
+
+      expect(result).toHaveLength(3);
+      expect(result).toEqual(expect.arrayContaining([ok1, ok2, looseOk]));
+    });
+
     it('TC-43: falls back to dataTransfer.files without items', async () => {
       const a = makeFile('bg_a.png');
       const b = makeFile('bg_b.png');
