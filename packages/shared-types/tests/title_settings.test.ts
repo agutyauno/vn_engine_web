@@ -26,12 +26,14 @@ describe('[TC-T1-05] ProjectTitleSettings & ProjectMetadata.titleSettings', () =
     expect(JSON.parse(JSON.stringify(legacy))).toEqual(legacy);
   });
 
-  it('all three ProjectTitleSettings fields are optional strings', () => {
+  it('all ProjectTitleSettings fields are optional strings', () => {
     expectTypeOf<ProjectTitleSettings>().toEqualTypeOf<{
       backgroundAssetId?: string;
       logoAssetId?: string;
       bgmAssetId?: string;
+      credits?: string;
     }>();
+    expectTypeOf<ProjectTitleSettings['credits']>().toEqualTypeOf<string | undefined>();
     expectTypeOf<ProjectTitleSettings['backgroundAssetId']>().toEqualTypeOf<string | undefined>();
     expectTypeOf<ProjectTitleSettings['logoAssetId']>().toEqualTypeOf<string | undefined>();
     expectTypeOf<ProjectTitleSettings['bgmAssetId']>().toEqualTypeOf<string | undefined>();

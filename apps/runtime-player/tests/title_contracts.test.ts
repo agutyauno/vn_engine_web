@@ -72,6 +72,7 @@ describe('[T1] shared-types ProjectTitleSettings as seen by the player (§3.1)',
       backgroundAssetId?: string;
       logoAssetId?: string;
       bgmAssetId?: string;
+      credits?: string;
     }>();
   });
 });

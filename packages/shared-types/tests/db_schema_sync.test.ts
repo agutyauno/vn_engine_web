@@ -26,6 +26,8 @@ const PROJECT_COLUMNS: Record<keyof ProjectMetadata | keyof Pick<Project, 'varia
   id: 'id',
   title: 'title',
   description: 'description',
+  author: 'author',
+  gameVersion: 'game_version',
   version: 'version',
   ownerId: 'owner_id',
   defaultLanguage: 'default_language',
@@ -128,6 +130,8 @@ describe('TASK-DB-SYNC: db/schema.sql matches shared-types contracts', () => {
     const newAssetColumns = ['category', 'ext'];
     const newProjectColumns = [
       'description',
+      'author',
+      'game_version',
       'entry_scene',
       'display_settings',
       'gameplay_settings',
