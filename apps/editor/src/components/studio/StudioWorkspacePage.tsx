@@ -175,6 +175,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     id: string;
     category?: AssetCategory;
     requestId: number;
+    pickerOpened?: boolean;
   } | null>(null);
   const quickFixRequestIdRef = useRef(0);
   const [pendingDraft, setPendingDraft] = useState<DraftSnapshot | null>(null);
@@ -1006,6 +1007,11 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
                   assetUsage={assetUsage}
                   assetUsageStale={assetUsageStale}
                   quickFixAsset={pendingQuickFixAsset}
+                  onQuickFixPickerOpened={requestId =>
+                    setPendingQuickFixAsset(curr =>
+                      curr && curr.requestId === requestId ? { ...curr, pickerOpened: true } : curr,
+                    )
+                  }
                   onClearQuickFix={() => setPendingQuickFixAsset(null)}
                   onAddAsset={handleAddAsset}
                   onDeleteAsset={handleDeleteAsset}

@@ -70,7 +70,9 @@ export interface AssetLibraryPaneProps {
     id: string;
     category?: AssetCategory;
     requestId: number;
+    pickerOpened?: boolean;
   } | null;
+  onQuickFixPickerOpened?: (requestId: number) => void;
   onClearQuickFix?: () => void;
   onAddAsset?: (asset: AssetRef, fileBlob?: Blob) => void;
   onUpdateAsset?: (asset: AssetRef, fileBlob?: Blob) => void;
@@ -87,6 +89,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   assetUsage = null,
   assetUsageStale = false,
   quickFixAsset,
+  onQuickFixPickerOpened,
   onClearQuickFix,
   onAddAsset,
   onUpdateAsset,
@@ -123,6 +126,8 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   const pendingPickerContextRef = useRef<AssetImportContext | undefined>(undefined);
   const pendingPickerPrefillRef = useRef<AssetImportPrefill | undefined>(undefined);
   const lastQuickFixRequestIdRef = useRef<number | null>(null);
+  const onQuickFixPickerOpenedRef = useRef(onQuickFixPickerOpened);
+  onQuickFixPickerOpenedRef.current = onQuickFixPickerOpened;
   const editSpriteSessionRef = useRef(0);
   const sortMenuRef = useRef<HTMLDivElement>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -185,13 +190,14 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   };
 
   useEffect(() => {
-    if (!quickFixAsset) return;
+    if (!quickFixAsset || quickFixAsset.pickerOpened) return;
     if (lastQuickFixRequestIdRef.current === quickFixAsset.requestId) return;
     lastQuickFixRequestIdRef.current = quickFixAsset.requestId;
     triggerFilePicker(undefined, {
       id: quickFixAsset.id,
       ...(quickFixAsset.category !== undefined ? { category: quickFixAsset.category } : {}),
     });
+    onQuickFixPickerOpenedRef.current?.(quickFixAsset.requestId);
   }, [quickFixAsset]);
 
   const openImportWithFiles = (
