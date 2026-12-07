@@ -32,26 +32,39 @@ function isDirectoryEntry(entry: FileSystemEntry): entry is FileSystemDirectoryE
   return entry.isDirectory && 'createReader' in entry && typeof entry.createReader === 'function';
 }
 
-function readFileEntry(entry: FileSystemFileEntry): Promise<File> {
-  return new Promise((resolve, reject) => {
-    entry.file(resolve, reject);
+function readFileEntry(entry: FileSystemFileEntry): Promise<File | null> {
+  return new Promise(resolve => {
+    try {
+      entry.file(resolve, () => resolve(null));
+    } catch {
+      // Bỏ qua file đọc lỗi để không làm hỏng các entry còn lại
+      resolve(null);
+    }
   });
 }
 
 async function readAllDirectoryEntries(
   dirEntry: FileSystemDirectoryEntry,
 ): Promise<FileSystemEntry[]> {
-  const reader = dirEntry.createReader();
   const allEntries: FileSystemEntry[] = [];
-
-  while (true) {
-    const batch = await new Promise<FileSystemEntry[]>((resolve, reject) => {
-      reader.readEntries(resolve, reject);
-    });
-    if (batch.length === 0) {
-      return allEntries;
+  try {
+    const reader = dirEntry.createReader();
+    while (true) {
+      const batch = await new Promise<FileSystemEntry[] | null>(resolve => {
+        try {
+          reader.readEntries(resolve, () => resolve(null));
+        } catch {
+          resolve(null);
+        }
+      });
+      if (!batch || batch.length === 0) {
+        return allEntries;
+      }
+      allEntries.push(...batch);
     }
-    allEntries.push(...batch);
+  } catch {
+    // Coi thư mục đọc lỗi như rỗng nhưng giữ lại các lô đã đọc trước đó
+    return allEntries;
   }
 }
 
@@ -61,6 +74,7 @@ async function collectDirectoryFiles(dirEntry: FileSystemDirectoryEntry): Promis
   for (const entry of entries) {
     if (isFileEntry(entry)) {
       const file = await readFileEntry(entry);
+      if (!file) continue;
       const relativePath = entry.fullPath.replace(/^\/+/, '');
       Object.defineProperty(file, 'webkitRelativePath', {
         value: relativePath,
@@ -105,7 +119,9 @@ export async function collectDroppedFiles(dataTransfer: DataTransfer): Promise<F
   for (const entry of entries) {
     if (isFileEntry(entry)) {
       const file = await readFileEntry(entry);
-      collected.push(file);
+      if (file) {
+        collected.push(file);
+      }
     } else if (isDirectoryEntry(entry)) {
       const dirFiles = await collectDirectoryFiles(entry);
       collected.push(...filterFolderFiles(dirFiles));
