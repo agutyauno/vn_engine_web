@@ -1000,3 +1000,126 @@ describe('TASK-asset-identity: asset validation in the bundle (AC-02, AC-11)', (
     expect(parseGameBundle(raw)).toEqual({ ok: false, error: 'invalid_field' });
   });
 });
+
+describe('TASK-player-ui-redesign: author, gameVersion and credits in the bundle (AC-01)', () => {
+  it('PUR-TC-01: keeps trimmed author/gameVersion and verbatim titleSettings.credits', () => {
+    const raw = {
+      ...createValidBundleRaw(),
+      author: '  Team  ',
+      gameVersion: '1.2.0',
+      titleSettings: {
+        backgroundAssetId: 'bg_asset_1',
+        credits: 'Line 1\nLine 2',
+      },
+    };
+
+    const result = parseGameBundle(raw);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.bundle.author).toBe('Team');
+      expect(result.bundle.gameVersion).toBe('1.2.0');
+      expect(result.bundle.titleSettings?.credits).toBe('Line 1\nLine 2');
+      expect(result.warnings).toEqual([]);
+    }
+  });
+
+  it('PUR-TC-01: keeps credits verbatim including surrounding whitespace and blank lines', () => {
+    const credits = '  Story: A\n\n  Art: B  \n';
+    const raw = {
+      ...createValidBundleRaw(),
+      gameVersion: '  v2  ',
+      titleSettings: { credits },
+    };
+
+    const result = parseGameBundle(raw);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.bundle.gameVersion).toBe('v2');
+      expect(result.bundle.titleSettings?.credits).toBe(credits);
+    }
+  });
+
+  it('PUR-TC-02: drops wrong-typed author/gameVersion/credits, stays ok with no warnings', () => {
+    const raw = {
+      ...createValidBundleRaw(),
+      author: 42,
+      gameVersion: null,
+      titleSettings: { backgroundAssetId: 'bg_asset_1', credits: {} },
+    };
+
+    const result = parseGameBundle(raw);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.bundle).not.toHaveProperty('author');
+      expect(result.bundle).not.toHaveProperty('gameVersion');
+      expect(result.bundle.titleSettings).toEqual({ backgroundAssetId: 'bg_asset_1' });
+      expect(result.bundle.titleSettings).not.toHaveProperty('credits');
+      expect(result.warnings).toEqual([]);
+    }
+  });
+
+  it('PUR-TC-02: drops object author and whitespace-only author/gameVersion/credits', () => {
+    const raw = {
+      ...createValidBundleRaw(),
+      author: '   ',
+      gameVersion: { major: 1 },
+      titleSettings: { backgroundAssetId: 'bg_asset_1', credits: '  \n ' },
+    };
+
+    const result = parseGameBundle(raw);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.bundle).not.toHaveProperty('author');
+      expect(result.bundle).not.toHaveProperty('gameVersion');
+      expect(result.bundle.titleSettings).not.toHaveProperty('credits');
+      expect(result.warnings).toEqual([]);
+    }
+
+    const raw2 = { ...createValidBundleRaw(), author: 'Team', gameVersion: ' \t ' };
+    const result2 = parseGameBundle(raw2);
+    expect(result2.ok).toBe(true);
+    if (result2.ok) {
+      expect(result2.bundle.author).toBe('Team');
+      expect(result2.bundle).not.toHaveProperty('gameVersion');
+    }
+  });
+
+  it('PUR-TC-03: titleSettings with only credits (no asset ids) becomes { credits }', () => {
+    const raw = { ...createValidBundleRaw(), titleSettings: { credits: 'Made by us' } };
+
+    const result = parseGameBundle(raw);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.bundle.titleSettings).toEqual({ credits: 'Made by us' });
+    }
+  });
+
+  it('PUR-TC-03: titleSettings with asset ids and credits keeps all of them', () => {
+    const raw = {
+      ...createValidBundleRaw(),
+      titleSettings: {
+        backgroundAssetId: 'bg_asset_1',
+        logoAssetId: 'logo_asset_1',
+        bgmAssetId: 'bgm_asset_1',
+        credits: 'Thanks\nfor playing',
+      },
+    };
+
+    const result = parseGameBundle(raw);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.bundle.titleSettings).toEqual({
+        backgroundAssetId: 'bg_asset_1',
+        logoAssetId: 'logo_asset_1',
+        bgmAssetId: 'bgm_asset_1',
+        credits: 'Thanks\nfor playing',
+      });
+    }
+  });
+});

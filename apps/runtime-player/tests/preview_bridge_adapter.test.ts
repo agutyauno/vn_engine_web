@@ -781,4 +781,87 @@ describe('PreviewBridgeAdapter', () => {
       expect(order).toEqual(['hotReload:done', 'set:gold=999']);
     });
   });
+
+  describe('PUR-TC-06: HOT_RELOAD_PROGRAM author/gameVersion forwarding (TASK-player-ui-redesign AC-03)', () => {
+    const EDITOR = 'http://localhost:3000';
+    const testProgram: Instruction[] = [{ type: 'SCENE', name: 'main' }];
+
+    const sendMessage = (adapter: PreviewBridgeAdapter, data: Record<string, unknown>) => {
+      adapter.handleMessage(new MessageEvent('message', { origin: EDITOR, data }));
+    };
+
+    const newAdapter = (
+      onHotReload: (program: Instruction[], options?: HotReloadOptions) => void,
+    ) => {
+      const adapter = new PreviewBridgeAdapter({
+        targetWindow: () => mockTargetWindow,
+        editorOrigin: EDITOR,
+        onHotReload,
+      });
+      adapter.init();
+      return adapter;
+    };
+
+    it('PUR-TC-06: forwards string author and gameVersion from the payload to onHotReload options', () => {
+      const onHotReload = vi.fn<(program: Instruction[], options?: HotReloadOptions) => void>();
+      const adapter = newAdapter(onHotReload);
+      const titleSettings: ProjectTitleSettings = { credits: 'Line 1\nLine 2' };
+
+      sendMessage(adapter, {
+        type: 'HOT_RELOAD_PROGRAM',
+        payload: {
+          program: testProgram,
+          title: 'My Game',
+          titleSettings,
+          author: 'Team',
+          gameVersion: '1.2.0',
+          startMode: 'title',
+        },
+      });
+
+      expect(onHotReload).toHaveBeenCalledTimes(1);
+      expect(onHotReload).toHaveBeenCalledWith(testProgram, {
+        title: 'My Game',
+        titleSettings,
+        author: 'Team',
+        gameVersion: '1.2.0',
+        startMode: 'title',
+      });
+    });
+
+    it('PUR-TC-06: drops non-string author/gameVersion (number, object, null) and omits the keys', () => {
+      const onHotReload = vi.fn<(program: Instruction[], options?: HotReloadOptions) => void>();
+      const adapter = newAdapter(onHotReload);
+
+      sendMessage(adapter, {
+        type: 'HOT_RELOAD_PROGRAM',
+        payload: { program: testProgram, author: 1, gameVersion: { v: 1 }, startMode: 'scene' },
+      });
+      sendMessage(adapter, {
+        type: 'HOT_RELOAD_PROGRAM',
+        payload: { program: testProgram, author: null, gameVersion: 2, startMode: 'scene' },
+      });
+
+      expect(onHotReload).toHaveBeenCalledTimes(2);
+      for (const [, opts] of onHotReload.mock.calls) {
+        expect(opts).toEqual({ startMode: 'scene' });
+        expect(opts).not.toHaveProperty('author');
+        expect(opts).not.toHaveProperty('gameVersion');
+      }
+    });
+
+    it('PUR-TC-06: keeps a string author while dropping a non-string gameVersion', () => {
+      const onHotReload = vi.fn<(program: Instruction[], options?: HotReloadOptions) => void>();
+      const adapter = newAdapter(onHotReload);
+
+      sendMessage(adapter, {
+        type: 'HOT_RELOAD_PROGRAM',
+        payload: { program: testProgram, author: 'Solo Dev', gameVersion: 3 },
+      });
+
+      const opts = onHotReload.mock.calls[0]?.[1];
+      expect(opts).toEqual({ author: 'Solo Dev' });
+      expect(opts).not.toHaveProperty('gameVersion');
+    });
+  });
 });
