@@ -28,12 +28,14 @@ const EXPECTED_DEFAULTS: PlayerSettingsData = {
   fontSize: 'medium',
   boxOpacity: 0.85,
   stageScaleMode: 'auto',
+  hideSystemUI: false,
 };
 
 const EXPECTED_KEYS = [
   'autoDelayMs',
   'boxOpacity',
   'fontSize',
+  'hideSystemUI',
   'isMuted',
   'masterVolume',
   'musicVolume',
@@ -147,6 +149,7 @@ describe('[S1] StorageAdapter.getSettings (§3.4)', () => {
       fontSize: 'large',
       boxOpacity: 0.7,
       stageScaleMode: 'native',
+      hideSystemUI: false,
     };
     storeRaw(stored);
     expect(newAdapter().getSettings()).toStrictEqual(stored);
@@ -631,7 +634,8 @@ describe('TASK-APPLY-SETTINGS: StorageAdapter settings overrides (AC-06)', () =>
   });
 
   it('TC-14: legacy full object counts as overrides of every key', () => {
-    const legacy: PlayerSettingsData = {
+    // Bản lưu cũ có trước hideSystemUI (TASK-player-ui-redesign AC-11, không migration).
+    const legacy: Omit<PlayerSettingsData, 'hideSystemUI'> = {
       masterVolume: 0.5,
       musicVolume: 0.3,
       sfxVolume: 0.2,
@@ -647,7 +651,8 @@ describe('TASK-APPLY-SETTINGS: StorageAdapter settings overrides (AC-06)', () =>
 
     const overrides = newAdapter().getSettingsOverrides();
     expect(overrides).toStrictEqual(legacy);
-    expect(Object.keys(overrides).sort()).toEqual(EXPECTED_KEYS);
+    expect(Object.keys(overrides).sort()).toEqual(EXPECTED_KEYS.filter(k => k !== 'hideSystemUI'));
+    expect(newAdapter().getSettings().hideSystemUI).toBe(false);
   });
 
   it('TC-14: legacy autoDelay key is read as an autoDelayMs override', () => {
@@ -723,5 +728,38 @@ describe('TASK-APPLY-SETTINGS: StorageAdapter settings overrides (AC-06)', () =>
     expect(new StorageAdapter({ projectId: 'p1', isPreview: true }).getSettingsOverrides()).toEqual(
       { textSpeed: 30 },
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// TASK-player-ui-redesign, Pha 3: hideSystemUI là cài đặt người chơi (AC-11).
+// ---------------------------------------------------------------------------
+describe('TASK-player-ui-redesign: StorageAdapter hideSystemUI (AC-11)', () => {
+  it('TC-19: stored hideSystemUI true is kept as an override and in getSettings', () => {
+    storeRaw({ hideSystemUI: true });
+    expect(newAdapter().getSettingsOverrides()).toStrictEqual({ hideSystemUI: true });
+    expect(newAdapter().getSettings().hideSystemUI).toBe(true);
+  });
+
+  it('TC-19: stored hideSystemUI false is kept as an override', () => {
+    storeRaw({ hideSystemUI: false });
+    expect(newAdapter().getSettingsOverrides()).toStrictEqual({ hideSystemUI: false });
+  });
+
+  it.each([['yes'], [1], [0], ['true'], [null], [{}]])(
+    'TC-19: non-boolean hideSystemUI %j is dropped on read',
+    value => {
+      storeRaw({ hideSystemUI: value, textSpeed: 70 });
+      expect(newAdapter().getSettingsOverrides()).toStrictEqual({ textSpeed: 70 });
+      expect(newAdapter().getSettings().hideSystemUI).toBe(false);
+    },
+  );
+
+  it('TC-19: saveSettings({ hideSystemUI: true }) round-trips through flush', () => {
+    const adapter = newAdapter();
+    adapter.saveSettings({ hideSystemUI: true });
+    adapter.flushSettings();
+    expect(readStored()).toStrictEqual({ hideSystemUI: true });
+    expect(newAdapter().getSettings().hideSystemUI).toBe(true);
   });
 });
