@@ -142,7 +142,9 @@ function saveButton(dialog: HTMLElement): HTMLElement {
   return within(dialog).getByRole('button', { name: 'Save Changes' });
 }
 
-function savedChanges(onSave: ReturnType<typeof vi.fn<OnSave>>): ReadonlyArray<SpriteVariantChange> {
+function savedChanges(
+  onSave: ReturnType<typeof vi.fn<OnSave>>,
+): ReadonlyArray<SpriteVariantChange> {
   expect(onSave).toHaveBeenCalledTimes(1);
   const call = onSave.mock.calls[0];
   if (!call) throw new Error('onSave was not called');
@@ -176,7 +178,9 @@ describe('TC-41: Edit Sprite modal (AC-22, AC-33, AC-34)', () => {
       expect(variantButton(dialog, 'default')).toBeInTheDocument();
       expect(within(dialog).queryByRole('button', { name: 'alice' })).not.toBeInTheDocument();
       expect(dialog).not.toHaveTextContent('will not be used');
-      expect(within(dialog).queryByRole('button', { name: 'Delete alice…' })).not.toBeInTheDocument();
+      expect(
+        within(dialog).queryByRole('button', { name: 'Delete alice…' }),
+      ).not.toBeInTheDocument();
     });
 
     it('TC-41: with alice.default, alice.default is labelled "default" and bare alice is labelled "alice" with the AC-33 tooltip', () => {
