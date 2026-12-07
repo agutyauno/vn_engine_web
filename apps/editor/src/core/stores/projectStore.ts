@@ -773,9 +773,12 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       }
     }
 
+    const latest = get().project;
+    if (!latest || latest.id !== currentProject.id) return;
+
     let updatedProject: Project = {
-      ...currentProject,
-      assets: currentProject.assets.filter(a => !deletedIds.has(a.id)),
+      ...latest,
+      assets: latest.assets.filter(a => !deletedIds.has(a.id)),
       updatedAt: Date.now(),
     };
 
