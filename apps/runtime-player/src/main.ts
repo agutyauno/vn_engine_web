@@ -22,7 +22,7 @@ import {
 import {
   PreviewBridgeAdapter,
   resolveEditorOrigin,
-  hydrateForeignAssetBlobs,
+  ForeignAssetBlobCache,
 } from './adapters/PreviewBridgeAdapter';
 import { resolveTitleConfig } from './adapters/titleConfigResolver';
 import { loadGameBundle } from './adapters/gameBundleLoader';
@@ -201,6 +201,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     const targetEditorOrigin = resolveEditorOrigin(import.meta.env.VITE_EDITOR_ORIGIN);
 
     let hotReloadSeq = 0;
+    const foreignAssetBlobCache = new ForeignAssetBlobCache();
 
     const previewBridge = new PreviewBridgeAdapter({
       editorOrigin: targetEditorOrigin,
@@ -208,7 +209,7 @@ window.addEventListener('DOMContentLoaded', async () => {
         const seq = ++hotReloadSeq;
         let effectiveAssets = opts?.assets;
         if (opts?.assets && opts.assets.length > 0) {
-          effectiveAssets = await hydrateForeignAssetBlobs(opts.assets, previewBridge);
+          effectiveAssets = await foreignAssetBlobCache.hydrate(opts.assets, previewBridge);
           if (seq !== hotReloadSeq) {
             return;
           }

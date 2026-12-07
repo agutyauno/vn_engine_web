@@ -228,4 +228,88 @@ describe('StudioWorkspacePage — Play compiles current files synchronously', ()
     expect(useProjectStore.getState().assetUsageStale).toBe(false);
     expect(useProjectStore.getState().assetUsage?.exactById.get('bg_room')).toHaveLength(1);
   });
+
+  it('PC-05: clicking Play again while the popout is open and connected sends no QUERY_READY and exactly one HOT_RELOAD_PROGRAM with restart: true', async () => {
+    const mockPopout = {
+      closed: false,
+      focus: vi.fn(),
+      postMessage: vi.fn(),
+    };
+    vi.spyOn(window, 'open').mockImplementation(() => mockPopout as unknown as Window);
+
+    const project = makeProject();
+    const repo = createMockRepository(project);
+    const hotReloadSpy = vi.spyOn(PreviewBridge.prototype, 'hotReload');
+
+    render(
+      <StudioWorkspacePage projectId={PROJECT_ID} repository={repo} initialProject={project} />,
+    );
+
+    await waitFor(() => {
+      expect(hotReloadSpy).toHaveBeenCalledTimes(1);
+    });
+    hotReloadSpy.mockClear();
+
+    // Bấm Play lần 1 để mở cửa sổ pop-out
+    fireEvent.click(screen.getByTestId('btn-header-play'));
+    await waitFor(() => {
+      expect(hotReloadSpy).toHaveBeenCalledTimes(1);
+    });
+
+    // Giả lập player đã kết nối
+    act(() => {
+      usePreviewStore.getState().setConnectionStatus('connected');
+    });
+
+    mockPopout.postMessage.mockClear();
+    hotReloadSpy.mockClear();
+
+    // Bấm Play lần 2 khi cửa sổ pop-out đang mở và đã kết nối
+    fireEvent.click(screen.getByTestId('btn-header-play'));
+    await waitFor(() => {
+      expect(hotReloadSpy).toHaveBeenCalledTimes(1);
+    });
+
+    const postedMessages = mockPopout.postMessage.mock.calls.map(
+      call => call[0] as { type?: string; payload?: { restart?: boolean } },
+    );
+    const queryReadyMessages = postedMessages.filter(msg => msg.type === 'QUERY_READY');
+    const hotReloadMessages = postedMessages.filter(msg => msg.type === 'HOT_RELOAD_PROGRAM');
+
+    expect(queryReadyMessages).toHaveLength(0);
+    expect(hotReloadMessages).toHaveLength(1);
+    expect(hotReloadMessages[0]?.payload?.restart).toBe(true);
+  });
+
+  it('PC-06: clicking Play when no popout is open still probes the player with QUERY_READY', async () => {
+    const mockPopout = {
+      closed: false,
+      focus: vi.fn(),
+      postMessage: vi.fn(),
+    };
+    vi.spyOn(window, 'open').mockImplementation(() => mockPopout as unknown as Window);
+
+    const project = makeProject();
+    const repo = createMockRepository(project);
+    const hotReloadSpy = vi.spyOn(PreviewBridge.prototype, 'hotReload');
+
+    render(
+      <StudioWorkspacePage projectId={PROJECT_ID} repository={repo} initialProject={project} />,
+    );
+
+    await waitFor(() => {
+      expect(hotReloadSpy).toHaveBeenCalledTimes(1);
+    });
+    hotReloadSpy.mockClear();
+
+    fireEvent.click(screen.getByTestId('btn-header-play'));
+    await waitFor(() => {
+      expect(hotReloadSpy).toHaveBeenCalledTimes(1);
+    });
+
+    const postedMessages = mockPopout.postMessage.mock.calls.map(
+      call => call[0] as { type?: string },
+    );
+    expect(postedMessages.some(msg => msg.type === 'QUERY_READY')).toBe(true);
+  });
 });
