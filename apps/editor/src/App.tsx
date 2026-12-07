@@ -71,7 +71,7 @@ export const App: React.FC<AppProps> = ({ repository: customRepo, initialRoute }
   }, []);
 
   return (
-    <div className="w-full h-full min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
+    <div className="w-full h-full min-h-screen bg-tf-tray text-tf-ink flex flex-col font-sans">
       {currentRoute.view === 'studio' && currentRoute.projectId ? (
         <StudioWorkspacePage
           key={currentRoute.projectId}
