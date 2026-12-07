@@ -276,8 +276,7 @@ describe('L3 Integration Tests: StudioWorkspacePage Export Flow', () => {
       assets: [
         {
           id: 'bg_lost',
-          name: 'lost.png',
-          type: 'image',
+          ext: 'png',
           category: 'background',
           storageUrl: '',
           sizeBytes: 10,

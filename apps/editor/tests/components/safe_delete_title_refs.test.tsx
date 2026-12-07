@@ -13,8 +13,7 @@ import {
 
 const logoAsset: AssetRef = {
   id: 'img_logo',
-  name: 'logo.png',
-  type: 'image',
+  ext: 'png',
   category: 'ui',
   storageUrl: 'blob:logo',
   sizeBytes: 10240,
@@ -22,8 +21,7 @@ const logoAsset: AssetRef = {
 
 const bgAsset: AssetRef = {
   id: 'img_bg',
-  name: 'bg_title.png',
-  type: 'image',
+  ext: 'png',
   category: 'background',
   storageUrl: 'blob:bg',
   sizeBytes: 204800,
@@ -31,8 +29,7 @@ const bgAsset: AssetRef = {
 
 const bgmAsset: AssetRef = {
   id: 'aud_theme',
-  name: 'theme.mp3',
-  type: 'audio',
+  ext: 'mp3',
   category: 'bgm',
   storageUrl: 'blob:theme',
   sizeBytes: 307200,
@@ -40,8 +37,7 @@ const bgmAsset: AssetRef = {
 
 const scriptAndLogoAsset: AssetRef = {
   id: 'img_script_and_logo',
-  name: 'script_and_logo.png',
-  type: 'image',
+  ext: 'png',
   category: 'background',
   storageUrl: 'blob:script-logo',
   sizeBytes: 10240,
@@ -49,8 +45,7 @@ const scriptAndLogoAsset: AssetRef = {
 
 const otherAsset: AssetRef = {
   id: 'other_asset',
-  name: 'unrelated.png',
-  type: 'image',
+  ext: 'png',
   category: 'ui',
   storageUrl: 'blob:unrelated',
   sizeBytes: 5120,
