@@ -1,27 +1,22 @@
 import React, { useState, useEffect } from 'react';
-import type { AssetRef } from '@vn-engine/shared-types';
+import type { AssetCategory, AssetRef } from '@vn-engine/shared-types';
+import { getMediaGroup } from '../../core/utils/assetEditHelpers';
 import { CloseIcon, SearchIcon, MusicIcon } from '../common/Icons';
 
 export interface AssetSelectorModalProps {
   isOpen: boolean;
   assets: AssetRef[];
-  accept: 'image' | 'audio';
+  category: AssetCategory;
   title: string;
   selectedId?: string;
   onSelect: (asset: AssetRef) => void;
   onClose: () => void;
 }
 
-const formatSizeKb = (sizeBytes: number): string => {
-  if (!sizeBytes || sizeBytes <= 0) return '0 KB';
-  const kb = sizeBytes / 1024;
-  return `${Number(kb.toFixed(1))} KB`;
-};
-
 export const AssetSelectorModal: React.FC<AssetSelectorModalProps> = ({
   isOpen,
   assets,
-  accept,
+  category,
   title,
   selectedId,
   onSelect,
@@ -54,9 +49,9 @@ export const AssetSelectorModal: React.FC<AssetSelectorModalProps> = ({
 
   const trimmedQuery = searchQuery.trim().toLowerCase();
   const filteredAssets = assets.filter(asset => {
-    if (asset.type !== accept) return false;
+    if (asset.category !== category) return false;
     if (!trimmedQuery) return true;
-    return asset.name.toLowerCase().includes(trimmedQuery);
+    return asset.id.toLowerCase().includes(trimmedQuery);
   });
 
   const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -111,7 +106,7 @@ export const AssetSelectorModal: React.FC<AssetSelectorModalProps> = ({
               data-testid="asset-selector-search"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Search assets by name..."
+              placeholder="Search assets by ID..."
               className="w-full rounded border border-neutral-800 bg-neutral-950 pl-9 pr-3 py-1.5 text-xs text-neutral-200 placeholder-neutral-500 focus:border-neutral-700 focus:outline-none"
             />
           </div>
@@ -143,34 +138,28 @@ export const AssetSelectorModal: React.FC<AssetSelectorModalProps> = ({
                       : 'text-neutral-300 hover:bg-neutral-800/60 hover:text-white'
                   }`}
                 >
-                  {asset.type === 'image' ? (
+                  {getMediaGroup(asset.category) === 'image' ? (
                     <>
                       <div className="h-10 w-10 shrink-0 overflow-hidden rounded border border-neutral-700 bg-neutral-950 flex items-center justify-center">
                         <img
                           src={asset.storageUrl}
-                          alt={asset.name}
+                          alt={asset.id}
                           loading="lazy"
                           className="h-full w-full object-cover"
                         />
                       </div>
-                      <div className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate font-medium text-neutral-200">{asset.name}</span>
-                        <span className="text-[11px] text-neutral-500">
-                          {formatSizeKb(asset.sizeBytes)}
-                        </span>
-                      </div>
+                      <span className="min-w-0 flex-1 truncate font-medium text-neutral-200">
+                        {asset.id}
+                      </span>
                     </>
                   ) : (
                     <>
                       <div className="h-8 w-8 shrink-0 rounded border border-neutral-700 bg-neutral-950 flex items-center justify-center text-neutral-400">
                         <MusicIcon size={16} />
                       </div>
-                      <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
-                        <span className="truncate font-medium text-neutral-200">{asset.name}</span>
-                        <span className="shrink-0 font-mono text-[11px] text-neutral-400">
-                          {formatSizeKb(asset.sizeBytes)}
-                        </span>
-                      </div>
+                      <span className="min-w-0 flex-1 truncate font-medium text-neutral-200">
+                        {asset.id}
+                      </span>
                     </>
                   )}
                 </button>

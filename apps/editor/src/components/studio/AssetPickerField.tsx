@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import type { AssetRef } from '@vn-engine/shared-types';
+import type { AssetCategory, AssetRef } from '@vn-engine/shared-types';
+import { getMediaGroup } from '../../core/utils/assetEditHelpers';
 import { AssetSelectorModal } from './AssetSelectorModal';
 import { CloseIcon } from '../common/Icons';
 
 export interface AssetPickerFieldProps {
   label: string;
-  accept: 'image' | 'audio';
+  category: AssetCategory;
   assets: AssetRef[];
   value?: string;
   onChange: (assetId: string | undefined) => void;
@@ -13,14 +14,16 @@ export interface AssetPickerFieldProps {
 
 export const AssetPickerField: React.FC<AssetPickerFieldProps> = ({
   label,
-  accept,
+  category,
   assets,
   value,
   onChange,
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const selectedAsset = value ? assets.find(a => a.id === value) : undefined;
+  const selectedAsset = value
+    ? assets.find(a => a.id === value && a.category === category)
+    : undefined;
   const isMissing = value !== undefined && !selectedAsset;
 
   return (
@@ -34,14 +37,14 @@ export const AssetPickerField: React.FC<AssetPickerFieldProps> = ({
             <span className="text-amber-400">Missing asset</span>
           ) : selectedAsset ? (
             <div className="flex items-center gap-2 min-w-0 flex-1">
-              {selectedAsset.type === 'image' && (
+              {getMediaGroup(selectedAsset.category) === 'image' && (
                 <img
                   src={selectedAsset.storageUrl}
-                  alt={selectedAsset.name}
+                  alt={selectedAsset.id}
                   className="h-6 w-6 rounded object-cover border border-neutral-700 shrink-0"
                 />
               )}
-              <span className="truncate text-neutral-200">{selectedAsset.name}</span>
+              <span className="truncate text-neutral-200">{selectedAsset.id}</span>
             </div>
           ) : null}
         </div>
@@ -72,7 +75,7 @@ export const AssetPickerField: React.FC<AssetPickerFieldProps> = ({
       <AssetSelectorModal
         isOpen={isModalOpen}
         assets={assets}
-        accept={accept}
+        category={category}
         title={`Select ${label}`}
         selectedId={value}
         onSelect={asset => {
