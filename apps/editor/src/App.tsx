@@ -4,6 +4,7 @@ import { IndexedDBProjectRepository } from './core/repositories/IndexedDBProject
 import { IndexedDBDraftSnapshotRepository } from './core/repositories/IndexedDBDraftSnapshotRepository';
 import { ProjectHubView } from './components/hub/ProjectHubView';
 import { StudioWorkspacePage } from './components/studio/StudioWorkspacePage';
+import { ToastHost } from './components/common/ToastHost';
 
 export type AppRoute =
   { view: 'hub'; projectId?: undefined } | { view: 'studio'; projectId: string };
@@ -87,6 +88,7 @@ export const App: React.FC<AppProps> = ({ repository: customRepo, initialRoute }
           onOpenProject={navigateToStudio}
         />
       )}
+      <ToastHost />
     </div>
   );
 };
