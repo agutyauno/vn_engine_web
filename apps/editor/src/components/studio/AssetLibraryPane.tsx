@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { AssetCategory, AssetRef, Project } from '@vn-engine/shared-types';
+import { parseAssetId } from '@vn-engine/dsl-compiler';
 import {
   AlertTriangleIcon,
   ArrowUpDownIcon,
@@ -12,6 +13,7 @@ import {
 import { SafeDeleteModal, type DeleteTarget } from './SafeDeleteModal';
 import { RenameAssetDialog, type RenameTarget } from './RenameAssetDialog';
 import { EditAssetModal } from './EditAssetModal';
+import { EditCharacterModal } from './EditCharacterModal';
 import { AssetImportDialog } from './AssetImportDialog';
 import { StickyAudioPlayer } from './StickyAudioPlayer';
 import { AssetLibraryView } from './AssetLibraryView';
@@ -53,6 +55,12 @@ const SORT_LABELS: Record<AssetSortOption, string> = {
   size_desc: 'Largest',
   size_asc: 'Smallest',
 };
+
+interface EditingSpriteState {
+  sprite: string;
+  initialVariantId?: string;
+  sessionKey: number;
+}
 
 export interface AssetLibraryPaneProps {
   project: Project;
@@ -96,6 +104,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState<AssetRef | null>(null);
+  const [editingSprite, setEditingSprite] = useState<EditingSpriteState | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null);
   const [copiedAssetId, setCopiedAssetId] = useState<string | null>(null);
@@ -111,6 +120,8 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   const [lightboxAsset, setLightboxAsset] = useState<AssetRef | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const pendingPickerContextRef = useRef<AssetImportContext | undefined>(undefined);
+  const editSpriteSessionRef = useRef(0);
   const sortMenuRef = useRef<HTMLDivElement>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -156,6 +167,20 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
     ? (projectAssets.find(a => a.id === auditioningAsset.id) ?? null)
     : null;
 
+  const openEditSprite = (spriteName: string, initialVariantId?: string) => {
+    editSpriteSessionRef.current += 1;
+    setEditingSprite({
+      sprite: spriteName,
+      ...(initialVariantId !== undefined ? { initialVariantId } : {}),
+      sessionKey: editSpriteSessionRef.current,
+    });
+  };
+
+  const triggerFilePicker = (context?: AssetImportContext) => {
+    pendingPickerContextRef.current = context;
+    fileInputRef.current?.click();
+  };
+
   const openImportWithFiles = (
     incoming: FileList | File[] | null | undefined,
     context?: AssetImportContext,
@@ -168,7 +193,9 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   };
 
   const handleUploadFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    openImportWithFiles(e.target.files);
+    const context = pendingPickerContextRef.current;
+    pendingPickerContextRef.current = undefined;
+    openImportWithFiles(e.target.files, context);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -225,6 +252,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   const hasNestedModalOpen =
     isImportDialogOpen ||
     editingAsset !== null ||
+    editingSprite !== null ||
     deleteTarget !== null ||
     renameTarget !== null ||
     lightboxAsset !== null;
@@ -284,7 +312,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             type="button"
             data-testid="btn-add-asset"
             draggable={false}
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => triggerFilePicker()}
             title="Add assets"
             className="flex h-7 shrink-0 items-center gap-1 rounded bg-neutral-100 px-2.5 text-xs font-semibold text-neutral-900 hover:bg-neutral-200 transition"
           >
@@ -394,7 +422,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             type="button"
             data-testid="btn-quickfix-create-asset"
             draggable={false}
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => triggerFilePicker()}
             className="shrink-0 rounded bg-amber-500/20 px-2 py-0.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/30 transition"
           >
             Import…
@@ -415,6 +443,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
           onToggleAudition={handleToggleAudition}
           onCopySnippet={handleCopySnippet}
           onInsertSnippet={handleInsert}
+          onEditSprite={openEditSprite}
           onDeleteAsset={asset => setDeleteTarget({ mode: 'asset', id: asset.id })}
           onRenameSprite={spriteName => setRenameTarget({ mode: 'sprite', sprite: spriteName })}
           onRenameVariant={asset => setRenameTarget({ mode: 'variant', id: asset.id })}
@@ -448,7 +477,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
         hasNestedModalOpen={hasNestedModalOpen}
         onFilterChange={setAssetLibraryFilter}
         onClose={() => setIsGalleryOpen(false)}
-        onTriggerAdd={() => fileInputRef.current?.click()}
+        onTriggerAdd={() => triggerFilePicker()}
         onDropFiles={files => openImportWithFiles(files)}
         onDropFilesOnSprite={(spriteName, files) =>
           openImportWithFiles(files, { sprite: spriteName })
@@ -457,7 +486,14 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
         onToggleAudition={handleToggleAudition}
         onCopySnippet={handleCopySnippet}
         onInsertSnippet={handleInsert}
-        onEditAsset={asset => setEditingAsset(asset)}
+        onEditAsset={asset => {
+          if (asset.category === 'sprite') {
+            openEditSprite(parseAssetId(asset.id).sprite, asset.id);
+          } else {
+            setEditingAsset(asset);
+          }
+        }}
+        onEditSprite={openEditSprite}
         onDeleteAsset={asset => setDeleteTarget({ mode: 'asset', id: asset.id })}
         onRenameSprite={spriteName => setRenameTarget({ mode: 'sprite', sprite: spriteName })}
         onRenameVariant={asset => setRenameTarget({ mode: 'variant', id: asset.id })}
@@ -479,6 +515,9 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             onDeleteAsset?.(target.id);
           } else {
             onDeleteSprite?.(target.sprite);
+            if (editingSprite?.sprite === target.sprite) {
+              setEditingSprite(null);
+            }
           }
           setDeleteTarget(null);
         }}
@@ -520,6 +559,34 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Edit Sprite Modal */}
+      {editingSprite && (
+        <EditCharacterModal
+          key={`${editingSprite.sprite}:${editingSprite.sessionKey}`}
+          sprite={editingSprite.sprite}
+          initialVariantId={editingSprite.initialVariantId}
+          project={project}
+          assetUsage={normalizedUsage}
+          hasNestedModalOpen={renameTarget !== null || deleteTarget !== null || isImportDialogOpen}
+          onClose={() => setEditingSprite(null)}
+          onSave={changes => {
+            const saveAsset = onUpdateAsset ?? onAddAsset;
+            for (const change of changes) {
+              saveAsset?.(change.asset, change.file);
+            }
+          }}
+          onRequestRenameSprite={spriteName =>
+            setRenameTarget({ mode: 'sprite', sprite: spriteName })
+          }
+          onRequestRenameVariant={id => setRenameTarget({ mode: 'variant', id })}
+          onRequestDeleteAsset={id => setDeleteTarget({ mode: 'asset', id })}
+          onRequestDeleteSprite={spriteName =>
+            setDeleteTarget({ mode: 'sprite', sprite: spriteName })
+          }
+          onRequestAddVariants={spriteName => triggerFilePicker({ sprite: spriteName })}
+        />
       )}
 
       {/* Import Assets Review Dialog */}
@@ -579,16 +646,41 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             const result = onRenameAsset
               ? await onRenameAsset(oldId, newId)
               : ({ ok: false, reason: 'not_found' } as const);
-            if (result.ok && editingAsset?.id === oldId) {
-              setEditingAsset(null);
+            if (result.ok) {
+              if (editingAsset?.id === oldId) {
+                setEditingAsset(null);
+              }
+              if (editingSprite && parseAssetId(oldId).sprite === editingSprite.sprite) {
+                editSpriteSessionRef.current += 1;
+                setEditingSprite({
+                  sprite: parseAssetId(newId).sprite,
+                  initialVariantId: newId,
+                  sessionKey: editSpriteSessionRef.current,
+                });
+              }
             }
             return result;
           }}
-          onRenameSprite={async (oldName, newName) =>
-            onRenameSprite
-              ? onRenameSprite(oldName, newName)
-              : ({ ok: false, reason: 'not_found' } as const)
-          }
+          onRenameSprite={async (oldName, newName) => {
+            const result = onRenameSprite
+              ? await onRenameSprite(oldName, newName)
+              : ({ ok: false, reason: 'not_found' } as const);
+            if (result.ok && editingSprite?.sprite === oldName) {
+              const prevVariantId = editingSprite.initialVariantId;
+              let nextVariantId: string | undefined;
+              if (prevVariantId) {
+                const { variant } = parseAssetId(prevVariantId);
+                nextVariantId = variant !== undefined ? `${newName}.${variant}` : newName;
+              }
+              editSpriteSessionRef.current += 1;
+              setEditingSprite({
+                sprite: newName,
+                ...(nextVariantId !== undefined ? { initialVariantId: nextVariantId } : {}),
+                sessionKey: editSpriteSessionRef.current,
+              });
+            }
+            return result;
+          }}
           onClose={() => setRenameTarget(null)}
         />
       )}

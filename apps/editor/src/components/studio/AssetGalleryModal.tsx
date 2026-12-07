@@ -23,6 +23,7 @@ export interface AssetGalleryModalProps {
   onCopySnippet: (asset: AssetRef, e: React.MouseEvent) => void;
   onInsertSnippet?: (asset: AssetRef, e: React.MouseEvent) => void;
   onEditAsset: (asset: AssetRef) => void;
+  onEditSprite?: (spriteName: string, initialVariantId?: string) => void;
   onDeleteAsset: (asset: AssetRef) => void;
   onRenameSprite?: (spriteName: string) => void;
   onRenameVariant?: (asset: AssetRef) => void;
@@ -64,6 +65,7 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
   onCopySnippet,
   onInsertSnippet,
   onEditAsset,
+  onEditSprite,
   onDeleteAsset,
   onRenameSprite,
   onRenameVariant,
@@ -233,6 +235,7 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
                 onCopySnippet={onCopySnippet}
                 onInsertSnippet={onInsertSnippet}
                 onEditAsset={onEditAsset}
+                onEditSprite={onEditSprite}
                 onDeleteAsset={onDeleteAsset}
                 onRenameSprite={onRenameSprite}
                 onRenameVariant={onRenameVariant}

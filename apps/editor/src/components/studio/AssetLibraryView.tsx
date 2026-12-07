@@ -32,6 +32,7 @@ export interface AssetLibraryViewProps {
   onCopySnippet: (asset: AssetRef, e: React.MouseEvent) => void;
   onInsertSnippet?: (asset: AssetRef, e: React.MouseEvent) => void;
   onEditAsset?: (asset: AssetRef) => void;
+  onEditSprite?: (spriteName: string, initialVariantId?: string) => void;
   onDeleteAsset: (asset: AssetRef) => void;
   onRenameSprite?: (spriteName: string) => void;
   onRenameVariant?: (asset: AssetRef) => void;
@@ -174,6 +175,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
   onCopySnippet,
   onInsertSnippet,
   onEditAsset,
+  onEditSprite,
   onDeleteAsset,
   onRenameSprite,
   onRenameVariant,
@@ -365,7 +367,11 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
               draggable={false}
               onClick={e => {
                 e.stopPropagation();
-                onEditAsset?.(asset);
+                if (asset.category === 'sprite' && onEditSprite) {
+                  onEditSprite(parseAssetId(asset.id).sprite, asset.id);
+                } else {
+                  onEditAsset?.(asset);
+                }
               }}
               className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white transition"
             >
@@ -558,6 +564,18 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                   role="menu"
                   className="absolute right-0 top-full z-30 mt-1 min-w-[160px] rounded-md border border-neutral-700 bg-neutral-900 py-1 shadow-xl"
                 >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={e => {
+                      e.stopPropagation();
+                      setOpenMenuSprite(null);
+                      onEditSprite?.(group.spriteName, activeVariant.asset.id);
+                    }}
+                    className="block w-full px-3 py-1.5 text-left text-xs text-neutral-200 hover:bg-neutral-800 hover:text-white transition"
+                  >
+                    Edit sprite…
+                  </button>
                   <button
                     type="button"
                     role="menuitem"

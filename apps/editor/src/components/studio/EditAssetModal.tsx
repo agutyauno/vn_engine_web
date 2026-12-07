@@ -1,7 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AssetCategory, AssetRef } from '@vn-engine/shared-types';
 import { validateAssetId } from '@vn-engine/dsl-compiler';
-import { AUDIO_EXTENSIONS, IMAGE_EXTENSIONS } from '../../core/utils/assetImport';
+import {
+  AUDIO_ACCEPT,
+  IMAGE_ACCEPT,
+  formatAssetInfoLine,
+  getCategoryOptionsForGroup,
+  getMediaGroup,
+  validateReplacementFile,
+  type PendingFileReplacement,
+} from '../../core/utils/assetEditHelpers';
 import { formatAssetIdError } from '../../core/utils/assetIdMessages';
 import { AlertCircleIcon, CloseIcon, ImageIcon, MusicIcon } from '../common/Icons';
 
@@ -13,51 +21,6 @@ export interface EditAssetModalProps {
   onRequestRename?: (asset: AssetRef) => void;
   onRequestDelete: (asset: AssetRef) => void;
   onClose: () => void;
-}
-
-type MediaGroup = 'image' | 'audio';
-
-interface PendingFileReplacement {
-  file: File;
-  ext: string;
-}
-
-const IMAGE_CATEGORIES: ReadonlyArray<{ value: AssetCategory; label: string }> = [
-  { value: 'background', label: 'Background' },
-  { value: 'sprite', label: 'Sprite' },
-  { value: 'ui', label: 'UI' },
-];
-
-const AUDIO_CATEGORIES: ReadonlyArray<{ value: AssetCategory; label: string }> = [
-  { value: 'bgm', label: 'BGM' },
-  { value: 'sfx', label: 'SFX' },
-  { value: 'voice', label: 'Voice' },
-];
-
-const IMAGE_EXT_SET: ReadonlySet<string> = new Set(IMAGE_EXTENSIONS);
-const AUDIO_EXT_SET: ReadonlySet<string> = new Set(AUDIO_EXTENSIONS);
-
-const IMAGE_ACCEPT = IMAGE_EXTENSIONS.map(ext => `.${ext}`).join(',');
-const AUDIO_ACCEPT = AUDIO_EXTENSIONS.map(ext => `.${ext}`).join(',');
-
-function getMediaGroup(category: AssetCategory): MediaGroup {
-  return category === 'bgm' || category === 'sfx' || category === 'voice' ? 'audio' : 'image';
-}
-
-function extractLowerExt(fileName: string): string {
-  const lastDot = fileName.lastIndexOf('.');
-  if (lastDot < 0 || lastDot === fileName.length - 1) return '';
-  return fileName.slice(lastDot + 1).toLowerCase();
-}
-
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  if (bytes < 1048576) {
-    return `${Math.round(bytes / 1024)} KB`;
-  }
-  return `${(bytes / 1048576).toFixed(1)} MB`;
 }
 
 /**
@@ -123,7 +86,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
   }, [hasNestedModalOpen]);
 
   const mediaGroup = getMediaGroup(asset.category);
-  const categoryOptions = mediaGroup === 'audio' ? AUDIO_CATEGORIES : IMAGE_CATEGORIES;
+  const categoryOptions = getCategoryOptionsForGroup(mediaGroup);
 
   const otherAssets = useMemo(
     () => existingAssets.filter(a => a.id !== asset.id),
@@ -144,26 +107,16 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
     }
     if (!file) return;
 
-    const ext = extractLowerExt(file.name);
-    const isImage = IMAGE_EXT_SET.has(ext);
-    const isAudio = AUDIO_EXT_SET.has(ext);
-
-    if (!isImage && !isAudio) {
+    const result = validateReplacementFile(file, mediaGroup, category);
+    if (!result.ok) {
       setPendingFile(null);
-      setFileError(ext ? `Unsupported file type (.${ext}).` : 'Unsupported file type.');
-      return;
-    }
-
-    const fileGroup: MediaGroup = isAudio ? 'audio' : 'image';
-    if (fileGroup !== mediaGroup) {
-      setPendingFile(null);
-      setFileError(`File type does not match ${category}.`);
+      setFileError(result.error);
       return;
     }
 
     setFileError(null);
     setDimensions(null);
-    setPendingFile({ file, ext });
+    setPendingFile({ file: result.file, ext: result.ext });
   };
 
   const hasChanges = category !== asset.category || pendingFile !== null;
@@ -191,12 +144,12 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
     onClose();
   };
 
-  const displayExt = (pendingFile ? pendingFile.ext : asset.ext).toUpperCase();
-  const displaySize = formatFileSize(pendingFile ? pendingFile.file.size : asset.sizeBytes);
-  const infoText =
-    mediaGroup === 'image' && dimensions
-      ? `${displayExt} · ${displaySize} · ${dimensions.width}×${dimensions.height}`
-      : `${displayExt} · ${displaySize}`;
+  const infoText = formatAssetInfoLine(
+    pendingFile ? pendingFile.ext : asset.ext,
+    pendingFile ? pendingFile.file.size : asset.sizeBytes,
+    mediaGroup,
+    dimensions,
+  );
 
   return (
     <div
