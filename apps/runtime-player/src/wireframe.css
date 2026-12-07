@@ -1,82 +1,78 @@
 /* ================================================================
-   HỆ THỐNG GIAO DIỆN WIREFRAME / BLUEPRINT (CSS DESIGN TOKENS)
-   Dự án: Web-based Visual Novel Engine (TAD / UI/UX Specification v1.0)
-   Phong cách Swiss tối giản (International Typographic Style)
-   Chuẩn 2 màu đen - trắng (Monochrome), không neon, không glow.
-   100% phần tử kiểm soát qua biến CSS --vn-* (Skinnability Architecture)
+   HỆ THỐNG GIAO DIỆN RUNTIME PLAYER — WARM PASTEL THEME
+   Dự án: Web-based Visual Novel Engine (TAD / UI/UX Specification)
+   Bảng màu Warm Pastel được định nghĩa tại src/styles/tokens.css (--pf-*).
+   Khối :root bên dưới ánh xạ các biến --vn-* và --wf-* sang --pf-* để
+   các màn hình đang chuyển đổi dùng chung hệ token sáng.
    ================================================================ */
 
 :root {
   /* ================================================================
      1. TYPOGRAPHY (Phông chữ & Cỡ chữ)
-     Designer có thể thay bằng bất kỳ Google Font nào tại đây
      ================================================================ */
-  --vn-font-body:
-    'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --vn-font-mono:
-    'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --vn-font-body: var(--pf-font-sans);
+  --vn-font-mono: var(--pf-font-mono);
   --vn-font-size-dialogue: 1.15rem;
   --vn-font-size-nameplate: 1.05rem;
   --vn-line-height-dialogue: 1.6;
 
   /* ================================================================
      2. SURFACES & BACKGROUNDS (Bảng màu nền & Bảng điều khiển)
-     Giai đoạn Wireframe: Đen - trắng tối giản
      ================================================================ */
-  --vn-bg-viewport: #0a0a0a; /* Nền bao ngoài khi letterbox */
-  --vn-canvas-bg: #ffffff;
-  --vn-panel-bg: rgba(0, 0, 0, 0.94); /* Nền hộp thoại & Modals */
-  --vn-panel-header-bg: #111111;
-  --vn-panel-backdrop-filter: none; /* Có thể thay bằng blur(16px) */
+  --vn-bg-viewport: var(--pf-viewport);
+  --vn-canvas-bg: var(--pf-stage);
+  --vn-panel-bg: var(--pf-panel-solid);
+  --vn-panel-header-bg: var(--pf-panel-header);
+  --vn-panel-backdrop-filter: none;
 
   /* ================================================================
      3. BORDERS & ROUNDING (Đường viền & Góc bo)
      ================================================================ */
   --vn-border-width: 1px;
-  --vn-border-color: #ffffff;
-  --vn-border-muted: #333333;
-  --vn-border-primary: #ffffff;
-  --vn-border-secondary: #333333;
-  --vn-border-active: #ffffff;
-  --vn-radius-base: 0px; /* Wireframe góc vuông chuẩn Swiss */
-  --vn-radius-button: 0px;
+  --vn-border-color: var(--pf-border-strong);
+  --vn-border-muted: var(--pf-border);
+  --vn-border-primary: var(--pf-border-strong);
+  --vn-border-secondary: var(--pf-border);
+  --vn-border-active: var(--pf-accent-bd);
+  --vn-radius-base: var(--pf-radius-md);
+  --vn-radius-button: var(--pf-radius-sm);
 
   /* ================================================================
      4. TYPOGRAPHIC COLORS (Màu chữ)
      ================================================================ */
-  --vn-text-primary: #ffffff; /* Chữ thoại chính */
-  --vn-text-secondary: #cccccc; /* Phụ đề, ngày giờ */
-  --vn-text-muted: #777777; /* Gợi ý, phím tắt */
-  --vn-text-accent: #ffffff; /* Điểm nhấn */
+  --vn-text-primary: var(--pf-ink);
+  --vn-text-secondary: var(--pf-ink-2);
+  --vn-text-muted: var(--pf-muted);
+  --vn-text-accent: var(--pf-accent-fg);
 
   /* ================================================================
      5. BUTTONS & CONTROLS (Nút bấm trên Control Bar)
      ================================================================ */
-  --vn-btn-bg: #000000;
-  --vn-btn-text: #ffffff;
-  --vn-btn-border: #444444;
-  --vn-btn-border-hover: #ffffff;
-  --vn-btn-hover-bg: #ffffff;
-  --vn-btn-hover-text: #000000;
-  --vn-btn-active-bg: #e5e5e5;
+  --vn-btn-bg: var(--pf-btn-bg);
+  --vn-btn-text: var(--pf-ink);
+  --vn-btn-border: var(--pf-border-strong);
+  --vn-btn-border-hover: var(--pf-ink-2);
+  --vn-btn-hover-bg: var(--pf-hover);
+  --vn-btn-hover-text: var(--pf-ink);
+  --vn-btn-active-bg: var(--pf-accent);
 
   /* ================================================================
      6. CHOICE BUTTONS (Nút chọn rẽ nhánh)
      ================================================================ */
-  --vn-choice-bg: #000000;
-  --vn-choice-text: #ffffff;
-  --vn-choice-border: #ffffff;
-  --vn-choice-hover-bg: #ffffff;
-  --vn-choice-hover-text: #000000;
-  --vn-choice-disabled-bg: #111111;
-  --vn-choice-disabled-text: #555555;
-  --vn-choice-disabled-border: #222222;
+  --vn-choice-bg: var(--pf-btn-bg);
+  --vn-choice-text: var(--pf-ink);
+  --vn-choice-border: var(--pf-border-strong);
+  --vn-choice-hover-bg: var(--pf-hover);
+  --vn-choice-hover-text: var(--pf-ink);
+  --vn-choice-disabled-bg: var(--pf-disabled-bg);
+  --vn-choice-disabled-text: var(--pf-disabled-fg);
+  --vn-choice-disabled-border: var(--pf-disabled-bd);
 
   /* ================================================================
      7. MOTION & TRANSITIONS (Thời gian chuyển động)
      ================================================================ */
-  --vn-transition-fast: 150ms ease;
-  --vn-transition-normal: 250ms cubic-bezier(0.16, 1, 0.3, 1);
+  --vn-transition-fast: var(--pf-ease-fast);
+  --vn-transition-normal: var(--pf-ease-panel);
 
   /* BẢNG MAPPING TƯƠNG THÍCH NGƯỢC VỚI TIỀN TỐ --wf-* */
   --wf-font-sans: var(--vn-font-body);
@@ -102,6 +98,13 @@
   --wf-disabled-bg: var(--vn-choice-disabled-bg);
   --wf-disabled-text: var(--vn-choice-disabled-text);
   --wf-disabled-border: var(--vn-choice-disabled-border);
+}
+
+/* Tính lại các biến bo góc theo --pf-u tại nơi khai báo --pf-radius-* */
+#game-stage,
+#game-data-error {
+  --vn-radius-base: var(--pf-radius-md);
+  --vn-radius-button: var(--pf-radius-sm);
 }
 
 * {
@@ -200,22 +203,73 @@ body.is-embedded #game-root {
 }
 
 /* ================================================================
-   2. MÀN HÌNH CHÍNH ĐẦU GAME (TITLE SCREEN / MAIN MENU)
+   2. NÚT CHUNG (.pf-btn) & MÀN HÌNH CHÍNH (TITLE / CREDITS / EXIT)
    ================================================================ */
+.pf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--pf-u, 2px) * 6);
+  padding: calc(var(--pf-u, 2px) * 6) calc(var(--pf-u, 2px) * 12);
+  border-radius: var(--pf-radius-sm);
+  border: 1px solid var(--pf-border-strong);
+  background: var(--pf-surface);
+  color: var(--pf-ink);
+  font-family: var(--pf-font-sans);
+  font-size: var(--pf-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color var(--pf-ease-fast),
+    border-color var(--pf-ease-fast),
+    color var(--pf-ease-fast);
+}
+
+.pf-btn:hover:not(:disabled) {
+  background: var(--pf-hover);
+  border-color: var(--pf-ink-2);
+}
+
+.pf-btn:disabled {
+  background: var(--pf-disabled-bg);
+  border-style: dashed;
+  border-color: var(--pf-disabled-bd);
+  color: var(--pf-disabled-fg);
+  cursor: not-allowed;
+}
+
+.pf-btn.active {
+  background: var(--pf-accent);
+  border-color: var(--pf-accent);
+  color: var(--pf-accent-on);
+  font-weight: 700;
+}
+
+.pf-btn-primary {
+  background: var(--pf-accent);
+  border-color: var(--pf-accent);
+  color: var(--pf-accent-on);
+  font-weight: 700;
+}
+
+.pf-btn-primary:hover:not(:disabled) {
+  background: var(--pf-accent-hover);
+  border-color: var(--pf-accent-hover);
+  color: var(--pf-accent-on);
+}
+
 .title-screen-container {
   position: absolute;
   inset: 0;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  padding-left: 100px;
-  background: radial-gradient(circle at center, #0f172a 0%, #020617 100%);
+  align-items: center;
+  justify-content: flex-start;
+  padding: calc(var(--pf-u) * 28) calc(var(--pf-u) * 56);
+  background: var(--pf-stage);
   z-index: 25;
+  overflow: hidden;
   pointer-events: auto;
-  transition:
-    opacity 0.3s ease,
-    visibility 0.3s ease;
 }
 
 .title-screen-container.has-background {
@@ -228,14 +282,9 @@ body.is-embedded #game-root {
   content: '';
   position: absolute;
   inset: 0;
-  background: rgba(2, 6, 23, 0.5);
+  background: var(--pf-scrim);
   pointer-events: none;
   z-index: 0;
-}
-
-.title-screen-container.has-background > * {
-  position: relative;
-  z-index: 1;
 }
 
 .title-screen-container.hidden {
@@ -249,112 +298,199 @@ body.is-embedded #game-root {
 
 .title-menu-column,
 .title-screen-box {
+  position: relative;
+  z-index: 2;
+  width: calc(var(--pf-u) * 310);
+  max-width: 100%;
+  padding: calc(var(--pf-u) * 24);
+  border-radius: var(--pf-radius-lg);
+  background: var(--pf-panel-modal);
+  border: 1px solid var(--pf-border);
+  box-shadow: var(--pf-shadow-panel);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  padding: 40px 48px;
-  background: var(--vn-bg-dialogue, rgba(10, 15, 29, 0.85));
-  border: 1px solid var(--vn-border, #334155);
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
-  border-radius: 4px;
-  width: 420px;
-  max-width: 90%;
-  animation: titleFadeIn 0.5s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@keyframes titleFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 .title-screen-heading {
-  font-family: var(--vn-font-sans);
-  font-size: 32px;
-  font-weight: 800;
-  color: var(--vn-text, #f8fafc);
-  letter-spacing: 2.5px;
-  text-transform: uppercase;
-  margin: 0 0 8px 0;
-  text-align: center;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  margin: 0 0 calc(var(--pf-u) * 6) 0;
+  font-family: var(--pf-font-sans);
+  font-size: var(--pf-text-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--pf-ink);
+  line-height: 1.15;
 }
 
 #title-logo {
   max-width: 100%;
-  max-height: 120px;
+  max-height: calc(var(--pf-u) * 60);
   object-fit: contain;
   display: block;
 }
 
 .title-screen-subheading {
-  font-family: var(--vn-font-mono);
-  font-size: 13px;
-  color: var(--vn-text-muted, #94a3b8);
-  letter-spacing: 1px;
-  margin-bottom: 32px;
+  font-family: var(--pf-font-mono);
+  font-size: var(--pf-text-xs);
+  color: var(--pf-accent-fg);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
+  margin-bottom: calc(var(--pf-u) * 18);
 }
 
 .title-screen-menu {
+  width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  width: 100%;
+  gap: calc(var(--pf-u) * 8);
 }
 
 .title-screen-btn {
-  font-family: var(--vn-font-mono);
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 1.5px;
-  padding: 12px 20px;
-  background: var(--vn-bg-control, rgba(30, 41, 59, 0.7));
-  color: var(--vn-text, #f8fafc);
-  border: 1px solid var(--vn-border, #475569);
-  cursor: pointer;
-  transition: all 0.2s ease;
-  outline: none;
+  width: 100%;
+  padding: calc(var(--pf-u) * 9) calc(var(--pf-u) * 14);
+  border-radius: var(--pf-radius-sm);
+  border: 1px solid var(--pf-border-strong);
+  background: var(--pf-btn-bg);
+  color: var(--pf-ink);
+  font-family: var(--pf-font-sans);
+  font-size: var(--pf-text-base);
+  font-weight: 600;
+  letter-spacing: 0.03em;
   text-align: center;
-  border-radius: 2px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color var(--pf-ease-fast),
+    border-color var(--pf-ease-fast),
+    color var(--pf-ease-fast);
 }
 
 .title-screen-btn:hover:not(:disabled) {
-  background: var(--vn-text, #f8fafc);
-  color: #0f172a;
-  border-color: var(--vn-text, #f8fafc);
-  box-shadow: 0 0 16px rgba(255, 255, 255, 0.25);
-  transform: translateY(-1px);
+  background: var(--pf-accent);
+  border-color: var(--pf-accent);
+  color: var(--pf-accent-on);
 }
 
-.title-screen-btn:active:not(:disabled) {
-  transform: translateY(0);
-}
-
-/* Nút bị vô hiệu (ví dụ Continue khi chưa có save): vẫn đọc được, nhưng nền trong suốt và viền
-   nét đứt để khác rõ nút đang dùng được mà không chỉ dựa vào màu. Không dùng opacity thấp. */
 .title-screen-btn:disabled {
-  background: transparent;
-  border: 1px dashed #6b7280;
-  color: #9ca3af;
+  background: var(--pf-disabled-bg);
+  border: 1px dashed var(--pf-disabled-bd);
+  color: var(--pf-disabled-fg);
   cursor: not-allowed;
-  box-shadow: none;
-  transform: none;
+}
+
+.title-screen-btn:focus-visible,
+.pf-btn:focus-visible {
+  outline: 2px solid var(--pf-focus-ring);
+  outline-offset: 2px;
 }
 
 #title-version,
 .title-version {
-  margin-top: 24px;
-  font-family: var(--vn-font-mono);
-  font-size: 11px;
-  color: var(--vn-text-muted, #64748b);
-  letter-spacing: 0.8px;
+  position: absolute;
+  left: calc(var(--pf-u) * 18);
+  bottom: calc(var(--pf-u) * 14);
+  z-index: 2;
+  margin-top: 0;
+  font-family: var(--pf-font-mono);
+  font-size: var(--pf-text-xs);
+  color: var(--pf-muted);
+  letter-spacing: 0.05em;
+  pointer-events: none;
+}
+
+.title-screen-container.has-background .title-version {
+  color: var(--pf-panel-solid);
+  text-shadow: 0 1px 3px var(--pf-viewport-deep);
+}
+
+/* Credits Screen */
+.credits-screen-box {
+  position: relative;
+  z-index: 2;
+  width: calc(var(--pf-u) * 440);
+  max-width: 100%;
+  max-height: 100%;
+  padding: calc(var(--pf-u) * 24);
+  border-radius: var(--pf-radius-lg);
+  background: var(--pf-panel-modal);
+  border: 1px solid var(--pf-border);
+  box-shadow: var(--pf-shadow-panel);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--pf-u) * 14);
+}
+
+.credits-header {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--pf-u) * 4);
+  border-bottom: 1px solid var(--pf-border-solid);
+  padding-bottom: calc(var(--pf-u) * 12);
+}
+
+.credits-eyebrow {
+  font-family: var(--pf-font-mono);
+  font-size: var(--pf-text-xs);
+  color: var(--pf-accent-fg);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+.credits-title {
+  margin: 0;
+  font-family: var(--pf-font-sans);
+  font-size: var(--pf-text-xl);
+  font-weight: 700;
+  color: var(--pf-ink);
+}
+
+.credits-meta {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--pf-u) * 8);
+  flex-wrap: wrap;
+  font-size: var(--pf-text-sm);
+  color: var(--pf-ink-2);
+}
+
+.credits-version-pill {
+  font-family: var(--pf-font-mono);
+  font-size: var(--pf-text-xs);
+  padding: calc(var(--pf-u) * 1) calc(var(--pf-u) * 7);
+  border-radius: var(--pf-radius-pill);
+  background: var(--pf-surface);
+  border: 1px solid var(--pf-border-strong);
+  color: var(--pf-ink-2);
+}
+
+.credits-body {
+  font-size: var(--pf-text-base);
+  line-height: 1.65;
+  color: var(--pf-ink-2);
+  white-space: pre-line;
+  overflow-y: auto;
+  max-height: calc(var(--pf-u) * 220);
+  padding: calc(var(--pf-u) * 12) calc(var(--pf-u) * 14);
+  border-radius: var(--pf-radius-md);
+  background: var(--pf-surface-muted);
+  border: 1px solid var(--pf-border-solid);
+}
+
+.credits-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Exit fallback screen */
+#exit-screen {
+  justify-content: center;
+}
+
+.exit-screen-message {
+  margin: 0;
+  font-size: var(--pf-text-lg);
+  color: var(--pf-ink-2);
+  text-align: center;
 }
 
 /* ================================================================
