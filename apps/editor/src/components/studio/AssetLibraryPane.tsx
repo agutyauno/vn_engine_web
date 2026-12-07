@@ -507,6 +507,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
         assetUsage={normalizedUsage}
         onJumpToReference={ref => {
           setIsGalleryOpen(false);
+          setEditingSprite(null);
           onJumpToReference?.(ref);
         }}
         onClose={() => setDeleteTarget(null)}
@@ -577,9 +578,12 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
               saveAsset?.(change.asset, change.file);
             }
           }}
-          onRequestRenameSprite={spriteName =>
-            setRenameTarget({ mode: 'sprite', sprite: spriteName })
-          }
+          onRequestRenameSprite={(spriteName, selectedVariantId) => {
+            setEditingSprite(curr =>
+              curr ? { ...curr, initialVariantId: selectedVariantId } : curr,
+            );
+            setRenameTarget({ mode: 'sprite', sprite: spriteName });
+          }}
           onRequestRenameVariant={id => setRenameTarget({ mode: 'variant', id })}
           onRequestDeleteAsset={id => setDeleteTarget({ mode: 'asset', id })}
           onRequestDeleteSprite={spriteName =>

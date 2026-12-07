@@ -29,7 +29,7 @@ export interface EditCharacterModalProps {
   project: Project;
   assetUsage: AssetUsageIndex | null;
   onSave: (changes: ReadonlyArray<SpriteVariantChange>) => void;
-  onRequestRenameSprite: (sprite: string) => void;
+  onRequestRenameSprite: (sprite: string, selectedVariantId: string) => void;
   onRequestRenameVariant: (id: string) => void;
   onRequestDeleteAsset: (id: string) => void;
   onRequestDeleteSprite: (sprite: string) => void;
@@ -449,7 +449,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => onRequestRenameSprite(sprite)}
+                  onClick={() => onRequestRenameSprite(sprite, activeAsset?.id ?? '')}
                   className="rounded border border-neutral-700 bg-neutral-800 px-2.5 py-1 text-xs font-medium text-neutral-200 hover:bg-neutral-700 hover:text-white transition"
                 >
                   Rename sprite…
