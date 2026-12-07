@@ -14,7 +14,7 @@ import { SafeDeleteModal, type DeleteTarget } from './SafeDeleteModal';
 import { RenameAssetDialog, type RenameTarget } from './RenameAssetDialog';
 import { EditAssetModal } from './EditAssetModal';
 import { EditCharacterModal } from './EditCharacterModal';
-import { AssetImportDialog } from './AssetImportDialog';
+import { AssetImportDialog, type AssetImportPrefill } from './AssetImportDialog';
 import { StickyAudioPlayer } from './StickyAudioPlayer';
 import { AssetLibraryView } from './AssetLibraryView';
 import { AssetGalleryModal } from './AssetGalleryModal';
@@ -67,10 +67,10 @@ export interface AssetLibraryPaneProps {
   assetUsage?: AssetUsageIndex | null;
   assetUsageStale?: boolean;
   quickFixAsset?: {
-    id?: string;
+    id: string;
     category?: AssetCategory;
+    requestId: number;
   } | null;
-  quickFixAssetName?: string;
   onClearQuickFix?: () => void;
   onAddAsset?: (asset: AssetRef, fileBlob?: Blob) => void;
   onUpdateAsset?: (asset: AssetRef, fileBlob?: Blob) => void;
@@ -87,7 +87,6 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   assetUsage = null,
   assetUsageStale = false,
   quickFixAsset,
-  quickFixAssetName,
   onClearQuickFix,
   onAddAsset,
   onUpdateAsset,
@@ -113,6 +112,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
   const [importFiles, setImportFiles] = useState<File[]>([]);
   const [importContext, setImportContext] = useState<AssetImportContext | undefined>(undefined);
+  const [importPrefill, setImportPrefill] = useState<AssetImportPrefill | undefined>(undefined);
   const [isDragging, setIsDragging] = useState(false);
 
   // Nghe thử âm thanh & Lightbox xem ảnh
@@ -121,6 +121,8 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pendingPickerContextRef = useRef<AssetImportContext | undefined>(undefined);
+  const pendingPickerPrefillRef = useRef<AssetImportPrefill | undefined>(undefined);
+  const lastQuickFixRequestIdRef = useRef<number | null>(null);
   const editSpriteSessionRef = useRef(0);
   const sortMenuRef = useRef<HTMLDivElement>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -176,26 +178,41 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
     });
   };
 
-  const triggerFilePicker = (context?: AssetImportContext) => {
+  const triggerFilePicker = (context?: AssetImportContext, prefill?: AssetImportPrefill) => {
     pendingPickerContextRef.current = context;
+    pendingPickerPrefillRef.current = prefill;
     fileInputRef.current?.click();
   };
+
+  useEffect(() => {
+    if (!quickFixAsset) return;
+    if (lastQuickFixRequestIdRef.current === quickFixAsset.requestId) return;
+    lastQuickFixRequestIdRef.current = quickFixAsset.requestId;
+    triggerFilePicker(undefined, {
+      id: quickFixAsset.id,
+      ...(quickFixAsset.category !== undefined ? { category: quickFixAsset.category } : {}),
+    });
+  }, [quickFixAsset]);
 
   const openImportWithFiles = (
     incoming: FileList | File[] | null | undefined,
     context?: AssetImportContext,
+    prefill?: AssetImportPrefill,
   ) => {
     const picked = incoming ? Array.from(incoming) : [];
     if (picked.length === 0) return;
     setImportFiles(picked);
     setImportContext(context);
+    setImportPrefill(prefill);
     setIsImportDialogOpen(true);
   };
 
   const handleUploadFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const context = pendingPickerContextRef.current;
+    const prefill = pendingPickerPrefillRef.current;
     pendingPickerContextRef.current = undefined;
-    openImportWithFiles(e.target.files, context);
+    pendingPickerPrefillRef.current = undefined;
+    openImportWithFiles(e.target.files, context, prefill);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -409,20 +426,27 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
       </div>
 
       {/* Quick Fix Pending Notification */}
-      {(quickFixAsset?.id || quickFixAssetName) && (
+      {quickFixAsset && (
         <div
           data-testid="quickfix-pending-badge"
           className="mx-3 mt-3 flex items-center justify-between rounded border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-300 shrink-0"
         >
           <div className="flex items-center gap-1.5 overflow-hidden">
             <AlertTriangleIcon size={14} className="shrink-0 text-amber-400" aria-hidden="true" />
-            <span className="truncate">Uncreated: {quickFixAsset?.id || quickFixAssetName}</span>
+            <span className="truncate">Uncreated: {quickFixAsset.id}</span>
           </div>
           <button
             type="button"
             data-testid="btn-quickfix-create-asset"
             draggable={false}
-            onClick={() => triggerFilePicker()}
+            onClick={() =>
+              triggerFilePicker(undefined, {
+                id: quickFixAsset.id,
+                ...(quickFixAsset.category !== undefined
+                  ? { category: quickFixAsset.category }
+                  : {}),
+              })
+            }
             className="shrink-0 rounded bg-amber-500/20 px-2 py-0.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/30 transition"
           >
             Import…
@@ -599,6 +623,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
         files={importFiles}
         existingAssets={projectAssets}
         context={importContext}
+        prefill={importPrefill}
         onImport={items => {
           for (const item of items) {
             onAddAsset?.(item.asset, item.file);
@@ -606,12 +631,14 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
           setIsImportDialogOpen(false);
           setImportFiles([]);
           setImportContext(undefined);
+          setImportPrefill(undefined);
           onClearQuickFix?.();
         }}
         onClose={() => {
           setIsImportDialogOpen(false);
           setImportFiles([]);
           setImportContext(undefined);
+          setImportPrefill(undefined);
         }}
       />
 

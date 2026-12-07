@@ -24,11 +24,17 @@ export interface AssetImportItem {
   mode: 'new' | 'replace';
 }
 
+export interface AssetImportPrefill {
+  id: string;
+  category?: AssetCategory;
+}
+
 export interface AssetImportDialogProps {
   isOpen: boolean;
   files: ReadonlyArray<File>;
   existingAssets: ReadonlyArray<AssetRef>;
   context?: AssetImportContext;
+  prefill?: AssetImportPrefill;
   onImport: (items: ReadonlyArray<AssetImportItem>) => void;
   onClose: () => void;
 }
@@ -86,6 +92,7 @@ function extractLowerExt(fileName: string): string {
 function buildInitialRows(
   files: ReadonlyArray<File>,
   context?: AssetImportContext,
+  prefill?: AssetImportPrefill,
 ): ImportRowState[] {
   return files.map((file, idx) => {
     const relativePath = file.webkitRelativePath || undefined;
@@ -112,20 +119,30 @@ function buildInitialRows(
       };
     }
 
-    const parsed =
-      suggestion.category === 'sprite' ? parseAssetId(suggestion.id) : { sprite: suggestion.id };
+    const isAudio = AUDIO_EXT_SET.has(suggestion.ext);
+    const fileGroup: MediaGroup = isAudio ? 'audio' : 'image';
+    const rowPrefill = idx === 0 ? prefill : undefined;
+    const applyPrefill =
+      rowPrefill !== undefined &&
+      (rowPrefill.category === undefined || categoryMediaGroup(rowPrefill.category) === fileGroup);
+
+    const category =
+      applyPrefill && rowPrefill.category !== undefined ? rowPrefill.category : suggestion.category;
+    const id = applyPrefill ? rowPrefill.id : suggestion.id;
+    const needsReview = applyPrefill ? false : suggestion.needsReview;
+    const parsed = category === 'sprite' ? parseAssetId(id) : { sprite: id };
 
     return {
       key: `${idx}-${file.name}`,
       file,
       supported: true,
       ext: suggestion.ext,
-      isAudio: AUDIO_EXT_SET.has(suggestion.ext),
-      category: suggestion.category,
-      rawId: suggestion.id,
+      isAudio,
+      category,
+      rawId: id,
       sprite: parsed.sprite,
       variant: parsed.variant ?? '',
-      needsReview: suggestion.needsReview,
+      needsReview,
       selected: false,
       existsAction: 'skip',
     };
@@ -334,11 +351,12 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
   files,
   existingAssets,
   context,
+  prefill,
   onImport,
   onClose,
 }) => {
   const [rows, setRows] = useState<ImportRowState[]>(() =>
-    isOpen ? buildInitialRows(files, context) : [],
+    isOpen ? buildInitialRows(files, context, prefill) : [],
   );
   const [hasEdits, setHasEdits] = useState<boolean>(false);
   const [confirmingDiscard, setConfirmingDiscard] = useState<boolean>(false);
@@ -346,6 +364,8 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
 
   const contextSprite = context?.sprite;
   const contextRelativePath = context?.relativePath;
+  const prefillId = prefill?.id;
+  const prefillCategory = prefill?.category;
 
   useEffect(() => {
     if (!isOpen) {
@@ -354,14 +374,23 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
       return;
     }
     setRows(
-      buildInitialRows(files, {
-        ...(contextSprite !== undefined ? { sprite: contextSprite } : {}),
-        ...(contextRelativePath !== undefined ? { relativePath: contextRelativePath } : {}),
-      }),
+      buildInitialRows(
+        files,
+        {
+          ...(contextSprite !== undefined ? { sprite: contextSprite } : {}),
+          ...(contextRelativePath !== undefined ? { relativePath: contextRelativePath } : {}),
+        },
+        prefillId !== undefined
+          ? {
+              id: prefillId,
+              ...(prefillCategory !== undefined ? { category: prefillCategory } : {}),
+            }
+          : undefined,
+      ),
     );
     setHasEdits(false);
     setConfirmingDiscard(false);
-  }, [isOpen, files, contextSprite, contextRelativePath]);
+  }, [isOpen, files, contextSprite, contextRelativePath, prefillId, prefillCategory]);
 
   useEffect(() => {
     if (!isOpen) return;

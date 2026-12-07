@@ -46,6 +46,19 @@ import { requestPersistentStorage } from '../../core/services/storagePersistence
 import { shouldOfferDraft } from '../../core/services/draftSnapshot';
 import { backupFileName, fileSlug, triggerFileDownload } from '../../core/utils/download';
 
+const ASSET_CATEGORIES: ReadonlyArray<AssetCategory> = [
+  'background',
+  'sprite',
+  'bgm',
+  'sfx',
+  'voice',
+  'ui',
+];
+
+function toAssetCategory(value: unknown): AssetCategory | undefined {
+  return typeof value === 'string' ? ASSET_CATEGORIES.find(c => c === value) : undefined;
+}
+
 export interface StudioWorkspacePageProps {
   projectId: string;
   repository: ProjectRepository;
@@ -159,9 +172,11 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const [exportErrorMessage, setExportErrorMessage] = useState<string | undefined>(undefined);
   const [exportNoticeMessage, setExportNoticeMessage] = useState<string | undefined>(undefined);
   const [pendingQuickFixAsset, setPendingQuickFixAsset] = useState<{
-    id?: string;
+    id: string;
     category?: AssetCategory;
+    requestId: number;
   } | null>(null);
+  const quickFixRequestIdRef = useRef(0);
   const [pendingDraft, setPendingDraft] = useState<DraftSnapshot | null>(null);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('problems');
 
@@ -687,9 +702,12 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     (diag: DiagnosticItem) => {
       const editorDiag = diag as EditorDiagnostic;
       if (editorDiag.quickFix?.type === 'create_asset') {
+        const category = toAssetCategory(editorDiag.quickFix.prefillData?.category);
+        quickFixRequestIdRef.current += 1;
         setPendingQuickFixAsset({
           id: editorDiag.quickFix.targetId,
-          category: (editorDiag.quickFix.prefillData?.category as AssetCategory) || 'background',
+          ...(category !== undefined ? { category } : {}),
+          requestId: quickFixRequestIdRef.current,
         });
         setActiveTab('assets');
       } else if (editorDiag.quickFix?.type === 'define_variable') {
@@ -734,9 +752,12 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
 
   const handleRequestCreateAsset = useCallback(
     (targetId: string, category?: AssetCategory) => {
+      const validCategory = toAssetCategory(category);
+      quickFixRequestIdRef.current += 1;
       setPendingQuickFixAsset({
         id: targetId,
-        category: category || 'background',
+        ...(validCategory !== undefined ? { category: validCategory } : {}),
+        requestId: quickFixRequestIdRef.current,
       });
       setActiveTab('assets');
     },
@@ -985,7 +1006,6 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
                   assetUsage={assetUsage}
                   assetUsageStale={assetUsageStale}
                   quickFixAsset={pendingQuickFixAsset}
-                  quickFixAssetName={pendingQuickFixAsset?.id}
                   onClearQuickFix={() => setPendingQuickFixAsset(null)}
                   onAddAsset={handleAddAsset}
                   onDeleteAsset={handleDeleteAsset}
