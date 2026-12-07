@@ -518,6 +518,18 @@ describe('TitleScreen Credits and Exit (TASK-player-ui-redesign Phase 2 RED)', (
       expect(document.activeElement).toBe(creditsBtn);
     });
 
+    it('TC-11/TC-13: focus moves without scrolling the scaled stage (preventScroll)', () => {
+      const focusSpy = vi.spyOn(HTMLElement.prototype, 'focus');
+      const { container } = renderTitleScreen({ titleConfig: { title: 'Starfall' } });
+      openCredits(container);
+      fireEvent.click(container.querySelector('#btn-credits-back')!);
+
+      expect(focusSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+      for (const call of focusSpy.mock.calls) {
+        expect(call[0]).toEqual({ preventScroll: true });
+      }
+    });
+
     it('TC-13: Escape on Credits returns to the menu and focuses #btn-credits', () => {
       const { container } = renderTitleScreen({ titleConfig: { title: 'Starfall' } });
       openCredits(container);
