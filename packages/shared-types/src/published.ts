@@ -22,6 +22,10 @@ export interface PublishedGameBundle {
   displaySettings?: ProjectDisplaySettings;
   /** Cài đặt Gameplay của dự án, đã chuẩn hoá khi build (TASK-APPLY-SETTINGS). */
   gameplaySettings?: ProjectGameplaySettings;
+  /** Tác giả, lấy từ ProjectMetadata.author khi build. */
+  author?: string;
+  /** Phiên bản game do tác giả nhập (vd "1.2.0"), lấy từ ProjectMetadata.gameVersion; khác `version` dùng cho concurrency. */
+  gameVersion?: string;
   program: Instruction[];
   assets: AssetRef[];
   publishedAt: number;
