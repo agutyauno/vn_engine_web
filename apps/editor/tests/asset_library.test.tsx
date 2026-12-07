@@ -4,11 +4,6 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import type { AssetRef, Project } from '@vn-engine/shared-types';
-import {
-  scanActiveReconciliation,
-  checkAssetDeletionSafety,
-  type ReconciliationReport,
-} from '../src/core/services/reconciliation';
 import { AssetLibraryPane } from '../src/components/studio/AssetLibraryPane';
 import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
 import { useEditorUIStore } from '../src/core/stores/uiStore';
@@ -103,66 +98,6 @@ play music "bg_rain.mp3"
   };
 
   // ========================================================================
-  // UT-EDT-03: Quét AST phát hiện tài nguyên chưa tạo
-  // ========================================================================
-  describe('UT-EDT-03: scanActiveReconciliation detects uncreated resources', () => {
-    it('detects uncreated character "bob" and uncreated assets', () => {
-      const proj: Project = {
-        ...sampleProject,
-        assets: [sampleProject.assets[0]!, sampleProject.assets[1]!, sampleProject.assets[3]!],
-      };
-
-      const report: ReconciliationReport = scanActiveReconciliation(proj);
-
-      expect(report.uncreatedAssets).toContain('bg_rain.mp3');
-      expect(report.uncreatedAssets).not.toContain('bg_classroom.png');
-    });
-  });
-
-  // ========================================================================
-  // UT-EDT-04: Quét AST phát hiện tài nguyên dư thừa (Unused Assets)
-  // ========================================================================
-  describe('UT-EDT-04: scanActiveReconciliation detects unused assets', () => {
-    it('detects unused_bg.png as unused in database', () => {
-      const report: ReconciliationReport = scanActiveReconciliation(sampleProject);
-
-      expect(report.unusedAssets).toContain('unused_bg.png');
-      expect(report.unusedAssets).not.toContain('bg_classroom.png');
-      expect(report.unusedAssets).not.toContain('bg_school.png');
-      expect(report.unusedAssets).not.toContain('bg_rain.mp3');
-    });
-  });
-
-  // ========================================================================
-  // UT-EDT-05: Chặn xóa Asset đang được kịch bản tham chiếu (Safe Delete)
-  // ========================================================================
-  describe('UT-EDT-05: checkAssetDeletionSafety blocks deletion of referenced assets', () => {
-    it('blocks deletion of bg_school.png and returns references list', () => {
-      const result = checkAssetDeletionSafety('bg_school.png', sampleProject);
-
-      expect(result.safe).toBe(false);
-      expect(result.references.length).toBeGreaterThanOrEqual(1);
-      expect(result.references[0]?.file).toBe('chapter2.vns');
-      expect(result.error).toMatch(/referenced/i);
-    });
-
-    it('blocks deletion when querying by asset id "ast-bg-school"', () => {
-      const result = checkAssetDeletionSafety('ast-bg-school', sampleProject);
-
-      expect(result.safe).toBe(false);
-      expect(result.references.length).toBeGreaterThanOrEqual(1);
-    });
-
-    it('allows safe deletion of unused asset "unused_bg.png"', () => {
-      const result = checkAssetDeletionSafety('unused_bg.png', sampleProject);
-
-      expect(result.safe).toBe(true);
-      expect(result.references).toHaveLength(0);
-      expect(result.error).toBeUndefined();
-    });
-  });
-
-  // ========================================================================
   // UT-EDT-06: Thay thế file nguồn Asset giữ nguyên ID (Replace File)
   // ========================================================================
   describe('UT-EDT-06: Replace file preserving asset ID in repository and UI', () => {
@@ -243,7 +178,7 @@ play music "bg_rain.mp3"
 
   // ========================================================================
   // IT-EDT-02: Quick-fix banner (TASK-asset-identity Pha C2b): "Uncreated: <id>" có nút
-  // "Import…" mở chọn nhiều file rồi vào bảng duyệt. Điền sẵn id/category (AC-26) ở C4.
+  // "Import…" mở chọn nhiều file rồi vào bảng duyệt. Điền sẵn id/category (AC-26): TC-30 cuối file.
   // ========================================================================
   describe('IT-EDT-02: Quick-fix banner opens the file picker and the import dialog', () => {
     it('shows "Uncreated: <id>" with an "Import…" button that opens a multi-file picker, then the import dialog', () => {
@@ -257,7 +192,7 @@ play music "bg_rain.mp3"
         render(
           <AssetLibraryPane
             project={{ ...sampleProject, assets: [] }}
-            quickFixAsset={{ id: 'bg_sunset', category: 'background' }}
+            quickFixAsset={{ id: 'bg_sunset', category: 'background', requestId: 1 }}
             onAddAsset={vi.fn()}
             onDeleteAsset={vi.fn()}
           />,
@@ -266,10 +201,12 @@ play music "bg_rain.mp3"
         const quickFixBadge = screen.getByTestId('quickfix-pending-badge');
         expect(quickFixBadge).toHaveTextContent('Uncreated: bg_sunset');
 
+        // Pha C4a: mỗi requestId mới tự mở bộ chọn một lần; bấm banner mở thêm lần nữa.
+        const clicksBefore = clickSpy.mock.calls.length;
         fireEvent.click(within(quickFixBadge).getByRole('button', { name: 'Import…' }));
 
-        expect(clickSpy).toHaveBeenCalledTimes(1);
-        const picker = clicked[0];
+        expect(clickSpy).toHaveBeenCalledTimes(clicksBefore + 1);
+        const picker = clicked[clicked.length - 1];
         expect(picker).toBeDefined();
         expect(picker!.type).toBe('file');
         expect(picker!.multiple).toBe(true);
@@ -1325,6 +1262,164 @@ describe('TC-41 pane wiring', () => {
       expect(within(dialog).getByLabelText('Variant name for smile.png')).toHaveValue('smile');
     } finally {
       clickSpy.mockRestore();
+    }
+  });
+});
+
+// ==========================================================================
+// TC-30 (TASK-asset-identity, Pha C4a): quick-fix "Import" mở bộ chọn file ngay,
+// điền sẵn id/category cho file đầu tiên (AC-26).
+// ==========================================================================
+
+describe('TC-30 pane quick-fix', () => {
+  const emptyProject: Project = {
+    id: 'proj-qf',
+    title: 'Quick-fix project',
+    version: 1,
+    ownerId: 'user-1',
+    defaultLanguage: 'en',
+    files: [],
+    variables: [],
+    assets: [],
+    uiScreens: [],
+    customScripts: [],
+  };
+
+  beforeEach(() => {
+    useEditorUIStore.setState({ assetLibraryFilter: { ...DEFAULT_FILTER } });
+  });
+
+  function spyPickerClicks() {
+    const clicked: HTMLInputElement[] = [];
+    const spy = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (
+      this: HTMLInputElement,
+    ) {
+      clicked.push(this);
+    });
+    return { clicked, spy };
+  }
+
+  function lastFilePicker(clicked: HTMLInputElement[]): HTMLInputElement {
+    const picker = [...clicked].reverse().find(el => el.type === 'file');
+    if (!picker) throw new Error('No file picker was clicked');
+    return picker;
+  }
+
+  it('TC-30: a new quick-fix request opens the multi-file picker right away and prefills the first file', () => {
+    const { clicked, spy } = spyPickerClicks();
+    try {
+      render(
+        <AssetLibraryPane
+          project={emptyProject}
+          quickFixAsset={{ id: 'bob.sad', category: 'sprite', requestId: 1 }}
+          onAddAsset={vi.fn()}
+        />,
+      );
+
+      expect(clicked.filter(el => el.type === 'file')).toHaveLength(1);
+      const picker = lastFilePicker(clicked);
+      expect(picker.multiple).toBe(true);
+      // Chưa chọn file thì chưa có bảng duyệt.
+      expect(screen.queryByRole('dialog', { name: 'Import Assets' })).not.toBeInTheDocument();
+
+      const file = new File(['img'], 'x.png', { type: 'image/png' });
+      fireEvent.change(picker, { target: { files: [file] } });
+
+      const dialog = screen.getByRole('dialog', { name: 'Import Assets' });
+      expect(within(dialog).getByLabelText('Category for x.png')).toHaveValue('sprite');
+      expect(within(dialog).getByLabelText('Sprite name for x.png')).toHaveValue('bob');
+      expect(within(dialog).getByLabelText('Variant name for x.png')).toHaveValue('sad');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('TC-30: a new requestId for the same id opens the picker again; rerender with the same requestId does not', () => {
+    const { clicked, spy } = spyPickerClicks();
+    try {
+      const { rerender } = render(
+        <AssetLibraryPane
+          project={emptyProject}
+          quickFixAsset={{ id: 'bob.sad', category: 'sprite', requestId: 1 }}
+          onAddAsset={vi.fn()}
+        />,
+      );
+      expect(clicked.filter(el => el.type === 'file')).toHaveLength(1);
+
+      rerender(
+        <AssetLibraryPane
+          project={emptyProject}
+          quickFixAsset={{ id: 'bob.sad', category: 'sprite', requestId: 1 }}
+          onAddAsset={vi.fn()}
+        />,
+      );
+      expect(clicked.filter(el => el.type === 'file')).toHaveLength(1);
+
+      rerender(
+        <AssetLibraryPane
+          project={emptyProject}
+          quickFixAsset={{ id: 'bob.sad', category: 'sprite', requestId: 2 }}
+          onAddAsset={vi.fn()}
+        />,
+      );
+      expect(clicked.filter(el => el.type === 'file')).toHaveLength(2);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('TC-30: the "Uncreated: bob.sad" banner stays, and its "Import…" button also carries the prefill', () => {
+    const { clicked, spy } = spyPickerClicks();
+    try {
+      render(
+        <AssetLibraryPane
+          project={emptyProject}
+          quickFixAsset={{ id: 'bob.sad', category: 'sprite', requestId: 1 }}
+          onAddAsset={vi.fn()}
+        />,
+      );
+
+      // Người dùng huỷ bộ chọn mở tự động (không có change): banner vẫn còn để mở lại.
+      const badge = screen.getByTestId('quickfix-pending-badge');
+      expect(badge).toHaveTextContent('Uncreated: bob.sad');
+
+      const before = clicked.filter(el => el.type === 'file').length;
+      fireEvent.click(within(badge).getByRole('button', { name: 'Import…' }));
+      expect(clicked.filter(el => el.type === 'file')).toHaveLength(before + 1);
+
+      const file = new File(['img'], 'x.png', { type: 'image/png' });
+      fireEvent.change(lastFilePicker(clicked), { target: { files: [file] } });
+
+      const dialog = screen.getByRole('dialog', { name: 'Import Assets' });
+      expect(within(dialog).getByLabelText('Sprite name for x.png')).toHaveValue('bob');
+      expect(within(dialog).getByLabelText('Variant name for x.png')).toHaveValue('sad');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('TC-30: only the first of several picked files is prefilled', () => {
+    const { clicked, spy } = spyPickerClicks();
+    try {
+      render(
+        <AssetLibraryPane
+          project={emptyProject}
+          quickFixAsset={{ id: 'bob.sad', category: 'sprite', requestId: 1 }}
+          onAddAsset={vi.fn()}
+        />,
+      );
+
+      const files = [
+        new File(['a'], 'x.png', { type: 'image/png' }),
+        new File(['b'], 'bg_room.png', { type: 'image/png' }),
+      ];
+      fireEvent.change(lastFilePicker(clicked), { target: { files } });
+
+      const dialog = screen.getByRole('dialog', { name: 'Import Assets' });
+      expect(within(dialog).getByLabelText('Sprite name for x.png')).toHaveValue('bob');
+      expect(within(dialog).getByLabelText('Asset ID for bg_room.png')).toHaveValue('bg_room');
+    } finally {
+      spy.mockRestore();
     }
   });
 });

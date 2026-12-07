@@ -513,10 +513,9 @@ describe('Integration Tests: Monaco CodeActionProvider (QuickFix Lightbulb & Ctr
 
     expect(result?.actions).toBeDefined();
 
-    // Khẳng định action "Create asset 'bg_garden.png'" chỉ xuất hiện đúng 1 lần duy nhất
-    const createAssetActions = result!.actions.filter(
-      a => a.title === "Create asset 'bg_garden.png'",
-    );
+    // Khẳng định action "Import 'bg_garden.png'…" chỉ xuất hiện đúng 1 lần duy nhất
+    // (TASK-asset-identity C4a: tiêu đề cũ "Create asset '…'" đổi thành "Import '…'…")
+    const createAssetActions = result!.actions.filter(a => a.title === "Import 'bg_garden.png'…");
     expect(createAssetActions).toHaveLength(1);
   });
 
@@ -606,7 +605,7 @@ describe('Integration Tests: Monaco CodeActionProvider (QuickFix Lightbulb & Ctr
     expect(result?.actions).toBeDefined();
 
     // Cả 2 action tạo asset và tạo biến đều có mặt
-    const createAsset = result!.actions.find(a => a.title === "Create asset 'bg_city.png'");
+    const createAsset = result!.actions.find(a => a.title === "Import 'bg_city.png'…");
     const createVar = result!.actions.find(a => a.title.includes('speed'));
 
     expect(createAsset).toBeDefined();
