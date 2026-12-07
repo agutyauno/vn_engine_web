@@ -23,7 +23,7 @@ Provides decoupled integration adapters connecting the engine kernel to browser 
   - `deleteSlot(slotIndex: number): Promise<void>`: Deletes slot 0 (quicksave) or 1..6.
   - `getMostRecentSave(): SaveSlotData | null`: Returns the save with the greatest `timestamp` across the quicksave and slots 1..6, or `null` when there is none.
 - `detectLaunchContext(input)`, `readLaunchContextInput(document, window)`, `PUBLISHED_MODE_META_NAME`/`PUBLISHED_MODE_META_CONTENT`: Decide published / popout / preview / embedded mode and whether to start `PreviewBridgeAdapter`. Only the exact value `published` counts.
-- `GameBundleError`, `GameBundleParseResult`, `parseGameBundle(raw: unknown, baseUrl?: string): GameBundleParseResult`: Zero-Trust parser and validator for published game bundles. `displaySettings`/`gameplaySettings` go through `sanitize*`; invalid values are dropped without failing the bundle.
+- `GameBundleError`, `GameBundleParseResult`, `parseGameBundle(raw: unknown, baseUrl?: string): GameBundleParseResult`: Zero-Trust parser and validator for published game bundles. Each asset must have a valid `id` (`validateAssetId`), one of the 6 categories, a non-empty `ext`, and valid `storageUrl`/`sizeBytes`; otherwise the result is `invalid_field` (TASK-asset-identity AC-11). `displaySettings`/`gameplaySettings` go through `sanitize*`; invalid values are dropped without failing the bundle.
 - `GameBundleLoadResult`, `LoadGameBundleOptions`, `loadGameBundle({ document, fetchFn, baseUrl }): Promise<GameBundleLoadResult>`: Asynchronously loads a published game bundle by checking embedded HTML script first, then falling back to fetching `./project.json`.
 
 ## Invariants

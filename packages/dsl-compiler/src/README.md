@@ -6,7 +6,7 @@ Multi-stage DSL compilation pipeline converting high-level Visual Novel Script (
 
 ## Interface
 
-- `Compiler`: Main pipeline coordinator (`compile(files, options)`, `compileString(content, fileName, options)`)
+- `Compiler`: Main pipeline coordinator (`compile(files, options)`, `compileString(content, fileName, options)`). `CompilerOptions.assets?: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>` enables asset reference checks; `CompileResult.assetReferences?: AssetReference[]` is set whenever an AST was built (also when semantic or scene-structure errors occur)
 - `defaultCompiler`: Default singleton instance of `Compiler`
 - `compile(files, options)`: Functional compilation entrypoint
 - `compileString(content, fileName, options)`: Convenience single-string compilation helper
@@ -17,8 +17,10 @@ Multi-stage DSL compilation pipeline converting high-level Visual Novel Script (
 - `runMergePass(ast)`: Stage 0 pass resolving local sub-scenes (`.sub`) into flat canonical scenes and inheriting UI screens
 - `resolveLocalSceneName(parentScene, localName)`: Helper resolving local dot-prefixed scene names
 - `validateSceneStructure(ast)`: Semantic check enforcing 1-level sub-scene nesting (ADR-015)
-- `validateSemantics(ast, options)`: Semantic validator checking declared variables (including `input` targets and `{var}` prompt interpolation), transitions, easings, audio assets, and dangling goto/call targets
-- `CodeGenerator`, `generateBytecode(ast, characters)`: Stage 5 emitter producing linear `Instruction[]` IR (including `INPUT` emitted from `input` statements)
+- `validateSemantics(ast, options)`: Semantic validator checking declared variables (including `input` targets and `{var}` prompt interpolation), transitions, easings, dangling goto/call targets, and (when `options.assets` is given) asset references: missing id → `W_ASSET_MISSING` warning with `targetId` and `assetKind`, wrong category → `E_ASSET_WRONG_CATEGORY` error
+- `CodeGenerator`, `generateBytecode(ast)`: Stage 5 emitter producing linear `Instruction[]` IR (including `INPUT` emitted from `input` statements)
+- `extractScriptReferences(ast)` (`references.ts`): Collects scene targets and `AssetReference { assetId, kind: AssetReferenceKind, loc? }` from the AST; `kind` is `background` | `sprite` | `sprite-name` (`hide`) | `inspect` | `play-music` | `play-sound` | `play-voice` | `play-other` | `intro`, and `loc` spans the full key (e.g. all of `alice.happy`)
+- `asset_id.ts` (ADR-029): `validateAssetId(id, category, existing, ignoreId?)` returns `AssetIdError` (`empty` | `invalid_segment` | `too_many_segments` | `non_sprite_has_variant` | `reserved_word` | `duplicate` | `sprite_conflict`); `parseAssetId(id)` → `{ sprite, variant? }`; `resolveDefaultSpriteId(sprite, assets)` (`<sprite>.default` → `<sprite>` → first variant in code-point order); `findShadowedSpriteIds(assets)` (bare `<sprite>` hidden by `<sprite>.default`); `expectedCategoriesFor(kind)`; `RESERVED_ASSET_WORDS` derived from the lexer tokens
 - `formatLexerError`, `formatParserError`, `cleanMessage`, `VNS_ERROR_CODES`: User-friendly diagnostic formatter producing structured errors
 - `formatVns(source, options)`: Automated code formatter for `.vns` scripts normalizing statement spacing (including `input <var> "<prompt>" [default: "<val>"]`) while preserving indentation, string contents, and trailing comments
 - `createRouteGuide(program, targetIndex)`: Builds a bytecode route guide returning the minimum number of branch points (`CHOICE`, `CONDITIONAL_GOTO`, `LOOP_START`) from any `RoutePosition` to `targetIndex` (or `null` if unreachable)
@@ -31,6 +33,7 @@ Multi-stage DSL compilation pipeline converting high-level Visual Novel Script (
 - Reserved variable names: `__proto__`, `constructor`, `prototype` (exact, case-sensitive) used as a `define`/`~`/`input` target, in an expression, or in `{...}` interpolation produce `ERR_SEMANTIC_RESERVED_VAR_NAME` (`targetId` = the name) instead of `ERR_SEMANTIC_UNDEFINED_VAR`; such names are never added to `globals`/scene locals. The list is a local constant in `semantic.ts` (the compiler must not import `core-vm`); keep it identical to `core-vm`'s `isForbiddenVariableName`.
 - `input` statement contract: Requires a pre-declared target variable (global or scene-local, validated by `validateSemantics`) and emits `INPUT` with resolved `scope` (`global` | `local`), raw `{var}` prompt for runtime interpolation, and optional literal `defaultValue`.
 - Route guide parity: `createRouteGuide` mirrors `VisualNovelVM` control-flow and relative `.sub` resolution semantics (`CALL` pushes raw `targetScene` for `SCENE_END` matching; `CHOICE` `call` pushes no `targetScene`) without importing `core-vm`.
+- Asset identity (ADR-029): ids are exact, lowercase, and the only asset key; the default-sprite rule lives only in `resolveDefaultSpriteId`, which the runtime player and editor import instead of re-implementing. Audio statements take identifiers (`play music bgm_rain`, `intro: bgm_intro`); string forms are parse errors.
 - Strict dependency: Only depends on `@vn-engine/shared-types`, `chevrotain`, and `jsep`.
 
 ## Side Effects
