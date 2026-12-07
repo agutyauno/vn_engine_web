@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, cleanup, act } from '@testing-library/react';
 import type { Project, ScriptFile } from '@vn-engine/shared-types';
 import type { ProjectRepository } from '../src/core/contracts/repository';
@@ -39,6 +39,8 @@ const fake = vi.hoisted(() => {
     editors: [] as FakeEditor[],
     gate: Promise.resolve() as Promise<void>,
     factoryRuns: 0,
+    /** Tăng ở mỗi test; editor do lượt nạp của test trước tạo muộn sẽ bị bỏ qua. */
+    generation: 0,
   };
 
   function createFakeEditor(initialValue: string): FakeEditor {
@@ -76,12 +78,15 @@ const fake = vi.hoisted(() => {
   /** Async module factory for `monaco-editor`: waits on `state.gate` (closed only in TC-11). */
   async function monacoFactory() {
     state.factoryRuns += 1;
+    const generation = state.generation;
     await state.gate;
     return {
       editor: {
         create: (_container: HTMLElement, options: { value?: string }) => {
           const editor = createFakeEditor(options.value ?? '');
-          state.editors.push(editor);
+          if (generation === state.generation) {
+            state.editors.push(editor);
+          }
           return editor;
         },
         registerCommand: () => ({ dispose: () => {} }),
@@ -219,7 +224,16 @@ async function waitForEditorMounted(expectedCount = 1): Promise<FakeEditor> {
 
 const originalUserAgent = window.navigator.userAgent;
 
+// Biên dịch trước cây module một lần: import lại sau `vi.resetModules()` trong từng test dùng bản
+// đã biên dịch, nên test đầu tiên không còn gánh chi phí này trong giới hạn 5000 ms.
+beforeAll(async () => {
+  await import('../src/core/stores/projectStore');
+  await import('./testStoreHelpers');
+  await import('../src/components/studio/MonacoEditorContainer');
+}, 60000);
+
 beforeEach(() => {
+  fake.state.generation += 1;
   fake.state.editors = [];
   fake.state.gate = Promise.resolve();
   fake.state.factoryRuns = 0;
