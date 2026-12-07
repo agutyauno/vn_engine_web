@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS public.projects (
     owner_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
     title TEXT NOT NULL,
     description TEXT NULL,
+    author TEXT NULL, -- Tác giả, hiện ở màn Credits
+    game_version TEXT NULL, -- Phiên bản game do tác giả nhập (vd 1.2.0); khác cột version
     default_language VARCHAR(10) DEFAULT 'en',
     entry_scene TEXT NULL,
     version INTEGER NOT NULL DEFAULT 1, -- Project metadata version only (ADR-011)
@@ -190,6 +192,8 @@ ALTER TABLE public.assets ADD COLUMN IF NOT EXISTS category VARCHAR(20) NOT NULL
 ALTER TABLE public.assets ADD COLUMN IF NOT EXISTS ext TEXT NOT NULL;
 
 ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS description TEXT NULL;
+ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS author TEXT NULL;
+ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS game_version TEXT NULL;
 ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS entry_scene TEXT NULL;
 ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS display_settings JSONB NULL;
 ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS gameplay_settings JSONB NULL;

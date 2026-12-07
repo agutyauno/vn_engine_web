@@ -34,12 +34,16 @@ export interface ProjectTitleSettings {
   backgroundAssetId?: string;
   logoAssetId?: string;
   bgmAssetId?: string;
+  /** Nội dung nhiều dòng của màn Credits; trống thì màn Credits chỉ hiện tên game, tác giả, phiên bản. */
+  credits?: string;
 }
 
 export interface ProjectMetadata {
   id: string; // UUIDv4
   title: string;
   description?: string;
+  author?: string; // Hiện "By <author>" ở màn Credits; trống thì ẩn dòng đó
+  gameVersion?: string; // Phiên bản game do tác giả nhập (vd "1.2.0"), hiện ở Title và Credits; khác `version`
   version: number; // Optimistic Concurrency Check (ADR-011)
   ownerId: string; // Supabase auth.uid() (ADR-019)
   defaultLanguage: string;
