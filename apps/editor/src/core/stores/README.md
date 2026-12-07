@@ -7,7 +7,7 @@ Centralized state management stores built with Zustand. Manages active project d
 ## Interface
 
 - `useProjectStore`: Zustand store for project model, files, characters, assets, and dirty state
-- `ProjectStoreState`: State and actions interface for projectStore (including `restoreDraftFiles`, `assetUsage`, `assetUsageStale`, `applyAssetUsage`, `renameAsset`, `renameSprite`, `deleteSprite`, `clearProject`, and `RenameAssetResult`)
+- `ProjectStoreState`: State and actions interface for projectStore (including `restoreDraftFiles`, `assetUsage`, `assetUsageStale`, `applyAssetUsage`, `renameAsset`, `renameSprite`, `deleteSprite`, `deleteAssets`, `setAssetsCategory`, `clearProject`, and `RenameAssetResult`)
 - `useEditorUIStore`: Zustand store for layout panel dimensions, active tabs, and modals
 - `EditorUIStoreState`, `PendingNavigationTarget`: State and actions interface for uiStore (including `previewStartMode` and `setPreviewStartMode`)
 - `useDiagnosticsStore`: Zustand store for compiler, reconciliation, and runtime diagnostics
@@ -24,6 +24,8 @@ Centralized state management stores built with Zustand. Manages active project d
 - `restoreDraftFiles` replaces `project.files` with shallow-copied draft files, bumps `updatedAt`, marks `isDirty: true`, and computes `dirtyFileIds` via `changedDraftFileIds` without scheduling auto-save or calling `ProjectRepository`.
 - `assetUsage` and `assetUsageStale` in `useProjectStore`: `initProject` and `setProject` reset `assetUsage: null` and `assetUsageStale: true`; any file-mutating action (`updateFileContent`, `createFile`, `renameFile`, `deleteFile`, `restoreDraftFiles`) immediately sets `assetUsageStale: true`; `applyAssetUsage(null, compiledFiles)` retains the previous `assetUsage` with `assetUsageStale: true`, while a non-null index updates `assetUsage` and sets `assetUsageStale = (project.files !== compiledFiles)`.
 - `renameAsset` / `renameSprite`: Rejects missing project/asset/sprite (`not_found`), null or stale usage index (`stale_index`), and invalid IDs via `validateAssetId`. Rewrites script references from `exactById` / `bySprite` locations via `applyScriptTextEdits`, updates `assets` and `titleSettings`, and persists via `saveProjectWithAssetRenames` when a repository is active (returning `storage_error` without mutating store on failure; guarding against `projectLoadGeneration` changes and merging concurrent edits over unchanged files while preserving `isDirty: true` and `dirtyFileIds`, or marking clean + `assetUsageStale: true` when no concurrent change occurred), or marks `isDirty: true` and `assetUsageStale: true` without a repository.
+- `deleteAssets(ids)`: Deletes blobs (when a repository is active), then removes metadata and `titleSettings` references for the given ids in one `set` with `isDirty: true`, applied to the latest project after the awaits (skipped if the project changed); unknown ids are ignored.
+- `setAssetsCategory(ids, category)`: Sets `category` on the given assets in one `set` with `isDirty: true`, without validation (the UI validates); unknown ids are ignored.
 - `deleteSprite(name)`: Deletes blobs (when a repository is active), metadata, and `titleSettings` references for all sprite assets whose `parseAssetId(id).sprite === name`, setting `isDirty: true`.
 - `clearProject()`: Cancels the auto-save timer, increments `projectLoadGeneration`, and resets store state to `initialProjectState`.
 - Navigation panel and preview panel widths are clamped to composite window bounds (`getMaxCombinedWidth`).
