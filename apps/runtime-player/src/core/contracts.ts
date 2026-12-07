@@ -89,7 +89,12 @@ export function gameplayToPlayerDefaults(
 export interface TitleScreenConfig {
   /** Fallback 'Visual Novel'. */
   title: string;
+  /** Phiên bản game (lấy từ gameVersion). */
   version?: string;
+  /** Tác giả, hiện ở màn Credits. */
+  author?: string;
+  /** Nội dung nhiều dòng của màn Credits (chữ thuần). */
+  credits?: string;
   backgroundUrl?: string;
   logoUrl?: string;
   /** Key mà AudioAdapter.playMusic hiểu được. */

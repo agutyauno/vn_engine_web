@@ -56,6 +56,10 @@ export interface HotReloadOptions {
   assets?: AssetRef[];
   title?: string;
   titleSettings?: ProjectTitleSettings;
+  /** Tác giả (ProjectMetadata.author), chỉ nhận chuỗi. */
+  author?: string;
+  /** Phiên bản game (ProjectMetadata.gameVersion), chỉ nhận chuỗi. */
+  gameVersion?: string;
   startMode?: 'title' | 'scene';
   entryScene?: string;
   /** Đã sanitize theo §4 (TASK-APPLY-SETTINGS AC-10). */
@@ -157,6 +161,10 @@ export class PreviewBridgeAdapter {
         const title = (payload?.title ?? data.title) as string | undefined;
         const titleSettings = (payload?.titleSettings ?? data.titleSettings) as
           ProjectTitleSettings | undefined;
+        const rawAuthor = payload?.author ?? data.author;
+        const author = typeof rawAuthor === 'string' ? rawAuthor : undefined;
+        const rawGameVersion = payload?.gameVersion ?? data.gameVersion;
+        const gameVersion = typeof rawGameVersion === 'string' ? rawGameVersion : undefined;
         const startMode = (payload?.startMode ?? data.startMode) as 'title' | 'scene' | undefined;
 
         const rawEntryScene = payload?.entryScene ?? data.entryScene;
@@ -180,6 +188,8 @@ export class PreviewBridgeAdapter {
           if (assets !== undefined) opts.assets = assets;
           if (title !== undefined) opts.title = title;
           if (titleSettings !== undefined) opts.titleSettings = titleSettings;
+          if (author !== undefined) opts.author = author;
+          if (gameVersion !== undefined) opts.gameVersion = gameVersion;
           if (startMode !== undefined) opts.startMode = startMode;
           if (entryScene !== undefined) opts.entryScene = entryScene;
           if (displaySettings !== undefined) opts.displaySettings = displaySettings;
