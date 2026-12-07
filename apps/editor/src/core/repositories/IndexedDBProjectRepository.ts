@@ -1,11 +1,13 @@
 import type { Project, ScriptFile } from '@vn-engine/shared-types';
-import type {
-  ProjectRepository,
-  ProjectSummary,
-  CreateProjectParams,
-  StorageEstimate,
-  AssetBlobRecord,
+import {
+  LegacyAssetFormatError,
+  type ProjectRepository,
+  type ProjectSummary,
+  type CreateProjectParams,
+  type StorageEstimate,
+  type AssetBlobRecord,
 } from '../contracts/repository';
+import { isCurrentAssetRef } from '../utils/assetFormat';
 import { resolveGameId } from '../utils/gameId';
 import { DEFAULT_PROJECT_GAMEPLAY_SETTINGS } from '../utils/projectSettings';
 
@@ -227,6 +229,12 @@ export class IndexedDBProjectRepository implements ProjectRepository {
       return project;
     }
 
+    for (const asset of project.assets) {
+      if (!isCurrentAssetRef(asset)) {
+        throw new LegacyAssetFormatError();
+      }
+    }
+
     // Automatically hydrate storageUrl for local assets with binary blobs in asset_blobs
     try {
       const tx = db.transaction(ASSET_BLOBS, 'readonly');
@@ -415,6 +423,96 @@ export class IndexedDBProjectRepository implements ProjectRepository {
       throw err;
     }
     return done;
+  }
+
+  async saveProjectWithAssetRenames(
+    project: Project,
+    renames: ReadonlyArray<{ from: string; to: string }>,
+  ): Promise<void> {
+    const db = await this.getDB();
+    const updated: Project = {
+      ...project,
+      updatedAt: Date.now(),
+    };
+
+    return new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([PROJECTS, ASSET_BLOBS], 'readwrite');
+      let settled = false;
+
+      const fail = (err: unknown): void => {
+        if (settled) return;
+        settled = true;
+        try {
+          tx.abort();
+        } catch {
+          // Transaction may already be aborted or completed
+        }
+        reject(err instanceof Error ? err : new Error(String(err)));
+      };
+
+      tx.oncomplete = () => {
+        if (!settled) {
+          settled = true;
+          resolve();
+        }
+      };
+      tx.onabort = () => {
+        if (!settled) {
+          settled = true;
+          reject(tx.error || new Error(`Failed to save project ${project.id} with asset renames`));
+        }
+      };
+      tx.onerror = () => {
+        if (!settled) {
+          settled = true;
+          reject(tx.error || new Error(`Failed to save project ${project.id} with asset renames`));
+        }
+      };
+
+      try {
+        const projectStore = tx.objectStore(PROJECTS);
+        const blobStore = tx.objectStore(ASSET_BLOBS);
+
+        if (renames.length === 0) {
+          projectStore.put(updated);
+          return;
+        }
+
+        let remaining = renames.length;
+        for (const { from, to } of renames) {
+          if (from === to) {
+            remaining -= 1;
+            if (remaining === 0) {
+              projectStore.put(updated);
+            }
+            continue;
+          }
+
+          const getReq = blobStore.get([project.id, from]);
+          getReq.onsuccess = () => {
+            if (settled) return;
+            try {
+              const record = getReq.result as AssetBlobRecord | undefined;
+              if (record) {
+                blobStore.put({ ...record, assetId: to });
+                blobStore.delete([project.id, from]);
+              }
+              remaining -= 1;
+              if (remaining === 0) {
+                projectStore.put(updated);
+              }
+            } catch (err) {
+              fail(err);
+            }
+          };
+          getReq.onerror = () => {
+            fail(getReq.error || new Error(`Failed to read asset blob ${from}`));
+          };
+        }
+      } catch (err) {
+        fail(err);
+      }
+    });
   }
 
   async getAssetBlob(projectId: string, assetId: string): Promise<Blob | null> {

@@ -80,20 +80,17 @@ export interface VariableDeclaration {
   defaultValue: string | number | boolean;
 }
 
-export type AssetCategory = 'background' | 'sprite' | 'bgm' | 'sfx' | 'voice' | 'ui' | 'other';
+export type AssetCategory = 'background' | 'sprite' | 'bgm' | 'sfx' | 'voice' | 'ui';
 
 export interface AssetRef {
-  id: string; // UUIDv4
-  name: string; // "bg_classroom.png", "op_movie.mp4"
-  type: 'image' | 'audio' | 'video' | 'font';
-  category?: AssetCategory;
+  /** Khoá duy nhất, chữ thường. Sprite: '<sprite>' (default) hoặc '<sprite>.<variant>'. */
+  id: string;
+  category: AssetCategory;
+  /** Đuôi file, chữ thường, không có dấu chấm (ví dụ 'png'). Không hiển thị cho người dùng. */
+  ext: string;
   storageUrl: string; // URL CDN Cloudflare R2
   sizeBytes: number;
   version?: number; // Optimistic Concurrency Check (ADR-011)
-
-  // Metadata định danh Sprite (khi category === 'sprite')
-  tag?: string; // Nhóm sprite, ví dụ: "alice", "sword"
-  variant?: string; // Biến thể/biểu cảm, ví dụ: "happy", "default", "broken"
 }
 
 export interface UICustomScreen {

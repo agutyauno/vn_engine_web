@@ -50,8 +50,7 @@ describe('Phase 2: Editor Asset Blob Hydration & Lifecycle', () => {
     const deadUrl = 'blob:http://localhost:3001/dead-uuid';
     const staleAsset: AssetRef = {
       id: 'bg_forest',
-      name: 'forest.png',
-      type: 'image',
+      ext: 'png',
       category: 'background',
       storageUrl: deadUrl,
       sizeBytes: 1024,
@@ -91,8 +90,7 @@ describe('Phase 2: Editor Asset Blob Hydration & Lifecycle', () => {
     project.assets = [
       {
         id: 'bg_city',
-        name: 'bg_city.png',
-        type: 'image',
+        ext: 'png',
         category: 'background',
         storageUrl: remoteUrl,
         sizeBytes: 2048,
@@ -132,8 +130,7 @@ describe('Phase 2: Editor Asset Blob Hydration & Lifecycle', () => {
 
     const targetAsset: AssetRef = {
       id: 'bg_castle',
-      name: 'castle.png',
-      type: 'image',
+      ext: 'png',
       category: 'background',
       storageUrl: 'blob:old-url',
       sizeBytes: 4096,
@@ -176,8 +173,7 @@ describe('Phase 2: Editor Asset Blob Hydration & Lifecycle', () => {
     const existingUrl = 'https://assets.example.com/audio/bgm01.mp3';
     const assetMeta: AssetRef = {
       id: 'bgm_theme',
-      name: 'bgm_theme.mp3',
-      type: 'audio',
+      ext: 'mp3',
       category: 'bgm',
       storageUrl: existingUrl,
       sizeBytes: 8192,

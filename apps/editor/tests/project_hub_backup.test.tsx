@@ -4,11 +4,16 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import 'fake-indexeddb/auto';
-import { unzipSync } from 'fflate';
+import type { AssetRef } from '@vn-engine/shared-types';
+import { unzipSync, zipSync, strToU8 } from 'fflate';
 import { Blob as NodeBlob } from 'node:buffer';
 import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
 import { ProjectHubView } from '../src/components/hub/ProjectHubView';
-import { buildProjectBackup } from '../src/core/services/projectBackup';
+import {
+  BACKUP_FORMAT,
+  BACKUP_FORMAT_VERSION,
+  buildProjectBackup,
+} from '../src/core/services/projectBackup';
 
 const displaySettings = {
   width: 1920,
@@ -59,10 +64,14 @@ describe('TC-11: Project Hub backup and import', () => {
 
   const makeProject = async (title: string) => {
     const project = await repo.createProject({ title, displaySettings });
-    await repo.updateProject({
-      ...project,
-      assets: [{ id: 'bg_room', name: 'room.png', type: 'image', storageUrl: '', sizeBytes: 3 }],
-    });
+    const asset: AssetRef = {
+      id: 'bg_room',
+      category: 'background',
+      ext: 'png',
+      storageUrl: '',
+      sizeBytes: 3,
+    };
+    await repo.updateProject({ ...project, assets: [asset] });
     await repo.saveAssetBlob(project.id, 'bg_room', new Blob(['ABC'], { type: 'image/png' }));
     return project;
   };
@@ -141,6 +150,43 @@ describe('TC-11: Project Hub backup and import', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/Quota exceeded/);
     expect(await repo.listProjects()).toHaveLength(1);
+  });
+
+  it('TC-37: rejects a backup with legacy assets, shows the legacy message and creates nothing', async () => {
+    await makeProject('Existing');
+    // Bản sao lưu hợp lệ về cấu trúc nhưng asset theo kiểu cũ (name/type, thiếu category và ext)
+    const manifest = {
+      format: BACKUP_FORMAT,
+      formatVersion: BACKUP_FORMAT_VERSION,
+      exportedAt: 1000,
+      assets: [],
+    };
+    const legacyProject = {
+      id: 'old-project',
+      title: 'Legacy Story',
+      version: 1,
+      ownerId: 'local-author',
+      defaultLanguage: 'en',
+      updatedAt: 1000,
+      files: [{ id: 'f1', name: 'main.vns', content: 'scene start {}', order: 0, version: 1 }],
+      variables: [],
+      assets: [{ id: 'bg_room', name: 'room.png', type: 'image', storageUrl: '', sizeBytes: 3 }],
+      uiScreens: [],
+      customScripts: [],
+    };
+    const zip = zipSync({
+      'manifest.json': strToU8(JSON.stringify(manifest)),
+      'project.json': strToU8(JSON.stringify(legacyProject)),
+    });
+    renderHub();
+    await screen.findByTestId('projects-grid');
+
+    chooseFile(new File([new Uint8Array(zip)], 'legacy_backup.zip', { type: 'application/zip' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('outdated asset format');
+    const all = await repo.listProjects();
+    expect(all).toHaveLength(1);
+    expect(all.some(p => p.title.startsWith('Legacy Story'))).toBe(false);
   });
 
   it('TC-15: downloads nothing from the card when the backup could not be restored', async () => {

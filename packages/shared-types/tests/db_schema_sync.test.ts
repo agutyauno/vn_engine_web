@@ -14,14 +14,11 @@ const SCHEMA = readFileSync(resolve(__dirname, '../../../db/schema.sql'), 'utf8'
 /** Field TS → cột DB. Thêm field mới vào AssetRef thì phải thêm vào đây. */
 const ASSET_COLUMNS: Record<keyof AssetRef, string> = {
   id: 'id',
-  name: 'name',
-  type: 'type',
   category: 'category',
+  ext: 'ext',
   storageUrl: 'storage_url',
   sizeBytes: 'size_bytes',
   version: 'version',
-  tag: 'tag',
-  variant: 'variant',
 };
 
 /** Field TS → cột DB của bảng projects (files/assets/uiScreens/customScripts nằm ở bảng riêng). */
@@ -50,7 +47,6 @@ const ASSET_CATEGORIES = [
   'sfx',
   'voice',
   'ui',
-  'other',
 ] as const satisfies readonly AssetCategory[];
 
 /** Thân câu CREATE TABLE public.<table> (...); */
@@ -99,19 +95,37 @@ describe('TASK-DB-SYNC: db/schema.sql matches shared-types contracts', () => {
     expect(columnsOf('projects')).not.toContain('characters');
   });
 
-  it('assets.category CHECK lists exactly the AssetCategory values and allows NULL', () => {
+  it('assets.category is NOT NULL and its CHECK lists exactly the AssetCategory values', () => {
     const line = tableBody('assets')
       .split('\n')
       .find(l => /^\s*category\s/.test(l));
     expect(line, 'assets.category column definition').toBeDefined();
     const values = [...(line ?? '').matchAll(/'([a-z]+)'/g)].map(m => m[1]);
     expect([...values].sort()).toEqual([...ASSET_CATEGORIES].sort());
-    expect(line).toMatch(/category IS NULL OR/);
-    expect(line).not.toMatch(/NOT NULL/);
+    expect(line).toMatch(/NOT NULL/);
+    expect(line).not.toMatch(/category IS NULL OR/);
+  });
+
+  it('public.assets no longer declares the removed name/type/tag/variant columns', () => {
+    const columns = columnsOf('assets');
+    for (const removed of ['name', 'type', 'tag', 'variant']) {
+      expect(columns, `assets.${removed} should be removed`).not.toContain(removed);
+    }
+  });
+
+  it('assets.id is TEXT (not UUID) and the primary key is (project_id, id)', () => {
+    const body = tableBody('assets');
+    const line = body.split('\n').find(l => /^\s*id\s/.test(l));
+    expect(line, 'assets.id column definition').toBeDefined();
+    expect(line).toMatch(/^\s*id\s+TEXT\b/i);
+    expect(line).not.toMatch(/UUID/i);
+    expect(line).not.toMatch(/gen_random_uuid\(\)/i);
+    expect(line).not.toMatch(/PRIMARY KEY/i);
+    expect(body).toMatch(/PRIMARY KEY\s*\(\s*project_id\s*,\s*id\s*\)/i);
   });
 
   it('every new column has an idempotent ADD COLUMN IF NOT EXISTS migration', () => {
-    const newAssetColumns = ['category', 'tag', 'variant'];
+    const newAssetColumns = ['category', 'ext'];
     const newProjectColumns = [
       'description',
       'entry_scene',

@@ -110,6 +110,34 @@ describe('CompilerService (Phase 2)', () => {
     });
   });
 
+  describe('Asset references in CompileOutput (TASK-asset-identity B1)', () => {
+    it('TC-30 (service): worker branch forwards assetReferences and no reconciliationDiagnostics', async () => {
+      const service = new CompilerService(workerFactory);
+      const promise = service.compile(validFiles);
+
+      const assetReferences = [
+        {
+          assetId: 'bg_room',
+          kind: 'background' as const,
+          loc: { fileId: 'file-1', line: 2, col: 14, endLine: 2, endCol: 21 },
+        },
+      ];
+      mockWorker.onmessage?.({
+        data: {
+          requestId: 1,
+          success: true,
+          bytecode: [{ opcode: 'PUSH', args: [1] } as unknown as Instruction],
+          diagnostics: [],
+          assetReferences,
+        },
+      } as MessageEvent);
+
+      const output = await promise;
+      expect(output.assetReferences).toEqual(assetReferences);
+      expect(output).not.toHaveProperty('reconciliationDiagnostics');
+    });
+  });
+
   describe('Syntax Error Diagnostics', () => {
     it('returns success: false with compiler diagnostics when script has syntax errors', async () => {
       const service = new CompilerService();

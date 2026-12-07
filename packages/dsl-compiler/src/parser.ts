@@ -384,7 +384,7 @@ export class VNSParser extends CstParser {
   public playStatement = this.RULE('playStatement', () => {
     this.CONSUME(Play);
     this.CONSUME(Identifier); // channel: music, sound, ...
-    this.CONSUME(StringLiteral); // assetId
+    this.CONSUME2(Identifier); // assetId
     this.MANY(() => {
       this.SUBRULE(this.playArgument);
     });
@@ -420,7 +420,7 @@ export class VNSParser extends CstParser {
         ALT: () => {
           this.CONSUME(Intro);
           this.CONSUME4(Colon);
-          this.CONSUME(StringLiteral);
+          this.CONSUME(Identifier);
         },
       },
     ]);

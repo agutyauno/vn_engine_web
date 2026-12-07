@@ -101,9 +101,9 @@ export const StickyAudioPlayer: React.FC<StickyAudioPlayerProps> = ({ asset, onC
           <span
             data-testid="sticky-player-track-name"
             className="truncate font-medium text-neutral-200 text-[11px]"
-            title={asset.name}
+            title={asset.id}
           >
-            {asset.name}
+            {asset.id}
           </span>
           <span
             data-testid="sticky-player-duration"

@@ -10,35 +10,31 @@ import { AssetPickerField } from '../../src/components/studio/AssetPickerField';
 
 const mockAssets: AssetRef[] = [
   {
-    id: 'asset-img-1',
-    name: 'bg_classroom.png',
-    type: 'image',
+    id: 'bg_classroom',
     category: 'background',
+    ext: 'png',
     storageUrl: 'https://cdn.example.com/bg_classroom.png',
     sizeBytes: 204800,
   },
   {
-    id: 'asset-img-2',
-    name: 'logo_title.png',
-    type: 'image',
-    category: 'ui',
-    storageUrl: 'https://cdn.example.com/logo_title.png',
+    id: 'street_night',
+    category: 'background',
+    ext: 'png',
+    storageUrl: 'https://cdn.example.com/street_night.png',
     sizeBytes: 102400,
   },
   {
-    id: 'asset-audio-1',
-    name: 'bgm_main_theme.mp3',
-    type: 'audio',
+    id: 'bgm_main_theme',
     category: 'bgm',
+    ext: 'mp3',
     storageUrl: 'https://cdn.example.com/bgm_main_theme.mp3',
     sizeBytes: 2048,
   },
   {
-    id: 'asset-font-1',
-    name: 'roboto.ttf',
-    type: 'font',
-    category: 'other',
-    storageUrl: 'https://cdn.example.com/roboto.ttf',
+    id: 'logo_title',
+    category: 'ui',
+    ext: 'png',
+    storageUrl: 'https://cdn.example.com/logo_title.png',
     sizeBytes: 51200,
   },
 ];
@@ -53,7 +49,7 @@ describe('Phase E1: AssetSelectorModal Component', () => {
       <AssetSelectorModal
         isOpen={false}
         assets={mockAssets}
-        accept="image"
+        category="background"
         title="Select Title Asset"
         onSelect={vi.fn()}
         onClose={vi.fn()}
@@ -68,7 +64,7 @@ describe('Phase E1: AssetSelectorModal Component', () => {
       <AssetSelectorModal
         isOpen={true}
         assets={mockAssets}
-        accept="image"
+        category="background"
         title="Choose Background"
         onSelect={vi.fn()}
         onClose={vi.fn()}
@@ -82,7 +78,7 @@ describe('Phase E1: AssetSelectorModal Component', () => {
     expect(screen.getByText('Choose Background')).toBeInTheDocument();
   });
 
-  it('TC-ASM-03: lists only assets matching accept prop as buttons or options', () => {
+  it('TC-ASM-03: lists only assets matching category prop as buttons or options', () => {
     const isButtonOrOption = (el: HTMLElement): boolean =>
       el.tagName.toLowerCase() === 'button' || el.getAttribute('role') === 'option';
 
@@ -90,76 +86,75 @@ describe('Phase E1: AssetSelectorModal Component', () => {
       <AssetSelectorModal
         isOpen={true}
         assets={mockAssets}
-        accept="image"
+        category="background"
         title="Select Image"
         onSelect={vi.fn()}
         onClose={vi.fn()}
       />,
     );
 
-    // accept 'image': exactly 2 image items rendered
-    const imgItem1 = screen.getByTestId('asset-option-asset-img-1');
-    const imgItem2 = screen.getByTestId('asset-option-asset-img-2');
+    // category 'background': exactly 2 background items rendered
+    const imgItem1 = screen.getByTestId('asset-option-bg_classroom');
+    const imgItem2 = screen.getByTestId('asset-option-street_night');
     expect(imgItem1).toBeInTheDocument();
     expect(imgItem2).toBeInTheDocument();
     expect(isButtonOrOption(imgItem1)).toBe(true);
     expect(isButtonOrOption(imgItem2)).toBe(true);
-    expect(screen.queryByTestId('asset-option-asset-audio-1')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('asset-option-asset-font-1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('asset-option-bgm_main_theme')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('asset-option-logo_title')).not.toBeInTheDocument();
 
-    // accept 'audio': exactly 1 audio item rendered
+    // category 'bgm': exactly 1 bgm item rendered
     rerender(
       <AssetSelectorModal
         isOpen={true}
         assets={mockAssets}
-        accept="audio"
+        category="bgm"
         title="Select Audio"
         onSelect={vi.fn()}
         onClose={vi.fn()}
       />,
     );
 
-    const audioItem = screen.getByTestId('asset-option-asset-audio-1');
+    const audioItem = screen.getByTestId('asset-option-bgm_main_theme');
     expect(audioItem).toBeInTheDocument();
     expect(isButtonOrOption(audioItem)).toBe(true);
-    expect(screen.queryByTestId('asset-option-asset-img-1')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('asset-option-asset-img-2')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('asset-option-asset-font-1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('asset-option-bg_classroom')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('asset-option-street_night')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('asset-option-logo_title')).not.toBeInTheDocument();
   });
 
-  it('TC-ASM-04: renders thumbnail <img> for image and name + formatted size for audio', () => {
+  it('TC-ASM-04: renders thumbnail <img> for image categories and id without size for audio', () => {
     const { rerender } = render(
       <AssetSelectorModal
         isOpen={true}
         assets={mockAssets}
-        accept="image"
+        category="background"
         title="Select Image"
         onSelect={vi.fn()}
         onClose={vi.fn()}
       />,
     );
 
-    const imgItem = screen.getByTestId('asset-option-asset-img-1');
+    const imgItem = screen.getByTestId('asset-option-bg_classroom');
     const imgTag = imgItem.querySelector('img');
     expect(imgTag).not.toBeNull();
     expect(imgTag?.src).toBe('https://cdn.example.com/bg_classroom.png');
-    expect(imgTag?.alt).toContain('bg_classroom.png');
 
     rerender(
       <AssetSelectorModal
         isOpen={true}
         assets={mockAssets}
-        accept="audio"
+        category="bgm"
         title="Select Audio"
         onSelect={vi.fn()}
         onClose={vi.fn()}
       />,
     );
 
-    const audioItem = screen.getByTestId('asset-option-asset-audio-1');
+    const audioItem = screen.getByTestId('asset-option-bgm_main_theme');
     expect(audioItem.querySelector('img')).toBeNull();
-    expect(audioItem).toHaveTextContent('bgm_main_theme.mp3');
-    expect(audioItem.textContent).toMatch(/2(\.0)? KB/);
+    expect(audioItem).toHaveTextContent('bgm_main_theme');
+    expect(audioItem.textContent).not.toMatch(/KB/);
   });
 
   it('TC-ASM-05: filters assets case-insensitively and shows empty state when no match', () => {
@@ -167,7 +162,7 @@ describe('Phase E1: AssetSelectorModal Component', () => {
       <AssetSelectorModal
         isOpen={true}
         assets={mockAssets}
-        accept="image"
+        category="background"
         title="Select Image"
         onSelect={vi.fn()}
         onClose={vi.fn()}
@@ -177,16 +172,16 @@ describe('Phase E1: AssetSelectorModal Component', () => {
     const searchInput = screen.getByTestId('asset-selector-search');
     expect(searchInput).toBeInTheDocument();
 
-    // Type 'BG' -> matches 'bg_classroom.png', excludes 'logo_title.png'
+    // Type 'BG' -> matches id 'bg_classroom', excludes 'street_night'
     fireEvent.change(searchInput, { target: { value: 'BG' } });
-    expect(screen.getByTestId('asset-option-asset-img-1')).toBeInTheDocument();
-    expect(screen.queryByTestId('asset-option-asset-img-2')).not.toBeInTheDocument();
+    expect(screen.getByTestId('asset-option-bg_classroom')).toBeInTheDocument();
+    expect(screen.queryByTestId('asset-option-street_night')).not.toBeInTheDocument();
     expect(screen.queryByTestId('asset-selector-empty')).not.toBeInTheDocument();
 
     // Type non-matching query -> displays asset-selector-empty
     fireEvent.change(searchInput, { target: { value: 'not_found_query_xyz' } });
-    expect(screen.queryByTestId('asset-option-asset-img-1')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('asset-option-asset-img-2')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('asset-option-bg_classroom')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('asset-option-street_night')).not.toBeInTheDocument();
     expect(screen.getByTestId('asset-selector-empty')).toBeInTheDocument();
   });
 
@@ -195,7 +190,7 @@ describe('Phase E1: AssetSelectorModal Component', () => {
       <AssetSelectorModal
         isOpen={true}
         assets={[]}
-        accept="image"
+        category="background"
         title="Select Image"
         onSelect={vi.fn()}
         onClose={vi.fn()}
@@ -211,14 +206,14 @@ describe('Phase E1: AssetSelectorModal Component', () => {
       <AssetSelectorModal
         isOpen={true}
         assets={mockAssets}
-        accept="image"
+        category="background"
         title="Select Image"
         onSelect={handleSelect}
         onClose={vi.fn()}
       />,
     );
 
-    fireEvent.click(screen.getByTestId('asset-option-asset-img-1'));
+    fireEvent.click(screen.getByTestId('asset-option-bg_classroom'));
     expect(handleSelect).toHaveBeenCalledTimes(1);
     expect(handleSelect).toHaveBeenCalledWith(mockAssets[0]);
   });
@@ -228,16 +223,19 @@ describe('Phase E1: AssetSelectorModal Component', () => {
       <AssetSelectorModal
         isOpen={true}
         assets={mockAssets}
-        accept="image"
-        selectedId="asset-img-1"
+        category="background"
+        selectedId="bg_classroom"
         title="Select Image"
         onSelect={vi.fn()}
         onClose={vi.fn()}
       />,
     );
 
-    expect(screen.getByTestId('asset-option-asset-img-1')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('asset-option-asset-img-2')).toHaveAttribute(
+    expect(screen.getByTestId('asset-option-bg_classroom')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByTestId('asset-option-street_night')).toHaveAttribute(
       'aria-selected',
       'false',
     );
@@ -249,7 +247,7 @@ describe('Phase E1: AssetSelectorModal Component', () => {
       <AssetSelectorModal
         isOpen={true}
         assets={mockAssets}
-        accept="image"
+        category="background"
         title="Select Image"
         onSelect={vi.fn()}
         onClose={handleClose}
@@ -294,7 +292,7 @@ describe('Phase E1: AssetPickerField Component', () => {
     render(
       <AssetPickerField
         label="Title Background"
-        accept="image"
+        category="background"
         assets={mockAssets}
         onChange={vi.fn()}
       />,
@@ -307,7 +305,7 @@ describe('Phase E1: AssetPickerField Component', () => {
     render(
       <AssetPickerField
         label="Background"
-        accept="image"
+        category="background"
         assets={mockAssets}
         value={undefined}
         onChange={vi.fn()}
@@ -318,19 +316,19 @@ describe('Phase E1: AssetPickerField Component', () => {
     expect(screen.queryByTestId('asset-picker-clear')).not.toBeInTheDocument();
   });
 
-  it('TC-APF-03: displays thumbnail and name for image asset, with working Clear button', () => {
+  it('TC-APF-03: displays thumbnail and id for image asset, with working Clear button', () => {
     const handleChange = vi.fn();
     render(
       <AssetPickerField
         label="Logo"
-        accept="image"
+        category="ui"
         assets={mockAssets}
-        value="asset-img-2"
+        value="logo_title"
         onChange={handleChange}
       />,
     );
 
-    expect(screen.getByText('logo_title.png')).toBeInTheDocument();
+    expect(screen.getByText('logo_title')).toBeInTheDocument();
     const img = screen.getByRole('img');
     expect(img).toBeInTheDocument();
     expect(img).toHaveAttribute('src', 'https://cdn.example.com/logo_title.png');
@@ -350,7 +348,7 @@ describe('Phase E1: AssetPickerField Component', () => {
     render(
       <AssetPickerField
         label="Background"
-        accept="image"
+        category="background"
         assets={mockAssets}
         value="missing-asset-id"
         onChange={handleChange}
@@ -371,7 +369,7 @@ describe('Phase E1: AssetPickerField Component', () => {
     render(
       <AssetPickerField
         label="Background"
-        accept="image"
+        category="background"
         assets={mockAssets}
         value={undefined}
         onChange={handleChange}
@@ -383,17 +381,17 @@ describe('Phase E1: AssetPickerField Component', () => {
     const selectBtn = screen.getByTestId('asset-picker-select');
     fireEvent.click(selectBtn);
 
-    // Modal opens with accept="image"
+    // Modal opens with category="background"
     expect(screen.getByTestId('asset-selector-modal')).toBeInTheDocument();
-    expect(screen.getByTestId('asset-option-asset-img-1')).toBeInTheDocument();
-    expect(screen.getByTestId('asset-option-asset-img-2')).toBeInTheDocument();
-    expect(screen.queryByTestId('asset-option-asset-audio-1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('asset-option-bg_classroom')).toBeInTheDocument();
+    expect(screen.getByTestId('asset-option-street_night')).toBeInTheDocument();
+    expect(screen.queryByTestId('asset-option-bgm_main_theme')).not.toBeInTheDocument();
 
-    // Select asset-img-1
-    fireEvent.click(screen.getByTestId('asset-option-asset-img-1'));
+    // Select bg_classroom
+    fireEvent.click(screen.getByTestId('asset-option-bg_classroom'));
 
     expect(handleChange).toHaveBeenCalledTimes(1);
-    expect(handleChange).toHaveBeenCalledWith('asset-img-1');
+    expect(handleChange).toHaveBeenCalledWith('bg_classroom');
     expect(screen.queryByTestId('asset-selector-modal')).not.toBeInTheDocument();
   });
 });
@@ -404,7 +402,7 @@ describe('Phase E1: Iconography & Emoji Hygiene Standards', () => {
       <AssetSelectorModal
         isOpen={true}
         assets={mockAssets}
-        accept="image"
+        category="background"
         title="Select Asset"
         onSelect={vi.fn()}
         onClose={vi.fn()}
@@ -414,9 +412,9 @@ describe('Phase E1: Iconography & Emoji Hygiene Standards', () => {
     const { container: fieldContainer } = render(
       <AssetPickerField
         label="Background"
-        accept="image"
+        category="background"
         assets={mockAssets}
-        value="asset-img-1"
+        value="bg_classroom"
         onChange={vi.fn()}
       />,
     );

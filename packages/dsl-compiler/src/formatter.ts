@@ -406,12 +406,14 @@ function formatStatement(trimmedCode: string): string {
     return `background ${bgSimpleMatch[1]}`;
   }
 
-  // Play: play <channel> "<asset>" [params]
-  const playMatch = trimmedCode.match(/^play\s+([a-zA-Z0-9_]+)\s+("([^"\\]|\\.)*")(?:\s+(.+))?$/);
+  // Play: play <channel> <assetId> [params]
+  const playMatch = trimmedCode.match(
+    /^play\s+([a-zA-Z0-9_]+)\s+([a-zA-Z_][a-zA-Z0-9_]*)(?:\s+(.+))?$/,
+  );
   if (playMatch && playMatch[1] && playMatch[2]) {
     const channel = playMatch[1];
     const asset = playMatch[2];
-    const extra = playMatch[4];
+    const extra = playMatch[3];
     if (extra) {
       // Chuẩn hóa khoảng trắng giữa các thuộc tính named
       const normalizedExtra = extra

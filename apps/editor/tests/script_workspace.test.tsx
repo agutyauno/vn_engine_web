@@ -48,9 +48,9 @@ describe('Milestone 6: Monaco Script Workspace (Column 2 Top)', () => {
     ],
     assets: [
       {
-        id: 'ast-1',
-        name: 'bg_classroom.png',
-        type: 'image',
+        id: 'bg_classroom',
+        category: 'background',
+        ext: 'png',
         storageUrl: 'blob:class',
         sizeBytes: 1024,
       },

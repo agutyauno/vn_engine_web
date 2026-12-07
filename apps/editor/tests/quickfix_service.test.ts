@@ -144,9 +144,10 @@ describe('Unit Tests: QuickFix Service (Variable Insertion & Action Resolution)'
       cursorCol: 16,
       diagnostics: [],
       projectCharacters: ['alice', 'bob'],
+      // TASK-asset-identity C4a: gợi ý typo so theo id asset (không còn `name`).
       projectAssets: [
-        { id: 'ast-school', name: 'bg_school.png', category: 'background' },
-        { id: 'ast-theme', name: 'bgm_theme.mp3', category: 'bgm' },
+        { id: 'bg_school', category: 'background' },
+        { id: 'bgm_theme', category: 'bgm' },
       ],
       projectVariables: ['score', 'playerName'],
     };
@@ -164,7 +165,7 @@ describe('Unit Tests: QuickFix Service (Variable Insertion & Action Resolution)'
         quickFix: {
           type: 'create_asset',
           targetId: 'bg_schol',
-          prefillData: { name: 'bg_schol', category: 'background' },
+          prefillData: { category: 'background' },
         },
       };
 
@@ -179,20 +180,20 @@ describe('Unit Tests: QuickFix Service (Variable Insertion & Action Resolution)'
       // 1. Should have action to create asset modal
       const createAction = actions.find(a => a.command?.id === 'vn.editor.createAsset');
       expect(createAction).toBeDefined();
-      expect(createAction?.title).toContain('bg_schol');
+      expect(createAction?.title).toBe("Import 'bg_schol'…");
       expect(createAction?.kind).toBe('quickfix');
       expect(createAction?.command?.arguments).toEqual(['bg_schol', 'background']);
 
-      // 2. Should have typo correction action suggesting 'bg_school.png' (dist <= 2)
+      // 2. Should have typo correction action suggesting asset id 'bg_school' (dist <= 2)
       const typoAction = actions.find(a => a.isPreferred === true);
       expect(typoAction).toBeDefined();
-      expect(typoAction?.title).toMatch(/bg_school/i);
+      expect(typoAction?.title).toBe("Change to 'bg_school'");
       expect(typoAction?.edit).toBeDefined();
-      expect(typoAction?.edit?.newText).toMatch(/bg_school/i);
+      expect(typoAction?.edit?.newText).toBe('bg_school');
     });
 
     // TC-SPRITE-ED-03: QuickFix action for missing sprite asset
-    it('TC-SPRITE-ED-03: should generate create_asset command with sprite category, tag, and variant for missing sprite diagnostic', () => {
+    it('TC-SPRITE-ED-03: should generate create_asset command with only id and sprite category (no tag/variant, TASK-asset-identity C4a)', () => {
       const spriteDiagnostic: EditorDiagnostic = {
         id: 'diag-sprite-1',
         category: 'asset',
@@ -217,11 +218,11 @@ describe('Unit Tests: QuickFix Service (Variable Insertion & Action Resolution)'
 
       const actions = resolveQuickFixActions(context);
 
-      // 1. Action to open create asset modal prefilled with sprite category, tag, variant
+      // 1. Action "Import '<id>'…" chỉ truyền [id, category]; tag/variant cũ bị bỏ (C4a)
       const createAction = actions.find(a => a.command?.id === 'vn.editor.createAsset');
       expect(createAction).toBeDefined();
-      expect(createAction?.title).toContain('alic.happy');
-      expect(createAction?.command?.arguments).toEqual(['alic.happy', 'sprite', 'alic', 'happy']);
+      expect(createAction?.title).toBe("Import 'alic.happy'…");
+      expect(createAction?.command?.arguments).toEqual(['alic.happy', 'sprite']);
     });
 
     it('TC-QF-ACTION-03: should generate both global and scene local declare variable actions plus typo suggestion', () => {
@@ -431,12 +432,9 @@ describe('Unit Tests: QuickFix Service (Variable Insertion & Action Resolution)'
 
       const actions = resolveQuickFixActions(context);
 
-      const createActions = actions.filter(
-        a => a.id === 'create-asset-bg_forest.png' || a.title === "Create asset 'bg_forest.png'",
-      );
+      const createActions = actions.filter(a => a.command?.id === 'vn.editor.createAsset');
       expect(createActions).toHaveLength(1);
-      expect(createActions[0]!.id).toBe('create-asset-bg_forest.png');
-      expect(createActions[0]!.command?.id).toBe('vn.editor.createAsset');
+      expect(createActions[0]!.title).toBe("Import 'bg_forest.png'…");
       expect(createActions[0]!.command?.arguments).toEqual(['bg_forest.png', 'background']);
     });
 

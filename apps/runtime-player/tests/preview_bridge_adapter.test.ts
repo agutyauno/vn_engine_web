@@ -233,7 +233,9 @@ describe('PreviewBridgeAdapter', () => {
       adapter.init();
 
       const testProgram: Instruction[] = [{ type: 'SCENE', name: 'main' }];
-      const testAssets = [{ id: 'bg1', name: 'Background', storageUrl: 'blob:bg1' }];
+      const testAssets = [
+        { id: 'bg1', category: 'background', ext: 'png', storageUrl: 'blob:bg1', sizeBytes: 0 },
+      ];
 
       adapter.handleMessage(
         new MessageEvent('message', {

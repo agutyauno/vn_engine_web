@@ -54,7 +54,7 @@ describe('Headless Smoke Test (Golden Scenario P0 End-to-End)', () => {
     const catchup1 = vm.getStateCatchUp();
     expect(catchup1.background?.assetId).toBe('bg_classroom');
     expect(catchup1.sprites.get('alice')?.variant).toBe('happy');
-    expect(catchup1.audio.get('music')?.assetId).toBe('bgm_school.mp3');
+    expect(catchup1.audio.get('music')?.assetId).toBe('bgm_school');
 
     // -------------------------------------------------------------
     // Bước 2: Câu thoại 2 (Literal speaker "???")

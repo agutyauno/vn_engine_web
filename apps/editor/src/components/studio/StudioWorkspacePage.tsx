@@ -1,5 +1,12 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import type { AssetRef, AssetCategory, Project } from '@vn-engine/shared-types';
+import type {
+  AssetRef,
+  AssetCategory,
+  EngineDiagnostic,
+  Instruction,
+  Project,
+  ScriptFile,
+} from '@vn-engine/shared-types';
 import type {
   DraftSnapshot,
   DraftSnapshotRepository,
@@ -9,7 +16,6 @@ import { ActivityBar, type StudioTab } from './ActivityBar';
 import { FileExplorerPane, generateDefaultScriptName } from './FileExplorerPane';
 import { StudioHeader } from './StudioHeader';
 import { AssetLibraryPane } from './AssetLibraryPane';
-import { CreateAssetModal } from './CreateAssetModal';
 import { calculateVariableInsertion } from '../../core/services/quickFixService';
 import { EditorTabBar } from './EditorTabBar';
 import { MonacoEditorContainer, type MonacoEditorHandle } from './MonacoEditorContainer';
@@ -18,7 +24,11 @@ import { DockProblemsTable, type DiagnosticItem } from './DockProblemsTable';
 import { RuntimeCheatInjector } from './RuntimeCheatInjector';
 import { ConsoleLogStream } from './ConsoleLogStream';
 import { ProjectSettingsModal } from './ProjectSettingsModal';
-import { ExportWizardModal, type ExportTarget } from './ExportWizardModal';
+import {
+  ExportWizardModal,
+  type ExportMissingAssetItem,
+  type ExportTarget,
+} from './ExportWizardModal';
 import { ColumnSplitter } from './ColumnSplitter';
 import { UnsavedChangesModal } from './UnsavedChangesModal';
 import { DraftRecoveryModal } from './DraftRecoveryModal';
@@ -32,6 +42,7 @@ import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
 import { useDraftSnapshot } from '../../hooks/useDraftSnapshot';
 import { CompilerService, type CompileOutput } from '../../core/services/compilerService';
+import { commitCompileOutput } from '../../core/services/compileOutput';
 import {
   PreviewBridge,
   buildPreviewUrl,
@@ -45,6 +56,39 @@ import { buildProjectBackup } from '../../core/services/projectBackup';
 import { requestPersistentStorage } from '../../core/services/storagePersistence';
 import { shouldOfferDraft } from '../../core/services/draftSnapshot';
 import { backupFileName, fileSlug, triggerFileDownload } from '../../core/utils/download';
+
+const ASSET_CATEGORIES: ReadonlyArray<AssetCategory> = [
+  'background',
+  'sprite',
+  'bgm',
+  'sfx',
+  'voice',
+  'ui',
+];
+
+function toAssetCategory(value: unknown): AssetCategory | undefined {
+  return typeof value === 'string' ? ASSET_CATEGORIES.find(c => c === value) : undefined;
+}
+
+function collectMissingAssetWarnings(
+  diagnostics: ReadonlyArray<EngineDiagnostic>,
+  files: ReadonlyArray<ScriptFile>,
+): ExportMissingAssetItem[] {
+  const fileNamesById = new Map(files.map(f => [f.id, f.name]));
+  const missing: ExportMissingAssetItem[] = [];
+  for (const diag of diagnostics) {
+    if (diag.code !== 'W_ASSET_MISSING') continue;
+    const targetId = diag.quickFix?.targetId;
+    if (!targetId) continue;
+    const fileName = diag.fileId ? (fileNamesById.get(diag.fileId) ?? diag.fileId) : undefined;
+    missing.push({
+      id: targetId,
+      ...(fileName !== undefined ? { fileName } : {}),
+      ...(diag.line !== undefined ? { line: diag.line } : {}),
+    });
+  }
+  return missing;
+}
 
 export interface StudioWorkspacePageProps {
   projectId: string;
@@ -95,6 +139,8 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
 }) => {
   // --- Project Store Hook Injection ---
   const project = useProjectStore(s => s.project);
+  const assetUsage = useProjectStore(s => s.assetUsage);
+  const assetUsageStale = useProjectStore(s => s.assetUsageStale);
   const isDirty = useProjectStore(s => s.isDirty);
   const isSaving = useProjectStore(s => s.isSaving);
   const dirtyFileIds = useProjectStore(s => s.dirtyFileIds);
@@ -106,6 +152,11 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const deleteFile = useProjectStore(s => s.deleteFile);
   const saveAsset = useProjectStore(s => s.saveAsset);
   const deleteAsset = useProjectStore(s => s.deleteAsset);
+  const renameAsset = useProjectStore(s => s.renameAsset);
+  const renameSprite = useProjectStore(s => s.renameSprite);
+  const deleteSprite = useProjectStore(s => s.deleteSprite);
+  const deleteAssets = useProjectStore(s => s.deleteAssets);
+  const setAssetsCategory = useProjectStore(s => s.setAssetsCategory);
 
   // --- UI Store Hook Injection ---
   const navWidth = useEditorUIStore(s => s.navWidth);
@@ -149,17 +200,22 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const [loading, setLoading] = useState<boolean>(!initialProject && !project);
   const [error, setError] = useState<string | null>(null);
   const [currentCursorLine, setCurrentCursorLine] = useState<number>(1);
-  const [isAssetModalOpen, setIsAssetModalOpen] = useState<boolean>(false);
   const [isExportOpen, setIsExportOpen] = useState<boolean>(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [exportErrorMessage, setExportErrorMessage] = useState<string | undefined>(undefined);
   const [exportNoticeMessage, setExportNoticeMessage] = useState<string | undefined>(undefined);
-  const [pendingQuickFixAsset, setPendingQuickFixAsset] = useState<{
-    id?: string;
-    category?: AssetCategory;
-    tag?: string;
-    variant?: string;
+  const [pendingMissingWebExport, setPendingMissingWebExport] = useState<{
+    project: Project;
+    program: Instruction[];
+    missingAssets: ExportMissingAssetItem[];
   } | null>(null);
+  const [pendingQuickFixAsset, setPendingQuickFixAsset] = useState<{
+    id: string;
+    category?: AssetCategory;
+    requestId: number;
+    pickerOpened?: boolean;
+  } | null>(null);
+  const quickFixRequestIdRef = useRef(0);
   const [pendingDraft, setPendingDraft] = useState<DraftSnapshot | null>(null);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('problems');
 
@@ -310,12 +366,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         return;
       }
 
-      useDiagnosticsStore
-        .getState()
-        .setAllDiagnostics(
-          compileResult.diagnostics,
-          compileResult.reconciliationDiagnostics || [],
-        );
+      commitCompileOutput(currentProject, compileResult);
 
       if (!compileResult.success || !compileResult.bytecode) {
         usePreviewStore.getState().appendConsoleLog('error', 'Fix compile errors before playing');
@@ -427,6 +478,8 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       requestPersistenceOnce(projectId);
       return;
     }
+
+    useProjectStore.getState().clearProject();
 
     let isMounted = true;
     async function load() {
@@ -553,6 +606,16 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     [selectTab],
   );
 
+  const handleJumpToReference = useCallback(
+    (ref: { fileId: string; line: number; column: number }) => {
+      if (ref.fileId) {
+        handleSelectTab(ref.fileId);
+      }
+      setCursorJumpTarget({ line: ref.line, col: ref.column });
+    },
+    [handleSelectTab, setCursorJumpTarget],
+  );
+
   // File Creation
   const handleCreateFile = useCallback(
     async (normalizedName: string) => {
@@ -627,29 +690,6 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     [saveAsset, saveProject, repository],
   );
 
-  const handleReplaceAsset = useCallback(
-    async (assetId: string, newBlob: Blob, newFileName?: string) => {
-      const current = useProjectStore.getState().project;
-      const existing = current?.assets.find(a => a.id === assetId);
-      if (!existing) return;
-
-      const updatedAsset: AssetRef = {
-        ...existing,
-        name: newFileName || existing.name,
-        sizeBytes: newBlob.size,
-        version: (existing.version || 1) + 1,
-      };
-
-      try {
-        await saveAsset(updatedAsset, newBlob);
-        await saveProject(repository);
-      } catch (err) {
-        console.error('Failed to replace asset:', err);
-      }
-    },
-    [saveAsset, saveProject, repository],
-  );
-
   const handleDeleteAsset = useCallback(
     async (assetId: string) => {
       try {
@@ -660,6 +700,42 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       }
     },
     [deleteAsset, saveProject, repository],
+  );
+
+  const handleDeleteSprite = useCallback(
+    async (spriteName: string) => {
+      try {
+        await deleteSprite(spriteName);
+        await saveProject(repository);
+      } catch (err) {
+        console.error('Failed to delete sprite:', err);
+      }
+    },
+    [deleteSprite, saveProject, repository],
+  );
+
+  const handleDeleteAssets = useCallback(
+    async (ids: string[]) => {
+      try {
+        await deleteAssets(ids);
+        await saveProject(repository);
+      } catch (err) {
+        console.error('Failed to delete assets:', err);
+      }
+    },
+    [deleteAssets, saveProject, repository],
+  );
+
+  const handleChangeAssetsCategory = useCallback(
+    async (ids: string[], category: AssetCategory) => {
+      try {
+        setAssetsCategory(ids, category);
+        await saveProject(repository);
+      } catch (err) {
+        console.error('Failed to change assets category:', err);
+      }
+    },
+    [setAssetsCategory, saveProject, repository],
   );
 
   // Diagnostic Click & QuickFix
@@ -689,13 +765,14 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     (diag: DiagnosticItem) => {
       const editorDiag = diag as EditorDiagnostic;
       if (editorDiag.quickFix?.type === 'create_asset') {
+        const category = toAssetCategory(editorDiag.quickFix.prefillData?.category);
+        quickFixRequestIdRef.current += 1;
         setPendingQuickFixAsset({
           id: editorDiag.quickFix.targetId,
-          category: (editorDiag.quickFix.prefillData?.category as AssetCategory) || 'background',
-          tag: editorDiag.quickFix.prefillData?.tag as string | undefined,
-          variant: editorDiag.quickFix.prefillData?.variant as string | undefined,
+          ...(category !== undefined ? { category } : {}),
+          requestId: quickFixRequestIdRef.current,
         });
-        setIsAssetModalOpen(true);
+        setActiveTab('assets');
       } else if (editorDiag.quickFix?.type === 'define_variable') {
         const varName = editorDiag.quickFix.targetId;
         const currentProj = useProjectStore.getState().project;
@@ -726,20 +803,28 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         }
       }
     },
-    [updateFileContent, handleSelectTab, setCursorJumpTarget, saveProject, repository],
+    [
+      updateFileContent,
+      handleSelectTab,
+      setCursorJumpTarget,
+      saveProject,
+      repository,
+      setActiveTab,
+    ],
   );
 
   const handleRequestCreateAsset = useCallback(
-    (targetId: string, category?: AssetCategory, tag?: string, variant?: string) => {
+    (targetId: string, category?: AssetCategory) => {
+      const validCategory = toAssetCategory(category);
+      quickFixRequestIdRef.current += 1;
       setPendingQuickFixAsset({
         id: targetId,
-        category: category || 'background',
-        tag,
-        variant,
+        ...(validCategory !== undefined ? { category: validCategory } : {}),
+        requestId: quickFixRequestIdRef.current,
       });
-      setIsAssetModalOpen(true);
+      setActiveTab('assets');
     },
-    [],
+    [setActiveTab],
   );
 
   // Settings & Export Handlers
@@ -760,6 +845,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const handleOpenExportModal = useCallback(() => {
     setExportErrorMessage(undefined);
     setExportNoticeMessage(undefined);
+    setPendingMissingWebExport(null);
     setIsExporting(false);
     setIsExportOpen(true);
     onExport?.();
@@ -768,26 +854,70 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const handleCloseExportModal = useCallback(() => {
     setExportErrorMessage(undefined);
     setExportNoticeMessage(undefined);
+    setPendingMissingWebExport(null);
     setIsExporting(false);
     setIsExportOpen(false);
   }, []);
+
+  const finalizeWebExport = useCallback(
+    async (activeProject: Project, program: Instruction[]) => {
+      const slug = fileSlug(activeProject.title);
+      const runtime = await loadRuntimeFiles({
+        fetchFn: url => fetch(url, { cache: 'no-cache' }),
+        baseUrl: new URL(`${import.meta.env.BASE_URL}runtime/`, window.location.href).href,
+      });
+      if (runtime.kind === 'error') {
+        setExportErrorMessage(runtime.message);
+        return;
+      }
+
+      const { zip, warnings, includesRuntime, limitWarnings } = await buildPublishedGameZip({
+        project: activeProject,
+        program,
+        getAssetBlob: id => repository.getAssetBlob(activeProject.id, id),
+        runtimeFiles: runtime.kind === 'ok' ? runtime.files : undefined,
+      });
+
+      const zipBlob = new Blob([new Uint8Array(zip)], { type: 'application/zip' });
+      triggerFileDownload(zipBlob, `${slug}_web.zip`);
+      setExportErrorMessage(undefined);
+
+      // Asset bị bỏ khỏi gói phải được báo cho tác giả, không chỉ ghi console
+      const notices: string[] = [...warnings];
+      if (!includesRuntime) {
+        notices.push(
+          'Runtime not bundled. Run `pnpm build` to include the player. This ZIP only contains project.json and game-assets/.',
+        );
+      }
+      for (const limitWarning of limitWarnings) {
+        notices.push(limitWarning.message);
+      }
+      if (notices.length > 0) {
+        // Giữ wizard mở để người dùng đọc thông báo; file ZIP vẫn đã được tải về
+        setExportNoticeMessage(notices.join('\n'));
+      } else {
+        setIsExportOpen(false);
+      }
+    },
+    [repository],
+  );
 
   const handlePerformExport = useCallback(
     async (target: ExportTarget) => {
       const activeProject = project ?? currentProject;
       if (!activeProject) return;
 
-      const slug = fileSlug(activeProject.title);
-
       if (target === 'web') {
         setIsExporting(true);
         setExportErrorMessage(undefined);
         setExportNoticeMessage(undefined);
+        setPendingMissingWebExport(null);
         try {
           const compileResult = await compilerService.compile(activeProject.files, {
             assets: activeProject.assets,
             forceSync: true,
           });
+          commitCompileOutput(activeProject, compileResult);
 
           if (!compileResult.success || !compileResult.bytecode) {
             const firstError = compileResult.diagnostics.find(d => d.severity === 'error');
@@ -798,42 +928,20 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
             return;
           }
 
-          const runtime = await loadRuntimeFiles({
-            fetchFn: url => fetch(url, { cache: 'no-cache' }),
-            baseUrl: new URL(`${import.meta.env.BASE_URL}runtime/`, window.location.href).href,
-          });
-          if (runtime.kind === 'error') {
-            setExportErrorMessage(runtime.message);
+          const missingAssets = collectMissingAssetWarnings(
+            compileResult.diagnostics,
+            activeProject.files,
+          );
+          if (missingAssets.length > 0) {
+            setPendingMissingWebExport({
+              project: activeProject,
+              program: compileResult.bytecode,
+              missingAssets,
+            });
             return;
           }
 
-          const { zip, warnings, includesRuntime, limitWarnings } = await buildPublishedGameZip({
-            project: activeProject,
-            program: compileResult.bytecode,
-            getAssetBlob: id => repository.getAssetBlob(activeProject.id, id),
-            runtimeFiles: runtime.kind === 'ok' ? runtime.files : undefined,
-          });
-
-          const zipBlob = new Blob([new Uint8Array(zip)], { type: 'application/zip' });
-          triggerFileDownload(zipBlob, `${slug}_web.zip`);
-          setExportErrorMessage(undefined);
-
-          // Asset bị bỏ khỏi gói phải được báo cho tác giả, không chỉ ghi console
-          const notices: string[] = [...warnings];
-          if (!includesRuntime) {
-            notices.push(
-              'Runtime not bundled. Run `pnpm build` to include the player. This ZIP only contains project.json and game-assets/.',
-            );
-          }
-          for (const limitWarning of limitWarnings) {
-            notices.push(limitWarning.message);
-          }
-          if (notices.length > 0) {
-            // Giữ wizard mở để người dùng đọc thông báo; file ZIP vẫn đã được tải về
-            setExportNoticeMessage(notices.join('\n'));
-          } else {
-            setIsExportOpen(false);
-          }
+          await finalizeWebExport(activeProject, compileResult.bytecode);
         } catch (err) {
           console.error('Failed to export web package:', err);
           setExportErrorMessage(
@@ -873,8 +981,31 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         return;
       }
     },
-    [project, currentProject, compilerService, repository],
+    [project, currentProject, compilerService, repository, finalizeWebExport],
   );
+
+  const handleConfirmMissingAssets = useCallback(async () => {
+    if (!pendingMissingWebExport) return;
+    const { project: pendingProject, program } = pendingMissingWebExport;
+    setPendingMissingWebExport(null);
+    setIsExporting(true);
+    setExportErrorMessage(undefined);
+    setExportNoticeMessage(undefined);
+    try {
+      await finalizeWebExport(pendingProject, program);
+    } catch (err) {
+      console.error('Failed to export web package:', err);
+      setExportErrorMessage(
+        err instanceof Error ? err.message : 'Failed to generate web release package.',
+      );
+    } finally {
+      setIsExporting(false);
+    }
+  }, [pendingMissingWebExport, finalizeWebExport]);
+
+  const handleCancelMissingAssets = useCallback(() => {
+    setPendingMissingWebExport(null);
+  }, []);
 
   if (loading) {
     return (
@@ -887,7 +1018,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     );
   }
 
-  if (!project && (error || !loading)) {
+  if (error || (!project && !loading)) {
     return (
       <div
         data-testid="studio-error-state"
@@ -980,12 +1111,23 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
               <div data-testid="pane-assets-placeholder" className="flex-1 min-w-0 w-auto h-full">
                 <AssetLibraryPane
                   project={currentProject}
+                  assetUsage={assetUsage}
+                  assetUsageStale={assetUsageStale}
                   quickFixAsset={pendingQuickFixAsset}
-                  quickFixAssetName={pendingQuickFixAsset?.id}
+                  onQuickFixPickerOpened={requestId =>
+                    setPendingQuickFixAsset(curr =>
+                      curr && curr.requestId === requestId ? { ...curr, pickerOpened: true } : curr,
+                    )
+                  }
                   onClearQuickFix={() => setPendingQuickFixAsset(null)}
                   onAddAsset={handleAddAsset}
-                  onReplaceAsset={handleReplaceAsset}
                   onDeleteAsset={handleDeleteAsset}
+                  onDeleteSprite={handleDeleteSprite}
+                  onDeleteAssets={handleDeleteAssets}
+                  onChangeAssetsCategory={handleChangeAssetsCategory}
+                  onRenameAsset={renameAsset}
+                  onRenameSprite={renameSprite}
+                  onJumpToReference={handleJumpToReference}
                   onInsertSnippet={handleInsertSnippet}
                 />
               </div>
@@ -1067,28 +1209,6 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         </main>
       )}
 
-      {/* QuickFix Create Asset Modal Dialog */}
-      {currentProject && isAssetModalOpen && (
-        <CreateAssetModal
-          isOpen={isAssetModalOpen}
-          initialFile={null}
-          initialAssetId={pendingQuickFixAsset?.id}
-          initialCategory={pendingQuickFixAsset?.category}
-          initialTag={pendingQuickFixAsset?.tag}
-          initialVariant={pendingQuickFixAsset?.variant}
-          existingAssetIds={(currentProject.assets || []).map(a => a.id)}
-          onClose={() => {
-            setIsAssetModalOpen(false);
-            setPendingQuickFixAsset(null);
-          }}
-          onSave={async (newAsset, fileBlob) => {
-            await handleAddAsset(newAsset, fileBlob);
-            setIsAssetModalOpen(false);
-            setPendingQuickFixAsset(null);
-          }}
-        />
-      )}
-
       {/* Project Settings Modal Dialog */}
       {currentProject && (
         <ProjectSettingsModal
@@ -1107,6 +1227,9 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
           errorMessage={exportErrorMessage}
           noticeMessage={exportNoticeMessage}
           isExporting={isExporting}
+          missingAssets={pendingMissingWebExport?.missingAssets}
+          onConfirmMissingAssets={handleConfirmMissingAssets}
+          onCancelMissingAssets={handleCancelMissingAssets}
           onClose={handleCloseExportModal}
           onExport={handlePerformExport}
         />

@@ -8,51 +8,38 @@ import { ProjectSettingsModal } from '../../src/components/studio/ProjectSetting
 const mockAssets: AssetRef[] = [
   {
     id: 'img_logo',
-    name: 'logo_game.png',
-    type: 'image',
+    ext: 'png',
     category: 'ui',
     storageUrl: 'https://cdn.example.com/logo_game.png',
     sizeBytes: 10240,
   },
   {
     id: 'img_bg',
-    name: 'bg_title.png',
-    type: 'image',
+    ext: 'png',
     category: 'background',
     storageUrl: 'https://cdn.example.com/bg_title.png',
     sizeBytes: 204800,
   },
   {
     id: 'img_other',
-    name: 'sprite_chara.png',
-    type: 'image',
+    ext: 'png',
     category: 'sprite',
     storageUrl: 'https://cdn.example.com/sprite_chara.png',
     sizeBytes: 51200,
   },
   {
     id: 'aud_theme',
-    name: 'theme.mp3',
-    type: 'audio',
+    ext: 'mp3',
     category: 'bgm',
     storageUrl: 'https://cdn.example.com/theme.mp3',
     sizeBytes: 307200,
   },
   {
     id: 'aud_sfx',
-    name: 'click.wav',
-    type: 'audio',
+    ext: 'wav',
     category: 'sfx',
     storageUrl: 'https://cdn.example.com/click.wav',
     sizeBytes: 4096,
-  },
-  {
-    id: 'font_main',
-    name: 'roboto.ttf',
-    type: 'font',
-    category: 'other',
-    storageUrl: 'https://cdn.example.com/roboto.ttf',
-    sizeBytes: 81920,
   },
 ];
 
@@ -168,8 +155,9 @@ describe('Phase E2: ProjectSettingsModal Branding Tab (TDD RED)', () => {
     expect(fieldWrappers[2]).toHaveAttribute('data-testid', 'branding-field-bgm');
   });
 
-  // Contract 3: Picker Logo và Background chỉ liệt kê asset type: 'image'; Title Music chỉ liệt kê type: 'audio'
-  it('filters assets by type: image for Logo & Background, audio for Title Music', () => {
+  // Contract 3 (đổi theo TASK-asset-identity AC-28): Logo chỉ liệt kê category 'ui', Background chỉ 'background',
+  // Title Music chỉ 'bgm'.
+  it('filters assets by category: ui for Logo, background for Background, bgm for Title Music', () => {
     render(
       <ProjectSettingsModal
         isOpen={true}
@@ -181,44 +169,42 @@ describe('Phase E2: ProjectSettingsModal Branding Tab (TDD RED)', () => {
 
     fireEvent.click(screen.getByTestId('tab-settings-branding'));
 
-    // 1. Logo picker: accept 'image'
+    // 1. Logo picker: category 'ui'
     const logoWrapper = screen.getByTestId('branding-field-logo');
     fireEvent.click(within(logoWrapper).getByTestId('asset-picker-select'));
 
     expect(screen.getByTestId('asset-selector-modal')).toBeInTheDocument();
     expect(screen.getByTestId('asset-option-img_logo')).toBeInTheDocument();
-    expect(screen.getByTestId('asset-option-img_bg')).toBeInTheDocument();
-    expect(screen.getByTestId('asset-option-img_other')).toBeInTheDocument();
+    expect(screen.queryByTestId('asset-option-img_bg')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('asset-option-img_other')).not.toBeInTheDocument();
     expect(screen.queryByTestId('asset-option-aud_theme')).not.toBeInTheDocument();
     expect(screen.queryByTestId('asset-option-aud_sfx')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('asset-option-font_main')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('asset-selector-close'));
     expect(screen.queryByTestId('asset-selector-modal')).not.toBeInTheDocument();
 
-    // 2. Background picker: accept 'image'
+    // 2. Background picker: category 'background'
     const bgWrapper = screen.getByTestId('branding-field-background');
     fireEvent.click(within(bgWrapper).getByTestId('asset-picker-select'));
 
     expect(screen.getByTestId('asset-selector-modal')).toBeInTheDocument();
-    expect(screen.getByTestId('asset-option-img_logo')).toBeInTheDocument();
     expect(screen.getByTestId('asset-option-img_bg')).toBeInTheDocument();
-    expect(screen.getByTestId('asset-option-img_other')).toBeInTheDocument();
+    expect(screen.queryByTestId('asset-option-img_logo')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('asset-option-img_other')).not.toBeInTheDocument();
     expect(screen.queryByTestId('asset-option-aud_theme')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('asset-selector-close'));
     expect(screen.queryByTestId('asset-selector-modal')).not.toBeInTheDocument();
 
-    // 3. Title Music picker: accept 'audio'
+    // 3. Title Music picker: category 'bgm'
     const bgmWrapper = screen.getByTestId('branding-field-bgm');
     fireEvent.click(within(bgmWrapper).getByTestId('asset-picker-select'));
 
     expect(screen.getByTestId('asset-selector-modal')).toBeInTheDocument();
     expect(screen.getByTestId('asset-option-aud_theme')).toBeInTheDocument();
-    expect(screen.getByTestId('asset-option-aud_sfx')).toBeInTheDocument();
+    expect(screen.queryByTestId('asset-option-aud_sfx')).not.toBeInTheDocument();
     expect(screen.queryByTestId('asset-option-img_logo')).not.toBeInTheDocument();
     expect(screen.queryByTestId('asset-option-img_bg')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('asset-option-font_main')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('asset-selector-close'));
     expect(screen.queryByTestId('asset-selector-modal')).not.toBeInTheDocument();
@@ -258,7 +244,7 @@ describe('Phase E2: ProjectSettingsModal Branding Tab (TDD RED)', () => {
   });
 
   // Contract 5: Project ban đầu có titleSettings: { backgroundAssetId: 'img_bg', bgmAssetId: 'aud_theme' }:
-  // field Background hiện tên asset 'bg_title.png', Title Music hiện 'theme.mp3'.
+  // field Background hiện id asset 'img_bg', Title Music hiện 'aud_theme' (TASK-asset-identity: hiện id thay tên file).
   // Bấm Clear của Background rồi Save -> onSave nhận titleSettings KHÔNG có key backgroundAssetId và vẫn còn bgmAssetId.
   it('displays existing assets, removes backgroundAssetId key on clear and keeps other titleSettings on save', () => {
     const handleSave = vi.fn();
@@ -283,8 +269,8 @@ describe('Phase E2: ProjectSettingsModal Branding Tab (TDD RED)', () => {
     const bgWrapper = screen.getByTestId('branding-field-background');
     const bgmWrapper = screen.getByTestId('branding-field-bgm');
 
-    expect(within(bgWrapper).getByText('bg_title.png')).toBeInTheDocument();
-    expect(within(bgmWrapper).getByText('theme.mp3')).toBeInTheDocument();
+    expect(within(bgWrapper).getByText('img_bg')).toBeInTheDocument();
+    expect(within(bgmWrapper).getByText('aud_theme')).toBeInTheDocument();
 
     const clearBgBtn = within(bgWrapper).getByTestId('asset-picker-clear');
     fireEvent.click(clearBgBtn);

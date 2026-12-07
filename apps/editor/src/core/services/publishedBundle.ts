@@ -57,13 +57,9 @@ function stripVnsExtension(name: string): string {
   return name.endsWith('.vns') ? name.slice(0, -4) : name;
 }
 
-function resolveAssetExtension(fileName: string, mimeType: string): string {
-  const lastDotIndex = fileName.lastIndexOf('.');
-  if (lastDotIndex > 0 && lastDotIndex < fileName.length - 1) {
-    const rawExt = fileName.slice(lastDotIndex + 1).toLowerCase();
-    if (/^[a-z0-9]{1,5}$/.test(rawExt)) {
-      return rawExt;
-    }
+function resolveAssetExtension(assetExt: string, mimeType: string): string {
+  if (/^[a-z0-9]{1,5}$/.test(assetExt)) {
+    return assetExt;
   }
 
   const normalizedMime = mimeType.toLowerCase();
@@ -162,7 +158,7 @@ export async function buildPublishedGameZip({
       const hashArray = Array.from(new Uint8Array(hashBuffer));
       const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
       const hash16 = hashHex.slice(0, 16);
-      const ext = resolveAssetExtension(asset.name, blob.type);
+      const ext = resolveAssetExtension(asset.ext, blob.type);
       const relativePath = `${GAME_ASSETS_DIR}/${hash16}.${ext}`;
 
       if (!assetFiles.has(relativePath)) {
@@ -183,9 +179,7 @@ export async function buildPublishedGameZip({
     }
 
     // Otherwise omit asset and record warning containing asset.id
-    warnings.push(
-      `Asset "${asset.id}" (${asset.name}) is missing backing blob data and was omitted.`,
-    );
+    warnings.push(`Asset "${asset.id}" is missing backing blob data and was omitted.`);
   }
 
   const resolvedEntry = resolveEntrySceneName(project, program);

@@ -11,6 +11,7 @@ import {
   type BackupError,
   type BackupManifest,
 } from '../../src/core/services/projectBackup';
+import { LegacyAssetFormatError } from '../../src/core/contracts/repository';
 
 const bytesA = new Uint8Array([1, 2, 3, 4, 5]);
 const bytesB = new Uint8Array([9, 8, 7]);
@@ -48,27 +49,22 @@ function sampleProject(): Project {
     assets: [
       {
         id: 'bg_room',
-        name: 'room.png',
-        type: 'image',
         category: 'background',
+        ext: 'png',
         storageUrl: 'blob:http://localhost/room',
         sizeBytes: 5,
       },
       {
-        id: 'alice_happy',
-        name: 'happy.png',
-        type: 'image',
+        id: 'alice.happy',
         category: 'sprite',
-        tag: 'alice',
-        variant: 'happy',
+        ext: 'png',
         storageUrl: 'blob:http://localhost/happy',
         sizeBytes: 5,
       },
       {
         id: 'bgm',
-        name: 'theme.wav',
-        type: 'audio',
         category: 'bgm',
+        ext: 'wav',
         storageUrl: 'blob:http://localhost/bgm',
         sizeBytes: 3,
       },
@@ -80,7 +76,7 @@ function sampleProject(): Project {
 
 const sampleBlobs: Record<string, Blob> = {
   bg_room: new Blob([bytesA], { type: 'image/png' }),
-  alice_happy: new Blob([bytesA], { type: 'image/png' }),
+  'alice.happy': new Blob([bytesA], { type: 'image/png' }),
   bgm: new Blob([bytesB], { type: 'audio/wav' }),
 };
 
@@ -117,6 +113,9 @@ const tamperManifest = (change: (manifest: BackupManifest) => void) =>
     entries['manifest.json'] = strToU8(JSON.stringify(manifest));
   });
 
+/** Asset kiểu mới hợp lệ, dùng làm gốc cho các case lỗi của asset. */
+const newAsset = { id: 'a', category: 'background', ext: 'png', storageUrl: '', sizeBytes: 1 };
+
 async function expectError(data: Uint8Array, error: BackupError, limits = BACKUP_LIMITS) {
   const result = await parse(data, [], limits);
   expect(result.ok).toBe(false);
@@ -136,7 +135,7 @@ describe('buildProjectBackup', () => {
     expect(manifest.format).toBe(BACKUP_FORMAT);
     expect(manifest.formatVersion).toBe(BACKUP_FORMAT_VERSION);
     expect(manifest.exportedAt).toBe(5000);
-    expect(manifest.assets.map(a => a.assetId)).toEqual(['bg_room', 'alice_happy', 'bgm']);
+    expect(manifest.assets.map(a => a.assetId)).toEqual(['bg_room', 'alice.happy', 'bgm']);
     for (const item of manifest.assets) {
       expect(item.file).toBe(`assets/${item.sha256}`);
       expect(item.sha256).toMatch(/^[0-9a-f]{64}$/);
@@ -161,6 +160,17 @@ describe('buildProjectBackup', () => {
       expect(result.blobs.has('bgm')).toBe(false);
       expect(result.project.assets.find(a => a.id === 'bgm')?.storageUrl).toBe('');
     }
+  });
+
+  it('TC-B3-WARN: the missing-file warning names the asset id only, never "undefined"', async () => {
+    const { warnings } = await buildProjectBackup({
+      project: sampleProject(),
+      getAssetBlob: async id => (id === 'bgm' ? null : getSampleBlob(id)),
+    });
+
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('"bgm"');
+    expect(warnings[0]).not.toContain('undefined');
   });
 
   it('TC-07: keeps remote and data URLs without reading storage for remote ones', async () => {
@@ -203,7 +213,7 @@ describe('parseProjectBackup', () => {
       updatedAt: 9000,
       assets: original.assets.map(a => ({ ...a, storageUrl: '' })),
     });
-    expect(Array.from(result.blobs.keys()).sort()).toEqual(['alice_happy', 'bg_room', 'bgm']);
+    expect(Array.from(result.blobs.keys()).sort()).toEqual(['alice.happy', 'bg_room', 'bgm']);
     const restored = result.blobs.get('bgm')!;
     expect(restored.type).toBe('audio/wav');
     expect(new Uint8Array(await restored.arrayBuffer())).toEqual(bytesB);
@@ -277,31 +287,17 @@ describe('parseProjectBackup', () => {
     ['files not an array', p => (p.files = 'x')],
     ['file without content', p => (p.files = [{ id: 'f', name: 'a.vns', order: 0, version: 1 }])],
     ['assets not an array', p => (p.assets = {})],
+    ['asset size that is not a number', p => (p.assets = [{ ...newAsset, sizeBytes: 'big' }])],
     [
-      'unknown asset type',
-      p => (p.assets = [{ id: 'a', name: 'a', type: 'exe', storageUrl: '', sizeBytes: 1 }]),
-    ],
-    [
-      'duplicate asset id',
+      'asset without storageUrl',
       p => {
-        const asset = { id: 'a', name: 'a', type: 'image', storageUrl: '', sizeBytes: 1 };
-        p.assets = [asset, asset];
+        const { storageUrl: _url, ...rest } = newAsset;
+        p.assets = [rest];
       },
     ],
-    [
-      'script URL',
-      p =>
-        (p.assets = [
-          { id: 'a', name: 'a', type: 'image', storageUrl: 'javascript:alert(1)', sizeBytes: 1 },
-        ]),
-    ],
-    [
-      'stale blob URL',
-      p =>
-        (p.assets = [
-          { id: 'a', name: 'a', type: 'image', storageUrl: 'blob:http://x/1', sizeBytes: 1 },
-        ]),
-    ],
+    ['duplicate asset id', p => (p.assets = [newAsset, newAsset])],
+    ['script URL', p => (p.assets = [{ ...newAsset, storageUrl: 'javascript:alert(1)' }])],
+    ['stale blob URL', p => (p.assets = [{ ...newAsset, storageUrl: 'blob:http://x/1' }])],
     ['bad display settings', p => (p.displaySettings = { width: 'wide' })],
     ['bad variable', p => (p.variables = [{ name: 'x', type: 'number', defaultValue: 'no' }])],
   ])('TC-09: rejects a project with %s', async (_label, change) => {
@@ -332,6 +328,57 @@ describe('parseProjectBackup', () => {
     expect(Object.prototype.hasOwnProperty.call(result.project, '__proto__')).toBe(false);
     expect(Object.getPrototypeOf(result.project)).toBe(Object.prototype);
     expect(({} as { polluted?: boolean }).polluted).toBeUndefined();
+  });
+});
+
+describe('TC-37: backups with legacy assets are rejected (AC-32)', () => {
+  /**
+   * Bản sao lưu hợp lệ về cấu trúc (manifest đúng định dạng, không có file asset), dựng tay
+   * thay vì qua buildProjectBackup để asset trong project.json giữ đúng dạng của từng case.
+   */
+  const rawBackup = (assets: unknown[]): Uint8Array => {
+    const manifest: BackupManifest = {
+      format: BACKUP_FORMAT,
+      formatVersion: BACKUP_FORMAT_VERSION,
+      exportedAt: 5000,
+      assets: [],
+    };
+    const project = { ...sampleProject(), titleSettings: {}, assets };
+    return zipSync({
+      'manifest.json': strToU8(JSON.stringify(manifest)),
+      'project.json': strToU8(JSON.stringify(project)),
+    });
+  };
+
+  const legacyMessage = new LegacyAssetFormatError().message;
+
+  it('TC-37: control - the hand-built backup with a current asset is accepted', async () => {
+    const result = await parse(
+      rawBackup([
+        { id: 'bg_room', category: 'background', ext: 'png', storageUrl: '', sizeBytes: 5 },
+      ]),
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    [
+      'the old shape (name/type, no category or ext)',
+      { id: 'bg_room', name: 'room.png', type: 'image', storageUrl: '', sizeBytes: 5 },
+    ],
+    ['a missing ext', { id: 'bg_room', category: 'background', storageUrl: '', sizeBytes: 5 }],
+    ['a missing category', { id: 'bg_room', ext: 'png', storageUrl: '', sizeBytes: 5 }],
+    [
+      "the removed category 'other'",
+      { id: 'bg_room', category: 'other', ext: 'png', storageUrl: '', sizeBytes: 5 },
+    ],
+    [
+      'an id that breaks the id rules',
+      { id: 'Bad Id', category: 'background', ext: 'png', storageUrl: '', sizeBytes: 5 },
+    ],
+  ])('TC-37: rejects an asset with %s as legacy_asset_format', async (_label, asset) => {
+    const result = await parse(rawBackup([asset]));
+    expect(result).toEqual({ ok: false, error: 'legacy_asset_format', message: legacyMessage });
   });
 });
 

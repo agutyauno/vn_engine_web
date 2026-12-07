@@ -1,10 +1,8 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
 import type { Project, AssetRef } from '@vn-engine/shared-types';
 import type { ProjectRepository } from '../../src/core/contracts/repository';
-import { SafeDeleteModal } from '../../src/components/studio/SafeDeleteModal';
 import { useProjectStore } from '../../src/core/stores/projectStore';
 import { setupTestStore } from '../testStoreHelpers';
 import {
@@ -15,8 +13,7 @@ import {
 
 const logoAsset: AssetRef = {
   id: 'img_logo',
-  name: 'logo.png',
-  type: 'image',
+  ext: 'png',
   category: 'ui',
   storageUrl: 'blob:logo',
   sizeBytes: 10240,
@@ -24,8 +21,7 @@ const logoAsset: AssetRef = {
 
 const bgAsset: AssetRef = {
   id: 'img_bg',
-  name: 'bg_title.png',
-  type: 'image',
+  ext: 'png',
   category: 'background',
   storageUrl: 'blob:bg',
   sizeBytes: 204800,
@@ -33,8 +29,7 @@ const bgAsset: AssetRef = {
 
 const bgmAsset: AssetRef = {
   id: 'aud_theme',
-  name: 'theme.mp3',
-  type: 'audio',
+  ext: 'mp3',
   category: 'bgm',
   storageUrl: 'blob:theme',
   sizeBytes: 307200,
@@ -42,8 +37,7 @@ const bgmAsset: AssetRef = {
 
 const scriptAndLogoAsset: AssetRef = {
   id: 'img_script_and_logo',
-  name: 'script_and_logo.png',
-  type: 'image',
+  ext: 'png',
   category: 'background',
   storageUrl: 'blob:script-logo',
   sizeBytes: 10240,
@@ -51,8 +45,7 @@ const scriptAndLogoAsset: AssetRef = {
 
 const otherAsset: AssetRef = {
   id: 'other_asset',
-  name: 'unrelated.png',
-  type: 'image',
+  ext: 'png',
   category: 'ui',
   storageUrl: 'blob:unrelated',
   sizeBytes: 5120,
@@ -122,6 +115,7 @@ function createMockRepository(): ProjectRepository {
     saveAssetBlob: vi.fn().mockResolvedValue(undefined),
     deleteAssetBlob: vi.fn().mockResolvedValue(undefined),
     createProjectWithAssets: vi.fn().mockResolvedValue(undefined),
+    saveProjectWithAssetRenames: vi.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -286,227 +280,7 @@ describe('Phase E3: SafeDelete Title References Warning & Store Cleanup (TDD RED
     });
   });
 
-  describe('Part B: SafeDeleteModal Title Warning Component', () => {
-    it('displays safe-delete-title-warning with "Logo" role and does not mention other roles', () => {
-      const project = createTestProject({
-        titleSettings: {
-          logoAssetId: logoAsset.id,
-        },
-      });
-      const handleClose = vi.fn();
-      const handleConfirm = vi.fn();
-
-      render(
-        <SafeDeleteModal
-          isOpen={true}
-          asset={logoAsset}
-          project={project}
-          onClose={handleClose}
-          onConfirmDelete={handleConfirm}
-        />,
-      );
-
-      const warning = screen.getByTestId('safe-delete-title-warning');
-      expect(warning).toBeInTheDocument();
-      expect(warning).toHaveTextContent(/Logo/i);
-      expect(warning).not.toHaveTextContent(/Background/i);
-      expect(warning).not.toHaveTextContent(/Title Music/i);
-
-      const confirmBtn = screen.getByTestId('btn-confirm-delete-asset');
-      expect(confirmBtn).not.toBeDisabled();
-      fireEvent.click(confirmBtn);
-      expect(handleConfirm).toHaveBeenCalledTimes(1);
-      expect(handleConfirm).toHaveBeenCalledWith(logoAsset);
-    });
-
-    it('displays safe-delete-title-warning with "Background" role and does not mention other roles', () => {
-      const project = createTestProject({
-        titleSettings: {
-          backgroundAssetId: bgAsset.id,
-        },
-      });
-      const handleClose = vi.fn();
-      const handleConfirm = vi.fn();
-
-      render(
-        <SafeDeleteModal
-          isOpen={true}
-          asset={bgAsset}
-          project={project}
-          onClose={handleClose}
-          onConfirmDelete={handleConfirm}
-        />,
-      );
-
-      const warning = screen.getByTestId('safe-delete-title-warning');
-      expect(warning).toBeInTheDocument();
-      expect(warning).toHaveTextContent(/Background/i);
-      expect(warning).not.toHaveTextContent(/Logo/i);
-      expect(warning).not.toHaveTextContent(/Title Music/i);
-
-      const confirmBtn = screen.getByTestId('btn-confirm-delete-asset');
-      expect(confirmBtn).not.toBeDisabled();
-      fireEvent.click(confirmBtn);
-      expect(handleConfirm).toHaveBeenCalledWith(bgAsset);
-    });
-
-    it('displays safe-delete-title-warning with "Title Music" role and does not mention other roles', () => {
-      const project = createTestProject({
-        titleSettings: {
-          bgmAssetId: bgmAsset.id,
-        },
-      });
-      const handleClose = vi.fn();
-      const handleConfirm = vi.fn();
-
-      render(
-        <SafeDeleteModal
-          isOpen={true}
-          asset={bgmAsset}
-          project={project}
-          onClose={handleClose}
-          onConfirmDelete={handleConfirm}
-        />,
-      );
-
-      const warning = screen.getByTestId('safe-delete-title-warning');
-      expect(warning).toBeInTheDocument();
-      expect(warning).toHaveTextContent(/Title Music/i);
-      expect(warning).not.toHaveTextContent(/Logo/i);
-      expect(warning).not.toHaveTextContent(/Background/i);
-
-      const confirmBtn = screen.getByTestId('btn-confirm-delete-asset');
-      expect(confirmBtn).not.toBeDisabled();
-      fireEvent.click(confirmBtn);
-      expect(handleConfirm).toHaveBeenCalledWith(bgmAsset);
-    });
-
-    it('displays safe-delete-title-warning with both "Logo" and "Background" when asset holds both roles', () => {
-      const sharedAsset: AssetRef = {
-        id: 'shared_branding_img',
-        name: 'branding_shared.png',
-        type: 'image',
-        category: 'ui',
-        storageUrl: 'blob:shared',
-        sizeBytes: 15360,
-      };
-      const project = createTestProject({
-        assets: [...mockAssets, sharedAsset],
-        titleSettings: {
-          logoAssetId: sharedAsset.id,
-          backgroundAssetId: sharedAsset.id,
-        },
-      });
-
-      render(
-        <SafeDeleteModal
-          isOpen={true}
-          asset={sharedAsset}
-          project={project}
-          onClose={vi.fn()}
-          onConfirmDelete={vi.fn()}
-        />,
-      );
-
-      const warning = screen.getByTestId('safe-delete-title-warning');
-      expect(warning).toBeInTheDocument();
-      expect(warning).toHaveTextContent(/Logo/i);
-      expect(warning).toHaveTextContent(/Background/i);
-      expect(warning).not.toHaveTextContent(/Title Music/i);
-    });
-
-    it('displays safe-delete-title-warning with "Logo", "Background", and "Title Music" when asset holds all roles', () => {
-      const allRoleAsset: AssetRef = {
-        id: 'all_role_asset',
-        name: 'branding_all.png',
-        type: 'image',
-        category: 'ui',
-        storageUrl: 'blob:all',
-        sizeBytes: 15360,
-      };
-      const project = createTestProject({
-        assets: [...mockAssets, allRoleAsset],
-        titleSettings: {
-          logoAssetId: allRoleAsset.id,
-          backgroundAssetId: allRoleAsset.id,
-          bgmAssetId: allRoleAsset.id,
-        },
-      });
-
-      render(
-        <SafeDeleteModal
-          isOpen={true}
-          asset={allRoleAsset}
-          project={project}
-          onClose={vi.fn()}
-          onConfirmDelete={vi.fn()}
-        />,
-      );
-
-      const warning = screen.getByTestId('safe-delete-title-warning');
-      expect(warning).toBeInTheDocument();
-      expect(warning).toHaveTextContent(/Logo/i);
-      expect(warning).toHaveTextContent(/Background/i);
-      expect(warning).toHaveTextContent(/Title Music/i);
-    });
-
-    it('does NOT render safe-delete-title-warning when asset is not referenced in titleSettings', () => {
-      const project = createTestProject({
-        titleSettings: {
-          logoAssetId: logoAsset.id,
-        },
-      });
-
-      render(
-        <SafeDeleteModal
-          isOpen={true}
-          asset={otherAsset}
-          project={project}
-          onClose={vi.fn()}
-          onConfirmDelete={vi.fn()}
-        />,
-      );
-
-      expect(screen.queryByTestId('safe-delete-title-warning')).not.toBeInTheDocument();
-    });
-
-    it('renders both script reference warning (Delete Asset (In Use)) and Title warning when asset is used in script and titleSettings', () => {
-      const project = createTestProject({
-        titleSettings: {
-          logoAssetId: scriptAndLogoAsset.id,
-        },
-      });
-      const handleConfirm = vi.fn();
-
-      render(
-        <SafeDeleteModal
-          isOpen={true}
-          asset={scriptAndLogoAsset}
-          project={project}
-          onClose={vi.fn()}
-          onConfirmDelete={handleConfirm}
-        />,
-      );
-
-      // 1. Script in-use header & references are rendered
-      expect(screen.getByText('Delete Asset (In Use)')).toBeInTheDocument();
-      expect(screen.getByText(/main.vns/i)).toBeInTheDocument();
-
-      // 2. Title reference warning is also rendered
-      const titleWarning = screen.getByTestId('safe-delete-title-warning');
-      expect(titleWarning).toBeInTheDocument();
-      expect(titleWarning).toHaveTextContent(/Logo/i);
-
-      // 3. Confirm button is unblocked (has text "Delete Anyway" and is clickable)
-      const confirmBtn = screen.getByTestId('btn-confirm-delete-asset');
-      expect(confirmBtn).toHaveTextContent(/Delete Anyway/i);
-      expect(confirmBtn).not.toBeDisabled();
-
-      fireEvent.click(confirmBtn);
-      expect(handleConfirm).toHaveBeenCalledTimes(1);
-      expect(handleConfirm).toHaveBeenCalledWith(scriptAndLogoAsset);
-    });
-  });
+  // Part B (SafeDeleteModal) chuyển sang tests/safe_delete_modal.test.tsx (TC-29, props mới).
 
   describe('Part C: useProjectStore.deleteAsset integration with titleSettings', () => {
     let mockRepo: ProjectRepository;

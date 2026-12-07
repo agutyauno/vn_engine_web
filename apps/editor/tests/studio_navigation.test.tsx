@@ -413,6 +413,7 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
         saveAssetBlob: vi.fn().mockResolvedValue(undefined),
         deleteAssetBlob: vi.fn().mockResolvedValue(undefined),
         createProjectWithAssets: vi.fn().mockResolvedValue(undefined),
+        saveProjectWithAssetRenames: vi.fn().mockResolvedValue(undefined),
       };
     });
 

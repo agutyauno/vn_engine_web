@@ -28,8 +28,8 @@ define found_key = false
 # --------------------------------------------------------------
 scene prologue ui: "default" {
     background bg_corridor transition: "fade"
-    play music "bgm_mystery" volume: 0.6 loop: true fade_in: 1.0s
-    play sound "sfx_door_creak" volume: 0.8
+    play music bgm_mystery volume: 0.6 loop: true fade_in: 1.0s
+    play sound sfx_door_creak volume: 0.8
 
     narrator: "17 giờ 30 phút chiều. Ánh hoàng hôn đỏ quạch trải dài trên nền gạch vắng lặng của dãy hành lang tầng 3."
     "Mọi học sinh đã ra về từ lâu. Chỉ còn tiếng quạt thông gió rít từng hồi khô khốc."
@@ -81,7 +81,7 @@ scene prologue ui: "default" {
 scene chapter1_investigation {
     background bg_classroom transition: "fade"
     stop music fade_out: 1.0s
-    play music "bgm_school" volume: 0.7 loop: true
+    play music bgm_school volume: 0.7 loop: true
 
     alice: "Xem kìa... Tài liệu trên bàn làm việc bị xáo trộn lung tung cả lên!"
 
@@ -139,7 +139,7 @@ scene chapter1_investigation {
 
     scene .search_bookshelf {
         "Bạn cẩn thận lật từng gáy sách dày cộp bám bụi..."
-        play sound "sfx_bell" volume: 0.7
+        play sound sfx_bell volume: 0.7
         show alice.surprised(position: "left")
         alice: "Nhìn này! Một cuốn nhật ký kẹp giữa đống sổ họp cũ. Có một trang bị xé dở ghi ngày hôm nay!"
         ~ found_diary = true
@@ -151,7 +151,7 @@ scene chapter1_investigation {
 
     scene .search_desk {
         "Bạn cúi xuống mở ngăn kéo bàn giáo viên..."
-        play sound "sfx_door_creak" volume: 0.6
+        play sound sfx_door_creak volume: 0.6
         "Ngăn kéo không có tài liệu, nhưng bạn tìm thấy một chiếc đèn pin nhỏ vẫn còn pin!"
         ~ has_flashlight = true
         ~ energy = energy - 15
@@ -172,7 +172,7 @@ scene chapter1_investigation {
 
     scene .search_safe {
         "Bạn bật đèn pin rọi vào gầm tủ sắt bám mạng nhện..."
-        play sound "sfx_bell" volume: 0.9
+        play sound sfx_bell volume: 0.9
         show alice.happy(position: "center")
         alice: "Trời ơi! Có một chiếc chìa khóa tủ dự phòng bị ai đó đánh rơi ở đây!"
         ~ found_key = true
@@ -199,7 +199,7 @@ scene chapter1_investigation {
 # --------------------------------------------------------------
 scene chapter2_confrontation {
     background bg_courtyard transition: "fade"
-    play music "bgm_evening" volume: 0.8 loop: true
+    play music bgm_evening volume: 0.8 loop: true
 
     show alice.happy(position: "left")
     alice: "Tuyệt vời! Chúng ta đã thu thập đủ cả 3 manh mối quan trọng:"
@@ -251,7 +251,7 @@ scene chapter2_confrontation {
 scene true_ending {
     background bg_courtyard transition: "fade"
     stop music fade_out: 2.0s
-    play music "bgm_peaceful" volume: 0.7 loop: true
+    play music bgm_peaceful volume: 0.7 loop: true
 
     show alice.happy(position: "center")
     show bob.smile(position: "right")

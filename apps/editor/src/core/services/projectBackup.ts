@@ -20,6 +20,8 @@ import type {
   ProjectTitleSettings,
 } from '@vn-engine/shared-types';
 import { GAME_ID_PATTERN } from '../utils/gameId';
+import { isCurrentAssetRef } from '../utils/assetFormat';
+import { LegacyAssetFormatError } from '../contracts/repository';
 
 export const BACKUP_FORMAT = 'taleforge-backup';
 export const BACKUP_FORMAT_VERSION = 1;
@@ -62,7 +64,8 @@ export type BackupError =
   | 'unsafe_path'
   | 'too_large'
   | 'integrity'
-  | 'invalid_project';
+  | 'invalid_project'
+  | 'legacy_asset_format';
 
 export type BackupParseResult =
   | { ok: true; project: Project; blobs: Map<string, Blob>; warnings: string[] }
@@ -120,9 +123,7 @@ export async function buildProjectBackup({
     const blob = await getAssetBlob(asset.id);
     if (blob) {
       if (blob.size > limits.maxFileBytes) {
-        throw notRestorable(
-          `The file of asset "${asset.id}" (${asset.name}) is too large for a backup.`,
-        );
+        throw notRestorable(`The file of asset "${asset.id}" is too large for a backup.`);
       }
       const bytes = new Uint8Array(await blob.arrayBuffer());
       const sha256 = await sha256Hex(bytes);
@@ -145,7 +146,7 @@ export async function buildProjectBackup({
       continue;
     }
 
-    warnings.push(`Asset "${asset.id}" (${asset.name}) has no stored file and was not backed up.`);
+    warnings.push(`Asset "${asset.id}" has no stored file and was not backed up.`);
     assets.push({ ...asset, storageUrl: '' });
   }
 
@@ -222,7 +223,6 @@ function optional<K extends string, T>(
   return { [key]: read(value, key) } as Partial<Record<K, T>>;
 }
 
-const ASSET_TYPES: readonly AssetRef['type'][] = ['image', 'audio', 'video', 'font'];
 const ASSET_CATEGORIES: readonly AssetCategory[] = [
   'background',
   'sprite',
@@ -230,7 +230,6 @@ const ASSET_CATEGORIES: readonly AssetCategory[] = [
   'sfx',
   'voice',
   'ui',
-  'other',
 ];
 const UI_SLOTS: readonly UICustomScreen['targetSlot'][] = [
   'dialogueBox',
@@ -254,6 +253,9 @@ function readScript(value: unknown): ScriptFile {
 }
 
 function readAsset(value: unknown): AssetRef {
+  if (!isCurrentAssetRef(value)) {
+    reject('legacy_asset_format', new LegacyAssetFormatError().message);
+  }
   const a = object(value, 'asset');
   const storageUrl = text(a.storageUrl, 'asset storageUrl');
   if (storageUrl !== '' && !isRemoteUrl(storageUrl) && !isInlineMediaUrl(storageUrl)) {
@@ -261,14 +263,11 @@ function readAsset(value: unknown): AssetRef {
   }
   return {
     id: name(a.id, 'asset id'),
-    name: text(a.name, 'asset name'),
-    type: oneOf(a.type, ASSET_TYPES, 'asset type'),
+    category: oneOf(a.category, ASSET_CATEGORIES, 'asset category'),
+    ext: name(a.ext, 'asset ext'),
     storageUrl,
     sizeBytes: num(a.sizeBytes, 'asset size'),
-    ...optional(a, 'category', (v, what) => oneOf(v, ASSET_CATEGORIES, what)),
     ...optional(a, 'version', num),
-    ...optional(a, 'tag', text),
-    ...optional(a, 'variant', text),
   };
 }
 

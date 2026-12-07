@@ -1,7 +1,7 @@
 import type { AssetCategory } from '@vn-engine/shared-types';
+import { IMAGE_EXTENSIONS, AUDIO_EXTENSIONS } from './assetImport';
 
-export const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'avif', 'svg'] as const;
-export const AUDIO_EXTENSIONS = ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac'] as const;
+export { IMAGE_EXTENSIONS, AUDIO_EXTENSIONS };
 
 export const ALLOWED_IMAGE_MIME = [
   'image/png',
@@ -111,6 +111,6 @@ export function validateAssetFile(file: File, activeTab?: string): AssetFileVali
 
   return {
     valid: false,
-    error: `Định dạng tệp "${ext || file.type || 'unknown'}" không được hỗ trợ. Vui lòng chọn tệp ảnh hoặc âm thanh hợp lệ.`,
+    error: `Unsupported file format "${ext || file.type || 'unknown'}". Choose an image or audio file.`,
   };
 }

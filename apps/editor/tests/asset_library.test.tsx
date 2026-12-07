@@ -2,18 +2,62 @@
 import '@testing-library/jest-dom';
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import type { Project } from '@vn-engine/shared-types';
-import {
-  scanActiveReconciliation,
-  checkAssetDeletionSafety,
-  type ReconciliationReport,
-} from '../src/core/services/reconciliation';
-import { SafeDeleteModal } from '../src/components/studio/SafeDeleteModal';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import type { AssetRef, Project } from '@vn-engine/shared-types';
 import { AssetLibraryPane } from '../src/components/studio/AssetLibraryPane';
 import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
+import { useEditorUIStore } from '../src/core/stores/uiStore';
+import type { AssetUsageIndex } from '../src/core/services/assetUsage';
+import type { RenameAssetResult } from '../src/core/stores/projectStore';
+import { parseAssetId } from '@vn-engine/dsl-compiler';
+
+/**
+ * AssetRef mới (TASK-asset-identity) cộng `name`/`type`. AssetLibraryPane và dịch vụ reconciliation
+ * hiện tại vẫn đọc `name`/`type` (làm lại ở Pha C), nên fixture giữ hai trường này và giữ id cũ
+ * mà các test reconciliation dùng.
+ */
+type PaneAsset = AssetRef & { name: string; type: 'image' | 'audio' };
 
 describe('Milestone 5: Asset Library & Safe Delete', () => {
+  const sampleAssets: PaneAsset[] = [
+    {
+      id: 'ast-bg-class',
+      name: 'bg_classroom.png',
+      type: 'image',
+      category: 'background',
+      ext: 'png',
+      storageUrl: 'blob:bg-classroom',
+      sizeBytes: 102400,
+    },
+    {
+      id: 'ast-bg-school',
+      name: 'bg_school.png',
+      type: 'image',
+      category: 'background',
+      ext: 'png',
+      storageUrl: 'blob:bg-school',
+      sizeBytes: 204800,
+    },
+    {
+      id: 'ast-audio-rain',
+      name: 'bg_rain.mp3',
+      type: 'audio',
+      category: 'bgm',
+      ext: 'mp3',
+      storageUrl: 'blob:bg-rain',
+      sizeBytes: 524288,
+    },
+    {
+      id: 'ast-unused',
+      name: 'unused_bg.png',
+      type: 'image',
+      category: 'background',
+      ext: 'png',
+      storageUrl: 'blob:unused',
+      sizeBytes: 65536,
+    },
+  ];
+
   const sampleProject: Project = {
     id: 'proj-123',
     title: 'Test VN Project',
@@ -48,153 +92,10 @@ play music "bg_rain.mp3"
       },
     ],
     variables: [],
-    assets: [
-      {
-        id: 'ast-bg-class',
-        name: 'bg_classroom.png',
-        type: 'image',
-        storageUrl: 'blob:bg-classroom',
-        sizeBytes: 102400,
-      },
-      {
-        id: 'ast-bg-school',
-        name: 'bg_school.png',
-        type: 'image',
-        storageUrl: 'blob:bg-school',
-        sizeBytes: 204800,
-      },
-      {
-        id: 'ast-audio-rain',
-        name: 'bg_rain.mp3',
-        type: 'audio',
-        storageUrl: 'blob:bg-rain',
-        sizeBytes: 524288,
-      },
-      {
-        id: 'ast-unused',
-        name: 'unused_bg.png',
-        type: 'image',
-        storageUrl: 'blob:unused',
-        sizeBytes: 65536,
-      },
-    ],
+    assets: sampleAssets,
     uiScreens: [],
     customScripts: [],
   };
-
-  // ========================================================================
-  // UT-EDT-03: Quét AST phát hiện tài nguyên chưa tạo
-  // ========================================================================
-  describe('UT-EDT-03: scanActiveReconciliation detects uncreated resources', () => {
-    it('detects uncreated character "bob" and uncreated assets', () => {
-      const proj: Project = {
-        ...sampleProject,
-        assets: [sampleProject.assets[0]!, sampleProject.assets[1]!, sampleProject.assets[3]!],
-      };
-
-      const report: ReconciliationReport = scanActiveReconciliation(proj);
-
-      expect(report.uncreatedAssets).toContain('bg_rain.mp3');
-      expect(report.uncreatedAssets).not.toContain('bg_classroom.png');
-    });
-  });
-
-  // ========================================================================
-  // UT-EDT-04: Quét AST phát hiện tài nguyên dư thừa (Unused Assets)
-  // ========================================================================
-  describe('UT-EDT-04: scanActiveReconciliation detects unused assets', () => {
-    it('detects unused_bg.png as unused in database', () => {
-      const report: ReconciliationReport = scanActiveReconciliation(sampleProject);
-
-      expect(report.unusedAssets).toContain('unused_bg.png');
-      expect(report.unusedAssets).not.toContain('bg_classroom.png');
-      expect(report.unusedAssets).not.toContain('bg_school.png');
-      expect(report.unusedAssets).not.toContain('bg_rain.mp3');
-    });
-  });
-
-  // ========================================================================
-  // UT-EDT-05: Chặn xóa Asset đang được kịch bản tham chiếu (Safe Delete)
-  // ========================================================================
-  describe('UT-EDT-05: checkAssetDeletionSafety blocks deletion of referenced assets', () => {
-    it('blocks deletion of bg_school.png and returns references list', () => {
-      const result = checkAssetDeletionSafety('bg_school.png', sampleProject);
-
-      expect(result.safe).toBe(false);
-      expect(result.references.length).toBeGreaterThanOrEqual(1);
-      expect(result.references[0]?.file).toBe('chapter2.vns');
-      expect(result.error).toMatch(/referenced/i);
-    });
-
-    it('blocks deletion when querying by asset id "ast-bg-school"', () => {
-      const result = checkAssetDeletionSafety('ast-bg-school', sampleProject);
-
-      expect(result.safe).toBe(false);
-      expect(result.references.length).toBeGreaterThanOrEqual(1);
-    });
-
-    it('allows safe deletion of unused asset "unused_bg.png"', () => {
-      const result = checkAssetDeletionSafety('unused_bg.png', sampleProject);
-
-      expect(result.safe).toBe(true);
-      expect(result.references).toHaveLength(0);
-      expect(result.error).toBeUndefined();
-    });
-
-    it('SafeDeleteModal renders dependency warning but allows deletion with "Delete Anyway" button when asset is referenced', () => {
-      const handleDelete = vi.fn();
-      const handleClose = vi.fn();
-      const targetAsset = sampleProject.assets.find(a => a.name === 'bg_school.png')!;
-
-      render(
-        <SafeDeleteModal
-          isOpen={true}
-          asset={targetAsset}
-          project={sampleProject}
-          onClose={handleClose}
-          onConfirmDelete={handleDelete}
-        />,
-      );
-
-      // Warning should be displayed
-      expect(screen.getByTestId('safe-delete-modal')).toBeInTheDocument();
-      expect(screen.getByText(/chapter2.vns/i)).toBeInTheDocument();
-
-      // Delete button must NOT be disabled and should display "Delete Anyway"
-      const deleteBtn = screen.getByTestId('btn-confirm-delete-asset');
-      expect(deleteBtn).toHaveTextContent(/Delete Anyway/i);
-      expect(deleteBtn).not.toBeDisabled();
-
-      // Clicking "Delete Anyway" must execute handleDelete with target asset
-      fireEvent.click(deleteBtn);
-      expect(handleDelete).toHaveBeenCalledTimes(1);
-      expect(handleDelete).toHaveBeenCalledWith(targetAsset);
-    });
-
-    it('SafeDeleteModal allows deletion when asset is unused', () => {
-      const handleDelete = vi.fn();
-      const handleClose = vi.fn();
-
-      render(
-        <SafeDeleteModal
-          isOpen={true}
-          asset={sampleProject.assets.find(a => a.name === 'unused_bg.png')!}
-          project={sampleProject}
-          onClose={handleClose}
-          onConfirmDelete={handleDelete}
-        />,
-      );
-
-      expect(screen.getByTestId('safe-delete-modal')).toBeInTheDocument();
-      expect(screen.getByText(/Are you sure you want to delete/i)).toBeInTheDocument();
-
-      const deleteBtn = screen.getByTestId('btn-confirm-delete-asset');
-      expect(deleteBtn).not.toBeDisabled();
-
-      fireEvent.click(deleteBtn);
-      expect(handleDelete).toHaveBeenCalledTimes(1);
-    });
-  });
 
   // ========================================================================
   // UT-EDT-06: Thay thế file nguồn Asset giữ nguyên ID (Replace File)
@@ -216,13 +117,30 @@ play music "bg_rain.mp3"
           lockAspectRatio: true,
         },
       });
+      // Asset theo cấu trúc mới (TASK-asset-identity AC-32): getProject từ chối cấu trúc cũ.
+      const storedAssets: AssetRef[] = [
+        {
+          id: 'bg_classroom',
+          category: 'background',
+          ext: 'png',
+          storageUrl: 'blob:bg-classroom',
+          sizeBytes: 102400,
+        },
+        {
+          id: 'bg_rain',
+          category: 'bgm',
+          ext: 'mp3',
+          storageUrl: 'blob:bg-rain',
+          sizeBytes: 524288,
+        },
+      ];
       await repo.updateProject({
         ...created,
-        assets: sampleProject.assets,
+        assets: storedAssets,
       });
 
-      const targetAsset = sampleProject.assets.find(a => a.id === 'ast-audio-rain')!;
-      const originalId = targetAsset.id; // 'ast-audio-rain'
+      const targetAsset = storedAssets.find(a => a.id === 'bg_rain')!;
+      const originalId = targetAsset.id; // 'bg_rain'
 
       // Save initial blob
       const originalBlob = new Blob(['original-audio-content'], { type: 'audio/mp3' });
@@ -242,7 +160,7 @@ play music "bg_rain.mp3"
       // Update project asset metadata (e.g. sizeBytes)
       const updatedProject: Project = {
         ...sampleProject,
-        assets: sampleProject.assets.map(a =>
+        assets: storedAssets.map(a =>
           a.id === originalId
             ? { ...a, sizeBytes: newBlob.size, version: (a.version || 1) + 1 }
             : a,
@@ -253,105 +171,1311 @@ play music "bg_rain.mp3"
       const reloadedProj = await repo.getProject(sampleProject.id);
       const reloadedAsset = reloadedProj?.assets.find(a => a.id === originalId);
       expect(reloadedAsset).toBeDefined();
-      expect(reloadedAsset!.id).toBe('ast-audio-rain'); // ID preserved 100%
+      expect(reloadedAsset!.id).toBe('bg_rain'); // ID preserved 100%
       expect(reloadedAsset!.sizeBytes).toBe(newBlob.size);
     });
   });
 
   // ========================================================================
-  // IT-EDT-02: 1-Click Quick Fix tạo nhanh Asset
+  // IT-EDT-02: Quick-fix banner (TASK-asset-identity Pha C2b): "Uncreated: <id>" có nút
+  // "Import…" mở chọn nhiều file rồi vào bảng duyệt. Điền sẵn id/category (AC-26): TC-30 cuối file.
   // ========================================================================
-  describe('IT-EDT-02: Quick Fix creates asset with pre-populated name', () => {
-    it('pre-populates asset name when triggered with quickFixAssetName prop', () => {
-      const onAddAsset = vi.fn();
-      render(
-        <AssetLibraryPane
-          project={sampleProject}
-          quickFixAssetName="bg_sunset.png"
-          onAddAsset={onAddAsset}
-          onReplaceAsset={vi.fn()}
-          onDeleteAsset={vi.fn()}
-        />,
-      );
+  describe('IT-EDT-02: Quick-fix banner opens the file picker and the import dialog', () => {
+    it('shows "Uncreated: <id>" with an "Import…" button that opens a multi-file picker, then the import dialog', () => {
+      const clicked: HTMLInputElement[] = [];
+      const clickSpy = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (
+        this: HTMLInputElement,
+      ) {
+        clicked.push(this);
+      });
+      try {
+        render(
+          <AssetLibraryPane
+            project={{ ...sampleProject, assets: [] }}
+            quickFixAsset={{ id: 'bg_sunset', category: 'background', requestId: 1 }}
+            onAddAsset={vi.fn()}
+            onDeleteAsset={vi.fn()}
+          />,
+        );
 
-      const quickFixBadge = screen.getByTestId('quickfix-pending-badge');
-      expect(quickFixBadge).toBeInTheDocument();
-      expect(quickFixBadge).toHaveTextContent('bg_sunset.png');
+        const quickFixBadge = screen.getByTestId('quickfix-pending-badge');
+        expect(quickFixBadge).toHaveTextContent('Uncreated: bg_sunset');
+
+        // Pha C4a: mỗi requestId mới tự mở bộ chọn một lần; bấm banner mở thêm lần nữa.
+        const clicksBefore = clickSpy.mock.calls.length;
+        fireEvent.click(within(quickFixBadge).getByRole('button', { name: 'Import…' }));
+
+        expect(clickSpy).toHaveBeenCalledTimes(clicksBefore + 1);
+        const picker = clicked[clicked.length - 1];
+        expect(picker).toBeDefined();
+        expect(picker!.type).toBe('file');
+        expect(picker!.multiple).toBe(true);
+        // Không mở modal tạo asset cũ.
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+        const file = new File(['img'], 'bg_sunset.png', { type: 'image/png' });
+        fireEvent.change(picker!, { target: { files: [file] } });
+
+        expect(screen.getByRole('dialog', { name: 'Import Assets' })).toBeInTheDocument();
+      } finally {
+        clickSpy.mockRestore();
+      }
     });
   });
+});
 
-  // ========================================================================
-  // AssetLibraryPane UI Tests: Tabs, Search, List, Replace, Delete trigger
-  // ========================================================================
-  describe('AssetLibraryPane component UI', () => {
-    it('renders tabs: Backgrounds, Audio, Sprites and filters assets correctly', () => {
+// ==========================================================================
+// TC-26 (TASK-asset-identity, Pha C2a): thư viện sidetab và Gallery
+// AC-21, AC-22; contract ở mục "Làm rõ khi vào pha (2026-12-07)".
+// ==========================================================================
+
+const DEFAULT_FILTER = {
+  query: '',
+  category: 'all',
+  unusedOnly: false,
+  sort: 'name_asc',
+} as const;
+
+function lib(id: string, category: AssetRef['category'], sizeBytes: number, ext = 'png'): AssetRef {
+  return { id, category, ext, storageUrl: `blob:${id}`, sizeBytes };
+}
+
+/**
+ * Kích thước chọn để bốn kiểu sắp xếp cho thứ tự khác nhau ở cả khu Background
+ * và khu Sprite (thẻ nhân vật lấy biểu cảm nặng nhất: alice 900 000, carol 500 000, bob 20 000;
+ * nếu lấy biểu cảm nhẹ nhất thì Smallest sẽ ra bob, alice, carol).
+ */
+const libraryAssets: AssetRef[] = [
+  lib('bg_school', 'background', 100_000),
+  lib('bg_park', 'background', 300_000),
+  lib('bg_beach', 'background', 200_000),
+  lib('alice', 'sprite', 50_000),
+  lib('alice.happy', 'sprite', 900_000),
+  lib('alice.sad', 'sprite', 200_000),
+  lib('bob.default', 'sprite', 10_000),
+  lib('bob.happy', 'sprite', 20_000),
+  lib('carol.smile', 'sprite', 500_000),
+  lib('theme_opening', 'bgm', 2_048_000, 'mp3'),
+  lib('click', 'sfx', 5_000, 'wav'),
+  lib('voice_01', 'voice', 30_000, 'ogg'),
+  lib('btn_start', 'ui', 40_000),
+];
+
+function makeLibraryProject(assets: AssetRef[] = libraryAssets): Project {
+  return {
+    id: 'proj-library',
+    title: 'Library Project',
+    version: 1,
+    ownerId: 'owner-1',
+    defaultLanguage: 'en',
+    files: [{ id: 'f1', name: 'main.vns', order: 0, version: 1, content: '"Hello"\n' }],
+    variables: [],
+    assets,
+    uiScreens: [],
+    customScripts: [],
+  };
+}
+
+function makeUsage(unusedIds: string[]): AssetUsageIndex {
+  return {
+    exactById: new Map(),
+    resolvedById: new Map(),
+    bySprite: new Map(),
+    unused: new Set(unusedIds),
+  };
+}
+
+function renderLibrary(
+  options: {
+    assets?: AssetRef[];
+    assetUsage?: AssetUsageIndex | null;
+    onAddAsset?: (asset: AssetRef, fileBlob?: Blob) => void;
+    onUpdateAsset?: (asset: AssetRef, fileBlob?: Blob) => void;
+  } = {},
+) {
+  const assetUsage = 'assetUsage' in options ? options.assetUsage : makeUsage([]);
+  return render(
+    <AssetLibraryPane
+      project={makeLibraryProject(options.assets)}
+      assetUsage={assetUsage}
+      onAddAsset={options.onAddAsset ?? vi.fn()}
+      onUpdateAsset={options.onUpdateAsset}
+      onDeleteAsset={vi.fn()}
+      onInsertSnippet={vi.fn()}
+    />,
+  );
+}
+
+function getSearchInput(): HTMLInputElement {
+  const labelled = screen.queryAllByLabelText('Search assets');
+  const byPlaceholder =
+    labelled.length > 0 ? labelled : screen.queryAllByPlaceholderText('Search assets');
+  const input = byPlaceholder[0];
+  if (!input) throw new Error('Search assets input not found');
+  return input as HTMLInputElement;
+}
+
+function getCategorySelect(): HTMLSelectElement {
+  return screen.getByRole('combobox', { name: 'Filter by category' }) as HTMLSelectElement;
+}
+
+function selectCategoryByLabel(label: string) {
+  const select = getCategorySelect();
+  const option = Array.from(select.options).find(o => o.textContent?.trim() === label);
+  if (!option) throw new Error(`Category option "${label}" not found`);
+  fireEvent.change(select, { target: { value: option.value } });
+}
+
+function spriteCard(name: string): HTMLElement {
+  return screen.getByRole('group', { name: `Sprite ${name}` });
+}
+
+function querySpriteCard(name: string): HTMLElement | null {
+  return screen.queryByRole('group', { name: `Sprite ${name}` });
+}
+
+function spriteCardNamesInOrder(): string[] {
+  return screen
+    .getAllByRole('group', { name: /^Sprite / })
+    .map(el => (el.getAttribute('aria-label') ?? '').replace(/^Sprite /, ''));
+}
+
+function zoomIdsInOrder(container: HTMLElement | Document = document): string[] {
+  return within(container as HTMLElement)
+    .queryAllByRole('button', { name: /^Zoom / })
+    .map(el => (el.getAttribute('aria-label') ?? el.textContent ?? '').replace(/^Zoom /, ''));
+}
+
+function clickSortOption(label: string) {
+  fireEvent.click(screen.getByRole('button', { name: /^Sort assets: / }));
+  const roles = ['menuitemradio', 'menuitem', 'option', 'button'] as const;
+  for (const role of roles) {
+    const match = screen.queryAllByRole(role, { name: label });
+    if (match[0]) {
+      fireEvent.click(match[0]);
+      return;
+    }
+  }
+  throw new Error(`Sort option "${label}" not found`);
+}
+
+function openGallery(): HTMLElement {
+  fireEvent.click(screen.getByRole('button', { name: 'Expand asset gallery' }));
+  return screen.getByRole('dialog', { name: 'Expanded Asset Studio' });
+}
+
+describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
+  beforeEach(() => {
+    useEditorUIStore.setState({ assetLibraryFilter: { ...DEFAULT_FILTER } });
+  });
+
+  it('TC-26: groups sprite variants into one card per sprite with variant labels', () => {
+    renderLibrary();
+
+    // Mỗi nhân vật một thẻ; không có thẻ riêng cho từng biểu cảm.
+    expect(spriteCardNamesInOrder()).toEqual(['alice', 'bob', 'carol']);
+
+    const alice = spriteCard('alice');
+    expect(within(alice).getByText('alice (3)')).toBeInTheDocument();
+    // `alice` (không có alice.default) hiện là `default`.
+    const aliceDefault = within(alice).getByRole('button', { name: 'default' });
+    expect(within(alice).getByRole('button', { name: 'happy' })).toBeInTheDocument();
+    expect(within(alice).getByRole('button', { name: 'sad' })).toBeInTheDocument();
+    expect(within(alice).queryByRole('button', { name: 'alice' })).not.toBeInTheDocument();
+
+    // Biểu cảm đang chọn mặc định là bản default; ảnh lớn có alt = id.
+    expect(aliceDefault).toHaveAttribute('aria-pressed', 'true');
+    expect(within(alice).getByRole('img', { name: 'alice' })).toBeInTheDocument();
+
+    fireEvent.click(within(alice).getByRole('button', { name: 'happy' }));
+    expect(within(alice).getByRole('button', { name: 'happy' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(alice).getByRole('button', { name: 'default' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(within(alice).getByRole('img', { name: 'alice.happy' })).toBeInTheDocument();
+
+    // `bob.default` hiện là `default`.
+    const bob = spriteCard('bob');
+    expect(within(bob).getByText('bob (2)')).toBeInTheDocument();
+    expect(within(bob).getByRole('button', { name: 'default' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(bob).getByRole('button', { name: 'happy' })).toBeInTheDocument();
+  });
+
+  it('TC-26: shadowed bare sprite shows its id with an AC-33 warning title when sprite.default exists', () => {
+    renderLibrary({
+      assets: [
+        lib('alice', 'sprite', 50_000),
+        lib('alice.default', 'sprite', 60_000),
+        lib('alice.happy', 'sprite', 70_000),
+      ],
+    });
+
+    const alice = spriteCard('alice');
+    expect(within(alice).getByText('alice (3)')).toBeInTheDocument();
+
+    // Chỉ `alice.default` mang nhãn `default` và là bản được chọn mặc định.
+    const defaults = within(alice).getAllByRole('button', { name: 'default' });
+    expect(defaults).toHaveLength(1);
+    expect(defaults[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(within(alice).getByRole('img', { name: 'alice.default' })).toBeInTheDocument();
+
+    // `alice` bị che: nút hiện `alice` kèm title cảnh báo.
+    const shadowed = within(alice).getByTitle(
+      'alice will not be used because alice.default takes priority',
+    );
+    const shadowedButton = shadowed.closest('button');
+    expect(shadowedButton).not.toBeNull();
+    expect(shadowedButton!.textContent).toContain('alice');
+    expect(shadowedButton).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('TC-26: searching "happy" shows matching variants on sprite cards and hides non-matching assets', () => {
+    renderLibrary();
+    expect(screen.getByRole('button', { name: 'Zoom bg_school' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Play theme_opening' })).toBeInTheDocument();
+
+    fireEvent.change(getSearchInput(), { target: { value: 'happy' } });
+    expect(useEditorUIStore.getState().assetLibraryFilter.query).toBe('happy');
+
+    const alice = spriteCard('alice');
+    // Thẻ vẫn hiện mọi biểu cảm, biểu cảm khớp được đánh dấu.
+    expect(within(alice).getByRole('button', { name: 'happy' })).toHaveAttribute(
+      'data-search-match',
+      'true',
+    );
+    expect(within(alice).getByRole('button', { name: 'sad' })).not.toHaveAttribute(
+      'data-search-match',
+      'true',
+    );
+    expect(within(alice).getByRole('button', { name: 'default' })).toBeInTheDocument();
+    expect(within(spriteCard('bob')).getByRole('button', { name: 'happy' })).toHaveAttribute(
+      'data-search-match',
+      'true',
+    );
+
+    expect(querySpriteCard('carol')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Zoom bg_school' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Play theme_opening' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Zoom btn_start' })).not.toBeInTheDocument();
+  });
+
+  it('TC-26: searching a sprite name (case-insensitive) shows the whole character card', () => {
+    renderLibrary();
+
+    fireEvent.change(getSearchInput(), { target: { value: 'Alice' } });
+
+    const alice = spriteCard('alice');
+    expect(within(alice).getByRole('button', { name: 'default' })).toBeInTheDocument();
+    expect(within(alice).getByRole('button', { name: 'happy' })).toBeInTheDocument();
+    expect(within(alice).getByRole('button', { name: 'sad' })).toBeInTheDocument();
+    expect(querySpriteCard('bob')).not.toBeInTheDocument();
+    expect(querySpriteCard('carol')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Zoom bg_school' })).not.toBeInTheDocument();
+  });
+
+  it('TC-26: category filter offers the six categories and shows only the chosen one', () => {
+    renderLibrary();
+
+    const labels = Array.from(getCategorySelect().options).map(o => o.textContent?.trim());
+    expect(labels).toEqual(['All', 'Background', 'Sprite', 'BGM', 'SFX', 'Voice', 'UI']);
+
+    selectCategoryByLabel('BGM');
+    expect(useEditorUIStore.getState().assetLibraryFilter.category).toBe('bgm');
+
+    expect(screen.getByRole('button', { name: 'Play theme_opening' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Play click' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Zoom bg_school' })).not.toBeInTheDocument();
+    expect(querySpriteCard('alice')).not.toBeInTheDocument();
+    // Khu rỗng bị ẩn.
+    expect(screen.queryByText(/^Background · /)).not.toBeInTheDocument();
+    expect(screen.getByText('BGM · 1')).toBeInTheDocument();
+  });
+
+  it('TC-26: Unused toggle shows only assets listed in assetUsage.unused', () => {
+    renderLibrary({ assetUsage: makeUsage(['bg_park', 'alice.sad', 'click']) });
+
+    const unusedBtn = screen.getByRole('button', { name: 'Unused' });
+    expect(unusedBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(unusedBtn).not.toBeDisabled();
+
+    fireEvent.click(unusedBtn);
+    expect(screen.getByRole('button', { name: 'Unused' })).toHaveAttribute('aria-pressed', 'true');
+    expect(useEditorUIStore.getState().assetLibraryFilter.unusedOnly).toBe(true);
+
+    expect(zoomIdsInOrder()).toEqual(['bg_park']);
+    expect(screen.getByRole('button', { name: 'Play click' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Play theme_opening' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Play voice_01' })).not.toBeInTheDocument();
+    // Thẻ nhân vật hiện khi có ít nhất một biểu cảm Unused.
+    expect(spriteCard('alice')).toBeInTheDocument();
+    expect(querySpriteCard('bob')).not.toBeInTheDocument();
+    expect(querySpriteCard('carol')).not.toBeInTheDocument();
+  });
+
+  it('TC-26: Unused toggle is disabled with a waiting title when assetUsage is null', () => {
+    renderLibrary({ assetUsage: null });
+
+    const unusedBtn = screen.getByRole('button', { name: 'Unused' });
+    expect(unusedBtn).toBeDisabled();
+    expect(unusedBtn).toHaveAttribute('title', 'Waiting for the script check to finish');
+    // Không asset nào bị coi là Unused: mọi asset vẫn hiện.
+    expect(zoomIdsInOrder()).toEqual(['bg_beach', 'bg_park', 'bg_school', 'btn_start']);
+  });
+
+  it('TC-26: sorts by id A–Z / Z–A and by size Largest / Smallest (sprite cards use the heaviest variant)', () => {
+    renderLibrary();
+
+    // Mặc định A–Z.
+    expect(screen.getByRole('button', { name: 'Sort assets: A–Z' })).toBeInTheDocument();
+    expect(zoomIdsInOrder().filter(id => id.startsWith('bg_'))).toEqual([
+      'bg_beach',
+      'bg_park',
+      'bg_school',
+    ]);
+    expect(spriteCardNamesInOrder()).toEqual(['alice', 'bob', 'carol']);
+
+    clickSortOption('Z–A');
+    expect(useEditorUIStore.getState().assetLibraryFilter.sort).toBe('name_desc');
+    expect(screen.getByRole('button', { name: 'Sort assets: Z–A' })).toBeInTheDocument();
+    expect(zoomIdsInOrder().filter(id => id.startsWith('bg_'))).toEqual([
+      'bg_school',
+      'bg_park',
+      'bg_beach',
+    ]);
+    expect(spriteCardNamesInOrder()).toEqual(['carol', 'bob', 'alice']);
+
+    clickSortOption('Largest');
+    expect(useEditorUIStore.getState().assetLibraryFilter.sort).toBe('size_desc');
+    expect(screen.getByRole('button', { name: 'Sort assets: Largest' })).toBeInTheDocument();
+    expect(zoomIdsInOrder().filter(id => id.startsWith('bg_'))).toEqual([
+      'bg_park',
+      'bg_beach',
+      'bg_school',
+    ]);
+    expect(spriteCardNamesInOrder()).toEqual(['alice', 'carol', 'bob']);
+
+    clickSortOption('Smallest');
+    expect(useEditorUIStore.getState().assetLibraryFilter.sort).toBe('size_asc');
+    expect(screen.getByRole('button', { name: 'Sort assets: Smallest' })).toBeInTheDocument();
+    expect(zoomIdsInOrder().filter(id => id.startsWith('bg_'))).toEqual([
+      'bg_school',
+      'bg_beach',
+      'bg_park',
+    ]);
+    expect(spriteCardNamesInOrder()).toEqual(['bob', 'carol', 'alice']);
+  });
+
+  it('TC-26: section headings read "<Label> · <count>" in category order', () => {
+    renderLibrary();
+
+    const headings = [
+      'Background · 3',
+      'Sprite · 6',
+      'BGM · 1',
+      'SFX · 1',
+      'Voice · 1',
+      'UI · 1',
+    ].map(text => screen.getByText(text));
+
+    for (let i = 1; i < headings.length; i++) {
+      const prev = headings[i - 1]!;
+      const curr = headings[i]!;
+      expect(prev.compareDocumentPosition(curr) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it('TC-26: shows "No assets match current filters." when nothing matches', () => {
+    renderLibrary();
+
+    fireEvent.change(getSearchInput(), { target: { value: 'zzz-no-match' } });
+
+    expect(screen.getByText('No assets match current filters.')).toBeInTheDocument();
+    expect(querySpriteCard('alice')).not.toBeInTheDocument();
+  });
+
+  it('TC-26: never shows file extensions or file sizes on library cards', () => {
+    renderLibrary();
+
+    // Có thẻ đã render (tránh pass rỗng).
+    expect(screen.getByRole('button', { name: 'Zoom bg_school' })).toBeInTheDocument();
+
+    const pane = screen.getByTestId('pane-asset-library');
+    const text = pane.textContent ?? '';
+    expect(text).not.toMatch(/\.(png|mp3|wav|ogg)\b/i);
+    expect(text).not.toMatch(/\d+(\.\d+)?\s?(B|KB|MB)\b/);
+  });
+
+  it('TC-26: gallery opened after typing in the sidetab keeps the search, and category changes sync back', () => {
+    renderLibrary();
+
+    fireEvent.change(getSearchInput(), { target: { value: 'happy' } });
+    const gallery = openGallery();
+
+    expect(within(gallery).getByText('Search: "happy"')).toBeInTheDocument();
+    expect(within(gallery).getByRole('group', { name: 'Sprite alice' })).toBeInTheDocument();
+    expect(within(gallery).getByRole('group', { name: 'Sprite bob' })).toBeInTheDocument();
+    expect(within(gallery).queryByRole('group', { name: 'Sprite carol' })).not.toBeInTheDocument();
+    expect(
+      within(gallery).queryByRole('button', { name: 'Zoom bg_school' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(gallery).queryByRole('button', { name: 'Play theme_opening' }),
+    ).not.toBeInTheDocument();
+
+    // Đổi category trong Gallery thì ô chọn của sidetab đổi theo.
+    const nav = within(gallery).getByRole('navigation', { name: 'Filter by Category' });
+    fireEvent.click(within(nav).getByRole('button', { name: /^BGM/ }));
+    expect(within(nav).getByRole('button', { name: /^BGM/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(useEditorUIStore.getState().assetLibraryFilter.category).toBe('bgm');
+
+    const select = getCategorySelect();
+    expect(select.options[select.selectedIndex]?.textContent?.trim()).toBe('BGM');
+  });
+
+  it('TC-26: "Reset filters" in the gallery clears query and Unused but keeps category', () => {
+    renderLibrary({ assetUsage: makeUsage(['alice.sad']) });
+
+    selectCategoryByLabel('Sprite');
+    fireEvent.change(getSearchInput(), { target: { value: 'sad' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Unused' }));
+
+    const gallery = openGallery();
+    expect(within(gallery).getByText('Unused only')).toBeInTheDocument();
+    expect(within(gallery).getByText('Search: "sad"')).toBeInTheDocument();
+
+    fireEvent.click(within(gallery).getByRole('button', { name: 'Reset filters' }));
+
+    const filter = useEditorUIStore.getState().assetLibraryFilter;
+    expect(filter.query).toBe('');
+    expect(filter.unusedOnly).toBe(false);
+    expect(filter.category).toBe('sprite');
+    expect(within(gallery).queryByText('Unused only')).not.toBeInTheDocument();
+    expect(within(gallery).queryByText(/^Search: /)).not.toBeInTheDocument();
+    expect(getSearchInput().value).toBe('');
+    expect(screen.getByRole('button', { name: 'Unused' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('TC-26: dropping files onto the alice card opens the import dialog with Sprite alice', () => {
+    renderLibrary();
+
+    // Tên file không có tiền tố `alice_`: không có context thì không thể ra Sprite `alice`.
+    const smile = new File(['a'], 'smile.png', { type: 'image/png' });
+    const angry = new File(['b'], 'angry.png', { type: 'image/png' });
+    fireEvent.drop(spriteCard('alice'), {
+      dataTransfer: { files: [smile, angry], types: ['Files'] },
+    });
+
+    const dialog = screen.getByRole('dialog', { name: 'Import Assets' });
+    expect(within(dialog).getByLabelText('Sprite name for smile.png')).toHaveValue('alice');
+    expect(within(dialog).getByLabelText('Sprite name for angry.png')).toHaveValue('alice');
+    expect(within(dialog).getByLabelText('Variant name for smile.png')).toHaveValue('smile');
+  });
+
+  it('TC-26: gallery closes with Escape and with the close button', () => {
+    renderLibrary();
+
+    const gallery = openGallery();
+    fireEvent.keyDown(gallery, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Expanded Asset Studio' })).not.toBeInTheDocument();
+
+    openGallery();
+    fireEvent.click(screen.getByRole('button', { name: 'Close expanded gallery' }));
+    expect(screen.queryByRole('dialog', { name: 'Expanded Asset Studio' })).not.toBeInTheDocument();
+  });
+  it('TC-26 (goldfish F1): Escape closes the open Sprite actions menu first, the gallery only on the next Escape', () => {
+    renderLibrary();
+
+    const gallery = openGallery();
+    const actionsBtn = within(
+      within(gallery).getByRole('group', { name: 'Sprite alice' }),
+    ).getByRole('button', { name: 'Sprite actions' });
+    fireEvent.click(actionsBtn);
+    expect(within(gallery).getByRole('menuitem', { name: 'Delete variant…' })).toBeInTheDocument();
+
+    // Sự kiện bắt đầu ở nút vừa bấm và nổi lên qua dialog như khi người dùng gõ phím thật.
+    fireEvent.keyDown(actionsBtn, { key: 'Escape' });
+    expect(screen.queryByRole('menuitem', { name: 'Delete variant…' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Expanded Asset Studio' })).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Expanded Asset Studio' }), {
+      key: 'Escape',
+    });
+    expect(screen.queryByRole('dialog', { name: 'Expanded Asset Studio' })).not.toBeInTheDocument();
+  });
+
+  it('TC-26 (goldfish F2): stored unusedOnly with assetUsage null shows Unused off and no "Unused only" chip', () => {
+    useEditorUIStore.setState({ assetLibraryFilter: { ...DEFAULT_FILTER, unusedOnly: true } });
+    renderLibrary({ assetUsage: null });
+
+    const unusedBtn = screen.getByRole('button', { name: 'Unused' });
+    expect(unusedBtn).toBeDisabled();
+    expect(unusedBtn).toHaveAttribute('aria-pressed', 'false');
+
+    const gallery = openGallery();
+    expect(within(gallery).queryByText('Unused only')).not.toBeInTheDocument();
+    // Mọi asset vẫn hiện trong Gallery.
+    expect(zoomIdsInOrder(gallery)).toEqual(['bg_beach', 'bg_park', 'bg_school', 'btn_start']);
+    expect(within(gallery).getByRole('group', { name: 'Sprite alice' })).toBeInTheDocument();
+    expect(within(gallery).getByRole('group', { name: 'Sprite bob' })).toBeInTheDocument();
+    expect(within(gallery).getByRole('group', { name: 'Sprite carol' })).toBeInTheDocument();
+    expect(within(gallery).getByRole('button', { name: 'Play theme_opening' })).toBeInTheDocument();
+  });
+
+  it('TC-26 (goldfish F3): sprite without a default variant selects the first variant A–Z, not the first declared', () => {
+    renderLibrary({
+      assets: [lib('zed.smile', 'sprite', 10_000), lib('zed.angry', 'sprite', 20_000)],
+    });
+
+    const zed = spriteCard('zed');
+    expect(within(zed).getByRole('button', { name: 'angry' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(zed).getByRole('button', { name: 'smile' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(within(zed).getByRole('img', { name: 'zed.angry' })).toBeInTheDocument();
+  });
+});
+
+// ==========================================================================
+// TC-27 (TASK-asset-identity, Pha C2b): modal Edit mở từ Gallery
+// AC-23; contract ở mục "Pha C2b › Làm rõ khi vào pha (2026-12-07)".
+// ==========================================================================
+
+describe('TC-27: gallery Edit opens the edit modal (AC-23)', () => {
+  beforeEach(() => {
+    useEditorUIStore.setState({ assetLibraryFilter: { ...DEFAULT_FILTER } });
+  });
+
+  it('TC-27: gallery Edit opens the edit modal and Save stores the change', () => {
+    const onAddAsset = vi.fn();
+    const onUpdateAsset = vi.fn();
+    renderLibrary({ onAddAsset, onUpdateAsset });
+
+    const gallery = openGallery();
+    fireEvent.click(within(gallery).getByRole('button', { name: 'Edit bg_school' }));
+
+    const edit = screen.getByRole('dialog', { name: 'Edit Asset · bg_school' });
+    const select = within(edit).getByRole('combobox', { name: 'Category' }) as HTMLSelectElement;
+    const uiOption = Array.from(select.options).find(o => o.textContent?.trim() === 'UI');
+    if (!uiOption) throw new Error('Category option "UI" not found');
+    fireEvent.change(select, { target: { value: uiOption.value } });
+    fireEvent.click(within(edit).getByRole('button', { name: 'Save Changes' }));
+
+    const saveCalls = [...onUpdateAsset.mock.calls, ...onAddAsset.mock.calls];
+    expect(saveCalls).toHaveLength(1);
+    const saved = saveCalls[0]![0] as AssetRef;
+    expect(saved.id).toBe('bg_school');
+    expect(saved.category).toBe('ui');
+    expect(saved.ext).toBe('png');
+    expect(saved.sizeBytes).toBe(100_000);
+    expect(onUpdateAsset).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByRole('dialog', { name: 'Edit Asset · bg_school' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('TC-27: Delete Asset… in the edit modal opens the safe delete dialog', () => {
+    renderLibrary();
+
+    const gallery = openGallery();
+    fireEvent.click(within(gallery).getByRole('button', { name: 'Edit bg_school' }));
+    const edit = screen.getByRole('dialog', { name: 'Edit Asset · bg_school' });
+
+    fireEvent.click(within(edit).getByRole('button', { name: 'Delete Asset…' }));
+
+    expect(
+      screen.queryByRole('dialog', { name: 'Edit Asset · bg_school' }),
+    ).not.toBeInTheDocument();
+    const safeDelete = screen.getByTestId('safe-delete-modal');
+    expect(safeDelete).toHaveAttribute('role', 'dialog');
+    expect(screen.getByRole('dialog', { name: 'Delete Asset' })).toBe(safeDelete);
+    expect(within(safeDelete).getByTestId('btn-confirm-delete-asset')).toHaveTextContent(
+      'Delete Asset',
+    );
+  });
+});
+
+// ==========================================================================
+// TC-28, TC-29 (TASK-asset-identity, Pha C3a): lối vào dialog Rename và Delete trong pane
+// AC-24, AC-25; mục "Pha C3a › Làm rõ khi vào pha (2026-12-07)" › Lối vào.
+// ==========================================================================
+
+function renderLibraryWithActions(
+  options: {
+    onRenameAsset?: (oldId: string, newId: string) => Promise<RenameAssetResult>;
+    onRenameSprite?: (oldName: string, newName: string) => Promise<RenameAssetResult>;
+  } = {},
+) {
+  const handlers = {
+    onDeleteAsset: vi.fn(),
+    onDeleteSprite: vi.fn(),
+    onJumpToReference: vi.fn(),
+    onRenameAsset:
+      options.onRenameAsset ?? vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true })),
+    onRenameSprite:
+      options.onRenameSprite ?? vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true })),
+  };
+  render(
+    <AssetLibraryPane
+      project={makeLibraryProject()}
+      assetUsage={makeUsage([])}
+      assetUsageStale={false}
+      onAddAsset={vi.fn()}
+      onUpdateAsset={vi.fn()}
+      onInsertSnippet={vi.fn()}
+      {...handlers}
+    />,
+  );
+  return handlers;
+}
+
+function openSpriteActions(name: string): void {
+  fireEvent.click(within(spriteCard(name)).getByRole('button', { name: 'Sprite actions' }));
+}
+
+describe('TC-28, TC-29: rename and delete entry points in the asset library (AC-24, AC-25)', () => {
+  beforeEach(() => {
+    useEditorUIStore.setState({ assetLibraryFilter: { ...DEFAULT_FILTER } });
+  });
+
+  it('TC-28: the Sprite actions menu offers sprite and variant actions with the selected variant label', () => {
+    renderLibraryWithActions();
+
+    openSpriteActions('alice');
+
+    const menu = screen.getByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'Rename sprite…' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Delete Sprite…' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Rename variant…' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Delete variant…' })).toBeInTheDocument();
+    // Biểu cảm đang chọn mặc định của alice là `alice` (nhãn `default`).
+    expect(within(menu).getByText('Selected: default')).toBeInTheDocument();
+  });
+
+  it('TC-28: the selected label in the Sprite actions menu follows the chosen variant', () => {
+    renderLibraryWithActions();
+
+    fireEvent.click(within(spriteCard('alice')).getByRole('button', { name: 'happy' }));
+    openSpriteActions('alice');
+
+    expect(within(screen.getByRole('menu')).getByText('Selected: happy')).toBeInTheDocument();
+  });
+
+  it('TC-28: "Rename sprite…" opens the "Rename sprite" dialog for that sprite', () => {
+    renderLibraryWithActions();
+
+    openSpriteActions('alice');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename sprite…' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Rename sprite' });
+    expect(within(dialog).getByLabelText('New sprite name')).toHaveValue('alice');
+  });
+
+  it('TC-28: "Rename variant…" opens the "Rename variant" dialog for the selected variant', () => {
+    renderLibraryWithActions();
+
+    fireEvent.click(within(spriteCard('alice')).getByRole('button', { name: 'happy' }));
+    openSpriteActions('alice');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename variant…' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Rename variant' });
+    expect(within(dialog).getByLabelText('New variant name')).toHaveValue('happy');
+  });
+
+  it('TC-29: "Delete Sprite…" opens "Delete sprite alice" and confirming calls onDeleteSprite("alice")', () => {
+    const { onDeleteSprite, onDeleteAsset } = renderLibraryWithActions();
+
+    openSpriteActions('alice');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete Sprite…' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Delete sprite alice' });
+    expect(within(dialog).getByText('Variants to delete (3)')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByTestId('btn-confirm-delete-asset'));
+
+    expect(onDeleteSprite).toHaveBeenCalledTimes(1);
+    expect(onDeleteSprite).toHaveBeenCalledWith('alice');
+    expect(onDeleteAsset).not.toHaveBeenCalled();
+  });
+
+  it('TC-29: gallery "Delete bg_school" opens "Delete Asset" and confirming calls onDeleteAsset("bg_school")', () => {
+    const { onDeleteAsset, onDeleteSprite } = renderLibraryWithActions();
+
+    const gallery = openGallery();
+    fireEvent.click(within(gallery).getByRole('button', { name: 'Delete bg_school' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Delete Asset' });
+    expect(
+      within(dialog).getByText('Remove bg_school (Background) from this project?'),
+    ).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByTestId('btn-confirm-delete-asset'));
+
+    expect(onDeleteAsset).toHaveBeenCalledTimes(1);
+    expect(onDeleteAsset).toHaveBeenCalledWith('bg_school');
+    expect(onDeleteSprite).not.toHaveBeenCalled();
+  });
+
+  it('TC-28: "Rename…" in the edit modal opens "Rename asset"; a successful Apply closes both dialogs', async () => {
+    const onRenameAsset = vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true }));
+    renderLibraryWithActions({ onRenameAsset });
+
+    const gallery = openGallery();
+    fireEvent.click(within(gallery).getByRole('button', { name: 'Edit bg_school' }));
+    const edit = screen.getByRole('dialog', { name: 'Edit Asset · bg_school' });
+
+    fireEvent.click(within(edit).getByRole('button', { name: 'Rename…' }));
+
+    const rename = screen.getByRole('dialog', { name: 'Rename asset' });
+    const input = within(rename).getByLabelText('New ID');
+    expect(input).toHaveValue('bg_school');
+    fireEvent.change(input, { target: { value: 'bg_hall' } });
+    fireEvent.click(within(rename).getByRole('button', { name: 'Apply' }));
+
+    expect(onRenameAsset).toHaveBeenCalledWith('bg_school', 'bg_hall');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Rename asset' })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('dialog', { name: 'Edit Asset · bg_school' }),
+      ).not.toBeInTheDocument();
+    });
+  });
+});
+
+describe('TC-29 (goldfish F1): jumping to a reference from the gallery', () => {
+  beforeEach(() => {
+    useEditorUIStore.setState({ assetLibraryFilter: { ...DEFAULT_FILTER } });
+  });
+
+  it('TC-29 (goldfish F1): clicking a reference row in Delete opened from the gallery closes the gallery and jumps', () => {
+    const usage = makeUsage([]);
+    usage.resolvedById.set('bg_school', [
+      { assetId: 'bg_school', kind: 'background', loc: { fileId: 'f1', line: 1, col: 12 } },
+    ]);
+    const onJumpToReference = vi.fn();
+    render(
+      <AssetLibraryPane
+        project={makeLibraryProject()}
+        assetUsage={usage}
+        assetUsageStale={false}
+        onAddAsset={vi.fn()}
+        onDeleteAsset={vi.fn()}
+        onJumpToReference={onJumpToReference}
+      />,
+    );
+
+    const gallery = openGallery();
+    fireEvent.click(within(gallery).getByRole('button', { name: 'Delete bg_school' }));
+    const del = screen.getByRole('dialog', { name: 'Delete Asset' });
+    fireEvent.click(within(del).getByRole('button', { name: 'main.vns · L1' }));
+
+    expect(onJumpToReference).toHaveBeenCalledWith({ fileId: 'f1', line: 1, column: 12 });
+    expect(screen.queryByRole('dialog', { name: 'Delete Asset' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Expanded Asset Studio' })).not.toBeInTheDocument();
+  });
+});
+
+// ==========================================================================
+// TC-41 (TASK-asset-identity, Pha C3b): nối modal Edit Sprite vào pane
+// AC-34; mục "Pha C3b › Làm rõ khi vào pha (2026-12-07)" › Lối mở, Pane lưu.
+// ==========================================================================
+
+function renderLibraryForEditSprite() {
+  const handlers = {
+    onAddAsset: vi.fn<(asset: AssetRef, fileBlob?: Blob) => void>(),
+    onUpdateAsset: vi.fn<(asset: AssetRef, fileBlob?: Blob) => void>(),
+    onDeleteAsset: vi.fn<(assetId: string) => void>(),
+    onDeleteSprite: vi.fn<(spriteName: string) => void>(),
+    onRenameAsset: vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true })),
+    onRenameSprite: vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true })),
+  };
+  render(
+    <AssetLibraryPane
+      project={makeLibraryProject()}
+      assetUsage={makeUsage([])}
+      assetUsageStale={false}
+      onInsertSnippet={vi.fn()}
+      {...handlers}
+    />,
+  );
+  return handlers;
+}
+
+function openEditSpriteFromMenu(name: string): HTMLElement {
+  openSpriteActions(name);
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Edit sprite…' }));
+  return screen.getByRole('dialog', { name: `Edit Sprite · ${name}` });
+}
+
+function changeFileInDialog(dialog: HTMLElement, file: File): void {
+  const input = dialog.querySelector('input[type="file"]');
+  if (!input) throw new Error('File input not found in edit sprite dialog');
+  fireEvent.change(input, { target: { files: [file] } });
+}
+
+describe('TC-41 pane wiring', () => {
+  beforeEach(() => {
+    useEditorUIStore.setState({ assetLibraryFilter: { ...DEFAULT_FILTER } });
+  });
+
+  it('TC-41: the Sprite actions menu starts with "Edit sprite…", which opens "Edit Sprite · alice"', () => {
+    renderLibraryForEditSprite();
+
+    openSpriteActions('alice');
+    const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
+    expect(items[0]).toHaveAccessibleName('Edit sprite…');
+
+    fireEvent.click(items[0]!);
+
+    const dialog = screen.getByRole('dialog', { name: 'Edit Sprite · alice' });
+    expect(dialog).toHaveTextContent('Variants (3)');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('TC-41: gallery "Edit alice.happy" opens Edit Sprite with happy selected, not the plain Edit Asset modal', () => {
+    renderLibraryForEditSprite();
+
+    const gallery = openGallery();
+    const card = within(gallery).getByRole('group', { name: 'Sprite alice' });
+    fireEvent.click(within(card).getByRole('button', { name: 'happy' }));
+    fireEvent.click(within(gallery).getByRole('button', { name: 'Edit alice.happy' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Edit Sprite · alice' });
+    expect(within(dialog).getByRole('button', { name: 'happy' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(
+      screen.queryByRole('dialog', { name: 'Edit Asset · alice.happy' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('TC-41: "Rename sprite…" in Edit Sprite opens the Rename sprite dialog on top and Edit Sprite stays open', () => {
+    renderLibraryForEditSprite();
+
+    const editSprite = openEditSpriteFromMenu('alice');
+    fireEvent.click(within(editSprite).getByRole('button', { name: 'Rename sprite…' }));
+
+    const rename = screen.getByRole('dialog', { name: 'Rename sprite' });
+    expect(within(rename).getByLabelText('New sprite name')).toHaveValue('alice');
+    expect(screen.getByRole('dialog', { name: 'Edit Sprite · alice' })).toBeInTheDocument();
+  });
+
+  it('TC-41: Save Changes in Edit Sprite calls onUpdateAsset once per changed variant and closes', () => {
+    const { onUpdateAsset, onAddAsset } = renderLibraryForEditSprite();
+    const happyFile = new File(['x'.repeat(3000)], 'happy.webp', { type: 'image/webp' });
+    const sadFile = new File(['x'.repeat(4000)], 'sad.webp', { type: 'image/webp' });
+
+    const editSprite = openEditSpriteFromMenu('alice');
+    fireEvent.click(within(editSprite).getByRole('button', { name: 'happy' }));
+    changeFileInDialog(editSprite, happyFile);
+    fireEvent.click(within(editSprite).getByRole('button', { name: 'sad' }));
+    changeFileInDialog(editSprite, sadFile);
+    fireEvent.click(within(editSprite).getByRole('button', { name: 'Save Changes' }));
+
+    expect(onAddAsset).not.toHaveBeenCalled();
+    expect(onUpdateAsset).toHaveBeenCalledTimes(2);
+    const saved = new Map(onUpdateAsset.mock.calls.map(([a, blob]) => [a.id, { a, blob }]));
+    expect(saved.get('alice.happy')?.a.ext).toBe('webp');
+    expect(saved.get('alice.happy')?.blob).toBe(happyFile);
+    expect(saved.get('alice.sad')?.a.sizeBytes).toBe(sadFile.size);
+    expect(saved.get('alice.sad')?.blob).toBe(sadFile);
+    expect(screen.queryByRole('dialog', { name: 'Edit Sprite · alice' })).not.toBeInTheDocument();
+  });
+
+  it('TC-41: "Delete Sprite…" in Edit Sprite opens "Delete sprite alice"; confirming deletes and closes Edit Sprite', () => {
+    const { onDeleteSprite, onDeleteAsset } = renderLibraryForEditSprite();
+
+    const editSprite = openEditSpriteFromMenu('alice');
+    fireEvent.click(within(editSprite).getByRole('button', { name: 'Delete Sprite…' }));
+
+    const del = screen.getByRole('dialog', { name: 'Delete sprite alice' });
+    fireEvent.click(within(del).getByTestId('btn-confirm-delete-asset'));
+
+    expect(onDeleteSprite).toHaveBeenCalledTimes(1);
+    expect(onDeleteSprite).toHaveBeenCalledWith('alice');
+    expect(onDeleteAsset).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: 'Delete sprite alice' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Edit Sprite · alice' })).not.toBeInTheDocument();
+  });
+  it('TC-41: renaming the selected variant from Edit Sprite keeps the modal open on the new id', async () => {
+    const renamedAssets = libraryAssets.map(a =>
+      a.id === 'alice.happy' ? { ...a, id: 'alice.joyful' } : a,
+    );
+    const buildPane = (
+      assets: AssetRef[],
+      onRenameAsset: (oldId: string, newId: string) => Promise<RenameAssetResult>,
+    ) => (
+      <AssetLibraryPane
+        project={makeLibraryProject(assets)}
+        assetUsage={makeUsage([])}
+        assetUsageStale={false}
+        onAddAsset={vi.fn()}
+        onUpdateAsset={vi.fn()}
+        onDeleteAsset={vi.fn()}
+        onDeleteSprite={vi.fn()}
+        onRenameAsset={onRenameAsset}
+        onRenameSprite={vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true }))}
+        onInsertSnippet={vi.fn()}
+      />
+    );
+    let rerenderPane: ReturnType<typeof render>['rerender'] | null = null;
+    const onRenameAsset = vi.fn(async (): Promise<RenameAssetResult> => {
+      // Store đổi id xong thì project mới chảy xuống pane.
+      rerenderPane?.(buildPane(renamedAssets, onRenameAsset));
+      return { ok: true };
+    });
+    const utils = render(buildPane(libraryAssets, onRenameAsset));
+    rerenderPane = utils.rerender;
+
+    const editSprite = openEditSpriteFromMenu('alice');
+    fireEvent.click(within(editSprite).getByRole('button', { name: 'happy' }));
+    fireEvent.click(within(editSprite).getByRole('button', { name: 'Rename variant…' }));
+
+    const rename = screen.getByRole('dialog', { name: 'Rename variant' });
+    const input = within(rename).getByLabelText('New variant name');
+    expect(input).toHaveValue('happy');
+    fireEvent.change(input, { target: { value: 'joyful' } });
+    fireEvent.click(within(rename).getByRole('button', { name: 'Apply' }));
+
+    expect(onRenameAsset).toHaveBeenCalledWith('alice.happy', 'alice.joyful');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Rename variant' })).not.toBeInTheDocument();
+    });
+    const reopened = screen.getByRole('dialog', { name: 'Edit Sprite · alice' });
+    expect(within(reopened).getByRole('button', { name: 'joyful' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(reopened).queryByRole('button', { name: 'happy' })).not.toBeInTheDocument();
+  });
+
+  it('TC-41 (goldfish F1): jumping to a reference from Delete variant in Edit Sprite closes Edit Sprite', () => {
+    const usage = makeUsage([]);
+    usage.resolvedById.set('alice.happy', [
+      { assetId: 'alice.happy', kind: 'sprite', loc: { fileId: 'f1', line: 1, col: 6 } },
+    ]);
+    const onJumpToReference = vi.fn();
+    render(
+      <AssetLibraryPane
+        project={makeLibraryProject()}
+        assetUsage={usage}
+        assetUsageStale={false}
+        onAddAsset={vi.fn()}
+        onDeleteAsset={vi.fn()}
+        onJumpToReference={onJumpToReference}
+      />,
+    );
+
+    const editSprite = openEditSpriteFromMenu('alice');
+    fireEvent.click(within(editSprite).getByRole('button', { name: 'happy' }));
+    fireEvent.click(within(editSprite).getByRole('button', { name: 'Delete variant…' }));
+    const del = screen.getByRole('dialog', { name: 'Delete Asset' });
+    fireEvent.click(within(del).getByRole('button', { name: 'main.vns · L1' }));
+
+    expect(onJumpToReference).toHaveBeenCalledWith({ fileId: 'f1', line: 1, column: 6 });
+    expect(screen.queryByRole('dialog', { name: 'Delete Asset' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Edit Sprite · alice' })).not.toBeInTheDocument();
+  });
+
+  it('TC-41: renaming the sprite keeps the variant selected inside Edit Sprite, not the one it opened with', async () => {
+    const renamedAssets = libraryAssets.map(a => {
+      const { sprite, variant } = parseAssetId(a.id);
+      if (a.category !== 'sprite' || sprite !== 'alice') return a;
+      return { ...a, id: variant === undefined ? 'alicia' : `alicia.${variant}` };
+    });
+    const buildPane = (
+      assets: AssetRef[],
+      onRenameSprite: (oldName: string, newName: string) => Promise<RenameAssetResult>,
+    ) => (
+      <AssetLibraryPane
+        project={makeLibraryProject(assets)}
+        assetUsage={makeUsage([])}
+        assetUsageStale={false}
+        onAddAsset={vi.fn()}
+        onRenameAsset={vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true }))}
+        onRenameSprite={onRenameSprite}
+      />
+    );
+    let rerenderPane: ReturnType<typeof render>['rerender'] | null = null;
+    const onRenameSprite = vi.fn(async (): Promise<RenameAssetResult> => {
+      rerenderPane?.(buildPane(renamedAssets, onRenameSprite));
+      return { ok: true };
+    });
+    const utils = render(buildPane(libraryAssets, onRenameSprite));
+    rerenderPane = utils.rerender;
+
+    const editSprite = openEditSpriteFromMenu('alice');
+    fireEvent.click(within(editSprite).getByRole('button', { name: 'happy' }));
+    fireEvent.click(within(editSprite).getByRole('button', { name: 'Rename sprite…' }));
+    const rename = screen.getByRole('dialog', { name: 'Rename sprite' });
+    fireEvent.change(within(rename).getByLabelText('New sprite name'), {
+      target: { value: 'alicia' },
+    });
+    fireEvent.click(within(rename).getByRole('button', { name: 'Apply' }));
+
+    expect(onRenameSprite).toHaveBeenCalledWith('alice', 'alicia');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Rename sprite' })).not.toBeInTheDocument();
+    });
+    const reopened = screen.getByRole('dialog', { name: 'Edit Sprite · alicia' });
+    expect(within(reopened).getByRole('button', { name: 'happy' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
+  it('TC-41: "+ Add variants…" opens the import dialog with Sprite prefilled', () => {
+    const clicked: HTMLInputElement[] = [];
+    const clickSpy = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (
+      this: HTMLInputElement,
+    ) {
+      clicked.push(this);
+    });
+    try {
+      renderLibraryForEditSprite();
+
+      const editSprite = openEditSpriteFromMenu('alice');
+      fireEvent.click(within(editSprite).getByRole('button', { name: /^\+?\s*Add variants…$/ }));
+
+      const picker = clicked.find(el => el.type === 'file');
+      expect(picker).toBeDefined();
+      expect(picker!.multiple).toBe(true);
+
+      // Tên file không có tiền tố `alice_`: chỉ ngữ cảnh {sprite} mới cho ra Sprite `alice`.
+      const smile = new File(['a'], 'smile.png', { type: 'image/png' });
+      fireEvent.change(picker!, { target: { files: [smile] } });
+
+      const dialog = screen.getByRole('dialog', { name: 'Import Assets' });
+      expect(within(dialog).getByLabelText('Sprite name for smile.png')).toHaveValue('alice');
+      expect(within(dialog).getByLabelText('Variant name for smile.png')).toHaveValue('smile');
+    } finally {
+      clickSpy.mockRestore();
+    }
+  });
+});
+
+// ==========================================================================
+// TC-30 (TASK-asset-identity, Pha C4a): quick-fix "Import" mở bộ chọn file ngay,
+// điền sẵn id/category cho file đầu tiên (AC-26).
+// ==========================================================================
+
+describe('TC-30 pane quick-fix', () => {
+  const emptyProject: Project = {
+    id: 'proj-qf',
+    title: 'Quick-fix project',
+    version: 1,
+    ownerId: 'user-1',
+    defaultLanguage: 'en',
+    files: [],
+    variables: [],
+    assets: [],
+    uiScreens: [],
+    customScripts: [],
+  };
+
+  beforeEach(() => {
+    useEditorUIStore.setState({ assetLibraryFilter: { ...DEFAULT_FILTER } });
+  });
+
+  function spyPickerClicks() {
+    const clicked: HTMLInputElement[] = [];
+    const spy = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (
+      this: HTMLInputElement,
+    ) {
+      clicked.push(this);
+    });
+    return { clicked, spy };
+  }
+
+  function lastFilePicker(clicked: HTMLInputElement[]): HTMLInputElement {
+    const picker = [...clicked].reverse().find(el => el.type === 'file');
+    if (!picker) throw new Error('No file picker was clicked');
+    return picker;
+  }
+
+  it('TC-30: opening the picker for a request reports it once through onQuickFixPickerOpened', () => {
+    const { clicked, spy } = spyPickerClicks();
+    try {
+      const onQuickFixPickerOpened = vi.fn<(requestId: number) => void>();
+      const { rerender } = render(
+        <AssetLibraryPane
+          project={emptyProject}
+          quickFixAsset={{ id: 'bob.sad', category: 'sprite', requestId: 1 }}
+          onQuickFixPickerOpened={onQuickFixPickerOpened}
+          onAddAsset={vi.fn()}
+        />,
+      );
+      expect(clicked.filter(el => el.type === 'file')).toHaveLength(1);
+      expect(onQuickFixPickerOpened).toHaveBeenCalledTimes(1);
+      expect(onQuickFixPickerOpened).toHaveBeenCalledWith(1);
+
+      rerender(
+        <AssetLibraryPane
+          project={emptyProject}
+          quickFixAsset={{ id: 'bob.sad', category: 'sprite', requestId: 1, pickerOpened: true }}
+          onQuickFixPickerOpened={onQuickFixPickerOpened}
+          onAddAsset={vi.fn()}
+        />,
+      );
+      expect(clicked.filter(el => el.type === 'file')).toHaveLength(1);
+      expect(onQuickFixPickerOpened).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('TC-30: a pane mounted again (tab switch) for a request whose picker was already opened does not open it again but keeps the banner', () => {
+    const { clicked, spy } = spyPickerClicks();
+    try {
       render(
         <AssetLibraryPane
-          project={sampleProject}
+          project={emptyProject}
+          quickFixAsset={{ id: 'bob.sad', category: 'sprite', requestId: 1, pickerOpened: true }}
           onAddAsset={vi.fn()}
-          onReplaceAsset={vi.fn()}
-          onDeleteAsset={vi.fn()}
+        />,
+      );
+      expect(clicked.filter(el => el.type === 'file')).toHaveLength(0);
+      expect(screen.getByText('Uncreated: bob.sad')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('btn-quickfix-create-asset'));
+      const picker = lastFilePicker(clicked);
+      fireEvent.change(picker, {
+        target: { files: [new File(['img'], 'x.png', { type: 'image/png' })] },
+      });
+      const dialog = screen.getByRole('dialog', { name: 'Import Assets' });
+      expect(within(dialog).getByLabelText('Sprite name for x.png')).toHaveValue('bob');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('TC-30: a new quick-fix request opens the multi-file picker right away and prefills the first file', () => {
+    const { clicked, spy } = spyPickerClicks();
+    try {
+      render(
+        <AssetLibraryPane
+          project={emptyProject}
+          quickFixAsset={{ id: 'bob.sad', category: 'sprite', requestId: 1 }}
+          onAddAsset={vi.fn()}
         />,
       );
 
-      // Verify tabs exist
-      expect(screen.getByTestId('tab-asset-backgrounds')).toBeInTheDocument();
-      expect(screen.getByTestId('tab-asset-audio')).toBeInTheDocument();
-      expect(screen.getByTestId('tab-asset-sprites')).toBeInTheDocument();
+      expect(clicked.filter(el => el.type === 'file')).toHaveLength(1);
+      const picker = lastFilePicker(clicked);
+      expect(picker.multiple).toBe(true);
+      // Chưa chọn file thì chưa có bảng duyệt.
+      expect(screen.queryByRole('dialog', { name: 'Import Assets' })).not.toBeInTheDocument();
 
-      // Switch to Backgrounds tab
-      fireEvent.click(screen.getByTestId('tab-asset-backgrounds'));
-      expect(screen.getByText('bg_classroom.png')).toBeInTheDocument();
-      expect(screen.getByText('bg_school.png')).toBeInTheDocument();
-      expect(screen.queryByText('bg_rain.mp3')).not.toBeInTheDocument();
+      const file = new File(['img'], 'x.png', { type: 'image/png' });
+      fireEvent.change(picker, { target: { files: [file] } });
 
-      // Switch to Audio tab
-      fireEvent.click(screen.getByTestId('tab-asset-audio'));
-      expect(screen.getByText('bg_rain.mp3')).toBeInTheDocument();
-      expect(screen.queryByText('bg_classroom.png')).not.toBeInTheDocument();
+      const dialog = screen.getByRole('dialog', { name: 'Import Assets' });
+      expect(within(dialog).getByLabelText('Category for x.png')).toHaveValue('sprite');
+      expect(within(dialog).getByLabelText('Sprite name for x.png')).toHaveValue('bob');
+      expect(within(dialog).getByLabelText('Variant name for x.png')).toHaveValue('sad');
+    } finally {
+      spy.mockRestore();
+    }
+  });
 
-      // Search filter
-      const searchInput = screen.getByTestId('input-asset-search');
-      fireEvent.change(searchInput, { target: { value: 'nonexistent' } });
-      expect(screen.queryByText('bg_rain.mp3')).not.toBeInTheDocument();
-      expect(screen.getByText(/No assets found/i)).toBeInTheDocument();
-    });
+  it('TC-30: a new requestId for the same id opens the picker again; rerender with the same requestId does not', () => {
+    const { clicked, spy } = spyPickerClicks();
+    try {
+      const { rerender } = render(
+        <AssetLibraryPane
+          project={emptyProject}
+          quickFixAsset={{ id: 'bob.sad', category: 'sprite', requestId: 1 }}
+          onAddAsset={vi.fn()}
+        />,
+      );
+      expect(clicked.filter(el => el.type === 'file')).toHaveLength(1);
 
-    it('opens SafeDeleteModal when delete button is clicked on an asset item', () => {
+      rerender(
+        <AssetLibraryPane
+          project={emptyProject}
+          quickFixAsset={{ id: 'bob.sad', category: 'sprite', requestId: 1 }}
+          onAddAsset={vi.fn()}
+        />,
+      );
+      expect(clicked.filter(el => el.type === 'file')).toHaveLength(1);
+
+      rerender(
+        <AssetLibraryPane
+          project={emptyProject}
+          quickFixAsset={{ id: 'bob.sad', category: 'sprite', requestId: 2 }}
+          onAddAsset={vi.fn()}
+        />,
+      );
+      expect(clicked.filter(el => el.type === 'file')).toHaveLength(2);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('TC-30: the "Uncreated: bob.sad" banner stays, and its "Import…" button also carries the prefill', () => {
+    const { clicked, spy } = spyPickerClicks();
+    try {
       render(
         <AssetLibraryPane
-          project={sampleProject}
+          project={emptyProject}
+          quickFixAsset={{ id: 'bob.sad', category: 'sprite', requestId: 1 }}
           onAddAsset={vi.fn()}
-          onReplaceAsset={vi.fn()}
-          onDeleteAsset={vi.fn()}
         />,
       );
 
-      // Find delete button for bg_classroom.png
-      const deleteButtons = screen.getAllByTestId('btn-delete-asset');
-      fireEvent.click(deleteButtons[0]!);
+      // Người dùng huỷ bộ chọn mở tự động (không có change): banner vẫn còn để mở lại.
+      const badge = screen.getByTestId('quickfix-pending-badge');
+      expect(badge).toHaveTextContent('Uncreated: bob.sad');
 
-      // SafeDeleteModal should open
-      expect(screen.getByTestId('safe-delete-modal')).toBeInTheDocument();
-    });
+      const before = clicked.filter(el => el.type === 'file').length;
+      fireEvent.click(within(badge).getByRole('button', { name: 'Import…' }));
+      expect(clicked.filter(el => el.type === 'file')).toHaveLength(before + 1);
 
-    it('triggers replace file input when replace button is clicked', () => {
-      const handleReplace = vi.fn();
+      const file = new File(['img'], 'x.png', { type: 'image/png' });
+      fireEvent.change(lastFilePicker(clicked), { target: { files: [file] } });
+
+      const dialog = screen.getByRole('dialog', { name: 'Import Assets' });
+      expect(within(dialog).getByLabelText('Sprite name for x.png')).toHaveValue('bob');
+      expect(within(dialog).getByLabelText('Variant name for x.png')).toHaveValue('sad');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('TC-30: only the first of several picked files is prefilled', () => {
+    const { clicked, spy } = spyPickerClicks();
+    try {
       render(
         <AssetLibraryPane
-          project={sampleProject}
+          project={emptyProject}
+          quickFixAsset={{ id: 'bob.sad', category: 'sprite', requestId: 1 }}
           onAddAsset={vi.fn()}
-          onReplaceAsset={handleReplace}
-          onDeleteAsset={vi.fn()}
         />,
       );
 
-      const replaceButtons = screen.getAllByTestId('btn-replace-asset');
-      expect(replaceButtons.length).toBeGreaterThan(0);
-      fireEvent.click(replaceButtons[0]!);
+      const files = [
+        new File(['a'], 'x.png', { type: 'image/png' }),
+        new File(['b'], 'bg_room.png', { type: 'image/png' }),
+      ];
+      fireEvent.change(lastFilePicker(clicked), { target: { files } });
 
-      // Verify replace file trigger
-      expect(screen.getByTestId('asset-replace-file-input')).toBeInTheDocument();
-    });
+      const dialog = screen.getByRole('dialog', { name: 'Import Assets' });
+      expect(within(dialog).getByLabelText('Sprite name for x.png')).toHaveValue('bob');
+      expect(within(dialog).getByLabelText('Asset ID for bg_room.png')).toHaveValue('bg_room');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

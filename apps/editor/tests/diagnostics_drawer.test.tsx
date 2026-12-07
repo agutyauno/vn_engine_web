@@ -33,24 +33,23 @@ const sampleProject: Project = {
     {
       id: 'file-main',
       name: 'main.vns',
-      content:
-        'scene "bg_school.png"\nshow alice.happy\nplay music "bg_theme.mp3"\n"Alice" "Hello world!"\n',
+      content: 'scene start {\n  background bg_school\n  alice: "Hello world!"\n}\n',
       order: 0,
       version: 1,
     },
     {
       id: 'file-chap2',
       name: 'chapter2.vns',
-      content: 'scene "bg_sunset.png"\nshow bob.smile\n"Bob" "Good evening!"\n',
+      content: 'scene chapter_two {\n  background bg_sunset\n  bob: "Good evening!"\n}\n',
       order: 1,
       version: 1,
     },
   ],
   assets: [
     {
-      id: 'ast-school',
-      name: 'bg_school.png',
-      type: 'image',
+      id: 'bg_school',
+      category: 'background',
+      ext: 'png',
       storageUrl: 'assets/bg_school.png',
       sizeBytes: 1024,
     },
@@ -432,8 +431,10 @@ describe('Milestone 7: Bottom Diagnostics Drawer (Column 2 Bottom)', () => {
         expect(screen.getByTestId('dock-problems-table')).toBeInTheDocument();
       });
 
-      // Find an uncreated asset warning row and click it
-      const assetWarningRow = screen.getByText(/Uncreated asset 'bg_sunset.png'/i);
+      // Find the compiler's missing-asset warning row (W_ASSET_MISSING) and click it
+      const assetWarningRow = await screen.findByText(
+        /Missing asset 'bg_sunset' for 'background'/i,
+      );
       expect(assetWarningRow).toBeInTheDocument();
 
       fireEvent.click(assetWarningRow);

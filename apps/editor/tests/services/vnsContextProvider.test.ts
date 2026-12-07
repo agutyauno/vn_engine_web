@@ -132,23 +132,22 @@ describe('VNS Project Context Provider (vnsContextProvider)', () => {
     expect(firstCall).toBe(secondCall);
   });
 
-  // TC-CTX-05: Voice asset categorization
-  it('TC-CTX-05: categorizes voice assets into a dedicated voices Set', () => {
+  // TC-CTX-05: (TASK-asset-identity C4b) getAssets trả thẳng project.assets kèm category;
+  // thay cho tập voices riêng. Phân loại theo lệnh giờ nằm ở completion provider.
+  it('TC-CTX-05: getAssets returns project assets with their category (voice and bgm)', () => {
     const project = createMockProject({
       assets: [
         {
           id: 'voice_alice_01',
-          name: 'alice_01.mp3',
-          type: 'audio',
           category: 'voice',
+          ext: 'mp3',
           storageUrl: '/voice/alice_01.mp3',
           sizeBytes: 1024,
         },
         {
           id: 'bgm_theme',
-          name: 'theme.mp3',
-          type: 'audio',
           category: 'bgm',
+          ext: 'mp3',
           storageUrl: '/bgm/theme.mp3',
           sizeBytes: 5120,
         },
@@ -158,33 +157,10 @@ describe('VNS Project Context Provider (vnsContextProvider)', () => {
     const context = createVnsProjectContext(() => project);
     const assets = context.getAssets();
 
-    expect(assets.voices).toBeDefined();
-    expect(assets.voices?.has('voice_alice_01')).toBe(true);
-    expect(assets.audio.has('bgm_theme')).toBe(true);
+    expect(assets.find(a => a.id === 'voice_alice_01')?.category).toBe('voice');
+    expect(assets.find(a => a.id === 'bgm_theme')?.category).toBe('bgm');
   });
 
-  // TC-CTX-06: Asset details metadata
-  it('TC-CTX-06: provides asset details map with category, type, and size', () => {
-    const project = createMockProject({
-      assets: [
-        {
-          id: 'bg_classroom',
-          name: 'classroom.png',
-          type: 'image',
-          category: 'background',
-          storageUrl: '/img/classroom.png',
-          sizeBytes: 20480,
-        },
-      ],
-    });
-
-    const context = createVnsProjectContext(() => project);
-    expect(typeof context.getAssetDetails).toBe('function');
-    const details = context.getAssetDetails?.();
-    expect(details?.get('bg_classroom')).toEqual({
-      category: 'background',
-      type: 'image',
-      sizeBytes: 20480,
-    });
-  });
+  // TC-CTX-06 cũ (getAssetDetails với category/type/size) đã xoá: spec C4b bỏ getAssetDetails;
+  // metadata asset giờ đọc thẳng từ AssetRef trong getAssets(). Hover được phủ ở TC-31.
 });

@@ -104,6 +104,26 @@ export function extractLocation(
   };
 }
 
+/** Trả về vùng vị trí từ đầu `startToken` tới hết `endToken` (hoặc `startToken` nếu không có `endToken`). */
+function extractSpanLocation(
+  startToken?: IToken,
+  endToken?: IToken,
+  fileId: string = 'main.vns',
+): SourceLocation | undefined {
+  const startLoc = extractLocation(startToken, fileId);
+  if (!startLoc) return undefined;
+  if (!endToken || endToken === startToken) return startLoc;
+  const endLoc = extractLocation(endToken, fileId);
+  if (!endLoc) return startLoc;
+  return {
+    fileId,
+    line: startLoc.line,
+    col: startLoc.col,
+    endLine: endLoc.endLine,
+    endCol: endLoc.endCol,
+  };
+}
+
 export function tokensToString(tokens: IToken[]): string {
   return tokens.map(t => t.image).join(' ');
 }
@@ -308,9 +328,11 @@ export class VNSAstBuilder extends BaseVNSVisitor {
       }
     }
 
+    const assetLoc = extractLocation(assetToken, this.currentFileId);
     return {
       type: 'BackgroundStatement',
       assetId: assetToken.image,
+      assetLoc,
       transition,
       x,
       y,
@@ -325,7 +347,7 @@ export class VNSAstBuilder extends BaseVNSVisitor {
       alpha,
       easing,
       duration,
-      loc: extractLocation(assetToken, this.currentFileId),
+      loc: assetLoc,
     };
   }
 
@@ -334,14 +356,20 @@ export class VNSAstBuilder extends BaseVNSVisitor {
     const charToken = charNode.image ? charNode : this.visit(charNode);
     const targetId = charToken.image;
     let variant = '';
+    let endToken: IToken | undefined;
     if (ctx.DotIdentifier) {
-      variant = ctx.DotIdentifier[0].image.slice(1);
+      const dotToken: IToken = ctx.DotIdentifier[0];
+      endToken = dotToken;
+      variant = dotToken.image.slice(1);
     } else if (ctx.sprite) {
       const spriteNode = ctx.sprite[0];
-      const spriteToken = spriteNode.image ? spriteNode : this.visit(spriteNode);
+      const spriteToken: IToken = spriteNode.image ? spriteNode : this.visit(spriteNode);
+      endToken = spriteToken;
       variant = spriteToken.image;
     } else if (ctx.Identifier && ctx.Identifier[1]) {
-      variant = ctx.Identifier[1].image;
+      const idToken: IToken = ctx.Identifier[1];
+      endToken = idToken;
+      variant = idToken.image;
     }
     let anchorX: number | undefined;
     let anchorY: number | undefined;
@@ -388,6 +416,7 @@ export class VNSAstBuilder extends BaseVNSVisitor {
       type: 'ShowStatement',
       targetId,
       variant,
+      assetLoc: extractSpanLocation(charToken, endToken, this.currentFileId),
       anchorX,
       anchorY,
       position,
@@ -498,10 +527,12 @@ export class VNSAstBuilder extends BaseVNSVisitor {
         loc: extractLocation(charToken, this.currentFileId),
       };
     }
+    const loc = extractLocation(charToken, this.currentFileId);
     return {
       type: 'HideStatement',
       targetId: charToken.image,
-      loc: extractLocation(charToken, this.currentFileId),
+      assetLoc: loc,
+      loc,
     };
   }
 
@@ -512,22 +543,25 @@ export class VNSAstBuilder extends BaseVNSVisitor {
       title = cleanString(ctx.StringLiteral[0].image);
     }
     const body: StatementAST[] = ctx.statement ? ctx.statement.map((s: any) => this.visit(s)) : [];
+    const assetLoc = extractLocation(assetToken, this.currentFileId);
     return {
       type: 'InspectStatement',
       assetId: assetToken.image,
+      assetLoc,
       title,
       body,
-      loc: extractLocation(assetToken, this.currentFileId),
+      loc: assetLoc,
     };
   }
 
   playStatement(ctx: any): PlayStatement {
     const channelToken = ctx.Identifier[0];
-    const assetToken = ctx.StringLiteral[0];
+    const assetToken: IToken | undefined = ctx.Identifier[1];
     let volume: number | undefined;
     let loop: boolean | undefined;
     let fadeIn: number | undefined;
     let intro: string | undefined;
+    let introLoc: SourceLocation | undefined;
 
     if (ctx.playArgument) {
       for (const argCst of ctx.playArgument) {
@@ -536,14 +570,17 @@ export class VNSAstBuilder extends BaseVNSVisitor {
         if (argRes.loop !== undefined) loop = argRes.loop;
         if (argRes.fadeIn !== undefined) fadeIn = argRes.fadeIn;
         if (argRes.intro !== undefined) intro = argRes.intro;
+        if (argRes.introLoc !== undefined) introLoc = argRes.introLoc;
       }
     }
 
     return {
       type: 'PlayStatement',
       channel: channelToken.image,
-      assetId: cleanString(assetToken.image),
+      assetId: assetToken ? assetToken.image : '',
+      assetLoc: extractLocation(assetToken, this.currentFileId),
       intro,
+      introLoc,
       volume,
       loop,
       fadeIn,
@@ -563,7 +600,11 @@ export class VNSAstBuilder extends BaseVNSVisitor {
       return { fadeIn: parseDurationSeconds(token.image) };
     }
     if (ctx.Intro) {
-      return { intro: cleanString(ctx.StringLiteral[0].image) };
+      const introToken: IToken | undefined = ctx.Identifier?.[0];
+      return {
+        intro: introToken ? introToken.image : undefined,
+        introLoc: extractLocation(introToken, this.currentFileId),
+      };
     }
     return {};
   }

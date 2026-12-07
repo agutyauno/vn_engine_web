@@ -30,15 +30,15 @@ describe('buildHotReloadPayload (TASK-editor-title-branding E5)', () => {
     assets: [
       {
         id: 'asset-bg-1',
-        name: 'ocean_bg.png',
-        type: 'image',
+        category: 'background',
+        ext: 'png',
         storageUrl: 'https://cdn.example.com/ocean_bg.png',
         sizeBytes: 2048,
       },
       {
         id: 'asset-logo-1',
-        name: 'sea_logo.png',
-        type: 'image',
+        category: 'ui',
+        ext: 'png',
         storageUrl: 'https://cdn.example.com/sea_logo.png',
         sizeBytes: 1024,
       },

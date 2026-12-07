@@ -35,24 +35,18 @@ import scenarioSource from './scenario.vns?raw';
 
 const defaultStandaloneAssets: AssetRef[] = [
   {
-    id: 'asset_alice_default',
-    name: 'alice.png',
-    type: 'image',
+    id: 'alice',
+    category: 'sprite',
+    ext: 'png',
     storageUrl: '',
     sizeBytes: 0,
-    tag: 'alice',
-    variant: 'default',
-    category: 'sprite',
   },
   {
-    id: 'asset_bob_default',
-    name: 'bob.png',
-    type: 'image',
+    id: 'bob',
+    category: 'sprite',
+    ext: 'png',
     storageUrl: '',
     sizeBytes: 0,
-    tag: 'bob',
-    variant: 'default',
-    category: 'sprite',
   },
 ];
 

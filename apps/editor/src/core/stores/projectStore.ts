@@ -5,9 +5,12 @@ import type {
   ProjectDisplaySettings,
   ProjectGameplaySettings,
   ProjectEditorSettings,
+  ProjectTitleSettings,
+  AssetCategory,
   AssetRef,
   ScriptFile,
 } from '@vn-engine/shared-types';
+import { parseAssetId, validateAssetId, type AssetIdError } from '@vn-engine/dsl-compiler';
 import type { ProjectRepository } from '../contracts/repository';
 import { useDiagnosticsStore } from './diagnosticsStore';
 import { removeAssetFromTitleSettings } from '../utils/titleSettings';
@@ -16,12 +19,20 @@ import {
   DEFAULT_PROJECT_GAMEPLAY_SETTINGS,
 } from '../utils/projectSettings';
 import { changedDraftFileIds } from '../services/draftSnapshot';
+import type { AssetUsageIndex } from '../services/assetUsage';
+import { applyScriptTextEdits, type ScriptTextEdit } from '../services/assetRename';
+
+export type RenameAssetResult =
+  | { ok: true }
+  | { ok: false; reason: 'stale_index' | 'not_found' | 'storage_error' | AssetIdError };
 
 export interface ProjectStoreState {
   project: Project | null;
   isDirty: boolean;
   dirtyFileIds: string[];
   isSaving: boolean;
+  assetUsage: AssetUsageIndex | null;
+  assetUsageStale: boolean;
 
   initProject: (project: Project, repo?: ProjectRepository) => void;
   setProject: (project: Project) => void;
@@ -42,6 +53,30 @@ export interface ProjectStoreState {
 
   saveAsset: (asset: AssetRef, blob?: Blob) => Promise<void>;
   deleteAsset: (assetId: string) => Promise<void>;
+  /**
+   * Đổi id của một asset: kiểm tra id mới, cập nhật tham chiếu khớp chính xác trong script,
+   * `titleSettings` và khoá blob trong một transaction; bị chặn khi chỉ mục đã cũ.
+   */
+  renameAsset: (oldId: string, newId: string) => Promise<RenameAssetResult>;
+  /**
+   * Đổi tên sprite (`oldName` và mọi `oldName.*` thành `newName` và `newName.*`),
+   * cập nhật mọi `show`/`hide` liên quan, `titleSettings` và khoá blob; bị chặn khi chỉ mục cũ.
+   */
+  renameSprite: (oldName: string, newName: string) => Promise<RenameAssetResult>;
+  /** Xoá mọi asset sprite thuộc `name` cùng blob và tham chiếu trong `titleSettings`. */
+  deleteSprite: (name: string) => Promise<void>;
+  /** Xoá hàng loạt asset theo danh sách id (blob, metadata, `titleSettings`), bỏ qua id lạ, một lần cập nhật store. */
+  deleteAssets: (ids: ReadonlyArray<string>) => Promise<void>;
+  /** Đổi category cho các asset theo danh sách id, bỏ qua id lạ, một lần cập nhật store. */
+  setAssetsCategory: (ids: ReadonlyArray<string>, category: AssetCategory) => void;
+  /** Đặt lại store về trạng thái ban đầu và huỷ timer auto-save đang chờ. */
+  clearProject: () => void;
+  /**
+   * Cập nhật chỉ mục tham chiếu asset từ kết quả compile.
+   * `index` null nghĩa là lần compile không dựng được AST (giữ chỉ mục cũ, bật cờ cũ);
+   * ngược lại đặt chỉ mục, cờ cũ = `project.files !== compiledFiles`.
+   */
+  applyAssetUsage: (index: AssetUsageIndex | null, compiledFiles: ScriptFile[]) => void;
 }
 
 export const initialProjectState: Omit<
@@ -63,11 +98,20 @@ export const initialProjectState: Omit<
   | 'deleteCharacter'
   | 'saveAsset'
   | 'deleteAsset'
+  | 'renameAsset'
+  | 'renameSprite'
+  | 'deleteSprite'
+  | 'deleteAssets'
+  | 'setAssetsCategory'
+  | 'clearProject'
+  | 'applyAssetUsage'
 > = {
   project: null,
   isDirty: false,
   dirtyFileIds: [],
   isSaving: false,
+  assetUsage: null,
+  assetUsageStale: true,
 };
 
 // Module-scoped state for non-serializable objects and timer handles
@@ -104,6 +148,123 @@ function generateUUID(): string {
   return `file-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
 }
 
+function renameAssetsInTitleSettings(
+  project: Project,
+  renames: ReadonlyMap<string, string>,
+): ProjectTitleSettings | undefined {
+  const current = project.titleSettings;
+  if (!current) {
+    return undefined;
+  }
+  const next: ProjectTitleSettings = {};
+  if (current.logoAssetId !== undefined) {
+    next.logoAssetId = renames.get(current.logoAssetId) ?? current.logoAssetId;
+  }
+  if (current.backgroundAssetId !== undefined) {
+    next.backgroundAssetId = renames.get(current.backgroundAssetId) ?? current.backgroundAssetId;
+  }
+  if (current.bgmAssetId !== undefined) {
+    next.bgmAssetId = renames.get(current.bgmAssetId) ?? current.bgmAssetId;
+  }
+  return next;
+}
+
+function renameAssetList(
+  assets: readonly AssetRef[],
+  renames: ReadonlyMap<string, string>,
+): AssetRef[] {
+  return assets.map(a => {
+    const nextId = renames.get(a.id);
+    return nextId !== undefined ? { ...a, id: nextId } : a;
+  });
+}
+
+async function applyAndSaveAssetRenames(
+  set: (partial: Partial<ProjectStoreState>) => void,
+  get: () => ProjectStoreState,
+  currentProject: Project,
+  edits: readonly ScriptTextEdit[],
+  renames: ReadonlyArray<{ from: string; to: string }>,
+): Promise<RenameAssetResult> {
+  const renameMap = new Map(renames.map(r => [r.from, r.to]));
+  const updatedFiles =
+    edits.length > 0 ? applyScriptTextEdits(currentProject.files, edits) : currentProject.files;
+  const updatedAssets = renameAssetList(currentProject.assets, renameMap);
+  const updatedTitleSettings = renameAssetsInTitleSettings(currentProject, renameMap);
+
+  const newProject: Project = {
+    ...currentProject,
+    files: updatedFiles,
+    assets: updatedAssets,
+    ...(updatedTitleSettings !== undefined ? { titleSettings: updatedTitleSettings } : {}),
+    updatedAt: Date.now(),
+  };
+
+  if (activeRepository) {
+    const generation = projectLoadGeneration;
+    const before = currentProject;
+    clearAutoSaveTimer();
+    try {
+      await activeRepository.saveProjectWithAssetRenames(newProject, renames);
+    } catch {
+      return { ok: false, reason: 'storage_error' };
+    }
+
+    if (projectLoadGeneration !== generation) {
+      return { ok: true };
+    }
+
+    const latest = get().project;
+    if (!latest) {
+      return { ok: true };
+    }
+
+    if (latest === before) {
+      set({
+        project: newProject,
+        isDirty: false,
+        dirtyFileIds: [],
+        assetUsageStale: true,
+      });
+      return { ok: true };
+    }
+
+    const beforeFilesById = new Map(before.files.map(f => [f.id, f]));
+    const newFilesById = new Map(newProject.files.map(f => [f.id, f]));
+    const mergedFiles = latest.files.map(latestFile => {
+      const beforeFile = beforeFilesById.get(latestFile.id);
+      const renamedFile = newFilesById.get(latestFile.id);
+      if (beforeFile !== undefined && latestFile === beforeFile && renamedFile !== undefined) {
+        return renamedFile;
+      }
+      return latestFile;
+    });
+    const mergedTitleSettings = renameAssetsInTitleSettings(latest, renameMap);
+
+    const merged: Project = {
+      ...latest,
+      files: mergedFiles,
+      assets: renameAssetList(latest.assets, renameMap),
+      ...(mergedTitleSettings !== undefined ? { titleSettings: mergedTitleSettings } : {}),
+      updatedAt: Date.now(),
+    };
+
+    set({
+      project: merged,
+      isDirty: true,
+      assetUsageStale: true,
+    });
+    return { ok: true };
+  }
+
+  set({
+    project: newProject,
+    isDirty: true,
+    assetUsageStale: true,
+  });
+  return { ok: true };
+}
+
 export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   ...initialProjectState,
 
@@ -118,6 +279,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       isDirty: false,
       dirtyFileIds: [],
       isSaving: false,
+      assetUsage: null,
+      assetUsageStale: true,
     });
   },
 
@@ -129,6 +292,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       isDirty: false,
       dirtyFileIds: [],
       isSaving: false,
+      assetUsage: null,
+      assetUsageStale: true,
     });
   },
 
@@ -167,6 +332,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       },
       isDirty: true,
       dirtyFileIds,
+      assetUsageStale: true,
     });
 
     // Schedule debounced auto-save if enabled
@@ -326,6 +492,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       },
       dirtyFileIds: [...get().dirtyFileIds, newFileId],
       isDirty: true,
+      assetUsageStale: true,
     });
   },
 
@@ -359,6 +526,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       },
       dirtyFileIds,
       isDirty: true,
+      assetUsageStale: true,
     });
   },
 
@@ -385,6 +553,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       },
       dirtyFileIds,
       isDirty: true,
+      assetUsageStale: true,
     });
   },
 
@@ -401,27 +570,31 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       },
       isDirty: true,
       dirtyFileIds: changedDraftFileIds(currentProject.files, copiedFiles),
+      assetUsageStale: true,
     });
   },
 
   saveAsset: async (asset, blob) => {
-    const currentProject = get().project;
-    if (!currentProject) return;
+    const initialProject = get().project;
+    if (!initialProject) return;
 
     let storageUrl = asset.storageUrl;
     if (blob) {
       if (activeRepository) {
-        await activeRepository.saveAssetBlob(currentProject.id, asset.id, blob);
+        await activeRepository.saveAssetBlob(initialProject.id, asset.id, blob);
       }
       if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
         storageUrl = URL.createObjectURL(blob);
       }
     }
 
+    const latestProject = get().project;
+    if (!latestProject || latestProject.id !== initialProject.id) return;
+
     const assetToSave = { ...asset, storageUrl };
 
-    const index = currentProject.assets.findIndex(a => a.id === asset.id);
-    const updated = [...currentProject.assets];
+    const index = latestProject.assets.findIndex(a => a.id === asset.id);
+    const updated = [...latestProject.assets];
     if (index >= 0) {
       updated[index] = assetToSave;
     } else {
@@ -430,7 +603,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
     set({
       project: {
-        ...currentProject,
+        ...latestProject,
         assets: updated,
         updatedAt: Date.now(),
       },
@@ -457,6 +630,206 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     set({
       project: finalProject,
       isDirty: true,
+    });
+  },
+
+  renameAsset: async (oldId, newId) => {
+    const currentProject = get().project;
+    const target = currentProject?.assets.find(a => a.id === oldId);
+    if (!currentProject || !target) {
+      return { ok: false, reason: 'not_found' };
+    }
+
+    const { assetUsage, assetUsageStale } = get();
+    if (!assetUsage || assetUsageStale) {
+      return { ok: false, reason: 'stale_index' };
+    }
+
+    const idError = validateAssetId(newId, target.category, currentProject.assets, oldId);
+    if (idError !== null) {
+      return { ok: false, reason: idError };
+    }
+
+    const refs = assetUsage.exactById.get(oldId) ?? [];
+    const edits: ScriptTextEdit[] = [];
+    for (const ref of refs) {
+      if (!ref.loc || ref.loc.col === undefined || ref.loc.endCol === undefined) {
+        continue;
+      }
+      edits.push({
+        fileId: ref.loc.fileId,
+        line: ref.loc.line,
+        col: ref.loc.col,
+        endCol: ref.loc.endCol,
+        text: newId,
+      });
+    }
+
+    return applyAndSaveAssetRenames(set, get, currentProject, edits, [{ from: oldId, to: newId }]);
+  },
+
+  renameSprite: async (oldName, newName) => {
+    const currentProject = get().project;
+    if (!currentProject) {
+      return { ok: false, reason: 'not_found' };
+    }
+
+    const matchedSprites = currentProject.assets.filter(
+      a => a.category === 'sprite' && parseAssetId(a.id).sprite === oldName,
+    );
+    if (matchedSprites.length === 0) {
+      return { ok: false, reason: 'not_found' };
+    }
+
+    const { assetUsage, assetUsageStale } = get();
+    if (!assetUsage || assetUsageStale) {
+      return { ok: false, reason: 'stale_index' };
+    }
+
+    const remainingAssets = currentProject.assets.filter(
+      a => !(a.category === 'sprite' && parseAssetId(a.id).sprite === oldName),
+    );
+
+    const nameError = validateAssetId(newName, 'background', []);
+    if (nameError !== null) {
+      return { ok: false, reason: nameError };
+    }
+
+    const renames: Array<{ from: string; to: string }> = [];
+    for (const spriteAsset of matchedSprites) {
+      const { variant } = parseAssetId(spriteAsset.id);
+      const newId = variant !== undefined ? `${newName}.${variant}` : newName;
+      const idError = validateAssetId(newId, 'sprite', remainingAssets);
+      if (idError !== null) {
+        return { ok: false, reason: idError };
+      }
+      renames.push({ from: spriteAsset.id, to: newId });
+    }
+
+    const refs = assetUsage.bySprite.get(oldName) ?? [];
+    const edits: ScriptTextEdit[] = [];
+    for (const ref of refs) {
+      if (!ref.loc || ref.loc.col === undefined) {
+        continue;
+      }
+      edits.push({
+        fileId: ref.loc.fileId,
+        line: ref.loc.line,
+        col: ref.loc.col,
+        endCol: ref.loc.col + oldName.length,
+        text: newName,
+      });
+    }
+
+    return applyAndSaveAssetRenames(set, get, currentProject, edits, renames);
+  },
+
+  deleteSprite: async name => {
+    const currentProject = get().project;
+    if (!currentProject) return;
+
+    const toDelete = currentProject.assets.filter(
+      a => a.category === 'sprite' && parseAssetId(a.id).sprite === name,
+    );
+    if (toDelete.length === 0) return;
+
+    const deletedIds = new Set(toDelete.map(a => a.id));
+
+    if (activeRepository) {
+      for (const asset of toDelete) {
+        await activeRepository.deleteAssetBlob(currentProject.id, asset.id);
+      }
+    }
+
+    let updatedProject: Project = {
+      ...currentProject,
+      assets: currentProject.assets.filter(a => !deletedIds.has(a.id)),
+      updatedAt: Date.now(),
+    };
+
+    for (const id of deletedIds) {
+      updatedProject = removeAssetFromTitleSettings(updatedProject, id);
+    }
+
+    set({
+      project: updatedProject,
+      isDirty: true,
+    });
+  },
+
+  deleteAssets: async ids => {
+    const currentProject = get().project;
+    if (!currentProject) return;
+
+    const idSet = new Set(ids);
+    const toDelete = currentProject.assets.filter(a => idSet.has(a.id));
+    if (toDelete.length === 0) return;
+
+    const deletedIds = new Set(toDelete.map(a => a.id));
+
+    if (activeRepository) {
+      for (const asset of toDelete) {
+        await activeRepository.deleteAssetBlob(currentProject.id, asset.id);
+      }
+    }
+
+    const latest = get().project;
+    if (!latest || latest.id !== currentProject.id) return;
+
+    let updatedProject: Project = {
+      ...latest,
+      assets: latest.assets.filter(a => !deletedIds.has(a.id)),
+      updatedAt: Date.now(),
+    };
+
+    for (const id of deletedIds) {
+      updatedProject = removeAssetFromTitleSettings(updatedProject, id);
+    }
+
+    set({
+      project: updatedProject,
+      isDirty: true,
+    });
+  },
+
+  setAssetsCategory: (ids, category) => {
+    const currentProject = get().project;
+    if (!currentProject) return;
+
+    const idSet = new Set(ids);
+    if (!currentProject.assets.some(a => idSet.has(a.id))) return;
+
+    const updatedAssets = currentProject.assets.map(a =>
+      idSet.has(a.id) ? { ...a, category } : a,
+    );
+
+    set({
+      project: {
+        ...currentProject,
+        assets: updatedAssets,
+        updatedAt: Date.now(),
+      },
+      isDirty: true,
+    });
+  },
+
+  clearProject: () => {
+    clearAutoSaveTimer();
+    projectLoadGeneration += 1;
+    set({
+      ...initialProjectState,
+      dirtyFileIds: [],
+    });
+  },
+
+  applyAssetUsage: (index, compiledFiles) => {
+    if (index === null) {
+      set({ assetUsageStale: true });
+      return;
+    }
+    set({
+      assetUsage: index,
+      assetUsageStale: get().project?.files !== compiledFiles,
     });
   },
 }));

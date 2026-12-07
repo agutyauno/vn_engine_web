@@ -22,7 +22,15 @@ import {
   type BackgroundStatement,
   type SourceLocation,
   type ExpressionAST,
+  type AssetCategory,
+  type AssetRef,
 } from '@vn-engine/shared-types';
+import {
+  extractScriptReferences,
+  type AssetReference,
+  type AssetReferenceKind,
+} from './references';
+import { expectedCategoriesFor, parseAssetId, resolveDefaultSpriteId } from './asset_id';
 import { VNS_ERROR_CODES } from './error_formatter';
 
 export interface CompileDiagnostic {
@@ -32,6 +40,8 @@ export interface CompileDiagnostic {
   rawMessage?: string;
   severity?: 'error' | 'warning';
   targetId?: string;
+  /** Chỉ có ở W_ASSET_MISSING / E_ASSET_WRONG_CATEGORY. */
+  assetKind?: AssetReferenceKind;
 }
 
 export type CompileError = CompileDiagnostic;
@@ -282,12 +292,97 @@ export function validateSceneStructure(ast: ProgramAST): CompileError[] {
 }
 
 export interface SemanticOptions {
-  assets?: Array<{ id: string; name?: string; type?: string; category?: string }>;
+  assets?: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>;
+}
+
+function createMissingAssetDiagnostic(ref: AssetReference): CompileDiagnostic {
+  return {
+    code: VNS_ERROR_CODES.W_ASSET_MISSING,
+    severity: 'warning',
+    message: `Missing asset '${ref.assetId}' for '${ref.kind}'.`,
+    loc: ref.loc,
+    targetId: ref.assetId,
+    assetKind: ref.kind,
+  };
+}
+
+function createWrongCategoryDiagnostic(
+  ref: AssetReference,
+  actualCategory: AssetCategory,
+  expectedCategories: readonly AssetCategory[],
+): CompileDiagnostic {
+  return {
+    code: VNS_ERROR_CODES.E_ASSET_WRONG_CATEGORY,
+    severity: 'error',
+    message: `'${actualCategory}' asset '${ref.assetId}' cannot be used here; expected: ${expectedCategories.join(', ')}.`,
+    loc: ref.loc,
+    targetId: ref.assetId,
+    assetKind: ref.kind,
+  };
+}
+
+function validateAssetReferences(
+  ast: ProgramAST,
+  assets: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>,
+  errors: CompileDiagnostic[],
+  warnings: CompileDiagnostic[],
+): void {
+  const assetCategories = new Map<string, AssetCategory>();
+  const spriteNames = new Set<string>();
+  for (const asset of assets) {
+    assetCategories.set(asset.id, asset.category);
+    if (asset.category === 'sprite') {
+      spriteNames.add(parseAssetId(asset.id).sprite);
+    }
+  }
+
+  for (const ref of extractScriptReferences(ast).assets) {
+    if (ref.kind === 'sprite') {
+      const { sprite, variant } = parseAssetId(ref.assetId);
+      if (variant === undefined || variant === 'default') {
+        if (resolveDefaultSpriteId(sprite, assets) !== null) {
+          continue;
+        }
+        const actualCategory = assetCategories.get(ref.assetId);
+        if (actualCategory !== undefined && actualCategory !== 'sprite') {
+          errors.push(createWrongCategoryDiagnostic(ref, actualCategory, ['sprite']));
+        } else {
+          warnings.push(createMissingAssetDiagnostic(ref));
+        }
+        continue;
+      }
+
+      const actualCategory = assetCategories.get(ref.assetId);
+      if (actualCategory === undefined) {
+        warnings.push(createMissingAssetDiagnostic(ref));
+      } else if (actualCategory !== 'sprite') {
+        errors.push(createWrongCategoryDiagnostic(ref, actualCategory, ['sprite']));
+      }
+      continue;
+    }
+
+    if (ref.kind === 'sprite-name') {
+      if (!spriteNames.has(ref.assetId)) {
+        warnings.push(createMissingAssetDiagnostic(ref));
+      }
+      continue;
+    }
+
+    const actualCategory = assetCategories.get(ref.assetId);
+    if (actualCategory === undefined) {
+      warnings.push(createMissingAssetDiagnostic(ref));
+      continue;
+    }
+    const expected = expectedCategoriesFor(ref.kind);
+    if (expected !== null && !expected.includes(actualCategory)) {
+      errors.push(createWrongCategoryDiagnostic(ref, actualCategory, expected));
+    }
+  }
 }
 
 export function validateSemantics(
   ast: ProgramAST,
-  _options?: SemanticOptions,
+  options?: SemanticOptions,
 ): SemanticValidationResult {
   const errors: CompileDiagnostic[] = [];
   const warnings: CompileDiagnostic[] = [];
@@ -502,6 +597,10 @@ export function validateSemantics(
   for (const scene of ast.scenes) {
     const sceneLocals = new Set<string>();
     checkStatements(scene.name, scene.body, sceneLocals);
+  }
+
+  if (options?.assets !== undefined) {
+    validateAssetReferences(ast, options.assets, errors, warnings);
   }
 
   return { errors, warnings };

@@ -283,22 +283,16 @@ export function resolveQuickFixActions(
         break;
       }
       case 'create_asset': {
-        const rawCat = (qf.prefillData?.category as string) || 'background';
-        const category =
-          rawCat === 'audio' ? 'bgm' : rawCat === 'backgrounds' ? 'background' : rawCat;
-        const tag = qf.prefillData?.tag as string | undefined;
-        const variant = qf.prefillData?.variant as string | undefined;
+        const rawCat = qf.prefillData?.category;
+        const category = typeof rawCat === 'string' && rawCat.length > 0 ? rawCat : undefined;
 
         // Lớp 1a: Chỉ sinh tối đa 1 action tạo asset cho mỗi targetId duy nhất
         if (!seenAssetTargets.has(targetId)) {
           seenAssetTargets.add(targetId);
-          const cmdArgs: unknown[] = [targetId, category];
-          if (category === 'sprite') {
-            cmdArgs.push(tag, variant);
-          }
+          const cmdArgs: unknown[] = category !== undefined ? [targetId, category] : [targetId];
           actions.push({
             id: `create-asset-${targetId}`,
-            title: `Create asset '${targetId}'`,
+            title: `Import '${targetId}'…`,
             kind: 'quickfix',
             command: {
               id: 'vn.editor.createAsset',
@@ -307,24 +301,19 @@ export function resolveQuickFixActions(
           });
         }
 
-        // So khớp typo tương tự trong projectAssets
+        // So khớp typo tương tự theo id trong projectAssets
         const assetMap = new Map<string, string>();
-        const candidateNames: string[] = [];
+        const candidateIds: string[] = [];
 
         for (const ast of context.projectAssets || []) {
-          const rawName = ast.name || ast.id;
-          if (!rawName) continue;
-          candidateNames.push(rawName);
-          assetMap.set(rawName.toLowerCase(), rawName);
-
-          const baseName = rawName.replace(/\.[a-zA-Z0-9]+$/, '');
-          if (baseName !== rawName) {
-            candidateNames.push(baseName);
-            assetMap.set(baseName.toLowerCase(), rawName);
-          }
+          if (!ast.id) continue;
+          const lowerId = ast.id.toLowerCase();
+          if (assetMap.has(lowerId)) continue;
+          candidateIds.push(ast.id);
+          assetMap.set(lowerId, ast.id);
         }
 
-        const matches = findClosestMatches(targetId, candidateNames, 2, 1);
+        const matches = findClosestMatches(targetId, candidateIds, 2, 1);
         if (matches.length > 0) {
           const matchedCandidate = matches[0]!;
           const actualAsset = assetMap.get(matchedCandidate.toLowerCase()) || matchedCandidate;

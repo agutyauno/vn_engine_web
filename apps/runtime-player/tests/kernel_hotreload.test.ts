@@ -285,7 +285,13 @@ describe('Player Hot-Reload & State Preservation (TASK-decouple-preview-and-hotr
         { type: 'SCENE', name: 'scene1', loc: { fileId: 'main.vns', line: 1 } },
       ];
       const assets: AssetRef[] = [
-        { id: 'asset_1', name: 'bg.png', type: 'image', storageUrl: 'blob:bg', sizeBytes: 1024 },
+        {
+          id: 'asset_1',
+          category: 'background',
+          ext: 'png',
+          storageUrl: 'blob:bg',
+          sizeBytes: 1024,
+        },
       ];
 
       // Gửi message HOT_RELOAD_PROGRAM bọc trong object payload

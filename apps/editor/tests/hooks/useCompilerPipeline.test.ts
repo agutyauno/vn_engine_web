@@ -53,9 +53,9 @@ describe('useCompilerPipeline Hook (Phase 2)', () => {
     ],
     assets: [
       {
-        id: 'asset-bg',
-        name: 'bg.png',
-        type: 'image',
+        id: 'bg_main',
+        category: 'background',
+        ext: 'png',
         storageUrl: 'https://cdn.example.com/bg.png',
         sizeBytes: 1024,
       },
@@ -137,9 +137,9 @@ describe('useCompilerPipeline Hook (Phase 2)', () => {
 
     // Update asset in projectStore
     const newAsset: AssetRef = {
-      id: 'asset-sound',
-      name: 'click.mp3',
-      type: 'audio',
+      id: 'sfx_click',
+      category: 'sfx',
+      ext: 'mp3',
       storageUrl: 'https://cdn.example.com/click.mp3',
       sizeBytes: 512,
     };
@@ -154,7 +154,7 @@ describe('useCompilerPipeline Hook (Phase 2)', () => {
 
     const assetCallPayload = mockPreviewBridge.hotReload.mock.calls[1]![0] as HotReloadPayload;
     expect(assetCallPayload.assets).toEqual(
-      expect.arrayContaining([expect.objectContaining({ id: 'asset-sound' })]),
+      expect.arrayContaining([expect.objectContaining({ id: 'sfx_click' })]),
     );
   });
 
@@ -193,7 +193,7 @@ describe('useCompilerPipeline Hook (Phase 2)', () => {
     expect(mockPreviewBridge.hotReload).not.toHaveBeenCalled();
   });
 
-  it('TC-PIPE-01 (Atomic Batching from Worker Reconciliation): updates diagnosticsStore via setAllDiagnostics with worker reconciliation', async () => {
+  it('TC-PIPE-01 (Atomic Batching): updates diagnosticsStore via a single setAllDiagnostics call, with an empty reconciliation slice', async () => {
     const sampleCompilerError: EngineDiagnostic = {
       id: 'err-compile',
       timestamp: 1000,
@@ -205,23 +205,11 @@ describe('useCompilerPipeline Hook (Phase 2)', () => {
       col: 5,
     };
 
-    const sampleWorkerReconWarning: EngineDiagnostic = {
-      id: 'warn-recon-worker',
-      timestamp: 1001,
-      category: 'character',
-      severity: 'warning',
-      message: 'Uncreated character "charlie" referenced in script',
-      fileId: 'file-1',
-      line: 2,
-      col: 1,
-    };
-
     mockCompilerService.compile.mockResolvedValueOnce({
       requestId: 2,
       success: false,
       bytecode: undefined,
       diagnostics: [sampleCompilerError],
-      reconciliationDiagnostics: [sampleWorkerReconWarning],
     });
 
     const setAllDiagnosticsSpy = vi.fn();
@@ -239,13 +227,12 @@ describe('useCompilerPipeline Hook (Phase 2)', () => {
       }),
     );
 
-    // 1. Hook must call setAllDiagnostics with both diagnostics slices atomically
+    // Hook must call setAllDiagnostics once with both slices atomically;
+    // CompileOutput no longer carries reconciliation diagnostics, so that slice is [].
     await waitFor(() => {
-      expect(setAllDiagnosticsSpy).toHaveBeenCalledWith(
-        [sampleCompilerError],
-        [sampleWorkerReconWarning],
-      );
+      expect(setAllDiagnosticsSpy).toHaveBeenCalledWith([sampleCompilerError], []);
     });
+    expect(setAllDiagnosticsSpy).toHaveBeenCalledTimes(1);
   });
 
   it('dispatches hotReload with project title and titleSettings when project has branding settings, omitting startMode', async () => {

@@ -133,11 +133,8 @@ describe('E-Phase 1: Storage & Repository Layer (IndexedDBProjectRepository)', (
       assets: [
         {
           id: 'alice',
-          name: 'Alice Margatroid',
-          type: 'image' as const,
+          ext: 'png',
           category: 'sprite' as const,
-          tag: 'alice',
-          variant: 'default',
           storageUrl: 'data:image/png;base64,mock',
           sizeBytes: 100,
         },
@@ -149,7 +146,7 @@ describe('E-Phase 1: Storage & Repository Layer (IndexedDBProjectRepository)', (
     const reloaded = await repository.getProject(created.id);
     expect(reloaded?.title).toBe('Updated Title');
     expect(reloaded?.assets).toHaveLength(1);
-    expect(reloaded?.assets?.[0]!.name).toBe('Alice Margatroid');
+    expect(reloaded?.assets?.[0]).toMatchObject({ id: 'alice', category: 'sprite', ext: 'png' });
     expect(reloaded?.updatedAt).toBeGreaterThanOrEqual(created.updatedAt || 0);
   });
 
@@ -382,8 +379,7 @@ describe('TASK-BACKUP B0: asset files are stored per project', () => {
   };
   const asset = {
     id: 'bg_room',
-    name: 'room.png',
-    type: 'image' as const,
+    ext: 'png',
     category: 'background' as const,
     storageUrl: '',
     sizeBytes: 3,

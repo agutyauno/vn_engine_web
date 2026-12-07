@@ -1,10 +1,12 @@
 import {
   PUBLISHED_BUNDLE_FORMAT_VERSION,
+  type AssetCategory,
   type AssetRef,
   type Instruction,
   type ProjectTitleSettings,
   type PublishedGameBundle,
 } from '@vn-engine/shared-types';
+import { validateAssetId } from '@vn-engine/dsl-compiler';
 import { sanitizeProjectDisplay, sanitizeProjectGameplay } from './projectSettings';
 
 export type GameBundleError = 'not_object' | 'unsupported_version' | 'invalid_field';
@@ -27,8 +29,19 @@ function isNonEmptyString(val: unknown): val is string {
   return typeof val === 'string' && val.length > 0;
 }
 
-/** Tập hợp các kiểu asset hợp lệ theo hợp đồng AssetRef. */
-const VALID_ASSET_TYPES = new Set<string>(['image', 'audio', 'video', 'font']);
+/** Tập hợp các category asset hợp lệ theo hợp đồng AssetRef. */
+const VALID_ASSET_CATEGORIES: ReadonlySet<string> = new Set<AssetCategory>([
+  'background',
+  'sprite',
+  'bgm',
+  'sfx',
+  'voice',
+  'ui',
+]);
+
+function isAssetCategory(val: unknown): val is AssetCategory {
+  return typeof val === 'string' && VALID_ASSET_CATEGORIES.has(val);
+}
 
 /**
  * Phân loại và phân giải storageUrl an toàn theo nguyên tắc Zero-Trust:
@@ -173,7 +186,7 @@ export function parseGameBundle(raw: unknown, baseUrl?: string): GameBundleParse
   // Giữ nguyên object gốc của program
   const program = rawProgram as Instruction[];
 
-  // 5. Kiểm tra assets (mảng các asset có id, name chuỗi và type hợp lệ)
+  // 5. Kiểm tra assets (mảng các asset có id hợp lệ, category thuộc 6 loại và ext không rỗng)
   const rawAssets = raw.assets;
   if (!Array.isArray(rawAssets)) {
     return { ok: false, error: 'invalid_field' };
@@ -192,13 +205,17 @@ export function parseGameBundle(raw: unknown, baseUrl?: string): GameBundleParse
       return { ok: false, error: 'invalid_field' };
     }
 
-    const name = item.name;
-    if (!isNonEmptyString(name)) {
+    const category = item.category;
+    if (!isAssetCategory(category)) {
       return { ok: false, error: 'invalid_field' };
     }
 
-    const assetType = item.type;
-    if (typeof assetType !== 'string' || !VALID_ASSET_TYPES.has(assetType)) {
+    const ext = item.ext;
+    if (!isNonEmptyString(ext)) {
+      return { ok: false, error: 'invalid_field' };
+    }
+
+    if (validateAssetId(id, category, []) !== null) {
       return { ok: false, error: 'invalid_field' };
     }
 
@@ -215,21 +232,12 @@ export function parseGameBundle(raw: unknown, baseUrl?: string): GameBundleParse
 
     const safeAsset: AssetRef = {
       id,
-      name,
-      type: assetType as AssetRef['type'],
+      category,
+      ext,
       storageUrl: safeUrl,
       sizeBytes,
     };
 
-    if (typeof item.category === 'string') {
-      safeAsset.category = item.category as AssetRef['category'];
-    }
-    if (typeof item.tag === 'string') {
-      safeAsset.tag = item.tag;
-    }
-    if (typeof item.variant === 'string') {
-      safeAsset.variant = item.variant;
-    }
     if (typeof item.version === 'number' && Number.isFinite(item.version)) {
       safeAsset.version = item.version;
     }

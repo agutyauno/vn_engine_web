@@ -121,12 +121,16 @@ export interface MotionProperties {
 export interface BackgroundStatement extends BaseASTNode, TransformProperties, MotionProperties {
   type: 'BackgroundStatement';
   assetId: string;
+  /** Vị trí id asset trong script. */
+  assetLoc?: SourceLocation;
 }
 
 export interface ShowStatement extends BaseASTNode, TransformProperties, MotionProperties {
   type: 'ShowStatement';
   targetId: string;
   variant?: string;
+  /** Vị trí bao từ đầu tên sprite tới hết variant. */
+  assetLoc?: SourceLocation;
   position?: NamedPosition | CoordinatePosition;
   anchorX?: number;
   anchorY?: number;
@@ -135,6 +139,8 @@ export interface ShowStatement extends BaseASTNode, TransformProperties, MotionP
 export interface HideStatement extends BaseASTNode {
   type: 'HideStatement';
   targetId: string;
+  /** Vị trí id asset trong script. */
+  assetLoc?: SourceLocation;
 }
 
 export interface HideDialogueStatement extends BaseASTNode {
@@ -145,7 +151,11 @@ export interface PlayStatement extends BaseASTNode {
   type: 'PlayStatement';
   channel: string; // "music", "sound", "voice", ...
   assetId: string;
+  /** Vị trí id của asset trong script. */
+  assetLoc?: SourceLocation;
   intro?: string;
+  /** Vị trí id của intro trong script. */
+  introLoc?: SourceLocation;
   volume?: number;
   fadeIn?: number;
   loop?: boolean;
@@ -227,6 +237,8 @@ export interface SpawnScriptStatement extends BaseASTNode {
 export interface InspectStatement extends BaseASTNode {
   type: 'InspectStatement';
   assetId: string;
+  /** Vị trí id asset trong script. */
+  assetLoc?: SourceLocation;
   title?: string;
   body: StatementAST[];
 }

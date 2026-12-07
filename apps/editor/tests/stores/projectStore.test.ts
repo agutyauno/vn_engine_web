@@ -55,8 +55,8 @@ function createMockProject(): Project {
     assets: [
       {
         id: 'bg-room',
-        name: 'room.png',
-        type: 'image',
+        category: 'background',
+        ext: 'png',
         storageUrl: '/assets/room.png',
         sizeBytes: 1024,
       },
@@ -79,6 +79,7 @@ function createMockRepository(): ProjectRepository {
     saveAssetBlob: vi.fn().mockResolvedValue(undefined),
     deleteAssetBlob: vi.fn().mockResolvedValue(undefined),
     createProjectWithAssets: vi.fn().mockResolvedValue(undefined),
+    saveProjectWithAssetRenames: vi.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -227,8 +228,8 @@ describe('projectStore', () => {
     await useProjectStore.getState().saveAsset(
       {
         id: 'bg-forest',
-        name: 'forest.png',
-        type: 'image',
+        category: 'background',
+        ext: 'png',
         storageUrl: '/assets/forest.png',
         sizeBytes: 2048,
       },

@@ -8,7 +8,9 @@ import type {
   ProgramAST,
   SceneASTNode,
   StatementAST,
+  AssetRef,
 } from '@vn-engine/shared-types';
+import { extractScriptReferences, type AssetReference } from './references';
 import { VNSLexer } from './lexer';
 import { parserInstance } from './parser';
 import { VNSAstBuilder } from './ast_builder';
@@ -28,7 +30,7 @@ import {
 } from './error_formatter';
 
 export interface CompilerOptions {
-  assets?: Array<{ id: string; name?: string; type?: string; category?: string }>;
+  assets?: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>;
 }
 
 export interface CompileResult {
@@ -38,6 +40,8 @@ export interface CompileResult {
   errors?: CompileError[];
   warnings?: CompileWarning[];
   bytecodeChecksum?: string;
+  /** Có giá trị mỗi khi có `ast`. */
+  assetReferences?: AssetReference[];
 }
 
 /**
@@ -170,6 +174,7 @@ export class Compiler {
           success: false,
           ast: rawAst,
           errors: structureErrors,
+          assetReferences: extractScriptReferences(rawAst).assets,
         };
       }
 
@@ -181,12 +186,14 @@ export class Compiler {
         mergedAst,
         options,
       );
+      const assetReferences = extractScriptReferences(mergedAst).assets;
       if (semanticErrors.length > 0) {
         return {
           success: false,
           ast: mergedAst,
           errors: semanticErrors,
           warnings: semanticWarnings,
+          assetReferences,
         };
       }
 
@@ -200,6 +207,7 @@ export class Compiler {
         ast: mergedAst,
         warnings: semanticWarnings,
         bytecodeChecksum,
+        assetReferences,
       };
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useCallback } from 'react';
 import type { Instruction, Project } from '@vn-engine/shared-types';
 import { useProjectStore } from '../core/stores/projectStore';
-import { useDiagnosticsStore } from '../core/stores/diagnosticsStore';
 import { buildHotReloadPayload } from '../core/services/hotReloadPayload';
+import { commitCompileOutput } from '../core/services/compileOutput';
 import type { PreviewBridge } from '../core/services/previewBridge';
 import type { CompilerService } from '../core/services/compilerService';
 
@@ -21,19 +21,26 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
   const prevProjectRef = useRef<Project | null>(null);
   const prevFilesRef = useRef<Project['files'] | null>(null);
   const prevAssetsRef = useRef<Project['assets'] | null>(null);
+  const prevTitleSettingsRef = useRef<Project['titleSettings']>(undefined);
   const compileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const runCompile = useCallback(
     async (currentProject: Project) => {
-      // 1. DSL Compilation & Worker AST Reconciliation
+      // 1. DSL Compilation
       const output = await compilerService.compile(currentProject.files, {
         assets: currentProject.assets,
       });
 
-      // 2. Atomic Batch Update for Diagnostics (loại bỏ re-render kép)
-      useDiagnosticsStore
-        .getState()
-        .setAllDiagnostics(output.diagnostics, output.reconciliationDiagnostics || []);
+      // Bỏ qua kết quả nếu đã đổi project hoặc có yêu cầu mới hơn
+      if (
+        useProjectStore.getState().project?.id !== currentProject.id ||
+        output.requestId < compilerService.getLatestRequestId()
+      ) {
+        return;
+      }
+
+      // 2. Ghi diagnostics & chỉ mục asset dùng chung
+      commitCompileOutput(currentProject, output);
 
       // 3. Hot reload if compilation succeeded
       if (output.success && output.bytecode) {
@@ -54,28 +61,35 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
       prevProjectRef.current = project;
       prevFilesRef.current = project.files;
       prevAssetsRef.current = project.assets;
+      prevTitleSettingsRef.current = project.titleSettings;
 
-      runCompile(project);
+      void runCompile(project);
       return;
     }
 
     const filesChanged = project.files !== prevFilesRef.current;
     const assetsChanged = project.assets !== prevAssetsRef.current;
+    const titleSettingsChanged = project.titleSettings !== prevTitleSettingsRef.current;
 
     prevProjectRef.current = project;
     prevFilesRef.current = project.files;
     prevAssetsRef.current = project.assets;
+    prevTitleSettingsRef.current = project.titleSettings;
 
     if (filesChanged) {
       if (compileTimerRef.current) {
         clearTimeout(compileTimerRef.current);
       }
       compileTimerRef.current = setTimeout(() => {
-        runCompile(project);
+        compileTimerRef.current = null;
+        void runCompile(project);
       }, debounceMs);
-    } else if (assetsChanged) {
-      // Cập nhật lại diagnostics qua Worker/Sync và hot reload
-      runCompile(project);
+    } else if (assetsChanged || titleSettingsChanged) {
+      if (compileTimerRef.current) {
+        clearTimeout(compileTimerRef.current);
+        compileTimerRef.current = null;
+      }
+      void runCompile(project);
     }
   }, [project, debounceMs, runCompile]);
 

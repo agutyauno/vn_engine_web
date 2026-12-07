@@ -1,270 +1,373 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
-import type { AssetRef, AssetCategory, Project } from '@vn-engine/shared-types';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { AssetCategory, AssetRef, Project } from '@vn-engine/shared-types';
+import { parseAssetId } from '@vn-engine/dsl-compiler';
 import {
-  FolderIcon,
-  ImageIcon,
-  MusicIcon,
+  AlertTriangleIcon,
+  ArrowUpDownIcon,
+  BanIcon,
+  CheckIcon,
+  MaximizeIcon,
   PlusIcon,
   SearchIcon,
-  TrashIcon,
-  EditIcon,
-  AlertTriangleIcon,
-  PlayIcon,
-  PauseIcon,
-  RotateCcwIcon,
   XIcon,
-  GridIcon,
-  ListIcon,
-  CheckIcon,
-  CopyIcon,
 } from '../common/Icons';
-import { SafeDeleteModal } from './SafeDeleteModal';
-import { CreateAssetModal } from './CreateAssetModal';
-import { StickyAudioPlayer } from './StickyAudioPlayer';
 import {
-  checkAssetDeletionSafety,
-  scanActiveReconciliation,
-} from '../../core/services/reconciliation';
-import { validateAssetFile, parseSpriteFilename } from '../../core/utils/assetValidation';
+  AssetBulkActionBar,
+  BulkCategoryDialog,
+  BulkDeleteDialog,
+  CleanupUnusedDialog,
+  getCleanupUnusedButtonState,
+} from './AssetBulkActions';
+import { SafeDeleteModal, type DeleteTarget } from './SafeDeleteModal';
+import { RenameAssetDialog, type RenameTarget } from './RenameAssetDialog';
+import { EditAssetModal } from './EditAssetModal';
+import { EditCharacterModal } from './EditCharacterModal';
+import { AssetImportDialog, type AssetImportPrefill } from './AssetImportDialog';
+import { StickyAudioPlayer } from './StickyAudioPlayer';
+import { AssetLibraryView } from './AssetLibraryView';
+import { AssetGalleryModal } from './AssetGalleryModal';
+import type { AssetUsageIndex } from '../../core/services/assetUsage';
+import type { RenameAssetResult } from '../../core/stores/projectStore';
+import {
+  AUDIO_EXTENSIONS,
+  IMAGE_EXTENSIONS,
+  type AssetImportContext,
+} from '../../core/utils/assetImport';
+import { collectDroppedFiles, filterFolderFiles } from '../../core/utils/folderImport';
 import { generateDslSnippet } from '../../core/utils/dslSnippetGenerator';
-import { useEditorUIStore } from '../../core/stores/uiStore';
-import { normalizeCategoryTab, type ConsolidatedCategory } from '../../core/utils/assetCategories';
+import { useEditorUIStore, type AssetSortOption } from '../../core/stores/uiStore';
+
+const ASSET_FILE_ACCEPT = [...IMAGE_EXTENSIONS, ...AUDIO_EXTENSIONS]
+  .map(ext => `.${ext}`)
+  .join(',');
+
+const CATEGORY_OPTIONS: ReadonlyArray<{ value: AssetCategory | 'all'; label: string }> = [
+  { value: 'all', label: 'All' },
+  { value: 'background', label: 'Background' },
+  { value: 'sprite', label: 'Sprite' },
+  { value: 'bgm', label: 'BGM' },
+  { value: 'sfx', label: 'SFX' },
+  { value: 'voice', label: 'Voice' },
+  { value: 'ui', label: 'UI' },
+];
+
+const SORT_OPTIONS: ReadonlyArray<{ value: AssetSortOption; label: string }> = [
+  { value: 'name_asc', label: 'A–Z' },
+  { value: 'name_desc', label: 'Z–A' },
+  { value: 'size_desc', label: 'Largest' },
+  { value: 'size_asc', label: 'Smallest' },
+];
+
+const SORT_LABELS: Record<AssetSortOption, string> = {
+  name_asc: 'A–Z',
+  name_desc: 'Z–A',
+  size_desc: 'Largest',
+  size_asc: 'Smallest',
+};
+
+interface EditingSpriteState {
+  sprite: string;
+  initialVariantId?: string;
+  sessionKey: number;
+}
+
+function useMenuDismiss(
+  isOpen: boolean,
+  menuRef: React.RefObject<HTMLElement | null>,
+  onDismiss: () => void,
+) {
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleDocMouseDown = (e: MouseEvent) => {
+      if (menuRef.current && e.target instanceof Node && !menuRef.current.contains(e.target)) {
+        onDismissRef.current();
+      }
+    };
+
+    const handleDocKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onDismissRef.current();
+      }
+    };
+
+    document.addEventListener('mousedown', handleDocMouseDown);
+    document.addEventListener('keydown', handleDocKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleDocMouseDown);
+      document.removeEventListener('keydown', handleDocKeyDown);
+    };
+  }, [isOpen, menuRef]);
+}
 
 export interface AssetLibraryPaneProps {
   project: Project;
+  assetUsage?: AssetUsageIndex | null;
+  assetUsageStale?: boolean;
   quickFixAsset?: {
-    id?: string;
+    id: string;
     category?: AssetCategory;
-    tag?: string;
-    variant?: string;
+    requestId: number;
+    pickerOpened?: boolean;
   } | null;
-  quickFixAssetName?: string;
+  onQuickFixPickerOpened?: (requestId: number) => void;
   onClearQuickFix?: () => void;
   onAddAsset?: (asset: AssetRef, fileBlob?: Blob) => void;
   onUpdateAsset?: (asset: AssetRef, fileBlob?: Blob) => void;
-  onReplaceAsset?: (assetId: string, newBlob: Blob, newFileName?: string) => void;
   onDeleteAsset?: (assetId: string) => void;
+  onDeleteSprite?: (spriteName: string) => void;
+  onDeleteAssets?: (ids: string[]) => void | Promise<void>;
+  onChangeAssetsCategory?: (ids: string[], category: AssetCategory) => void | Promise<void>;
+  onRenameAsset?: (oldId: string, newId: string) => Promise<RenameAssetResult>;
+  onRenameSprite?: (oldName: string, newName: string) => Promise<RenameAssetResult>;
+  onJumpToReference?: (ref: { fileId: string; line: number; column: number }) => void;
   onInsertSnippet?: (snippet: string) => void;
 }
 
-export type StatusFilter = 'all' | 'in_use' | 'unused';
-export type SortOption = 'name_asc' | 'name_desc' | 'size_desc' | 'size_asc';
-
 export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   project,
+  assetUsage = null,
+  assetUsageStale = false,
   quickFixAsset,
-  quickFixAssetName,
+  onQuickFixPickerOpened,
   onClearQuickFix,
   onAddAsset,
   onUpdateAsset,
-  onReplaceAsset,
   onDeleteAsset,
+  onDeleteSprite,
+  onDeleteAssets,
+  onChangeAssetsCategory,
+  onRenameAsset,
+  onRenameSprite,
+  onJumpToReference,
   onInsertSnippet,
 }) => {
-  const lastAssetCategory = useEditorUIStore(s => s.lastAssetCategory);
-  const setLastAssetCategory = useEditorUIStore(s => s.setLastAssetCategory);
-  const assetViewMode = useEditorUIStore(s => s.assetViewMode);
-  const setAssetViewMode = useEditorUIStore(s => s.setAssetViewMode);
+  const filter = useEditorUIStore(s => s.assetLibraryFilter);
+  const setAssetLibraryFilter = useEditorUIStore(s => s.setAssetLibraryFilter);
 
-  const [activeTab, setActiveTab] = useState<ConsolidatedCategory>(
-    normalizeCategoryTab(lastAssetCategory),
-  );
+  const [isGalleryOpen, setIsGalleryOpen] = useState(false);
+  const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
+  const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState<AssetRef | null>(null);
-
-  useEffect(() => {
-    setActiveTab(normalizeCategoryTab(lastAssetCategory));
-  }, [lastAssetCategory]);
-
-  const handleCategoryFilterChange = (cat: string) => {
-    const normalized = normalizeCategoryTab(cat);
-    setActiveTab(normalized);
-    setLastAssetCategory(normalized);
-  };
-
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [sortBy, setSortBy] = useState<SortOption>('name_asc');
-  const [selectedAssetForDelete, setSelectedAssetForDelete] = useState<AssetRef | null>(null);
-  const [targetReplaceAssetId, setTargetReplaceAssetId] = useState<string | null>(null);
+  const [editingSprite, setEditingSprite] = useState<EditingSpriteState | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null);
   const [copiedAssetId, setCopiedAssetId] = useState<string | null>(null);
+  const [isSelecting, setIsSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false);
+  const [isBulkCategoryOpen, setIsBulkCategoryOpen] = useState(false);
+  const [isCleanupUnusedOpen, setIsCleanupUnusedOpen] = useState(false);
 
-  // Create Asset Modal & Drag-and-Drop States
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
-  const [stagedFile, setStagedFile] = useState<File | null>(null);
-  const [modalPrefillId, setModalPrefillId] = useState<string | undefined>(undefined);
-  const [modalPrefillCategory, setModalPrefillCategory] = useState<AssetCategory | undefined>(
-    undefined,
-  );
-  const [modalPrefillTag, setModalPrefillTag] = useState<string | undefined>(undefined);
-  const [modalPrefillVariant, setModalPrefillVariant] = useState<string | undefined>(undefined);
-  const [isDragging, setIsDragging] = useState<boolean>(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
+  // Luồng nhập hàng loạt (Pha C1)
+  const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
+  const [importFiles, setImportFiles] = useState<File[]>([]);
+  const [importContext, setImportContext] = useState<AssetImportContext | undefined>(undefined);
+  const [importPrefill, setImportPrefill] = useState<AssetImportPrefill | undefined>(undefined);
+  const [isDragging, setIsDragging] = useState(false);
 
-  // Audio Audition Player State
+  // Nghe thử âm thanh & Lightbox xem ảnh
   const [auditioningAsset, setAuditioningAsset] = useState<AssetRef | null>(null);
-
-  // Image Lightbox State
-  const [lightboxImageUrl, setLightboxImageUrl] = useState<string | null>(null);
-  const [lightboxImageName, setLightboxImageName] = useState<string>('');
+  const [lightboxAsset, setLightboxAsset] = useState<AssetRef | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const replaceFileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+  const pendingPickerContextRef = useRef<AssetImportContext | undefined>(undefined);
+  const pendingPickerPrefillRef = useRef<AssetImportPrefill | undefined>(undefined);
+  const lastQuickFixRequestIdRef = useRef<number | null>(null);
+  const onQuickFixPickerOpenedRef = useRef(onQuickFixPickerOpened);
+  onQuickFixPickerOpenedRef.current = onQuickFixPickerOpened;
+  const editSpriteSessionRef = useRef(0);
+  const addMenuRef = useRef<HTMLDivElement>(null);
+  const sortMenuRef = useRef<HTMLDivElement>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
 
-  // Scan reconciliation for unused assets
-  const unusedSet = useMemo(() => {
-    try {
-      const res = scanActiveReconciliation(project);
-      return new Set(res.unusedAssets || []);
-    } catch {
-      return new Set<string>();
+  useEffect(() => {
+    isMountedRef.current = true;
+    folderInputRef.current?.setAttribute('webkitdirectory', '');
+    return () => {
+      isMountedRef.current = false;
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  useMenuDismiss(isSortMenuOpen, sortMenuRef, () => setIsSortMenuOpen(false));
+  useMenuDismiss(isAddMenuOpen, addMenuRef, () => setIsAddMenuOpen(false));
+
+  const normalizedUsage = assetUsage ?? null;
+  const unusedActive = filter.unusedOnly && normalizedUsage !== null;
+  const projectAssets = project.assets || [];
+  const unusedAssets = useMemo(() => {
+    if (!normalizedUsage) return [];
+    return projectAssets
+      .filter(a => normalizedUsage.unused.has(a.id))
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  }, [projectAssets, normalizedUsage]);
+  const cleanupButtonState = getCleanupUnusedButtonState(unusedAssets.length, assetUsageStale);
+  const activeAuditioningAsset = auditioningAsset
+    ? (projectAssets.find(a => a.id === auditioningAsset.id) ?? null)
+    : null;
+
+  // Luôn cắt lựa chọn theo các asset hiện còn trong project.assets.
+  const activeSelectedIds = useMemo(() => {
+    if (selectedIds.size === 0) return selectedIds;
+    const existingIds = new Set(projectAssets.map(a => a.id));
+    const next = new Set<string>();
+    for (const id of selectedIds) {
+      if (existingIds.has(id)) {
+        next.add(id);
+      }
     }
-  }, [project]);
+    return next;
+  }, [selectedIds, projectAssets]);
 
-  const isAssetUnused = (asset: AssetRef) => {
-    const cleanName = asset.name.replace(/\.[^/.]+$/, '');
-    return (
-      unusedSet.has(asset.name) ||
-      unusedSet.has(asset.id) ||
-      unusedSet.has(cleanName) ||
-      checkAssetDeletionSafety(asset.id, project).safe
-    );
+  const selectedAssets = useMemo(
+    () => projectAssets.filter(a => activeSelectedIds.has(a.id)),
+    [projectAssets, activeSelectedIds],
+  );
+
+  useEffect(() => {
+    if (activeSelectedIds.size !== selectedIds.size) {
+      setSelectedIds(activeSelectedIds);
+    }
+    if (selectedAssets.length === 0) {
+      setIsBulkDeleteOpen(false);
+      setIsBulkCategoryOpen(false);
+    }
+  }, [activeSelectedIds, selectedIds.size, selectedAssets.length]);
+
+  const handleToggleSelectMode = () => {
+    setIsSelecting(curr => {
+      if (curr) {
+        setSelectedIds(new Set());
+      }
+      return !curr;
+    });
   };
 
-  // Filter and sort assets
-  const filteredAssets = useMemo(() => {
-    const rawList = (project.assets || []).filter(asset => {
-      // 1. Category Filter
-      let matchesCategory = false;
-      if (activeTab === 'all') {
-        matchesCategory = true;
-      } else if (activeTab === 'backgrounds') {
-        matchesCategory =
-          asset.category === 'background' ||
-          (asset.category as string) === 'backgrounds' ||
-          (!asset.category && asset.type === 'image' && !asset.name.startsWith('char_'));
-      } else if (activeTab === 'sprites') {
-        matchesCategory =
-          asset.category === 'sprite' ||
-          (asset.category as string) === 'sprites' ||
-          (!asset.category && asset.type === 'image' && asset.name.startsWith('char_'));
-      } else if (activeTab === 'audio') {
-        matchesCategory =
-          asset.type === 'audio' || ['bgm', 'sfx', 'voice'].includes(asset.category || '');
-      } else if (activeTab === 'bgm') {
-        matchesCategory =
-          asset.category === 'bgm' ||
-          (!asset.category &&
-            asset.type === 'audio' &&
-            (asset.name.startsWith('bgm_') ||
-              asset.name.includes('music') ||
-              asset.name.includes('theme')));
-      } else if (activeTab === 'sfx') {
-        matchesCategory =
-          asset.category === 'sfx' ||
-          (!asset.category &&
-            asset.type === 'audio' &&
-            (asset.name.startsWith('sfx_') ||
-              asset.name.startsWith('se_') ||
-              asset.name.includes('sound') ||
-              asset.name.includes('click')));
-      } else if (activeTab === 'voice') {
-        matchesCategory =
-          asset.category === 'voice' ||
-          (!asset.category &&
-            asset.type === 'audio' &&
-            (asset.name.startsWith('voice_') || asset.name.includes('voice')));
-      } else if (activeTab === 'ui') {
-        matchesCategory = asset.category === 'ui';
-      } else if (activeTab === 'other') {
-        matchesCategory =
-          asset.category === 'other' ||
-          (!['background', 'sprite', 'bgm', 'sfx', 'voice', 'ui'].includes(asset.category || '') &&
-            asset.type !== 'image' &&
-            asset.type !== 'audio');
-      }
-
-      if (!matchesCategory) return false;
-
-      // 2. Search Filter
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchesSearch =
-          asset.name.toLowerCase().includes(q) ||
-          asset.id.toLowerCase().includes(q) ||
-          (asset.category && asset.category.toLowerCase().includes(q));
-        if (!matchesSearch) return false;
-      }
-
-      // 3. Status Filter (In Use / Unused)
-      const unused = isAssetUnused(asset);
-      if (statusFilter === 'in_use' && unused) return false;
-      if (statusFilter === 'unused' && !unused) return false;
-
-      return true;
-    });
-
-    // 4. Sorting
-    return rawList.sort((a, b) => {
-      if (sortBy === 'name_asc') return a.name.localeCompare(b.name);
-      if (sortBy === 'name_desc') return b.name.localeCompare(a.name);
-      if (sortBy === 'size_desc') return (b.sizeBytes || 0) - (a.sizeBytes || 0);
-      if (sortBy === 'size_asc') return (a.sizeBytes || 0) - (b.sizeBytes || 0);
-      return 0;
-    });
-  }, [project.assets, activeTab, searchQuery, statusFilter, sortBy, unusedSet]);
-
-  const stageIncomingFile = (file: File) => {
-    const validation = validateAssetFile(file);
-    if (!validation.valid) {
-      setUploadError(validation.error || 'Unsupported file format');
-      setTimeout(() => setUploadError(null), 5000);
-      return;
-    }
-    setUploadError(null);
-    setStagedFile(file);
-    if (activeTab === 'sprites') {
-      const parsed = parseSpriteFilename(file.name);
-      setModalPrefillCategory('sprite');
-      setModalPrefillTag(parsed.tag);
-      setModalPrefillVariant(parsed.variant);
-    } else {
-      setModalPrefillTag(undefined);
-      setModalPrefillVariant(undefined);
-    }
-    setIsCreateModalOpen(true);
+  const handleDoneSelecting = () => {
+    setIsSelecting(false);
+    setSelectedIds(new Set());
   };
 
-  const handleOpenCreateModal = () => {
-    setStagedFile(null);
-    setModalPrefillId(undefined);
-    setModalPrefillTag(undefined);
-    setModalPrefillVariant(undefined);
-    setModalPrefillCategory(
-      activeTab === 'backgrounds'
-        ? 'background'
-        : activeTab === 'sprites'
-          ? 'sprite'
-          : activeTab === 'bgm' || activeTab === 'audio'
-            ? 'bgm'
-            : activeTab === 'sfx'
-              ? 'sfx'
-              : activeTab === 'voice'
-                ? 'voice'
-                : activeTab === 'ui'
-                  ? 'ui'
-                  : activeTab === 'other'
-                    ? 'other'
-                    : undefined,
+  const handleToggleSelectIds = (ids: string[], selected: boolean) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      for (const id of ids) {
+        if (selected) {
+          next.add(id);
+        } else {
+          next.delete(id);
+        }
+      }
+      return next;
+    });
+  };
+
+  const closeEditingSpriteIfEmpty = (deletedIds: ReadonlyArray<string>) => {
+    if (!editingSprite) return;
+    const deletedSet = new Set(deletedIds);
+    const hasRemaining = projectAssets.some(
+      a =>
+        a.category === 'sprite' &&
+        parseAssetId(a.id).sprite === editingSprite.sprite &&
+        !deletedSet.has(a.id),
     );
-    setIsCreateModalOpen(true);
+    if (!hasRemaining) {
+      setEditingSprite(null);
+    }
+  };
+
+  const handleConfirmBulkDelete = () => {
+    const idsToDelete = selectedAssets.map(a => a.id);
+    if (idsToDelete.length === 0) return;
+    void onDeleteAssets?.(idsToDelete);
+    setSelectedIds(new Set());
+    setIsBulkDeleteOpen(false);
+    closeEditingSpriteIfEmpty(idsToDelete);
+  };
+
+  const handleOpenCleanupUnused = () => {
+    if (cleanupButtonState.disabled) return;
+    setIsCleanupUnusedOpen(true);
+  };
+
+  const handleConfirmCleanupUnused = (idsToDelete: string[]) => {
+    if (idsToDelete.length === 0 || assetUsageStale) return;
+    void onDeleteAssets?.(idsToDelete);
+    setIsCleanupUnusedOpen(false);
+    closeEditingSpriteIfEmpty(idsToDelete);
+  };
+
+  const handleApplyBulkCategory = (category: AssetCategory) => {
+    const idsToUpdate = selectedAssets.map(a => a.id);
+    if (idsToUpdate.length === 0) return;
+    void onChangeAssetsCategory?.(idsToUpdate, category);
+    setSelectedIds(new Set());
+    setIsBulkCategoryOpen(false);
+  };
+
+  const openEditSprite = (spriteName: string, initialVariantId?: string) => {
+    editSpriteSessionRef.current += 1;
+    setEditingSprite({
+      sprite: spriteName,
+      ...(initialVariantId !== undefined ? { initialVariantId } : {}),
+      sessionKey: editSpriteSessionRef.current,
+    });
+  };
+
+  const triggerFilePicker = (context?: AssetImportContext, prefill?: AssetImportPrefill) => {
+    pendingPickerContextRef.current = context;
+    pendingPickerPrefillRef.current = prefill;
+    fileInputRef.current?.click();
+  };
+
+  useEffect(() => {
+    if (!quickFixAsset || quickFixAsset.pickerOpened) return;
+    if (lastQuickFixRequestIdRef.current === quickFixAsset.requestId) return;
+    lastQuickFixRequestIdRef.current = quickFixAsset.requestId;
+    triggerFilePicker(undefined, {
+      id: quickFixAsset.id,
+      ...(quickFixAsset.category !== undefined ? { category: quickFixAsset.category } : {}),
+    });
+    onQuickFixPickerOpenedRef.current?.(quickFixAsset.requestId);
+  }, [quickFixAsset]);
+
+  const openImportWithFiles = (
+    incoming: FileList | File[] | null | undefined,
+    context?: AssetImportContext,
+    prefill?: AssetImportPrefill,
+  ) => {
+    const picked = incoming ? Array.from(incoming) : [];
+    if (picked.length === 0) return;
+    setImportFiles(picked);
+    setImportContext(context);
+    setImportPrefill(prefill);
+    setIsImportDialogOpen(true);
   };
 
   const handleUploadFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    stageIncomingFile(file);
+    const context = pendingPickerContextRef.current;
+    const prefill = pendingPickerPrefillRef.current;
+    pendingPickerContextRef.current = undefined;
+    pendingPickerPrefillRef.current = undefined;
+    openImportWithFiles(e.target.files, context, prefill);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
+    }
+  };
+
+  const handleUploadFolderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const filtered = e.target.files ? filterFolderFiles(Array.from(e.target.files)) : [];
+    openImportWithFiles(filtered);
+    if (folderInputRef.current) {
+      folderInputRef.current.value = '';
     }
   };
 
@@ -281,75 +384,61 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) {
-      stageIncomingFile(file);
-    }
-  };
-
-  const handleSaveCreatedAsset = (asset: AssetRef, fileBlob?: Blob) => {
-    onAddAsset?.(asset, fileBlob);
-    setIsCreateModalOpen(false);
-    setStagedFile(null);
-    setModalPrefillId(undefined);
-    setModalPrefillCategory(undefined);
-    onClearQuickFix?.();
-  };
-
-  const handleReplaceFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !targetReplaceAssetId) return;
-
-    onReplaceAsset?.(targetReplaceAssetId, file, file.name);
-    setTargetReplaceAssetId(null);
-
-    if (replaceFileInputRef.current) {
-      replaceFileInputRef.current.value = '';
-    }
-  };
-
-  const triggerReplace = (assetId: string) => {
-    setTargetReplaceAssetId(assetId);
-    replaceFileInputRef.current?.click();
+    if (!e.dataTransfer) return;
+    void collectDroppedFiles(e.dataTransfer).then(
+      files => {
+        if (isMountedRef.current) {
+          openImportWithFiles(files);
+        }
+      },
+      () => {
+        // Bỏ qua nếu trình duyệt không đọc được entry từ thao tác kéo thả
+      },
+    );
   };
 
   const handleCopySnippet = (asset: AssetRef, e: React.MouseEvent) => {
     e.stopPropagation();
-    const snippet = generateDslSnippet({
-      type: 'asset',
-      assetName: asset.name,
-      category: asset.category,
-      assetType: asset.type,
-      tag: asset.tag,
-      variant: asset.variant,
-    });
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(snippet);
-      setCopiedAssetId(asset.id);
-      setTimeout(() => {
-        setCopiedAssetId(c => (c === asset.id ? null : c));
-      }, 1500);
+    const snippet = generateDslSnippet({ id: asset.id, category: asset.category });
+    if (!snippet || !navigator.clipboard) return;
+    navigator.clipboard.writeText(snippet);
+    setCopiedAssetId(asset.id);
+    if (copyTimerRef.current !== null) {
+      clearTimeout(copyTimerRef.current);
     }
+    copyTimerRef.current = setTimeout(() => {
+      setCopiedAssetId(curr => (curr === asset.id ? null : curr));
+    }, 1500);
   };
 
   const handleInsert = (asset: AssetRef, e: React.MouseEvent) => {
     e.stopPropagation();
-    const snippet = generateDslSnippet({
-      type: 'asset',
-      assetName: asset.name,
-      category: asset.category,
-      assetType: asset.type,
-      tag: asset.tag,
-      variant: asset.variant,
-    });
-    onInsertSnippet?.(snippet);
+    const snippet = generateDslSnippet({ id: asset.id, category: asset.category });
+    if (snippet) {
+      onInsertSnippet?.(snippet);
+    }
   };
 
-  const formatFileSize = (bytes: number): string => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  const handleToggleAudition = (asset: AssetRef) => {
+    setAuditioningAsset(curr => (curr?.id === asset.id ? null : asset));
   };
+
+  const handleZoomAsset = (asset: AssetRef) => {
+    if (asset.storageUrl) {
+      setLightboxAsset(asset);
+    }
+  };
+
+  const hasNestedModalOpen =
+    isImportDialogOpen ||
+    editingAsset !== null ||
+    editingSprite !== null ||
+    deleteTarget !== null ||
+    renameTarget !== null ||
+    lightboxAsset !== null ||
+    isBulkDeleteOpen ||
+    isBulkCategoryOpen ||
+    isCleanupUnusedOpen;
 
   return (
     <div
@@ -364,651 +453,380 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
       <input
         ref={fileInputRef}
         type="file"
+        multiple
+        accept={ASSET_FILE_ACCEPT}
         data-testid="asset-file-input"
         className="hidden"
         onChange={handleUploadFileChange}
       />
       <input
-        ref={replaceFileInputRef}
+        ref={folderInputRef}
         type="file"
-        data-testid="asset-replace-file-input"
+        multiple
+        data-testid="asset-folder-input"
         className="hidden"
-        onChange={handleReplaceFileChange}
+        onChange={handleUploadFolderChange}
       />
 
-      {/* Pane Header */}
-      <div className="flex items-center justify-between border-b border-neutral-800 px-3 py-2.5 shrink-0">
-        <div className="flex items-center gap-2">
-          <FolderIcon size={16} className="text-neutral-400" />
-          <span className="text-xs font-semibold uppercase tracking-wider text-neutral-300">
-            Asset Library
-          </span>
-        </div>
-
+      {/* Toolbar */}
+      <div className="border-b border-neutral-800 px-3 py-2.5 space-y-2 shrink-0">
         <div className="flex items-center gap-1.5">
-          {/* View Mode Toggle */}
-          <div className="flex items-center rounded border border-neutral-800 bg-neutral-950/60 p-0.5">
-            <button
-              type="button"
-              aria-label="List view"
-              title="List view"
-              draggable={false}
-              onClick={() => setAssetViewMode('list')}
-              className={`flex h-5 w-5 items-center justify-center rounded transition ${
-                assetViewMode === 'list'
-                  ? 'bg-neutral-800 text-neutral-100 shadow-sm'
-                  : 'text-neutral-500 hover:text-neutral-300'
-              }`}
-            >
-              <ListIcon size={12} />
-            </button>
-            <button
-              type="button"
-              aria-label="Grid view"
-              title="Grid view"
-              draggable={false}
-              onClick={() => setAssetViewMode('grid')}
-              className={`flex h-5 w-5 items-center justify-center rounded transition ${
-                assetViewMode === 'grid'
-                  ? 'bg-neutral-800 text-neutral-100 shadow-sm'
-                  : 'text-neutral-500 hover:text-neutral-300'
-              }`}
-            >
-              <GridIcon size={12} />
-            </button>
+          <div className="relative flex-1 min-w-0">
+            <SearchIcon
+              size={13}
+              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-500"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              data-testid="input-asset-search"
+              aria-label="Search assets"
+              value={filter.query}
+              onChange={e => setAssetLibraryFilter({ query: e.target.value })}
+              placeholder="Search assets"
+              className="w-full rounded border border-neutral-800 bg-neutral-950 pl-8 pr-2.5 py-1 text-xs text-neutral-200 placeholder-neutral-500 focus:border-neutral-600 focus:outline-hidden transition"
+            />
           </div>
 
           <button
             type="button"
-            data-testid="btn-add-asset"
-            onClick={handleOpenCreateModal}
             draggable={false}
-            className="flex items-center gap-1 rounded bg-neutral-800 hover:bg-neutral-700 px-2 py-1 text-xs text-neutral-200 hover:text-white transition"
-            title="Add new asset"
+            aria-label="Expand asset gallery"
+            title="Expand Asset Studio"
+            onClick={() => setIsGalleryOpen(true)}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-neutral-800 bg-neutral-950 text-neutral-300 hover:bg-neutral-800 hover:text-white transition"
           >
-            <PlusIcon size={13} />
-            <span>Add Asset</span>
+            <MaximizeIcon size={13} aria-hidden="true" />
+          </button>
+
+          <div ref={addMenuRef} className="relative shrink-0">
+            <button
+              type="button"
+              data-testid="btn-add-asset"
+              draggable={false}
+              aria-haspopup="menu"
+              aria-expanded={isAddMenuOpen}
+              onClick={() => setIsAddMenuOpen(open => !open)}
+              title="Add assets"
+              className="flex h-7 shrink-0 items-center gap-1 rounded bg-neutral-100 px-2.5 text-xs font-semibold text-neutral-900 hover:bg-neutral-200 transition"
+            >
+              <PlusIcon size={13} aria-hidden="true" />
+              <span>Add</span>
+            </button>
+
+            {isAddMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-full z-30 mt-1 min-w-[120px] rounded-md border border-neutral-700 bg-neutral-900 py-1 shadow-xl"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="menu-add-files"
+                  onClick={() => {
+                    setIsAddMenuOpen(false);
+                    triggerFilePicker();
+                  }}
+                  className="block w-full px-3 py-1.5 text-left text-xs text-neutral-300 transition hover:bg-neutral-800/60 hover:text-white"
+                >
+                  Files…
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="menu-add-folder"
+                  onClick={() => {
+                    setIsAddMenuOpen(false);
+                    folderInputRef.current?.click();
+                  }}
+                  className="block w-full px-3 py-1.5 text-left text-xs text-neutral-300 transition hover:bg-neutral-800/60 hover:text-white"
+                >
+                  Folder…
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <select
+            data-testid="select-asset-category-filter"
+            aria-label="Filter by category"
+            value={filter.category}
+            onChange={e =>
+              setAssetLibraryFilter({ category: e.target.value as AssetCategory | 'all' })
+            }
+            className="min-w-0 flex-1 rounded border border-neutral-800 bg-neutral-950 px-2 py-1 text-xs text-neutral-200 focus:border-neutral-600 focus:outline-hidden cursor-pointer"
+          >
+            {CATEGORY_OPTIONS.map(opt => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+
+          <div ref={sortMenuRef} className="relative shrink-0">
+            <button
+              type="button"
+              draggable={false}
+              aria-label={`Sort assets: ${SORT_LABELS[filter.sort]}`}
+              title={`Sort: ${SORT_LABELS[filter.sort]}`}
+              aria-haspopup="menu"
+              aria-expanded={isSortMenuOpen}
+              onClick={() => setIsSortMenuOpen(open => !open)}
+              className="flex h-7 items-center gap-1 rounded border border-neutral-800 bg-neutral-950 px-2 text-xs text-neutral-300 hover:bg-neutral-800 hover:text-white transition"
+            >
+              <ArrowUpDownIcon size={12} aria-hidden="true" />
+            </button>
+
+            {isSortMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-full z-30 mt-1 min-w-[120px] rounded-md border border-neutral-700 bg-neutral-900 py-1 shadow-xl"
+              >
+                {SORT_OPTIONS.map(opt => {
+                  const selected = filter.sort === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={selected}
+                      onClick={() => {
+                        setAssetLibraryFilter({ sort: opt.value });
+                        setIsSortMenuOpen(false);
+                      }}
+                      className={`block w-full px-3 py-1.5 text-left text-xs transition ${
+                        selected
+                          ? 'bg-neutral-800 font-semibold text-white'
+                          : 'text-neutral-300 hover:bg-neutral-800/60 hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            draggable={false}
+            disabled={normalizedUsage === null}
+            aria-pressed={unusedActive}
+            title={
+              normalizedUsage === null
+                ? 'Waiting for the script check to finish'
+                : 'Show unused assets only'
+            }
+            onClick={() => setAssetLibraryFilter({ unusedOnly: !filter.unusedOnly })}
+            className={`flex h-7 shrink-0 items-center gap-1 rounded border px-2 text-xs transition ${
+              normalizedUsage === null
+                ? 'border-neutral-800 bg-neutral-950 text-neutral-600 cursor-not-allowed opacity-60'
+                : unusedActive
+                  ? 'border-amber-600/70 bg-amber-950/50 text-amber-200'
+                  : 'border-neutral-800 bg-neutral-950 text-neutral-300 hover:bg-neutral-800 hover:text-white'
+            }`}
+          >
+            <BanIcon size={12} aria-hidden="true" />
+            <span>Unused</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="btn-select-assets"
+            draggable={false}
+            aria-pressed={isSelecting}
+            title={isSelecting ? 'Exit select mode' : 'Select multiple assets'}
+            onClick={handleToggleSelectMode}
+            className={`flex h-7 shrink-0 items-center gap-1 rounded border px-2 text-xs transition ${
+              isSelecting
+                ? 'border-sky-600/70 bg-sky-950/50 text-sky-200'
+                : 'border-neutral-800 bg-neutral-950 text-neutral-300 hover:bg-neutral-800 hover:text-white'
+            }`}
+          >
+            <CheckIcon size={12} aria-hidden="true" />
+            <span>Select</span>
           </button>
         </div>
       </div>
 
-      {/* Upload Error Banner */}
-      {uploadError && (
-        <div className="mx-3 mt-3 flex items-center justify-between rounded border border-red-500/40 bg-red-500/10 p-2 text-xs text-red-300 shrink-0">
-          <div className="flex items-center gap-1.5 overflow-hidden">
-            <AlertTriangleIcon size={14} className="shrink-0 text-red-400" />
-            <span className="truncate">{uploadError}</span>
-          </div>
+      {/* Unused Cleanup Row */}
+      {unusedActive && (
+        <div
+          data-testid="unused-cleanup-row"
+          className="flex items-center justify-between gap-2 border-b border-neutral-800 bg-neutral-950/60 px-3 py-1.5 text-xs shrink-0"
+        >
+          <span className="text-neutral-300 tabular-nums">{`${unusedAssets.length} unused`}</span>
           <button
             type="button"
-            draggable={false}
-            onClick={() => setUploadError(null)}
-            className="text-red-400 hover:text-red-200"
+            data-testid="btn-cleanup-unused"
+            disabled={cleanupButtonState.disabled}
+            title={cleanupButtonState.title}
+            onClick={handleOpenCleanupUnused}
+            className="rounded border border-amber-700/60 bg-amber-950/40 px-2 py-0.5 text-[11px] font-medium text-amber-200 hover:bg-amber-900/50 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed transition"
           >
-            <XIcon size={14} />
+            Clean up unused…
           </button>
         </div>
       )}
 
       {/* Quick Fix Pending Notification */}
-      {(quickFixAsset?.id || quickFixAssetName) && (
+      {quickFixAsset && (
         <div
           data-testid="quickfix-pending-badge"
           className="mx-3 mt-3 flex items-center justify-between rounded border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-300 shrink-0"
         >
           <div className="flex items-center gap-1.5 overflow-hidden">
-            <AlertTriangleIcon size={14} className="shrink-0 text-amber-400" />
-            <span className="truncate">Uncreated: {quickFixAsset?.id || quickFixAssetName}</span>
+            <AlertTriangleIcon size={14} className="shrink-0 text-amber-400" aria-hidden="true" />
+            <span className="truncate">Uncreated: {quickFixAsset.id}</span>
           </div>
           <button
             type="button"
             data-testid="btn-quickfix-create-asset"
             draggable={false}
-            onClick={() => {
-              setModalPrefillId(quickFixAsset?.id || quickFixAssetName);
-              setModalPrefillCategory(quickFixAsset?.category || 'background');
-              setModalPrefillTag(quickFixAsset?.tag);
-              setModalPrefillVariant(quickFixAsset?.variant);
-              setStagedFile(null);
-              setIsCreateModalOpen(true);
-            }}
+            onClick={() =>
+              triggerFilePicker(undefined, {
+                id: quickFixAsset.id,
+                ...(quickFixAsset.category !== undefined
+                  ? { category: quickFixAsset.category }
+                  : {}),
+              })
+            }
             className="shrink-0 rounded bg-amber-500/20 px-2 py-0.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/30 transition"
           >
-            Create
+            Import…
           </button>
         </div>
       )}
 
-      {/* Category Dropdown & Backward-Compatible Aliases */}
-      <div className="border-b border-neutral-800 px-3 py-2 shrink-0">
-        <label htmlFor="select-asset-category-filter" className="sr-only">
-          Filter by Category
-        </label>
-        <select
-          id="select-asset-category-filter"
-          data-testid="select-asset-category-filter"
-          value={activeTab}
-          onChange={e => handleCategoryFilterChange(e.target.value)}
-          className="w-full rounded border border-neutral-800 bg-neutral-950 px-2.5 py-1.5 text-xs text-neutral-200 focus:border-neutral-700 focus:outline-none transition cursor-pointer font-sans"
-        >
-          <option value="all">All Categories</option>
-          <option value="backgrounds">Backgrounds</option>
-          <option value="sprites">Sprites</option>
-          <option value="bgm">BGM</option>
-          <option value="sfx">SFX</option>
-          <option value="voice">Voice</option>
-          <option value="ui">UI</option>
-          <option value="other">Other</option>
-        </select>
-        <div className="hidden" aria-hidden="true">
-          <button
-            data-testid="tab-asset-all"
-            type="button"
-            onClick={() => handleCategoryFilterChange('all')}
-          >
-            All
-          </button>
-          <button
-            data-testid="tab-asset-backgrounds"
-            type="button"
-            onClick={() => handleCategoryFilterChange('backgrounds')}
-          >
-            Backgrounds
-          </button>
-          <button
-            data-testid="tab-asset-sprites"
-            type="button"
-            onClick={() => handleCategoryFilterChange('sprites')}
-          >
-            Sprites
-          </button>
-          <button
-            data-testid="tab-asset-bgm"
-            type="button"
-            onClick={() => handleCategoryFilterChange('bgm')}
-          >
-            BGM
-          </button>
-          <button
-            data-testid="tab-asset-sfx"
-            type="button"
-            onClick={() => handleCategoryFilterChange('sfx')}
-          >
-            SFX
-          </button>
-          <button
-            data-testid="tab-asset-voice"
-            type="button"
-            onClick={() => handleCategoryFilterChange('voice')}
-          >
-            Voice
-          </button>
-          <button
-            data-testid="tab-asset-ui"
-            type="button"
-            onClick={() => handleCategoryFilterChange('ui')}
-          >
-            UI
-          </button>
-          <button
-            data-testid="tab-asset-other"
-            type="button"
-            onClick={() => handleCategoryFilterChange('other')}
-          >
-            Other
-          </button>
-          <button
-            data-testid="tab-asset-audio"
-            type="button"
-            onClick={() => handleCategoryFilterChange('audio')}
-          >
-            Audio
-          </button>
+      {/* Asset Sections */}
+      <div className="flex-1 overflow-y-auto p-3 space-y-4">
+        <AssetLibraryView
+          assets={projectAssets}
+          filter={filter}
+          assetUsage={normalizedUsage}
+          auditioningAssetId={activeAuditioningAsset?.id ?? null}
+          copiedAssetId={copiedAssetId}
+          inGallery={false}
+          selection={
+            isSelecting
+              ? { selectedIds: activeSelectedIds, onToggle: handleToggleSelectIds }
+              : undefined
+          }
+          onZoomAsset={handleZoomAsset}
+          onToggleAudition={handleToggleAudition}
+          onCopySnippet={handleCopySnippet}
+          onInsertSnippet={handleInsert}
+          onEditSprite={openEditSprite}
+          onDeleteAsset={asset => setDeleteTarget({ mode: 'asset', id: asset.id })}
+          onRenameSprite={spriteName => setRenameTarget({ mode: 'sprite', sprite: spriteName })}
+          onRenameVariant={asset => setRenameTarget({ mode: 'variant', id: asset.id })}
+          onDeleteSprite={spriteName => setDeleteTarget({ mode: 'sprite', sprite: spriteName })}
+          onDropFilesOnSprite={(spriteName, files) =>
+            openImportWithFiles(files, { sprite: spriteName })
+          }
+        />
+
+        <div className="rounded-md border border-dashed border-neutral-800 bg-neutral-950/40 px-3 py-3 text-center text-[11px] text-neutral-500">
+          Drop PNG, WebP, OGG, MP3 here to import
         </div>
-      </div>
-
-      {/* Search Input */}
-      <div className="px-3 pt-2.5 pb-2 shrink-0">
-        <div className="relative">
-          <SearchIcon size={13} className="absolute left-2.5 top-2.5 text-neutral-500" />
-          <input
-            type="text"
-            data-testid="input-asset-search"
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            placeholder={`Search ${activeTab}...`}
-            className="w-full rounded border border-neutral-800 bg-neutral-950 pl-8 pr-3 py-1.5 text-xs text-neutral-200 placeholder-neutral-600 focus:border-neutral-700 focus:outline-none transition"
-          />
-        </div>
-      </div>
-
-      {/* Status Filter & Sort Controls */}
-      <div className="flex items-center gap-2 px-3 pb-2.5 shrink-0">
-        <label htmlFor="select-status-filter" className="sr-only">
-          Status Filter
-        </label>
-        <select
-          id="select-status-filter"
-          data-testid="select-status-filter"
-          value={statusFilter}
-          onChange={e => setStatusFilter(e.target.value as StatusFilter)}
-          className="flex-1 rounded border border-neutral-800 bg-neutral-950 px-2 py-1 text-[11px] text-neutral-300 focus:border-neutral-700 focus:outline-none cursor-pointer"
-        >
-          <option value="all">All Status</option>
-          <option value="in_use">In Use</option>
-          <option value="unused">Unused</option>
-        </select>
-
-        <label htmlFor="select-sort-by" className="sr-only">
-          Sort by
-        </label>
-        <select
-          id="select-sort-by"
-          data-testid="select-sort-by"
-          value={sortBy}
-          onChange={e => setSortBy(e.target.value as SortOption)}
-          className="flex-1 rounded border border-neutral-800 bg-neutral-950 px-2 py-1 text-[11px] text-neutral-300 focus:border-neutral-700 focus:outline-none cursor-pointer"
-        >
-          <option value="name_asc">Name (A-Z)</option>
-          <option value="name_desc">Name (Z-A)</option>
-          <option value="size_desc">Size (Large)</option>
-          <option value="size_asc">Size (Small)</option>
-        </select>
-      </div>
-
-      {/* Asset List / Grid Container */}
-      <div className="flex-1 overflow-y-auto">
-        {filteredAssets.length === 0 ? (
-          <div className="flex flex-col items-center justify-center p-6 text-center text-xs text-neutral-500">
-            <span>No assets found</span>
-          </div>
-        ) : (
-          <div
-            data-testid="asset-list-container"
-            data-view-mode={assetViewMode}
-            className={
-              assetViewMode === 'grid'
-                ? 'grid grid-cols-2 gap-2 px-3 pb-3'
-                : 'px-3 pb-3 space-y-1.5'
-            }
-          >
-            {filteredAssets.map(asset => {
-              const isReferenced = !isAssetUnused(asset);
-              const isAuditioning = auditioningAsset?.id === asset.id;
-              const isCopied = copiedAssetId === asset.id;
-              const snippet = generateDslSnippet({
-                type: 'asset',
-                assetName: asset.name,
-                category: asset.category,
-                assetType: asset.type,
-                tag: asset.tag,
-                variant: asset.variant,
-              });
-
-              if (assetViewMode === 'grid') {
-                return (
-                  <div
-                    key={asset.id}
-                    data-testid={`asset-item-${asset.id}`}
-                    draggable
-                    onDragStart={e => {
-                      e.dataTransfer.setData('text/plain', `${snippet}\n`);
-                    }}
-                    className="group relative flex flex-col rounded-lg border border-neutral-800/80 bg-neutral-950/50 p-2 hover:border-neutral-700 hover:bg-neutral-850/60 transition cursor-grab active:cursor-grabbing text-xs overflow-hidden"
-                  >
-                    {/* Thumbnail / Image Preview */}
-                    <div
-                      onClick={() => {
-                        if (asset.type === 'image' && asset.storageUrl) {
-                          setLightboxImageUrl(asset.storageUrl);
-                          setLightboxImageName(asset.name);
-                        }
-                      }}
-                      className="relative aspect-square w-full rounded bg-neutral-900 border border-neutral-800 overflow-hidden flex items-center justify-center mb-2"
-                    >
-                      {asset.type === 'image' ? (
-                        asset.storageUrl ? (
-                          <img
-                            src={asset.storageUrl}
-                            alt={asset.name}
-                            loading="lazy"
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <ImageIcon size={20} className="text-neutral-500" />
-                        )
-                      ) : (
-                        <MusicIcon size={20} className="text-neutral-500" />
-                      )}
-
-                      {/* Status Badge Overlay */}
-                      <span
-                        data-testid={`badge-asset-status-${asset.id}`}
-                        className={`absolute top-1 right-1 rounded px-1 py-0.5 text-[9px] font-mono shrink-0 shadow-sm ${
-                          isReferenced
-                            ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-800/60'
-                            : 'bg-neutral-900/90 text-neutral-400 border border-neutral-800'
-                        }`}
-                      >
-                        {isReferenced ? '[In Use]' : '[Unused]'}
-                      </span>
-                    </div>
-
-                    {/* Asset Info */}
-                    <div className="flex flex-col min-w-0 flex-1">
-                      <p
-                        className="truncate text-[11px] font-medium text-neutral-200"
-                        title={asset.name}
-                      >
-                        {asset.name}
-                      </p>
-                      {asset.category === 'sprite' && asset.tag && (
-                        <div className="flex items-center gap-1 mt-0.5">
-                          <span
-                            data-testid={`badge-sprite-tag-${asset.id}`}
-                            className="rounded bg-sky-950/80 px-1 py-0.2 text-[9px] font-mono text-sky-300 border border-sky-800/60 truncate"
-                          >
-                            {asset.tag}.{asset.variant || 'default'}
-                          </span>
-                        </div>
-                      )}
-                      <p className="text-[10px] text-neutral-500 font-mono">
-                        {formatFileSize(asset.sizeBytes || 0)}
-                      </p>
-                    </div>
-
-                    {/* Quick Action Buttons */}
-                    <div className="mt-2 flex items-center justify-between border-t border-neutral-800/60 pt-1.5 opacity-80 group-hover:opacity-100 transition">
-                      <div className="flex items-center gap-1">
-                        {asset.type === 'audio' && (
-                          <button
-                            type="button"
-                            data-testid={`btn-audition-asset-${asset.id}`}
-                            onClick={e => {
-                              e.stopPropagation();
-                              setAuditioningAsset(curr => (curr?.id === asset.id ? null : asset));
-                            }}
-                            title={isAuditioning ? 'Pause audio' : 'Audition audio'}
-                            draggable={false}
-                            className={`rounded p-1 transition ${
-                              isAuditioning
-                                ? 'bg-sky-950 text-sky-400 border border-sky-800'
-                                : 'text-neutral-400 hover:bg-neutral-800 hover:text-white'
-                            }`}
-                          >
-                            {isAuditioning ? <PauseIcon size={12} /> : <PlayIcon size={12} />}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          data-testid={`btn-copy-asset-${asset.id}`}
-                          data-copied={isCopied ? 'true' : 'false'}
-                          onClick={e => handleCopySnippet(asset, e)}
-                          title="Copy DSL snippet"
-                          draggable={false}
-                          className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white transition"
-                        >
-                          {isCopied ? (
-                            <CheckIcon size={12} className="text-emerald-400" />
-                          ) : (
-                            <CopyIcon size={12} />
-                          )}
-                        </button>
-                        {onInsertSnippet && (
-                          <button
-                            type="button"
-                            data-testid={`btn-insert-asset-${asset.id}`}
-                            onClick={e => handleInsert(asset, e)}
-                            title="Insert at cursor"
-                            draggable={false}
-                            className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white transition"
-                          >
-                            <PlusIcon size={12} />
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          data-testid="btn-edit-asset"
-                          onClick={e => {
-                            e.stopPropagation();
-                            setEditingAsset(asset);
-                          }}
-                          className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white transition"
-                          title="Edit asset info"
-                          draggable={false}
-                        >
-                          <EditIcon size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          data-testid="btn-replace-asset"
-                          onClick={e => {
-                            e.stopPropagation();
-                            triggerReplace(asset.id);
-                          }}
-                          className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white transition"
-                          title="Replace file (preserves ID)"
-                          draggable={false}
-                        >
-                          <RotateCcwIcon size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          data-testid="btn-delete-asset"
-                          onClick={e => {
-                            e.stopPropagation();
-                            setSelectedAssetForDelete(asset);
-                          }}
-                          className="rounded p-1 text-neutral-400 hover:bg-red-950/60 hover:text-red-400 transition"
-                          title="Delete asset"
-                          draggable={false}
-                        >
-                          <TrashIcon size={12} />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              }
-
-              // List View Card
-              return (
-                <div
-                  key={asset.id}
-                  data-testid={`asset-item-${asset.id}`}
-                  draggable
-                  onDragStart={e => {
-                    e.dataTransfer.setData('text/plain', `${snippet}\n`);
-                  }}
-                  className="group flex items-center justify-between rounded border border-neutral-800/80 bg-neutral-950/40 p-2 hover:border-neutral-700 hover:bg-neutral-800/40 transition cursor-grab active:cursor-grabbing text-xs"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    {/* Thumbnail / Icon */}
-                    <div
-                      onClick={() => {
-                        if (asset.type === 'image' && asset.storageUrl) {
-                          setLightboxImageUrl(asset.storageUrl);
-                          setLightboxImageName(asset.name);
-                        }
-                      }}
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded bg-neutral-900 border border-neutral-800 text-neutral-400 overflow-hidden ${
-                        asset.type === 'image' ? 'cursor-pointer hover:border-neutral-500' : ''
-                      }`}
-                    >
-                      {asset.type === 'image' ? (
-                        asset.storageUrl ? (
-                          <img
-                            src={asset.storageUrl}
-                            alt={asset.name}
-                            loading="lazy"
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <ImageIcon size={14} />
-                        )
-                      ) : (
-                        <MusicIcon size={14} />
-                      )}
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <p
-                          className="truncate text-xs font-medium text-neutral-200"
-                          title={asset.name}
-                        >
-                          {asset.name}
-                        </p>
-                        {asset.category === 'sprite' && asset.tag && (
-                          <span
-                            data-testid={`badge-sprite-tag-${asset.id}`}
-                            className="rounded bg-sky-950/80 px-1 py-0.2 text-[9px] font-mono text-sky-300 border border-sky-800/60 shrink-0"
-                          >
-                            {asset.tag}.{asset.variant || 'default'}
-                          </span>
-                        )}
-                        <span
-                          data-testid={`badge-asset-status-${asset.id}`}
-                          className={`rounded px-1 py-0.2 text-[9px] font-mono shrink-0 ${
-                            isReferenced
-                              ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800/40'
-                              : 'bg-neutral-800 text-neutral-400'
-                          }`}
-                        >
-                          {isReferenced ? '[In Use]' : '[Unused]'}
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-neutral-500 font-mono">
-                        {formatFileSize(asset.sizeBytes || 0)}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Actions */}
-                  <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100 transition shrink-0">
-                    {asset.type === 'audio' && (
-                      <button
-                        type="button"
-                        data-testid={`btn-audition-asset-${asset.id}`}
-                        onClick={e => {
-                          e.stopPropagation();
-                          setAuditioningAsset(curr => (curr?.id === asset.id ? null : asset));
-                        }}
-                        title={isAuditioning ? 'Pause audio' : 'Audition audio'}
-                        draggable={false}
-                        className={`rounded p-1 transition ${
-                          isAuditioning
-                            ? 'bg-sky-950 text-sky-400 border border-sky-800'
-                            : 'text-neutral-400 hover:bg-neutral-800 hover:text-white'
-                        }`}
-                      >
-                        {isAuditioning ? <PauseIcon size={13} /> : <PlayIcon size={13} />}
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      data-testid={`btn-copy-asset-${asset.id}`}
-                      data-copied={isCopied ? 'true' : 'false'}
-                      onClick={e => handleCopySnippet(asset, e)}
-                      title="Copy DSL snippet"
-                      draggable={false}
-                      className="rounded p-1 text-neutral-400 hover:bg-neutral-700 hover:text-white transition"
-                    >
-                      {isCopied ? (
-                        <CheckIcon size={13} className="text-emerald-400" />
-                      ) : (
-                        <CopyIcon size={13} />
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      data-testid={`btn-insert-asset-${asset.id}`}
-                      onClick={e => handleInsert(asset, e)}
-                      title="Insert at cursor"
-                      draggable={false}
-                      className="rounded p-1 text-neutral-400 hover:bg-neutral-700 hover:text-white transition"
-                    >
-                      <PlusIcon size={13} />
-                    </button>
-
-                    <button
-                      type="button"
-                      data-testid="btn-edit-asset"
-                      onClick={e => {
-                        e.stopPropagation();
-                        setEditingAsset(asset);
-                      }}
-                      className="rounded p-1 text-neutral-400 hover:bg-neutral-700 hover:text-white transition"
-                      title="Edit asset info"
-                      draggable={false}
-                    >
-                      <EditIcon size={13} />
-                    </button>
-
-                    <button
-                      type="button"
-                      data-testid="btn-replace-asset"
-                      onClick={e => {
-                        e.stopPropagation();
-                        triggerReplace(asset.id);
-                      }}
-                      className="rounded p-1 text-neutral-400 hover:bg-neutral-700 hover:text-white transition"
-                      title="Replace file (preserves ID)"
-                      draggable={false}
-                    >
-                      <RotateCcwIcon size={13} />
-                    </button>
-
-                    <button
-                      type="button"
-                      data-testid="btn-delete-asset"
-                      onClick={e => {
-                        e.stopPropagation();
-                        setSelectedAssetForDelete(asset);
-                      }}
-                      className="rounded p-1 text-neutral-400 hover:bg-red-950/60 hover:text-red-400 transition"
-                      title="Delete asset"
-                      draggable={false}
-                    >
-                      <TrashIcon size={13} />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
       </div>
 
       {/* Sticky Mini Audio Player */}
-      {auditioningAsset && (
-        <StickyAudioPlayer asset={auditioningAsset} onClose={() => setAuditioningAsset(null)} />
+      {activeAuditioningAsset && (
+        <StickyAudioPlayer
+          asset={activeAuditioningAsset}
+          onClose={() => setAuditioningAsset(null)}
+        />
       )}
+
+      {/* Bulk Action Bar */}
+      {isSelecting && (
+        <AssetBulkActionBar
+          selectedAssets={selectedAssets}
+          onRequestDelete={() => setIsBulkDeleteOpen(true)}
+          onRequestChangeCategory={() => setIsBulkCategoryOpen(true)}
+          onDone={handleDoneSelecting}
+        />
+      )}
+
+      {/* Expanded Asset Gallery Modal */}
+      <AssetGalleryModal
+        isOpen={isGalleryOpen}
+        assets={projectAssets}
+        filter={filter}
+        assetUsage={normalizedUsage}
+        assetUsageStale={assetUsageStale}
+        auditioningAssetId={activeAuditioningAsset?.id ?? null}
+        copiedAssetId={copiedAssetId}
+        hasNestedModalOpen={hasNestedModalOpen}
+        isSelecting={isSelecting}
+        selectedIds={activeSelectedIds}
+        selectedAssets={selectedAssets}
+        onToggleSelectMode={handleToggleSelectMode}
+        onToggleSelectIds={handleToggleSelectIds}
+        onRequestBulkDelete={() => setIsBulkDeleteOpen(true)}
+        onRequestBulkCategory={() => setIsBulkCategoryOpen(true)}
+        onDoneSelecting={handleDoneSelecting}
+        onRequestCleanupUnused={handleOpenCleanupUnused}
+        onFilterChange={setAssetLibraryFilter}
+        onClose={() => setIsGalleryOpen(false)}
+        onTriggerAdd={() => triggerFilePicker()}
+        onDropFiles={files => openImportWithFiles(files)}
+        onDropFilesOnSprite={(spriteName, files) =>
+          openImportWithFiles(files, { sprite: spriteName })
+        }
+        onZoomAsset={handleZoomAsset}
+        onToggleAudition={handleToggleAudition}
+        onCopySnippet={handleCopySnippet}
+        onInsertSnippet={handleInsert}
+        onEditAsset={asset => {
+          if (asset.category === 'sprite') {
+            openEditSprite(parseAssetId(asset.id).sprite, asset.id);
+          } else {
+            setEditingAsset(asset);
+          }
+        }}
+        onEditSprite={openEditSprite}
+        onDeleteAsset={asset => setDeleteTarget({ mode: 'asset', id: asset.id })}
+        onRenameSprite={spriteName => setRenameTarget({ mode: 'sprite', sprite: spriteName })}
+        onRenameVariant={asset => setRenameTarget({ mode: 'variant', id: asset.id })}
+        onDeleteSprite={spriteName => setDeleteTarget({ mode: 'sprite', sprite: spriteName })}
+      />
 
       {/* Safe Delete Modal */}
       <SafeDeleteModal
-        isOpen={selectedAssetForDelete !== null}
-        asset={selectedAssetForDelete}
+        target={deleteTarget}
         project={project}
-        onClose={() => setSelectedAssetForDelete(null)}
-        onConfirmDelete={asset => {
-          onDeleteAsset?.(asset.id);
-          setSelectedAssetForDelete(null);
+        assetUsage={normalizedUsage}
+        onJumpToReference={ref => {
+          setIsGalleryOpen(false);
+          setEditingSprite(null);
+          onJumpToReference?.(ref);
+        }}
+        onClose={() => setDeleteTarget(null)}
+        onConfirmDelete={target => {
+          if (target.mode === 'asset') {
+            onDeleteAsset?.(target.id);
+          } else {
+            onDeleteSprite?.(target.sprite);
+            if (editingSprite?.sprite === target.sprite) {
+              setEditingSprite(null);
+            }
+          }
+          setDeleteTarget(null);
         }}
       />
 
       {/* Image Lightbox Modal */}
-      {lightboxImageUrl && (
+      {lightboxAsset && (
         <div
           data-testid="modal-image-lightbox"
           role="dialog"
           aria-modal="true"
-          onClick={() => setLightboxImageUrl(null)}
+          onClick={() => setLightboxAsset(null)}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xs p-6 select-none"
         >
           <div
@@ -1016,21 +834,23 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             className="relative flex flex-col items-center max-w-4xl max-h-[90vh] rounded-lg border border-neutral-800 bg-neutral-950 p-2 shadow-2xl overflow-hidden"
           >
             <div className="flex w-full items-center justify-between px-3 py-2 border-b border-neutral-800 text-xs text-neutral-300">
-              <span className="font-medium truncate">{lightboxImageName}</span>
+              <span className="font-mono font-medium truncate">{lightboxAsset.id}</span>
               <button
                 type="button"
                 data-testid="btn-close-lightbox"
+                aria-label="Close image preview"
+                title="Close"
                 draggable={false}
-                onClick={() => setLightboxImageUrl(null)}
+                onClick={() => setLightboxAsset(null)}
                 className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white transition"
               >
-                <XIcon size={16} />
+                <XIcon size={16} aria-hidden="true" />
               </button>
             </div>
             <div className="flex items-center justify-center p-4 max-h-[80vh] overflow-auto">
               <img
-                src={lightboxImageUrl}
-                alt={lightboxImageName}
+                src={lightboxAsset.storageUrl}
+                alt={lightboxAsset.id}
                 className="max-h-[75vh] max-w-full object-contain rounded"
               />
             </div>
@@ -1038,59 +858,163 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
         </div>
       )}
 
-      {/* Create Asset Modal */}
-      <CreateAssetModal
-        isOpen={isCreateModalOpen}
-        initialFile={stagedFile}
-        initialAssetId={modalPrefillId}
-        initialTag={modalPrefillTag}
-        initialVariant={modalPrefillVariant}
-        initialCategory={
-          modalPrefillCategory ||
-          (activeTab === 'backgrounds'
-            ? 'background'
-            : activeTab === 'sprites'
-              ? 'sprite'
-              : activeTab === 'audio' || activeTab === 'bgm'
-                ? 'bgm'
-                : activeTab === 'sfx'
-                  ? 'sfx'
-                  : activeTab === 'voice'
-                    ? 'voice'
-                    : activeTab === 'ui'
-                      ? 'ui'
-                      : activeTab === 'other'
-                        ? 'other'
-                        : undefined)
-        }
-        existingAssetIds={(project.assets || []).map(a => a.id)}
-        onClose={() => {
-          setIsCreateModalOpen(false);
-          setStagedFile(null);
-          setModalPrefillId(undefined);
-          setModalPrefillCategory(undefined);
-          setModalPrefillTag(undefined);
-          setModalPrefillVariant(undefined);
+      {/* Edit Sprite Modal */}
+      {editingSprite && (
+        <EditCharacterModal
+          key={`${editingSprite.sprite}:${editingSprite.sessionKey}`}
+          sprite={editingSprite.sprite}
+          initialVariantId={editingSprite.initialVariantId}
+          project={project}
+          assetUsage={normalizedUsage}
+          hasNestedModalOpen={renameTarget !== null || deleteTarget !== null || isImportDialogOpen}
+          onClose={() => setEditingSprite(null)}
+          onSave={changes => {
+            const saveAsset = onUpdateAsset ?? onAddAsset;
+            for (const change of changes) {
+              saveAsset?.(change.asset, change.file);
+            }
+          }}
+          onRequestRenameSprite={(spriteName, selectedVariantId) => {
+            setEditingSprite(curr =>
+              curr ? { ...curr, initialVariantId: selectedVariantId } : curr,
+            );
+            setRenameTarget({ mode: 'sprite', sprite: spriteName });
+          }}
+          onRequestRenameVariant={id => setRenameTarget({ mode: 'variant', id })}
+          onRequestDeleteAsset={id => setDeleteTarget({ mode: 'asset', id })}
+          onRequestDeleteSprite={spriteName =>
+            setDeleteTarget({ mode: 'sprite', sprite: spriteName })
+          }
+          onRequestAddVariants={spriteName => triggerFilePicker({ sprite: spriteName })}
+        />
+      )}
+
+      {/* Import Assets Review Dialog */}
+      <AssetImportDialog
+        isOpen={isImportDialogOpen}
+        files={importFiles}
+        existingAssets={projectAssets}
+        context={importContext}
+        prefill={importPrefill}
+        onImport={items => {
+          for (const item of items) {
+            onAddAsset?.(item.asset, item.file);
+          }
+          setIsImportDialogOpen(false);
+          setImportFiles([]);
+          setImportContext(undefined);
+          setImportPrefill(undefined);
           onClearQuickFix?.();
         }}
-        onSave={handleSaveCreatedAsset}
+        onClose={() => {
+          setIsImportDialogOpen(false);
+          setImportFiles([]);
+          setImportContext(undefined);
+          setImportPrefill(undefined);
+        }}
       />
 
       {/* Edit Asset Modal */}
       {editingAsset && (
-        <CreateAssetModal
-          isOpen={true}
-          initialFile={null}
-          initialAsset={editingAsset}
-          isEditMode={true}
-          existingAssetIds={(project.assets || []).map(a => a.id)}
+        <EditAssetModal
+          key={editingAsset.id}
+          asset={editingAsset}
+          existingAssets={projectAssets}
+          hasNestedModalOpen={renameTarget !== null}
           onClose={() => setEditingAsset(null)}
-          onSave={(updatedAsset, fileBlob) => {
-            (onUpdateAsset || onAddAsset)?.(updatedAsset, fileBlob);
+          onSave={(updatedAsset, file) => {
+            (onUpdateAsset || onAddAsset)?.(updatedAsset, file);
+          }}
+          onRequestRename={asset => setRenameTarget({ mode: 'asset', id: asset.id })}
+          onRequestDelete={asset => {
             setEditingAsset(null);
+            setDeleteTarget({ mode: 'asset', id: asset.id });
           }}
         />
       )}
+
+      {/* Rename Asset / Sprite / Variant Dialog */}
+      {renameTarget && (
+        <RenameAssetDialog
+          key={
+            renameTarget.mode === 'sprite'
+              ? `sprite:${renameTarget.sprite}`
+              : `${renameTarget.mode}:${renameTarget.id}`
+          }
+          target={renameTarget}
+          project={project}
+          assetUsage={normalizedUsage}
+          assetUsageStale={assetUsageStale}
+          onRenameAsset={async (oldId, newId) => {
+            const result = onRenameAsset
+              ? await onRenameAsset(oldId, newId)
+              : ({ ok: false, reason: 'not_found' } as const);
+            if (result.ok) {
+              if (editingAsset?.id === oldId) {
+                setEditingAsset(null);
+              }
+              if (editingSprite && parseAssetId(oldId).sprite === editingSprite.sprite) {
+                editSpriteSessionRef.current += 1;
+                setEditingSprite({
+                  sprite: parseAssetId(newId).sprite,
+                  initialVariantId: newId,
+                  sessionKey: editSpriteSessionRef.current,
+                });
+              }
+            }
+            return result;
+          }}
+          onRenameSprite={async (oldName, newName) => {
+            const result = onRenameSprite
+              ? await onRenameSprite(oldName, newName)
+              : ({ ok: false, reason: 'not_found' } as const);
+            if (result.ok && editingSprite?.sprite === oldName) {
+              const prevVariantId = editingSprite.initialVariantId;
+              let nextVariantId: string | undefined;
+              if (prevVariantId) {
+                const { variant } = parseAssetId(prevVariantId);
+                nextVariantId = variant !== undefined ? `${newName}.${variant}` : newName;
+              }
+              editSpriteSessionRef.current += 1;
+              setEditingSprite({
+                sprite: newName,
+                ...(nextVariantId !== undefined ? { initialVariantId: nextVariantId } : {}),
+                sessionKey: editSpriteSessionRef.current,
+              });
+            }
+            return result;
+          }}
+          onClose={() => setRenameTarget(null)}
+        />
+      )}
+
+      {/* Bulk Delete Dialog */}
+      <BulkDeleteDialog
+        isOpen={isBulkDeleteOpen}
+        assets={selectedAssets}
+        project={project}
+        assetUsage={normalizedUsage}
+        onConfirm={handleConfirmBulkDelete}
+        onClose={() => setIsBulkDeleteOpen(false)}
+      />
+
+      {/* Bulk Change Category Dialog */}
+      <BulkCategoryDialog
+        isOpen={isBulkCategoryOpen}
+        assets={selectedAssets}
+        project={project}
+        onApply={handleApplyBulkCategory}
+        onClose={() => setIsBulkCategoryOpen(false)}
+      />
+
+      {/* Clean up Unused Assets Dialog */}
+      <CleanupUnusedDialog
+        isOpen={isCleanupUnusedOpen}
+        unusedAssets={unusedAssets}
+        assetUsageStale={assetUsageStale}
+        onConfirm={handleConfirmCleanupUnused}
+        onClose={() => setIsCleanupUnusedOpen(false)}
+      />
     </div>
   );
 };

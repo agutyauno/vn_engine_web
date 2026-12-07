@@ -122,12 +122,14 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
 
   const backgroundAsset = formData.titleSettings?.backgroundAssetId
     ? formData.assets?.find(
-        a => a.id === formData.titleSettings?.backgroundAssetId && a.type === 'image',
+        a => a.id === formData.titleSettings?.backgroundAssetId && a.category === 'background',
       )
     : undefined;
 
   const logoAsset = formData.titleSettings?.logoAssetId
-    ? formData.assets?.find(a => a.id === formData.titleSettings?.logoAssetId && a.type === 'image')
+    ? formData.assets?.find(
+        a => a.id === formData.titleSettings?.logoAssetId && a.category === 'ui',
+      )
     : undefined;
 
   const previewBgUrl = backgroundAsset?.storageUrl
@@ -325,7 +327,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                   <div data-testid="branding-field-logo">
                     <AssetPickerField
                       label="Logo"
-                      accept="image"
+                      category="ui"
                       assets={formData.assets ?? []}
                       value={formData.titleSettings?.logoAssetId}
                       onChange={id => setFormData(prev => setTitleSetting(prev, 'logoAssetId', id))}
@@ -335,7 +337,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                   <div data-testid="branding-field-background">
                     <AssetPickerField
                       label="Background"
-                      accept="image"
+                      category="background"
                       assets={formData.assets ?? []}
                       value={formData.titleSettings?.backgroundAssetId}
                       onChange={id =>
@@ -347,7 +349,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
                   <div data-testid="branding-field-bgm">
                     <AssetPickerField
                       label="Title Music"
-                      accept="audio"
+                      category="bgm"
                       assets={formData.assets ?? []}
                       value={formData.titleSettings?.bgmAssetId}
                       onChange={id => setFormData(prev => setTitleSetting(prev, 'bgmAssetId', id))}

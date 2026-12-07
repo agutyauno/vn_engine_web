@@ -28,8 +28,8 @@ define found_key = false
 # --------------------------------------------------------------
 scene prologue ui: "default" {
     background bg_corridor transition: "fade"
-    play music "bgm_mystery" volume: 0.6 loop: true fade_in: 1.0s
-    play sound "sfx_door_creak" volume: 0.8
+    play music bgm_mystery volume: 0.6 loop: true fade_in: 1.0s
+    play sound sfx_door_creak volume: 0.8
 
     narrator: "5:30 PM. The crimson sunset stretches across the quiet tiles of the 3rd floor hallway."
     "All students have long left. Only the dry hum of the ventilation fan echoes through the hall."
@@ -81,7 +81,7 @@ scene prologue ui: "default" {
 scene chapter1_investigation {
     background bg_classroom transition: "fade"
     stop music fade_out: 1.0s
-    play music "bgm_school" volume: 0.7 loop: true
+    play music bgm_school volume: 0.7 loop: true
 
     alice: "Look at this... The documents on the desk are completely scrambled!"
 
@@ -139,7 +139,7 @@ scene chapter1_investigation {
 
     scene .search_bookshelf {
         "You carefully inspect the spines of dusty, thick binders..."
-        play sound "sfx_bell" volume: 0.7
+        play sound sfx_bell volume: 0.7
         show alice.surprised(position: "left")
         alice: "Look! A diary tucked between old meeting records. A torn page is dated today!"
         ~ found_diary = true
@@ -151,7 +151,7 @@ scene chapter1_investigation {
 
     scene .search_desk {
         "You reach down and open the teacher's podium drawer..."
-        play sound "sfx_door_creak" volume: 0.6
+        play sound sfx_door_creak volume: 0.6
         "No documents inside, but you find a small flashlight with working batteries!"
         ~ has_flashlight = true
         ~ energy = energy - 15
@@ -172,7 +172,7 @@ scene chapter1_investigation {
 
     scene .search_safe {
         "You aim the flashlight beam underneath the cobweb-covered cabinet..."
-        play sound "sfx_bell" volume: 0.9
+        play sound sfx_bell volume: 0.9
         inspect key_gold title: "Antique Brass Key" {
             "Underneath the cabinet, you spot a heavy brass key wrapped in an engraved leather tag."
             "The engraving bears the crest of St. Carroll Academy's archive room."
@@ -204,7 +204,7 @@ scene chapter1_investigation {
 # --------------------------------------------------------------
 scene chapter2_confrontation {
     background bg_courtyard transition: "fade"
-    play music "bgm_evening" volume: 0.8 loop: true
+    play music bgm_evening volume: 0.8 loop: true
 
     show alice.happy(position: "left")
     alice: "Awesome! We've collected all 3 crucial clues:"
@@ -256,7 +256,7 @@ scene chapter2_confrontation {
 scene true_ending {
     background bg_courtyard transition: "fade"
     stop music fade_out: 2.0s
-    play music "bgm_peaceful" volume: 0.7 loop: true
+    play music bgm_peaceful volume: 0.7 loop: true
 
     show alice.happy(position: "center")
     show bob.smile(position: "right")
