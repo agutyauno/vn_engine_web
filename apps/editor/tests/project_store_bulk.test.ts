@@ -171,3 +171,34 @@ describe('projectStore.setAssetsCategory (TC-34b, AC-30)', () => {
     expect(useProjectStore.getState().isDirty).toBe(true);
   });
 });
+
+describe('projectStore.deleteAssets during slow blob deletes (goldfish D2a F1)', () => {
+  it('TC-34b: keeps project edits made while blobs are being deleted', async () => {
+    const originalDelete = repo.deleteAssetBlob.bind(repo);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    repo.deleteAssetBlob = async (projectId: string, assetId: string) => {
+      await gate;
+      await originalDelete(projectId, assetId);
+    };
+
+    const pending = useProjectStore.getState().deleteAssets(['bg_b', 'logo_main']);
+
+    // Người dùng sửa script và đổi category trong lúc blob còn đang được xoá.
+    useProjectStore.getState().updateFileContent('file-main', 'scene intro {\n  "edited"\n}');
+    useProjectStore.getState().setAssetsCategory(['alice'], 'background');
+
+    release();
+    await pending;
+
+    const state = useProjectStore.getState().project;
+    expect(state?.files.find(f => f.id === 'file-main')?.content).toBe(
+      'scene intro {\n  "edited"\n}',
+    );
+    expect(categoryOf('alice')).toBe('background');
+    expect(storeAssetIds()).toEqual(['alice', 'alice.happy', 'bg_a', 'theme']);
+    expect(state?.titleSettings?.logoAssetId).toBeUndefined();
+  });
+});
