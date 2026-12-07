@@ -351,7 +351,10 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         }
       }
       setIsPlaying(true);
-      previewBridge.probeReady();
+      // Chỉ probe khi mở cửa sổ mới hoặc chưa kết nối; gửi QUERY_READY khi đã kết nối sẽ kích hoạt hot-reload dự phòng đè mất payload Play.
+      if (isNewWindow || usePreviewStore.getState().connectionStatus !== 'connected') {
+        previewBridge.probeReady();
+      }
 
       let compileResult: CompileOutput;
       try {

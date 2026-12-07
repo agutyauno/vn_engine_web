@@ -339,38 +339,136 @@ export class PreviewBridgeAdapter {
   }
 }
 
+export interface AssetBlobBridge {
+  requestAssetBlob(assetId: string): Promise<Blob | null>;
+}
+
+function buildLocalBlobPrefix(currentOrigin: string): string {
+  if (!currentOrigin) return '';
+  return currentOrigin.startsWith('blob:') ? currentOrigin : 'blob:' + currentOrigin;
+}
+
+function isForeignBlobUrl(url: string | undefined, localBlobPrefix: string): url is string {
+  return (
+    typeof url === 'string' &&
+    url.startsWith('blob:') &&
+    (!localBlobPrefix || !url.startsWith(localBlobPrefix))
+  );
+}
+
+function makeAssetCacheKey(assetId: string, storageUrl: string): string {
+  return JSON.stringify([assetId, storageUrl]);
+}
+
+async function fetchLocalBlobUrl(
+  assetId: string,
+  bridge: AssetBlobBridge,
+  logContext: string,
+): Promise<string | null> {
+  try {
+    const blob = await bridge.requestAssetBlob(assetId);
+    if (blob) {
+      return URL.createObjectURL(blob);
+    }
+  } catch (err) {
+    console.warn(`[${logContext}] Failed to hydrate asset ${assetId}:`, err);
+  }
+  return null;
+}
+
 export async function hydrateForeignAssetBlobs(
   assets: AssetRef[],
-  bridge: { requestAssetBlob(assetId: string): Promise<Blob | null> },
+  bridge: AssetBlobBridge,
   currentOrigin: string = typeof window !== 'undefined' ? window.location.origin : '',
 ): Promise<AssetRef[]> {
   if (!assets || assets.length === 0) return [];
-  const localBlobPrefix = currentOrigin
-    ? currentOrigin.startsWith('blob:')
-      ? currentOrigin
-      : 'blob:' + currentOrigin
-    : '';
+  const localBlobPrefix = buildLocalBlobPrefix(currentOrigin);
 
   return Promise.all(
     assets.map(async asset => {
-      const url = asset.storageUrl;
-      const isForeignBlob =
-        typeof url === 'string' &&
-        url.startsWith('blob:') &&
-        (!localBlobPrefix || !url.startsWith(localBlobPrefix));
-
-      if (isForeignBlob) {
-        try {
-          const blob = await bridge.requestAssetBlob(asset.id);
-          if (blob) {
-            const localUrl = URL.createObjectURL(blob);
-            return { ...asset, storageUrl: localUrl };
-          }
-        } catch (err) {
-          console.warn(`[hydrateForeignAssetBlobs] Failed to hydrate asset ${asset.id}:`, err);
+      if (isForeignBlobUrl(asset.storageUrl, localBlobPrefix)) {
+        const localUrl = await fetchLocalBlobUrl(asset.id, bridge, 'hydrateForeignAssetBlobs');
+        if (localUrl !== null) {
+          return { ...asset, storageUrl: localUrl };
         }
       }
       return asset;
     }),
   );
+}
+
+/** Bộ nhớ đệm URL cục bộ cho asset blob từ origin khác, tự thu hồi URL không còn dùng. */
+export class ForeignAssetBlobCache {
+  private cache = new Map<string, string>();
+  private inFlight = new Map<string, Promise<string | null>>();
+  private hydrateSeq = 0;
+
+  public async hydrate(
+    assets: AssetRef[],
+    bridge: AssetBlobBridge,
+    currentOrigin: string = typeof window !== 'undefined' ? window.location.origin : '',
+  ): Promise<AssetRef[]> {
+    const seq = ++this.hydrateSeq;
+    const localBlobPrefix = buildLocalBlobPrefix(currentOrigin);
+    const activeKeys = new Set<string>();
+
+    const hydrated =
+      !assets || assets.length === 0
+        ? []
+        : await Promise.all(
+            assets.map(async asset => {
+              const url = asset.storageUrl;
+              if (!isForeignBlobUrl(url, localBlobPrefix)) {
+                return asset;
+              }
+
+              const key = makeAssetCacheKey(asset.id, url);
+              activeKeys.add(key);
+
+              const cachedUrl = this.cache.get(key);
+              if (cachedUrl !== undefined) {
+                return { ...asset, storageUrl: cachedUrl };
+              }
+
+              let pending = this.inFlight.get(key);
+              if (!pending) {
+                const created = fetchLocalBlobUrl(asset.id, bridge, 'ForeignAssetBlobCache').then(
+                  localUrl => {
+                    if (localUrl !== null) {
+                      this.cache.set(key, localUrl);
+                    }
+                    return localUrl;
+                  },
+                );
+                this.inFlight.set(key, created);
+                void created.finally(() => {
+                  if (this.inFlight.get(key) === created) {
+                    this.inFlight.delete(key);
+                  }
+                });
+                pending = created;
+              }
+
+              const localUrl = await pending;
+              if (localUrl !== null) {
+                return { ...asset, storageUrl: localUrl };
+              }
+              return asset;
+            }),
+          );
+
+    // Chỉ lần gọi mới nhất mới thu hồi các mục không còn trong danh sách asset của lượt đó.
+    if (seq === this.hydrateSeq) {
+      for (const [key, localUrl] of this.cache.entries()) {
+        if (!activeKeys.has(key)) {
+          if (typeof URL.revokeObjectURL === 'function') {
+            URL.revokeObjectURL(localUrl);
+          }
+          this.cache.delete(key);
+        }
+      }
+    }
+
+    return hydrated;
+  }
 }
