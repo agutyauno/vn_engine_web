@@ -244,12 +244,15 @@ describe('AssetImportDialog (TASK-asset-identity Pha C1)', () => {
       const onAddAsset = vi.fn<(asset: AssetRef, fileBlob?: Blob) => void>();
       const { container } = render(<AssetLibraryPane project={project} onAddAsset={onAddAsset} />);
 
-      const picker = container.querySelector('input[type="file"][multiple]');
+      // Pha D1: nút Add mở menu, mục "Files…" mở bộ chọn file. Lấy theo testid vì giờ còn
+      // input chọn thư mục (cũng là input file).
+      const picker = within(container).getByTestId('asset-file-input');
       expect(picker).toBeInstanceOf(HTMLInputElement);
       if (!(picker instanceof HTMLInputElement)) return;
 
       const clickSpy = vi.spyOn(picker, 'click').mockImplementation(() => undefined);
       fireEvent.click(screen.getByTestId('btn-add-asset'));
+      fireEvent.click(screen.getByTestId('menu-add-files'));
       expect(clickSpy).toHaveBeenCalled();
       clickSpy.mockRestore();
 
