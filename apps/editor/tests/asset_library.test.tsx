@@ -1305,6 +1305,62 @@ describe('TC-30 pane quick-fix', () => {
     return picker;
   }
 
+  it('TC-30: opening the picker for a request reports it once through onQuickFixPickerOpened', () => {
+    const { clicked, spy } = spyPickerClicks();
+    try {
+      const onQuickFixPickerOpened = vi.fn<(requestId: number) => void>();
+      const { rerender } = render(
+        <AssetLibraryPane
+          project={emptyProject}
+          quickFixAsset={{ id: 'bob.sad', category: 'sprite', requestId: 1 }}
+          onQuickFixPickerOpened={onQuickFixPickerOpened}
+          onAddAsset={vi.fn()}
+        />,
+      );
+      expect(clicked.filter(el => el.type === 'file')).toHaveLength(1);
+      expect(onQuickFixPickerOpened).toHaveBeenCalledTimes(1);
+      expect(onQuickFixPickerOpened).toHaveBeenCalledWith(1);
+
+      rerender(
+        <AssetLibraryPane
+          project={emptyProject}
+          quickFixAsset={{ id: 'bob.sad', category: 'sprite', requestId: 1, pickerOpened: true }}
+          onQuickFixPickerOpened={onQuickFixPickerOpened}
+          onAddAsset={vi.fn()}
+        />,
+      );
+      expect(clicked.filter(el => el.type === 'file')).toHaveLength(1);
+      expect(onQuickFixPickerOpened).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('TC-30: a pane mounted again (tab switch) for a request whose picker was already opened does not open it again but keeps the banner', () => {
+    const { clicked, spy } = spyPickerClicks();
+    try {
+      render(
+        <AssetLibraryPane
+          project={emptyProject}
+          quickFixAsset={{ id: 'bob.sad', category: 'sprite', requestId: 1, pickerOpened: true }}
+          onAddAsset={vi.fn()}
+        />,
+      );
+      expect(clicked.filter(el => el.type === 'file')).toHaveLength(0);
+      expect(screen.getByText('Uncreated: bob.sad')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('btn-quickfix-create-asset'));
+      const picker = lastFilePicker(clicked);
+      fireEvent.change(picker, {
+        target: { files: [new File(['img'], 'x.png', { type: 'image/png' })] },
+      });
+      const dialog = screen.getByRole('dialog', { name: 'Import Assets' });
+      expect(within(dialog).getByLabelText('Sprite name for x.png')).toHaveValue('bob');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('TC-30: a new quick-fix request opens the multi-file picker right away and prefills the first file', () => {
     const { clicked, spy } = spyPickerClicks();
     try {
