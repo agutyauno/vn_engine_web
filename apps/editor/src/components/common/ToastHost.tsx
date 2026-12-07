@@ -62,14 +62,16 @@ export const ToastHost: React.FC = () => {
                 {toast.action.label}
               </button>
             ) : null}
-            <button
-              type="button"
-              onClick={() => dismiss(toast.id)}
-              aria-label="Dismiss notification"
-              className={`w-[22px] h-[22px] p-0 rounded-[6px] border border-transparent bg-transparent inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors ${VARIANT_CLOSE_CLASS[toast.variant]}`}
-            >
-              <CloseIcon size={12} aria-hidden="true" />
-            </button>
+            {isError ? (
+              <button
+                type="button"
+                onClick={() => dismiss(toast.id)}
+                aria-label="Dismiss notification"
+                className={`w-[22px] h-[22px] p-0 rounded-[6px] border border-transparent bg-transparent inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors ${VARIANT_CLOSE_CLASS[toast.variant]}`}
+              >
+                <CloseIcon size={12} aria-hidden="true" />
+              </button>
+            ) : null}
           </div>
         );
       })}

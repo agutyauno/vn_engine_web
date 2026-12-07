@@ -150,6 +150,16 @@ describe('TC-30: toastStore and ToastHost', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Error message');
   });
 
+  it('TC-30: only error toasts have a "Dismiss notification" button', () => {
+    render(<ToastHost />);
+    show('success', 'Success message');
+    show('info', 'Info message');
+    expect(screen.queryByRole('button', { name: 'Dismiss notification' })).toBeNull();
+
+    show('error', 'Error message');
+    expect(screen.getAllByRole('button', { name: 'Dismiss notification' })).toHaveLength(1);
+  });
+
   it('TC-30: an action button runs the action and closes the toast', () => {
     const run = vi.fn();
     render(<ToastHost />);
