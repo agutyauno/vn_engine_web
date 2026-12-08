@@ -232,7 +232,9 @@ describe('Shortcuts & Navigation Hooks (Phase 4 TDD)', () => {
         bubbles: true,
         cancelable: true,
       });
-      window.dispatchEvent(escEvent);
+      // AC-M04: Escape is handled by the shared modal hook (document listener), as a real key
+      // press reaches document before window.
+      document.dispatchEvent(escEvent);
 
       expect(handleClose).toHaveBeenCalledTimes(1);
     });

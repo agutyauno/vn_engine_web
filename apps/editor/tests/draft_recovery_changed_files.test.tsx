@@ -16,12 +16,7 @@ import { DraftRecoveryModal } from '../src/components/studio/DraftRecoveryModal'
 import { StudioWorkspacePage } from '../src/components/studio/StudioWorkspacePage';
 import { setupTestStore } from './testStoreHelpers';
 
-type ChangedFilesProps = { draftFiles?: ScriptFile[]; savedFiles?: ScriptFile[] };
-
-// Ép kiểu để test biên dịch được trước khi GREEN thêm prop vào interface.
-const Recovery = DraftRecoveryModal as unknown as React.FC<
-  React.ComponentProps<typeof DraftRecoveryModal> & ChangedFilesProps
->;
+const Recovery = DraftRecoveryModal;
 
 function file(id: string, name: string, content: string, order = 0): ScriptFile {
   return { id, name, order, version: 1, content };
