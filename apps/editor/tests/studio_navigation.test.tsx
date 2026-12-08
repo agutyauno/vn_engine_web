@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
 import type { Project, ScriptFile } from '@vn-engine/shared-types';
 import type { ProjectRepository } from '../src/core/contracts/repository';
 import {
@@ -15,6 +15,28 @@ import { StudioSidetab } from '../src/components/studio/StudioSidetab';
 import { StudioHeader } from '../src/components/studio/StudioHeader';
 import { StudioWorkspacePage } from '../src/components/studio/StudioWorkspacePage';
 import { useEditorUIStore } from '../src/core/stores/uiStore';
+
+// TC-28 (Pha 5, AC-08): rename/delete moved from loose row buttons into the per-row
+// "Script actions" menu, and the open file is marked with aria-current="true" instead of a
+// text-white class. These helpers open the menu and return it.
+function openScriptActions(fileId: string): HTMLElement {
+  const row = screen.getByTestId(`file-item-${fileId}`);
+  const btn = within(row)
+    .queryAllByRole('button')
+    .find(
+      b =>
+        b.getAttribute('title') === 'Script actions' ||
+        b.getAttribute('aria-label') === 'Script actions',
+    );
+  if (!btn) throw new Error(`no "Script actions" button in row ${fileId}`);
+  fireEvent.click(btn);
+  const menus = screen.getAllByRole('menu');
+  return menus[menus.length - 1] as HTMLElement;
+}
+
+function isMenuItemDisabled(el: HTMLElement): boolean {
+  return el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true';
+}
 
 describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
   const mockFiles: ScriptFile[] = [
@@ -72,10 +94,10 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
       expect(screen.getByTestId('badge-entry-f-1')).toBeInTheDocument();
       expect(screen.queryByTestId('badge-entry-f-2')).not.toBeInTheDocument();
 
-      // Active file row styling
+      // Active file row is marked with aria-current (TC-28 Pha 5)
       const activeItem = screen.getByTestId('file-item-f-1');
       expect(activeItem).toBeInTheDocument();
-      expect(activeItem.className).toContain('text-white');
+      expect(activeItem.querySelector('[aria-current="true"]')).not.toBeNull();
     });
 
     it('creates a new script file with valid name and normalizes .vns extension', () => {
@@ -151,13 +173,17 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
         />,
       );
 
-      // Entry file delete button should be disabled
-      const entryDeleteBtn = screen.getByTestId('btn-delete-file-f-1');
-      expect(entryDeleteBtn).toBeDisabled();
+      // Entry file delete item should be disabled
+      const entryDeleteBtn = within(openScriptActions('f-1')).getByRole('menuitem', {
+        name: 'Delete Script',
+      });
+      expect(isMenuItemDisabled(entryDeleteBtn)).toBe(true);
 
-      // Non-entry file delete button should be enabled
-      const chapterDeleteBtn = screen.getByTestId('btn-delete-file-f-2');
-      expect(chapterDeleteBtn).not.toBeDisabled();
+      // Non-entry file delete item should be enabled
+      const chapterDeleteBtn = within(openScriptActions('f-2')).getByRole('menuitem', {
+        name: 'Delete Script',
+      });
+      expect(isMenuItemDisabled(chapterDeleteBtn)).toBe(false);
       fireEvent.click(chapterDeleteBtn);
       expect(handleDelete).toHaveBeenCalledWith('f-2');
     });
@@ -180,8 +206,10 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
         />,
       );
 
-      const deleteBtn = screen.getByTestId('btn-delete-file-f-only');
-      expect(deleteBtn).toBeDisabled();
+      const deleteBtn = within(openScriptActions('f-only')).getByRole('menuitem', {
+        name: 'Delete Script',
+      });
+      expect(isMenuItemDisabled(deleteBtn)).toBe(true);
       fireEvent.click(deleteBtn);
       expect(handleDelete).not.toHaveBeenCalled();
     });
@@ -201,7 +229,9 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
       );
 
       // Trigger rename on chapter_1
-      const renameBtn = screen.getByTestId('btn-rename-file-f-2');
+      const renameBtn = within(openScriptActions('f-2')).getByRole('menuitem', {
+        name: 'Rename Script',
+      });
       fireEvent.click(renameBtn);
 
       const renameInput = screen.getByTestId('input-rename-file-f-2');
@@ -529,7 +559,9 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
       });
 
       // 2. Delete non-entry file
-      const deleteBtn = screen.getByTestId('btn-delete-file-f-2');
+      const deleteBtn = within(openScriptActions('f-2')).getByRole('menuitem', {
+        name: 'Delete Script',
+      });
       fireEvent.click(deleteBtn);
 
       await waitFor(() => {

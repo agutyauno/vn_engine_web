@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { ScriptFile } from '@vn-engine/shared-types';
 import { FileExplorerPane } from '../src/components/studio/FileExplorerPane';
 
@@ -29,6 +29,26 @@ const mockFiles: ScriptFile[] = [
   },
 ];
 
+// TC-28 (Pha 5, AC-08): rename/delete/set-entry moved from loose row buttons into the
+// "Script actions" menu, so these tests open the menu and use its menu items.
+function openScriptActions(fileId: string): HTMLElement {
+  const row = screen.getByTestId(`file-item-${fileId}`);
+  const btn = within(row)
+    .queryAllByRole('button')
+    .find(
+      b =>
+        b.getAttribute('title') === 'Script actions' ||
+        b.getAttribute('aria-label') === 'Script actions',
+    );
+  if (!btn) throw new Error(`no "Script actions" button in row ${fileId}`);
+  fireEvent.click(btn);
+  return screen.getByRole('menu');
+}
+
+function isDisabled(el: HTMLElement): boolean {
+  return el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true';
+}
+
 describe('FileExplorerPane: Configurable Entry Scene', () => {
   it('TC-ENTRY-01: clicking "Set as Entry Scene" button invokes onSetEntryScene with file name', () => {
     const onSetEntryScene = vi.fn();
@@ -48,9 +68,10 @@ describe('FileExplorerPane: Configurable Entry Scene', () => {
     // main.vns should have Entry badge
     expect(screen.getByTestId('badge-entry-file-main')).toBeInTheDocument();
 
-    // prologue.vns should NOT have Entry badge and should have "Set as Entry Scene" button
+    // prologue.vns should NOT have Entry badge and its menu has "Set as Entry Scene"
     expect(screen.queryByTestId('badge-entry-file-prologue')).not.toBeInTheDocument();
-    const setEntryBtn = screen.getByTestId('btn-set-entry-file-prologue');
+    const menu = openScriptActions('file-prologue');
+    const setEntryBtn = within(menu).getByRole('menuitem', { name: 'Set as Entry Scene' });
     expect(setEntryBtn).toBeInTheDocument();
 
     fireEvent.click(setEntryBtn);
@@ -59,28 +80,34 @@ describe('FileExplorerPane: Configurable Entry Scene', () => {
   });
 
   it('TC-ENTRY-02: honors custom entrySceneName and does not hardcode main.vns as entry', () => {
-    render(
-      <FileExplorerPane
-        files={mockFiles}
-        activeFileId="file-prologue"
-        entrySceneName="prologue.vns"
-        onSelectFile={vi.fn()}
-        onCreateFile={vi.fn()}
-        onRenameFile={vi.fn()}
-        onDeleteFile={vi.fn()}
-        onSetEntryScene={vi.fn()}
-      />,
-    );
+    const renderPane = () =>
+      render(
+        <FileExplorerPane
+          files={mockFiles}
+          activeFileId="file-prologue"
+          entrySceneName="prologue.vns"
+          onSelectFile={vi.fn()}
+          onCreateFile={vi.fn()}
+          onRenameFile={vi.fn()}
+          onDeleteFile={vi.fn()}
+          onSetEntryScene={vi.fn()}
+        />,
+      );
+    const first = renderPane();
 
     // prologue.vns is the designated entry
     expect(screen.getByTestId('badge-entry-file-prologue')).toBeInTheDocument();
-    const deletePrologueBtn = screen.getByTestId('btn-delete-file-file-prologue');
-    expect(deletePrologueBtn).toBeDisabled();
+    const prologueMenu = openScriptActions('file-prologue');
+    const deletePrologueBtn = within(prologueMenu).getByRole('menuitem', { name: 'Delete Script' });
+    expect(isDisabled(deletePrologueBtn)).toBe(true);
+    first.unmount();
 
     // main.vns should NOT be entry and should have delete enabled
+    renderPane();
     expect(screen.queryByTestId('badge-entry-file-main')).not.toBeInTheDocument();
-    const deleteMainBtn = screen.getByTestId('btn-delete-file-file-main');
-    expect(deleteMainBtn).not.toBeDisabled();
+    const mainMenu = openScriptActions('file-main');
+    const deleteMainBtn = within(mainMenu).getByRole('menuitem', { name: 'Delete Script' });
+    expect(isDisabled(deleteMainBtn)).toBe(false);
   });
 
   it('TC-NO-DUP: does not render duplicate button and duplicateFile is eliminated', () => {
