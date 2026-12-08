@@ -295,8 +295,19 @@ describe('TC-05: sidetab inside StudioWorkspacePage (AC-06)', () => {
     );
   }
 
+  // The dock also has a tablist (Problems/Watch/Console), so find the sidetab one by its tabs.
+  function sidetabTablist(): HTMLElement | null {
+    return (
+      screen
+        .queryAllByRole('tablist')
+        .find(list => within(list).queryByRole('tab', { name: /^Scripts \(/ }) !== null) ?? null
+    );
+  }
+
   function expectExpandedOn(tab: 'Scripts' | 'Assets') {
-    const selected = screen
+    const list = sidetabTablist();
+    expect(list).not.toBeNull();
+    const selected = within(list as HTMLElement)
       .getAllByRole('tab')
       .find(el => el.getAttribute('aria-selected') === 'true');
     expect(selected?.textContent ?? '').toMatch(new RegExp(`^${tab}`));
@@ -310,7 +321,7 @@ describe('TC-05: sidetab inside StudioWorkspacePage (AC-06)', () => {
 
   function expectCollapsed() {
     expect(screen.getByTestId('studio-sidetab-rail')).toBeInTheDocument();
-    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(sidetabTablist()).toBeNull();
     expect(screen.queryByTestId('pane-file-explorer')).toBeNull();
     expect(screen.queryByTestId('pane-assets-placeholder')).toBeNull();
     // The nav splitter is hidden with the sidetab (same rule as TC-SIDEBAR-04).
@@ -325,7 +336,7 @@ describe('TC-05: sidetab inside StudioWorkspacePage (AC-06)', () => {
   it('TC-05: tablist shows the script and asset counts of the open project', () => {
     renderStudio(makeProject('proj-sidetab-a', 2));
 
-    expect(screen.getByRole('tablist')).toBeInTheDocument();
+    expect(sidetabTablist()).not.toBeNull();
     expect(screen.getByRole('tab', { name: 'Scripts (1)' })).toHaveAttribute(
       'aria-selected',
       'true',
