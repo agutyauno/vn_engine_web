@@ -351,6 +351,15 @@ describe('Phase E2: ProjectSettingsModal Branding Tab (TDD RED)', () => {
       },
     });
 
+    // Settings nạp form lúc mở (AC-22): đóng rồi mở lại với project mới.
+    rerender(
+      <ProjectSettingsModal
+        isOpen={false}
+        project={projectWithLogo}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
     rerender(
       <ProjectSettingsModal
         isOpen={true}
@@ -359,6 +368,7 @@ describe('Phase E2: ProjectSettingsModal Branding Tab (TDD RED)', () => {
         onSave={vi.fn()}
       />,
     );
+    fireEvent.click(screen.getByTestId('tab-settings-branding'));
 
     const logoImg = within(screen.getByTestId('branding-title-preview')).getByRole('img');
     expect(logoImg).toBeInTheDocument();
@@ -372,6 +382,15 @@ describe('Phase E2: ProjectSettingsModal Branding Tab (TDD RED)', () => {
       },
     });
 
+    // Settings nạp form lúc mở (AC-22): đóng rồi mở lại với project mới.
+    rerender(
+      <ProjectSettingsModal
+        isOpen={false}
+        project={projectWithBg}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
     rerender(
       <ProjectSettingsModal
         isOpen={true}
@@ -380,6 +399,7 @@ describe('Phase E2: ProjectSettingsModal Branding Tab (TDD RED)', () => {
         onSave={vi.fn()}
       />,
     );
+    fireEvent.click(screen.getByTestId('tab-settings-branding'));
 
     const previewWithBg = screen.getByTestId('branding-title-preview');
     expect(previewWithBg.style.backgroundImage).toContain('https://cdn.example.com/bg_title.png');

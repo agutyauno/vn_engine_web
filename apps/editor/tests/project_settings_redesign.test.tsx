@@ -390,7 +390,7 @@ describe('TC-22/TC-23: form keeps edits while open', () => {
     rerender(
       <ProjectSettingsModal
         isOpen={true}
-        project={{ ...structuredClone(project), updatedAt: project.updatedAt + 1 }}
+        project={{ ...structuredClone(project), updatedAt: (project.updatedAt ?? 0) + 1 }}
         onClose={onClose}
         onSave={onSave}
       />,

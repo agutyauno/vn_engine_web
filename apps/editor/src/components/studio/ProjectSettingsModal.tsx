@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useId, useMemo, useRef, useState } from 'react';
 import type {
   Project,
   ProjectDisplaySettings,
@@ -169,26 +169,27 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [formData, setFormData] = useState<Project>(project);
+  const [initialProject, setInitialProject] = useState<Project>(project);
   const [isDiscardConfirmOpen, setIsDiscardConfirmOpen] = useState(false);
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
 
-  const titleId = useId();
-  const keepEditingBtnRef = useRef<HTMLButtonElement>(null);
-  const prevIsOpenRef = useRef(false);
-
-  useEffect(() => {
-    if (isOpen && !prevIsOpenRef.current) {
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
+    if (isOpen) {
+      setFormData(project);
+      setInitialProject(project);
       setActiveTab('general');
       setIsDiscardConfirmOpen(false);
     }
-    prevIsOpenRef.current = isOpen;
-  }, [isOpen]);
+  }
 
-  useEffect(() => {
-    setFormData(project);
-    setIsDiscardConfirmOpen(false);
-  }, [project, isOpen]);
+  const titleId = useId();
+  const keepEditingBtnRef = useRef<HTMLButtonElement>(null);
 
-  const isDirty = useMemo(() => isSettingsDirty(formData, project), [formData, project]);
+  const isDirty = useMemo(
+    () => isSettingsDirty(formData, initialProject),
+    [formData, initialProject],
+  );
 
   const handleRequestClose = useCallback(() => {
     if (isDirty) {
