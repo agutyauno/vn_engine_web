@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom';
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import type { Project, ScriptFile } from '@vn-engine/shared-types';
 import type { ProjectRepository } from '../src/core/contracts/repository';
 import { StudioWorkspacePage } from '../src/components/studio/StudioWorkspacePage';
@@ -80,7 +80,9 @@ describe('StudioWorkspacePage Assembly & Cutover (Phase 5 TDD)', () => {
   }
 
   function getDrawerSplitter(): HTMLElement {
-    const horizontal = screen
+    // TC-28 (Pha 5): the Scene Outline in the sidetab has its own horizontal separator,
+    // so look for the drawer splitter inside the center workspace column only.
+    const horizontal = within(screen.getByTestId('col-workspace'))
       .getAllByRole('separator')
       .find(el => el.getAttribute('aria-orientation') === 'horizontal');
     if (!horizontal) throw new Error('No horizontal separator found for drawer');
