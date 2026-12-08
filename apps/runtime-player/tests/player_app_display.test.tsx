@@ -479,5 +479,28 @@ describe('TASK-player-ui-redesign Pha 7: modal convention (AC-26 inert, AC-27 fo
       ).not.toThrow();
       expect(document.activeElement).not.toBe(settingsBtn);
     });
+
+    it('TC-43: while a text input is active, closing the modal keeps focus in the input box', () => {
+      const activeInput = { prompt: 'Name?', defaultValue: '' };
+      const dialogue = { ...createMockState().dialogue, isVisible: true };
+      const { parent, rerenderWith } = renderStateful(
+        createModalState({ mode: 'GAMEPLAY', activeModal: 'none', activeInput, dialogue }),
+      );
+      const menuBtn = button(parent, '#btn-menu');
+      menuBtn.focus();
+      expect(document.activeElement).toBe(menuBtn);
+
+      rerenderWith(
+        createModalState({ mode: 'GAMEPLAY', activeModal: 'settings', activeInput, dialogue }),
+      );
+      rerenderWith(
+        createModalState({ mode: 'GAMEPLAY', activeModal: 'none', activeInput, dialogue }),
+      );
+
+      // InputOverlay tự focus lại ô nhập khi hết bị chặn; trả focus không được đè lên.
+      const field = parent.querySelector<HTMLInputElement>('.input-overlay input');
+      expect(field).not.toBeNull();
+      expect(document.activeElement).toBe(field);
+    });
   });
 });
