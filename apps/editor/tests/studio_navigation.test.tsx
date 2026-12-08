@@ -42,9 +42,21 @@ function isMenuItemDisabled(el: HTMLElement): boolean {
 
 describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
   const mockFiles: ScriptFile[] = [
-    { id: 'f-1', name: 'main.vns', content: 'say "Welcome"', order: 0, version: 1 },
-    { id: 'f-2', name: 'chapter_1.vns', content: 'say "Chapter 1"', order: 1, version: 1 },
-    { id: 'f-3', name: 'ending.vns', content: 'say "Ending"', order: 2, version: 1 },
+    { id: 'f-1', name: 'main.vns', content: 'scene start {\n  "Welcome"\n}', order: 0, version: 1 },
+    {
+      id: 'f-2',
+      name: 'chapter_1.vns',
+      content: 'scene chapter_1 {\n  "Chapter 1"\n}',
+      order: 1,
+      version: 1,
+    },
+    {
+      id: 'f-3',
+      name: 'ending.vns',
+      content: 'scene ending {\n  "Ending"\n}',
+      order: 2,
+      version: 1,
+    },
   ];
 
   const mockProject: Project = {
@@ -565,6 +577,14 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
         name: 'Delete Script',
       });
       fireEvent.click(deleteBtn);
+
+      // TC-28 (Pha 6b, AC-13): Delete Script opens the Safe Delete modal; confirm once the
+      // script check is ready (mock files use valid VNS so the scene index becomes ready).
+      const confirm = await screen.findByRole('button', { name: 'Delete Script' });
+      await waitFor(() => {
+        expect(confirm).not.toBeDisabled();
+      });
+      fireEvent.click(confirm);
 
       await waitFor(() => {
         expect(mockRepo.updateProject).toHaveBeenCalledWith(
