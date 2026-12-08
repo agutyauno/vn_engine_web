@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // apps/editor/tests/toast_events.test.tsx
 // TASK-editor-ui-redesign Pha 6b - TC-31 phần Studio (AC-T02, mục 4.4 "Lưu Settings ở Studio").
-// Phần Hub (Duplicate/Delete project) thuộc Pha 9, không viết ở đây.
+// Phần Hub (Duplicate/Delete project): Pha 9, cuối file.
 //
 // Contract chọn:
 //   - Play / Run from Cursor bị chặn vì lỗi compile → toast error "Fix compile errors before playing" có
@@ -25,6 +25,8 @@ import { useProjectStore } from '../src/core/stores/projectStore';
 import { useEditorUIStore } from '../src/core/stores/uiStore';
 import { useToastStore } from '../src/core/stores/toastStore';
 import { setupTestStore } from './testStoreHelpers';
+import { ProjectHubView } from '../src/components/hub/ProjectHubView';
+import { chooseCardMenuItem, createFakeHubRepository, makeHubProject } from './hubTestHelpers';
 
 const PLAY_BLOCKED = 'Fix compile errors before playing';
 const SAVE_FAILED = 'Failed to save project.';
@@ -366,5 +368,82 @@ describe('TC-31: script create / rename / delete toasts (AC-T02)', () => {
 
     await expectOnlySaveFailedToast();
     expect(screen.queryByText(/Deleted script/)).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Hub: Duplicate / Delete project (Pha 9)
+// ---------------------------------------------------------------------------
+
+describe('TC-31: Hub duplicate / delete toasts (AC-T02)', () => {
+  async function renderHubWithToasts() {
+    const repo = createFakeHubRepository([makeHubProject({ id: 'proj-alpha', title: 'Alpha' })]);
+    render(
+      <>
+        <ProjectHubView repository={repo} onOpenProject={vi.fn()} />
+        <ToastHost />
+      </>,
+    );
+    await screen.findByText('Alpha');
+    return repo;
+  }
+
+  function confirmDelete(title: string): void {
+    fireEvent.change(screen.getByTestId('confirm-delete-title-input'), {
+      target: { value: title },
+    });
+    fireEvent.click(screen.getByTestId('btn-confirm-delete-project'));
+  }
+
+  it('TC-31: Duplicate Project shows "Duplicated \'Alpha\'"', async () => {
+    const repo = await renderHubWithToasts();
+
+    chooseCardMenuItem('Alpha', 'Duplicate Project');
+
+    expect(await screen.findByText("Duplicated 'Alpha'")).toBeInTheDocument();
+    expect(repo.duplicateProject).toHaveBeenCalledWith('proj-alpha', 'Copy of Alpha');
+    expect(await screen.findByText('Copy of Alpha')).toBeInTheDocument();
+    expect(toastMessages()).toEqual(["Duplicated 'Alpha'"]);
+    expect(useToastStore.getState().toasts[0]?.variant).toBe('success');
+  });
+
+  it('TC-31: Duplicate Project failing shows only "Failed to duplicate project."', async () => {
+    const repo = await renderHubWithToasts();
+    vi.mocked(repo.duplicateProject).mockRejectedValueOnce(new Error('quota exceeded'));
+
+    chooseCardMenuItem('Alpha', 'Duplicate Project');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to duplicate project.');
+    await settle();
+    expect(toastMessages()).toEqual(['Failed to duplicate project.']);
+    expect(screen.queryByText(/Duplicated/)).toBeNull();
+    expect(screen.queryByText('Copy of Alpha')).toBeNull();
+  });
+
+  it('TC-31: Delete Project shows "Deleted project \'Alpha\'"', async () => {
+    const repo = await renderHubWithToasts();
+
+    chooseCardMenuItem('Alpha', 'Delete Project');
+    confirmDelete('Alpha');
+
+    expect(await screen.findByText("Deleted project 'Alpha'")).toBeInTheDocument();
+    expect(repo.deleteProject).toHaveBeenCalledWith('proj-alpha');
+    await waitFor(() => expect(screen.queryByTestId('card-project-proj-alpha')).toBeNull());
+    expect(toastMessages()).toEqual(["Deleted project 'Alpha'"]);
+    expect(useToastStore.getState().toasts[0]?.variant).toBe('success');
+  });
+
+  it('TC-31: Delete Project failing shows only "Failed to delete project." and keeps the card', async () => {
+    const repo = await renderHubWithToasts();
+    vi.mocked(repo.deleteProject).mockRejectedValueOnce(new Error('db closed'));
+
+    chooseCardMenuItem('Alpha', 'Delete Project');
+    confirmDelete('Alpha');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to delete project.');
+    await settle();
+    expect(toastMessages()).toEqual(['Failed to delete project.']);
+    expect(screen.queryByText(/Deleted project/)).toBeNull();
+    expect(screen.getByTestId('card-project-proj-alpha')).toBeInTheDocument();
   });
 });

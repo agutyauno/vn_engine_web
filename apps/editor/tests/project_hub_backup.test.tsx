@@ -2,13 +2,14 @@
 // TASK-BACKUP B3: sao lưu từ thẻ project và nhập file sao lưu ở Hub.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import 'fake-indexeddb/auto';
 import type { AssetRef } from '@vn-engine/shared-types';
 import { unzipSync, zipSync, strToU8 } from 'fflate';
 import { Blob as NodeBlob } from 'node:buffer';
 import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
 import { ProjectHubView } from '../src/components/hub/ProjectHubView';
+import { openCardMenu } from './hubTestHelpers';
 import {
   BACKUP_FORMAT,
   BACKUP_FORMAT_VERSION,
@@ -89,6 +90,13 @@ describe('TC-11: Project Hub backup and import', () => {
 
   const renderHub = () => render(<ProjectHubView repository={repo} onOpenProject={vi.fn()} />);
 
+  // TC-28 (AC-19): "Back up project" moved into the card's "More actions" menu.
+  const openBackupItem = async (projectId: string, title: string) => {
+    await screen.findByTestId(`card-project-${projectId}`);
+    const menu = openCardMenu(title);
+    return within(menu).getByRole('menuitem', { name: 'Back up project' });
+  };
+
   const chooseFile = (file: File) => {
     fireEvent.change(screen.getByTestId('input-import-project'), { target: { files: [file] } });
   };
@@ -97,7 +105,7 @@ describe('TC-11: Project Hub backup and import', () => {
     const project = await makeProject('My Story');
     renderHub();
 
-    const button = await screen.findByTestId(`btn-export-project-${project.id}`);
+    const button = await openBackupItem(project.id, 'My Story');
     expect(button).toHaveAccessibleName('Back up project');
     fireEvent.click(button);
 
@@ -114,7 +122,8 @@ describe('TC-11: Project Hub backup and import', () => {
     const file = await backupFile('Imported Story');
     renderHub();
     await screen.findByTestId('projects-grid');
-    expect(screen.getByTestId('btn-import-project')).toHaveTextContent('Import');
+    // TC-28 (AC-18): button label is "Import (.zip)"
+    expect(screen.getByTestId('btn-import-project')).toHaveTextContent('Import (.zip)');
 
     chooseFile(file);
 
@@ -196,7 +205,8 @@ describe('TC-11: Project Hub backup and import', () => {
     await repo.updateProject({ ...stored, title: '' });
     renderHub();
 
-    fireEvent.click(await screen.findByTestId(`btn-export-project-${project.id}`));
+    // Title was blanked in storage; the card's "More actions" label uses the stored title.
+    fireEvent.click(await openBackupItem(project.id, ''));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not be restored/i);
     expect(downloads).toHaveLength(0);

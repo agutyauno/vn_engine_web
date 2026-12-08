@@ -242,6 +242,9 @@ const MIGRATED: readonly string[] = [
   'src/components/studio/ProjectSettingsModal.tsx',
   'src/components/studio/AssetSelectorModal.tsx',
   'src/components/studio/AssetPickerField.tsx',
+  // Pha 9
+  'src/components/hub/ProjectHubView.tsx',
+  'src/components/hub/ProjectCard.tsx',
 ];
 
 const COLOR_PREFIXES =
