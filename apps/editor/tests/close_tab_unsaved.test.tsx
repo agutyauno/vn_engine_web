@@ -255,6 +255,42 @@ describe('TC-14: closing tabs with unsaved changes (AC-14)', () => {
     expect(screen.queryByRole('dialog', { name: 'Unsaved Changes' })).toBeNull();
   });
 
+  // goldfish-diff Pha 6b F1: choices made while Save & Continue is still saving must not be
+  // overridden when the save finishes, so the modal is locked until the save settles.
+  it("TC-14(e): while Save & Continue is saving, Cancel, Don't Save and Escape are locked; the tab closes after the save", async () => {
+    const repo = await renderStudio();
+    let finishSave: () => void = () => {};
+    vi.mocked(repo.updateProject).mockImplementationOnce(
+      () =>
+        new Promise<void>(resolve => {
+          finishSave = resolve;
+        }),
+    );
+    edit('file-main', MAIN_EDITED);
+
+    fireEvent.click(closeButton('main'));
+    fireEvent.click(within(unsavedDialog()).getByRole('button', { name: 'Save & Continue' }));
+
+    await waitFor(() => {
+      expect(repo.updateProject).toHaveBeenCalledTimes(1);
+    });
+    const dialog = unsavedDialog();
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: "Don't Save" })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Save & Continue' })).toBeDisabled();
+    pressEscape();
+    expect(screen.getByRole('dialog', { name: 'Unsaved Changes' })).toBeInTheDocument();
+    expect(fileContent('file-main')).toBe(MAIN_EDITED);
+
+    await act(async () => {
+      finishSave();
+    });
+    await waitFor(() => {
+      expect(hasTab('main')).toBe(false);
+    });
+    expect(screen.queryByRole('dialog', { name: 'Unsaved Changes' })).toBeNull();
+  });
+
   it('TC-14(e): Save & Continue with a rejected save keeps the tab and dirty state and shows "Failed to save project."', async () => {
     const repo = await renderStudio();
     vi.mocked(repo.updateProject).mockRejectedValueOnce(new Error('quota exceeded'));
