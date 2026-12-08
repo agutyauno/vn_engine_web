@@ -235,6 +235,47 @@ describe('projectStore lastSavedProject / revertFile (TC-15)', () => {
     expect(store().isDirty).toBe(false);
   });
 
+  // goldfish-diff Pha 6a F1: the saved name may have been taken by another file meanwhile.
+  it('TC-15: revertFile keeps the current name when the saved name now belongs to another file', () => {
+    store().initProject(createProject(), repo);
+    store().renameFile('file-ch1', 'x.vns');
+    store().updateFileContent('file-ch1', 'renamed and edited');
+    store().createFile('chapter1');
+    const taker = store().project?.files.find(f => f.name === 'chapter1.vns');
+    expect(taker).toBeDefined();
+    expect(taker?.id).not.toBe('file-ch1');
+
+    store().revertFile('file-ch1');
+
+    const names = (store().project?.files ?? []).map(f => f.name.toLowerCase());
+    expect(new Set(names).size).toBe(names.length);
+    expect(storeFile('file-ch1')?.name).toBe('x.vns');
+    expect(storeFile('file-ch1')?.content).toBe(CH1_CONTENT);
+  });
+
+  // goldfish-diff Pha 6a F2: a deleted saved file is an unsaved change that revert must not hide.
+  it('TC-15: after deleting a saved file, reverting another file keeps the project dirty and auto-save runs', async () => {
+    vi.useFakeTimers();
+    const third = {
+      id: 'file-ch2',
+      name: 'chapter2.vns',
+      content: 'scene ch2 {}',
+      order: 3,
+      version: 1,
+    };
+    const base = createProject({ editorSettings: { autoSave: true, autoSaveDebounceMs: 500 } });
+    store().initProject({ ...base, files: [...base.files, third] }, repo);
+
+    store().deleteFile('file-ch2');
+    store().updateFileContent('file-ch1', 'edit then discard');
+    store().revertFile('file-ch1');
+
+    expect(store().isDirty).toBe(true);
+    await vi.runAllTimersAsync();
+    expect(repo.updateProject).toHaveBeenCalled();
+    expect(firstCallArg(repo.updateProject).files.some(f => f.id === 'file-ch2')).toBe(false);
+  });
+
   it('TC-15: revertFile drops the file from dirtyFileIds and keeps unsaved changes of other files', () => {
     store().initProject(createProject(), repo);
     store().updateFileContent('file-main', 'main edit');
