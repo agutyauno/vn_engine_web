@@ -24,16 +24,8 @@ import { setupTestStore } from './testStoreHelpers';
  *  - ConsoleLogStream: nút lọc dùng `aria-pressed` để báo nút đang chọn.
  */
 
-type DrawerExtraProps = { watchCount?: number; logCount?: number };
-type InjectorExtraProps = { connectionStatus?: 'standby' | 'connected' | 'disconnected' };
-
-// Ép kiểu để test biên dịch được trước khi GREEN thêm prop vào interface.
-const Drawer = DockDrawer as unknown as React.FC<
-  React.ComponentProps<typeof DockDrawer> & DrawerExtraProps
->;
-const Injector = RuntimeCheatInjector as unknown as React.FC<
-  React.ComponentProps<typeof RuntimeCheatInjector> & InjectorExtraProps
->;
+const Drawer = DockDrawer;
+const Injector = RuntimeCheatInjector;
 
 const renderDrawer = (props: Partial<React.ComponentProps<typeof Drawer>> = {}) =>
   render(
