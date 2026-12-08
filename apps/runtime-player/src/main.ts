@@ -119,7 +119,10 @@ window.addEventListener('DOMContentLoaded', async () => {
       currentProjectData.id = projectId;
       currentProjectData.assets = bundle.assets.map(asset => ({ ...asset }));
       program = bundle.program;
-      titleConfig = resolveTitleConfig(bundle.title, bundle.titleSettings, bundle.assets);
+      titleConfig = resolveTitleConfig(bundle.title, bundle.titleSettings, bundle.assets, {
+        author: bundle.author,
+        gameVersion: bundle.gameVersion,
+      });
       entryScene = bundle.entryScene;
       // Đã sanitize trong loadGameBundle; Pha 2 chỉ áp dụng gameplay, display truyền qua.
       projectSettings = {
@@ -220,9 +223,17 @@ window.addEventListener('DOMContentLoaded', async () => {
             (effectiveAssets as unknown as ProjectDataAsset[]) || currentProjectData.assets;
           assetResolver.resetWarnedAssets();
         }
-        if (opts?.title !== undefined || opts?.titleSettings !== undefined) {
+        if (
+          opts?.title !== undefined ||
+          opts?.titleSettings !== undefined ||
+          opts?.author !== undefined ||
+          opts?.gameVersion !== undefined
+        ) {
           kernel.setTitleConfig(
-            resolveTitleConfig(opts.title, opts.titleSettings, effectiveAssets ?? []),
+            resolveTitleConfig(opts.title, opts.titleSettings, effectiveAssets ?? [], {
+              author: opts.author,
+              gameVersion: opts.gameVersion,
+            }),
           );
         }
         kernel.setEntryScene(opts?.entryScene);

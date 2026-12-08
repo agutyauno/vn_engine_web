@@ -57,6 +57,8 @@ export function PlayerUIProvider({
       rollback: () => kernel.rollback(),
       toggleAuto: () => kernel.toggleAuto(),
       toggleSkip: () => kernel.toggleSkip(),
+      startHeldSkip: () => kernel.startHeldSkip(),
+      endHeldSkip: () => kernel.endHeldSkip(),
       toggleHideControls: () => kernel.toggleHideControls(),
       toggleCleanArt: () => kernel.toggleCleanArt(),
       toggleMute: () => kernel.toggleMute(),

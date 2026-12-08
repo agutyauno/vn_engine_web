@@ -96,6 +96,8 @@ export class VNRuntimeKernel {
   private projectSettings: ProjectRuntimeSettings = {};
   /** Các mục người chơi đã đổi; luôn khớp với overrides trong storage. */
   private playerOverrides: Partial<PlayerSettingsData> = {};
+  /** Cờ đánh dấu đang bật skip do giữ phím (AC-12). */
+  private heldSkipActive = false;
 
   constructor(program: Instruction[], adapters?: KernelAdapters, options?: VNRuntimeKernelOptions) {
     this.program = program;
@@ -230,6 +232,7 @@ export class VNRuntimeKernel {
    * Không persist; bên gọi tự quyết định có saveSettings hay không.
    */
   private applyPlayerSettings(settings: PlayerSettingsData): void {
+    this.state.isControlsHidden = settings.hideSystemUI;
     this.state.settings = {
       textSpeed: settings.textSpeed,
       autoDelayMs: settings.autoDelayMs,
@@ -378,6 +381,7 @@ export class VNRuntimeKernel {
       void this.adapters.audio?.stopMusic?.();
     }
     this.isAutoPaused = false;
+    this.heldSkipActive = false;
     this.state.mode = 'GAMEPLAY';
     this.state.playbackMode = 'NORMAL';
     this.state.isAwaitingPauseAdvance = false;
@@ -458,6 +462,7 @@ export class VNRuntimeKernel {
     this.adapters.audio?.stopAll?.();
     this.state.audio = { ...this.state.audio, currentTracks: {} };
     this.pendingVoiceAssetId = null;
+    this.heldSkipActive = false;
     this.state.playbackMode = 'NORMAL';
     this.state.activeChoices = null;
     this.state.activeInput = null;
@@ -526,6 +531,7 @@ export class VNRuntimeKernel {
       this.state.audio = { ...this.state.audio, currentTracks: {} };
     }
     this.isAutoPaused = false;
+    this.heldSkipActive = false;
     this.clearRuntimeError();
     this.state.mode = 'TITLE';
     this.state.playbackMode = 'NORMAL';
@@ -779,9 +785,9 @@ export class VNRuntimeKernel {
     }
   }
 
-  private resolveSpeakerColor(characterId?: string | null): string | undefined {
-    if (!characterId) return undefined;
-    return '#ffffff';
+  /** Kernel không tự gán màu tên mặc định (AC-30); trả `undefined` để UI dùng màu theo theme. */
+  private resolveSpeakerColor(_characterId?: string | null): string | undefined {
+    return undefined;
   }
 
   private resolveSpeakerName(instruction?: DialogueInstruction | null): string | undefined {
@@ -797,6 +803,7 @@ export class VNRuntimeKernel {
 
     if (this.state.playbackMode === 'SKIP' && !isSeen) {
       this.state.playbackMode = 'NORMAL';
+      this.heldSkipActive = false;
     }
 
     if (dialogueKey) {
@@ -857,6 +864,7 @@ export class VNRuntimeKernel {
     }
     if (this.state.playbackMode === 'SKIP') {
       this.state.playbackMode = 'NORMAL';
+      this.heldSkipActive = false;
     }
     this.state.activeInput = {
       prompt: decodeLiteralBraces(input.prompt),
@@ -876,6 +884,7 @@ export class VNRuntimeKernel {
     }
     if (this.state.playbackMode === 'SKIP') {
       this.state.playbackMode = 'NORMAL';
+      this.heldSkipActive = false;
     }
 
     const availableChoices = this.vm.getAvailableChoices();
@@ -1014,6 +1023,7 @@ export class VNRuntimeKernel {
     if (this.hasRuntimeError()) {
       return;
     }
+    this.heldSkipActive = false;
     if (this.state.playbackMode === 'AUTO') {
       this.state.playbackMode = 'NORMAL';
       this.isAutoPaused = false;
@@ -1027,37 +1037,73 @@ export class VNRuntimeKernel {
     this.emit();
   }
 
+  private enterSkipMode(): void {
+    this.isAutoPaused = false;
+    if (this.autoAdvanceTimer) {
+      clearTimeout(this.autoAdvanceTimer);
+      this.autoAdvanceTimer = null;
+    }
+    if (this.heldTimedAdvance === 'auto') {
+      this.heldTimedAdvance = null;
+    }
+    this.state.playbackMode = 'SKIP';
+    if (this.state.isAwaitingPauseAdvance) {
+      this.skipTimer = setTimeout(() => {
+        this.advanceFromTimer();
+      }, 0);
+    }
+  }
+
+  private exitSkipMode(): void {
+    this.isAutoPaused = false;
+    this.state.playbackMode = 'NORMAL';
+    if (this.skipTimer) {
+      clearTimeout(this.skipTimer);
+      this.skipTimer = null;
+    }
+  }
+
   public toggleSkip(): void {
     if (this.hasRuntimeError()) {
       return;
     }
-    this.isAutoPaused = false;
+    this.heldSkipActive = false;
     if (this.state.playbackMode === 'SKIP') {
-      this.state.playbackMode = 'NORMAL';
-      if (this.skipTimer) {
-        clearTimeout(this.skipTimer);
-        this.skipTimer = null;
-      }
+      this.exitSkipMode();
     } else {
-      if (this.autoAdvanceTimer) {
-        clearTimeout(this.autoAdvanceTimer);
-        this.autoAdvanceTimer = null;
-      }
-      if (this.heldTimedAdvance === 'auto') {
-        this.heldTimedAdvance = null;
-      }
-      this.state.playbackMode = 'SKIP';
-      if (this.state.isAwaitingPauseAdvance) {
-        this.skipTimer = setTimeout(() => {
-          this.advanceFromTimer();
-        }, 0);
-      }
+      this.enterSkipMode();
     }
     this.emit();
   }
 
+  /** Bật SKIP tạm thời khi người chơi giữ phím (AC-12); bỏ qua nếu đã ở SKIP hoặc có lỗi runtime. */
+  public startHeldSkip(): void {
+    if (this.hasRuntimeError() || this.state.playbackMode === 'SKIP') {
+      return;
+    }
+    this.heldSkipActive = true;
+    this.enterSkipMode();
+    this.emit();
+  }
+
+  /** Tắt SKIP do giữ phím (AC-12); chỉ về NORMAL khi đang giữ và đang SKIP. */
+  public endHeldSkip(): void {
+    if (this.hasRuntimeError()) {
+      return;
+    }
+    const wasHeld = this.heldSkipActive;
+    this.heldSkipActive = false;
+    if (!wasHeld || this.state.playbackMode !== 'SKIP') {
+      return;
+    }
+    this.exitSkipMode();
+    this.emit();
+  }
+
   public toggleHideControls(): void {
-    this.state.isControlsHidden = !this.state.isControlsHidden;
+    const hideSystemUI = !this.state.isControlsHidden;
+    this.state.isControlsHidden = hideSystemUI;
+    this.persistSettings({ hideSystemUI });
     this.emit();
   }
 

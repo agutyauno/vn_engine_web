@@ -55,13 +55,21 @@ export function GameDataErrorScreen({ error }: GameDataErrorScreenProps): JSX.El
     <div id="game-data-error" className="game-data-error-screen" role="alert">
       <div className="game-data-error-card">
         <div className="game-data-error-icon" aria-hidden="true">
-          <AlertCircleIcon size={48} />
+          <AlertCircleIcon size={44} />
         </div>
         <h1 className="game-data-error-title">{title}</h1>
         <p className="game-data-error-description">{description}</p>
         <p className="game-data-error-meta">
           <code className="game-data-error-code">{error}</code>
         </p>
+        <button
+          id="btn-reload-game-data"
+          type="button"
+          className="pf-btn pf-btn-primary"
+          onClick={() => window.location.reload()}
+        >
+          Reload Game Data
+        </button>
       </div>
     </div>
   );

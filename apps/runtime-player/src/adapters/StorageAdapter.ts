@@ -98,6 +98,9 @@ function sanitizeOverrides(input: Record<string, unknown>): Partial<PlayerSettin
     out.stageScaleMode = stageScaleMode;
   }
 
+  const hideSystemUI = readOwn(input, 'hideSystemUI');
+  if (typeof hideSystemUI === 'boolean') out.hideSystemUI = hideSystemUI;
+
   return out;
 }
 

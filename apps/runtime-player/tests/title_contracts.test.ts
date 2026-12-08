@@ -23,6 +23,8 @@ describe('[T1] TitleScreenConfig & ToastTone (§3.2)', () => {
     expectTypeOf<TitleScreenConfig>().toEqualTypeOf<{
       title: string;
       version?: string;
+      author?: string;
+      credits?: string;
       backgroundUrl?: string;
       logoUrl?: string;
       bgmTrack?: string;

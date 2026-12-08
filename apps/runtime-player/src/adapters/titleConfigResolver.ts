@@ -4,21 +4,54 @@ import type { TitleScreenConfig } from '../core/contracts';
 const IMAGE_CATEGORIES: ReadonlySet<AssetCategory> = new Set(['background', 'sprite', 'ui']);
 const AUDIO_CATEGORIES: ReadonlySet<AssetCategory> = new Set(['bgm', 'sfx', 'voice']);
 
+export interface TitleMetadataInput {
+  author?: unknown;
+  gameVersion?: unknown;
+}
+
+function readTrimmedNonEmptyString(val: unknown): string | undefined {
+  if (typeof val !== 'string') {
+    return undefined;
+  }
+  const trimmed = val.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 /**
- * Phân giải cấu hình Title Screen từ project title, titleSettings và danh sách asset đã hydrate.
+ * Phân giải cấu hình Title Screen từ project title, titleSettings, danh sách asset đã hydrate và metadata.
  * Trả về Partial<TitleScreenConfig> chứa các trường hợp lệ.
  */
 export function resolveTitleConfig(
   title?: string,
   titleSettings?: ProjectTitleSettings,
   assets: AssetRef[] = [],
+  metadata?: TitleMetadataInput,
 ): Partial<TitleScreenConfig> {
   const result: Partial<TitleScreenConfig> = {};
 
-  if (typeof title === 'string') {
-    const trimmedTitle = title.trim();
-    if (trimmedTitle.length > 0) {
-      result.title = trimmedTitle;
+  const trimmedTitle = readTrimmedNonEmptyString(title);
+  if (trimmedTitle !== undefined) {
+    result.title = trimmedTitle;
+  }
+
+  // Credits không phụ thuộc danh sách asset; giữ nguyên văn khi có ký tự khác khoảng trắng.
+  if (
+    titleSettings &&
+    typeof titleSettings.credits === 'string' &&
+    titleSettings.credits.trim().length > 0
+  ) {
+    result.credits = titleSettings.credits;
+  }
+
+  if (metadata) {
+    const trimmedAuthor = readTrimmedNonEmptyString(metadata.author);
+    if (trimmedAuthor !== undefined) {
+      result.author = trimmedAuthor;
+    }
+
+    const trimmedVersion = readTrimmedNonEmptyString(metadata.gameVersion);
+    if (trimmedVersion !== undefined) {
+      result.version = trimmedVersion;
     }
   }
 

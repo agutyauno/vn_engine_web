@@ -25,10 +25,14 @@ export function GameplayOverlay(): JSX.Element {
     const handleTrackKeyUp = (e: KeyboardEvent) => {
       heldKeysRef.current.delete(e.key);
       suppressedRepeatKeysRef.current.delete(e.key);
+      if (e.key === 'Control') {
+        actions.endHeldSkip?.();
+      }
     };
     const handleWindowBlur = () => {
       heldKeysRef.current.clear();
       suppressedRepeatKeysRef.current.clear();
+      actions.endHeldSkip?.();
     };
     window.addEventListener('keydown', handleTrackKeyDown);
     window.addEventListener('keyup', handleTrackKeyUp);
@@ -38,7 +42,7 @@ export function GameplayOverlay(): JSX.Element {
       window.removeEventListener('keyup', handleTrackKeyUp);
       window.removeEventListener('blur', handleWindowBlur);
     };
-  }, []);
+  }, [actions]);
 
   useEffect(() => {
     const prevInput = prevActiveInputRef.current;
@@ -121,6 +125,20 @@ export function GameplayOverlay(): JSX.Element {
         return;
       }
 
+      if (e.key === 'g' || e.key === 'G') {
+        const activeEl = document.activeElement as HTMLElement | null;
+        const isInputFocused =
+          activeEl !== null &&
+          (activeEl.tagName === 'INPUT' ||
+            activeEl.tagName === 'TEXTAREA' ||
+            activeEl.isContentEditable);
+        if (!isInputFocused) {
+          e.preventDefault();
+          actions.toggleHideControls();
+        }
+        return;
+      }
+
       if (choices.length > 0 || activeInput !== null) {
         // Đang chờ chọn hoặc nhập liệu: không tiến thoại, nhưng vẫn lùi, mở Settings và Backlog được
         if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
@@ -170,6 +188,12 @@ export function GameplayOverlay(): JSX.Element {
           actions.toggleSkip();
           break;
         }
+        case 'Control': {
+          if (!e.repeat) {
+            actions.startHeldSkip?.();
+          }
+          break;
+        }
         case 'l':
         case 'L': {
           e.preventDefault();
@@ -179,8 +203,7 @@ export function GameplayOverlay(): JSX.Element {
         case 'h':
         case 'H': {
           e.preventDefault();
-          actions.toggleHideControls();
-          actions.toggleCleanArt?.();
+          actions.toggleCleanArt();
           break;
         }
         case 'Escape': {
@@ -228,6 +251,10 @@ export function GameplayOverlay(): JSX.Element {
     }
   };
 
+  const activeModal = state?.activeModal ?? 'none';
+  const isHudBlocked = activeModal !== 'none' && activeModal !== 'inspect';
+  const cleanArtClass = isCleanArtMode ? ' clean-art-mode' : '';
+  const dimmedClass = isHudBlocked ? ' is-hud-dimmed' : '';
   const isAwaitingPauseAdvance = state?.isAwaitingPauseAdvance ?? false;
   const isFullScreenClick = !state?.dialogue?.isVisible || isAwaitingPauseAdvance;
   const inputKey = state?.activeInput
@@ -237,7 +264,8 @@ export function GameplayOverlay(): JSX.Element {
   return (
     <div
       id="gameplay-overlay"
-      className={`gameplay-overlay ${isCleanArtMode ? 'clean-art-mode' : ''}`}
+      className={`gameplay-overlay${cleanArtClass}${dimmedClass}`}
+      inert={isHudBlocked ? true : undefined}
       onContextMenu={e => {
         e.preventDefault();
         actions.toggleHideControls();

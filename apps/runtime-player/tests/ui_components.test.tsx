@@ -469,8 +469,16 @@ describe('ControlBar (Tier 1 Collapse & Actions)', () => {
     fireEvent.click(container.querySelector('#btn-log')!);
     expect(actions.openModal).toHaveBeenCalledWith('backlog');
 
+    // AC-13: #btn-hide-ui là Hide All UI (chỉ toggleCleanArt); Hide System UI là #btn-hide-system-ui.
     fireEvent.click(container.querySelector('#btn-hide-ui')!);
+    expect(actions.toggleCleanArt).toHaveBeenCalledTimes(1);
+    expect(actions.toggleHideControls).not.toHaveBeenCalled();
+
+    fireEvent.click(container.querySelector('#btn-hide-system-ui')!);
     expect(actions.toggleHideControls).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(container.querySelector('#btn-load')!);
+    expect(actions.openModal).toHaveBeenCalledWith('load');
 
     fireEvent.click(container.querySelector('#btn-menu')!);
     expect(actions.openModal).toHaveBeenCalledWith('settings');
@@ -663,6 +671,8 @@ describe('DialogueGroup, DialogueBox, and SpeakerNameplate', () => {
 
     fireEvent.keyDown(window, { key: 'h' });
     expect(actions.toggleCleanArt).toHaveBeenCalledTimes(1);
+    // AC-16: H chỉ bật Hide All UI, không đổi isControlsHidden
+    expect(actions.toggleHideControls).not.toHaveBeenCalled();
 
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(actions.openModal).toHaveBeenCalledWith('settings');
@@ -997,6 +1007,66 @@ describe('Modals', () => {
 
       fireEvent.click(container.querySelector('#btn-desync-cancel')!);
       expect(actions.resolveDesync).toHaveBeenCalledWith('cancel');
+    });
+
+    // TASK-player-ui-redesign, Pha 6 (AC-24)
+    const TC39_DESYNC_DATA = {
+      slotIndex: 1,
+      currentHash: 'hash-now',
+      saveHash: 'hash-saved',
+      sceneName: 'chapter_one',
+    };
+
+    function renderDesync(actions = createMockActions()) {
+      const view = render(
+        <PlayerUIProvider
+          state={createMockState({ activeModal: 'desync', desyncData: TC39_DESYNC_DATA })}
+          actions={actions}
+        >
+          <DesyncModal data={TC39_DESYNC_DATA} />
+        </PlayerUIProvider>,
+      );
+      return { ...view, actions };
+    }
+
+    it('TC-39: shows the explanation paragraph with the exact text', () => {
+      const { container } = renderDesync();
+      const modal = container.querySelector('#modal-desync');
+      expect(modal).not.toBeNull();
+      const expected =
+        'The script has changed since this save was created. Continuing may cause unexpected behavior; Restart begins this scene cleanly from the start.';
+      // Một phần tử riêng (đoạn) chứa đúng câu giải thích, không lẫn chữ khác
+      const blocks = Array.from(modal!.querySelectorAll('*')).map(el =>
+        (el.textContent ?? '').replace(/\s+/g, ' ').trim(),
+      );
+      expect(blocks).toContain(expected);
+    });
+
+    it('TC-39: buttons are in DOM order Cancel, Restart, Continue and Continue has wf-btn-primary', () => {
+      const { container } = renderDesync();
+      const modal = container.querySelector('#modal-desync');
+      expect(modal).not.toBeNull();
+      const order = Array.from(modal!.querySelectorAll('button'))
+        .map(b => b.id)
+        .filter(id => id.startsWith('btn-desync-'));
+      expect(order).toEqual(['btn-desync-cancel', 'btn-desync-restart', 'btn-desync-continue']);
+
+      const continueBtn = container.querySelector('#btn-desync-continue');
+      expect(continueBtn).not.toBeNull();
+      expect(continueBtn!.classList.contains('wf-btn-primary')).toBe(true);
+    });
+
+    it.each([
+      ['#btn-desync-cancel', 'cancel'],
+      ['#btn-desync-restart', 'restart'],
+      ['#btn-desync-continue', 'continue'],
+    ] as const)('TC-39: %s calls resolveDesync("%s") exactly once', (selector, choice) => {
+      const { container, actions } = renderDesync();
+      const button = container.querySelector<HTMLButtonElement>(selector);
+      expect(button).not.toBeNull();
+      fireEvent.click(button!);
+      expect(actions.resolveDesync).toHaveBeenCalledTimes(1);
+      expect(actions.resolveDesync).toHaveBeenCalledWith(choice);
     });
   });
 });
@@ -1370,7 +1440,8 @@ describe('Phase 3: Player Ergonomics, Shortcuts, Modals & Navigation (RED Gate)'
       expect(actions.closeModal).toHaveBeenCalledTimes(2);
     });
 
-    it('toggles Hide Controls on H / h and on right-click contextmenu', () => {
+    // AC-16 (Pha 4): H / h chỉ gọi toggleCleanArt; chuột phải vẫn toggleHideControls.
+    it('toggles Clean Art (not Hide Controls) on H / h, and Hide Controls on right-click contextmenu', () => {
       const actions = createMockActions();
       const state = createMockState();
 
@@ -1381,16 +1452,17 @@ describe('Phase 3: Player Ergonomics, Shortcuts, Modals & Navigation (RED Gate)'
       );
 
       fireEvent.keyDown(window, { key: 'h' });
-      expect(actions.toggleHideControls).toHaveBeenCalledTimes(1);
+      expect(actions.toggleCleanArt).toHaveBeenCalledTimes(1);
 
       fireEvent.keyDown(window, { key: 'H' });
-      expect(actions.toggleHideControls).toHaveBeenCalledTimes(2);
+      expect(actions.toggleCleanArt).toHaveBeenCalledTimes(2);
+      expect(actions.toggleHideControls).not.toHaveBeenCalled();
 
       const overlay = container.querySelector('#gameplay-overlay')!;
       const contextMenuEvt = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
       overlay.dispatchEvent(contextMenuEvt);
       expect(contextMenuEvt.defaultPrevented).toBe(true);
-      expect(actions.toggleHideControls).toHaveBeenCalledTimes(3);
+      expect(actions.toggleHideControls).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -1680,6 +1752,171 @@ describe('Phase 3: Player Ergonomics, Shortcuts, Modals & Navigation (RED Gate)'
         ),
       ).toBeNull();
       expect(container.textContent).not.toMatch(/1920x1080|1280x720|Screen Resolution/i);
+    });
+  });
+});
+
+// ============================================================================
+// TASK-player-ui-redesign Pha 4: phím G, H (AC-16) và giữ Ctrl để skip (AC-17).
+// ============================================================================
+describe('TASK-player-ui-redesign Pha 4: G / H hotkeys and held Ctrl skip', () => {
+  const CHOICES: NonNullable<PlayerViewState['activeChoices']> = [
+    { text: 'Left', targetScene: 'left', isSatisfied: true },
+    { text: 'Right', targetScene: 'right', isSatisfied: true },
+  ];
+  const ACTIVE_INPUT: NonNullable<PlayerViewState['activeInput']> = {
+    prompt: 'Name?',
+    defaultValue: 'Ren',
+  };
+
+  function renderOverlay(
+    stateOverrides: Partial<PlayerViewState> = {},
+    actions: PlayerUIActions = createMockActions({
+      startHeldSkip: vi.fn(),
+      endHeldSkip: vi.fn(),
+    }),
+  ) {
+    const view = render(
+      <PlayerUIProvider state={createMockState(stateOverrides)} actions={actions}>
+        <GameplayOverlay />
+      </PlayerUIProvider>,
+    );
+    return { ...view, actions };
+  }
+
+  /** Bỏ focus khỏi ô nhập (InputOverlay có thể tự focus) để phím đi vào body. */
+  function blurActiveElement(): void {
+    const active = document.activeElement as HTMLElement | null;
+    if (active && active !== document.body) active.blur();
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  describe('TC-27: G toggles system UI in dialogue, choice and input states; H only Hide All UI', () => {
+    it('TC-27: g and G in the dialogue state call toggleHideControls each time', () => {
+      const { actions } = renderOverlay();
+
+      fireEvent.keyDown(document.body, { key: 'g' });
+      expect(actions.toggleHideControls).toHaveBeenCalledTimes(1);
+
+      fireEvent.keyDown(document.body, { key: 'G' });
+      expect(actions.toggleHideControls).toHaveBeenCalledTimes(2);
+      expect(actions.toggleCleanArt).not.toHaveBeenCalled();
+    });
+
+    it('TC-27: G while choices are shown calls toggleHideControls', () => {
+      const { actions } = renderOverlay({ activeChoices: CHOICES });
+
+      fireEvent.keyDown(document.body, { key: 'g' });
+      expect(actions.toggleHideControls).toHaveBeenCalledTimes(1);
+      expect(actions.selectChoice).not.toHaveBeenCalled();
+    });
+
+    it('TC-27: G in the text-input state with focus outside the box calls toggleHideControls', () => {
+      const { actions } = renderOverlay({ activeInput: ACTIVE_INPUT });
+      blurActiveElement();
+
+      fireEvent.keyDown(document.body, { key: 'g' });
+      expect(actions.toggleHideControls).toHaveBeenCalledTimes(1);
+    });
+
+    it('TC-27: H in the dialogue state calls toggleCleanArt once and never toggleHideControls', () => {
+      const { actions } = renderOverlay();
+
+      fireEvent.keyDown(document.body, { key: 'h' });
+      expect(actions.toggleCleanArt).toHaveBeenCalledTimes(1);
+      expect(actions.toggleHideControls).toHaveBeenCalledTimes(0);
+    });
+  });
+
+  describe('TC-28: G is ignored behind modals, confirmations and inside text boxes', () => {
+    it('TC-28: G with a modal open does not call toggleHideControls', () => {
+      const { actions } = renderOverlay({ activeModal: 'settings' });
+
+      fireEvent.keyDown(document.body, { key: 'g' });
+      expect(actions.toggleHideControls).not.toHaveBeenCalled();
+    });
+
+    it('TC-28: G while a confirmation is pending does not call toggleHideControls', () => {
+      const { actions } = renderOverlay({ pendingConfirm: 'quick_load_overwrite' });
+
+      fireEvent.keyDown(document.body, { key: 'g' });
+      expect(actions.toggleHideControls).not.toHaveBeenCalled();
+    });
+
+    it('TC-28: G typed inside the text input does not call toggleHideControls', () => {
+      const { container, actions } = renderOverlay({ activeInput: ACTIVE_INPUT });
+      const input = container.querySelector<HTMLInputElement>('#input-overlay input[type="text"]');
+      expect(input).not.toBeNull();
+      input!.focus();
+
+      fireEvent.keyDown(input!, { key: 'g' });
+      fireEvent.keyDown(input!, { key: 'G' });
+      expect(actions.toggleHideControls).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('TC-29: holding Control skips while held', () => {
+    it('TC-29: keydown Control calls startHeldSkip once; repeated keydowns do not call it again', () => {
+      const { actions } = renderOverlay();
+
+      fireEvent.keyDown(document.body, { key: 'Control' });
+      expect(actions.startHeldSkip).toHaveBeenCalledTimes(1);
+
+      for (let i = 0; i < 3; i += 1) {
+        fireEvent.keyDown(document.body, { key: 'Control', repeat: true });
+      }
+      expect(actions.startHeldSkip).toHaveBeenCalledTimes(1);
+      expect(actions.toggleSkip).not.toHaveBeenCalled();
+    });
+
+    it('TC-29: keyup Control calls endHeldSkip', () => {
+      const { actions } = renderOverlay();
+
+      fireEvent.keyDown(document.body, { key: 'Control' });
+      fireEvent.keyUp(document.body, { key: 'Control' });
+      expect(actions.endHeldSkip).toHaveBeenCalledTimes(1);
+    });
+
+    it('TC-29: window blur after keydown Control calls endHeldSkip', () => {
+      const { actions } = renderOverlay();
+
+      fireEvent.keyDown(document.body, { key: 'Control' });
+      expect(actions.startHeldSkip).toHaveBeenCalledTimes(1);
+
+      window.dispatchEvent(new Event('blur'));
+      expect(actions.endHeldSkip).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('TC-30: Control does not start held skip outside the dialogue state', () => {
+    it.each<[string, Partial<PlayerViewState>]>([
+      ['choices are shown', { activeChoices: CHOICES }],
+      ['text input is active', { activeInput: ACTIVE_INPUT }],
+      ['a modal is open', { activeModal: 'save' }],
+      ['a confirmation is pending', { pendingConfirm: 'quick_load_overwrite' }],
+    ])('TC-30: keydown Control while %s does not call startHeldSkip', (_label, overrides) => {
+      const { actions } = renderOverlay(overrides);
+      blurActiveElement();
+
+      fireEvent.keyDown(document.body, { key: 'Control' });
+      expect(actions.startHeldSkip).not.toHaveBeenCalled();
+    });
+
+    it('TC-30: keyup Control and window blur still call endHeldSkip while a modal is open', () => {
+      const { actions } = renderOverlay({ activeModal: 'settings' });
+
+      fireEvent.keyUp(document.body, { key: 'Control' });
+      expect(actions.endHeldSkip).toHaveBeenCalledTimes(1);
+
+      window.dispatchEvent(new Event('blur'));
+      expect(actions.endHeldSkip).toHaveBeenCalledTimes(2);
     });
   });
 });

@@ -29,6 +29,17 @@ function isNonEmptyString(val: unknown): val is string {
   return typeof val === 'string' && val.length > 0;
 }
 
+/**
+ * Trả về chuỗi đã cắt khoảng trắng hai đầu nếu còn ký tự khác khoảng trắng, ngược lại trả undefined.
+ */
+function readTrimmedNonEmptyString(val: unknown): string | undefined {
+  if (typeof val !== 'string') {
+    return undefined;
+  }
+  const trimmed = val.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 /** Tập hợp các category asset hợp lệ theo hợp đồng AssetRef. */
 const VALID_ASSET_CATEGORIES: ReadonlySet<string> = new Set<AssetCategory>([
   'background',
@@ -261,7 +272,17 @@ export function parseGameBundle(raw: unknown, baseUrl?: string): GameBundleParse
     publishedAt,
   };
 
-  // 7. titleSettings: chỉ khi là record, chỉ giữ 3 key string; rỗng sau lọc thì bỏ field
+  // 7. Thông tin tác giả và phiên bản game (cắt khoảng trắng, bỏ khi sai kiểu hoặc chỉ khoảng trắng)
+  const author = readTrimmedNonEmptyString(raw.author);
+  if (author !== undefined) {
+    bundle.author = author;
+  }
+  const gameVersion = readTrimmedNonEmptyString(raw.gameVersion);
+  if (gameVersion !== undefined) {
+    bundle.gameVersion = gameVersion;
+  }
+
+  // 8. titleSettings: chỉ khi là record, giữ 3 key asset string và credits (nguyên văn nếu có ký tự khác khoảng trắng)
   if (isRecord(raw.titleSettings)) {
     const rawSettings = raw.titleSettings;
     const cleaned: ProjectTitleSettings = {};
@@ -274,17 +295,20 @@ export function parseGameBundle(raw: unknown, baseUrl?: string): GameBundleParse
     if (typeof rawSettings.bgmAssetId === 'string') {
       cleaned.bgmAssetId = rawSettings.bgmAssetId;
     }
+    if (typeof rawSettings.credits === 'string' && rawSettings.credits.trim().length > 0) {
+      cleaned.credits = rawSettings.credits;
+    }
     if (Object.keys(cleaned).length > 0) {
       bundle.titleSettings = cleaned;
     }
   }
 
-  // 8. entryScene: chỉ khi là chuỗi không rỗng
+  // 9. entryScene: chỉ khi là chuỗi không rỗng
   if (isNonEmptyString(raw.entryScene)) {
     bundle.entryScene = raw.entryScene;
   }
 
-  // 9. displaySettings/gameplaySettings (TASK-APPLY-SETTINGS AC-10): chuẩn hoá theo §4;
+  // 10. displaySettings/gameplaySettings (TASK-APPLY-SETTINGS AC-10): chuẩn hoá theo §4;
   // không phải record thì bỏ field, bundle vẫn hợp lệ.
   const displaySettings = sanitizeProjectDisplay(raw.displaySettings);
   if (displaySettings) {

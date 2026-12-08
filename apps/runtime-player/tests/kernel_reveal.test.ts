@@ -80,7 +80,7 @@ describe('VNRuntimeKernel: Literal Speaker Resolution (TC-SPRITE-PLAYER-03)', ()
     await kernel.startNewGame();
     const state = kernel.getState();
     expect(state.dialogue.speakerName).toBe('Alice - Hội phó');
-    expect(state.dialogue.speakerColorHex).toBe('#ffffff');
+    expect(state.dialogue.speakerColorHex).toBeUndefined(); // AC-30: kernel không tự gán màu
   });
 
   it('[TC-SPRITE-PLAYER-03] should support literal question marks "???" as speakerName', async () => {
@@ -104,7 +104,7 @@ describe('VNRuntimeKernel: Literal Speaker Resolution (TC-SPRITE-PLAYER-03)', ()
     await kernel.startNewGame();
     const state = kernel.getState();
     expect(state.dialogue.speakerName).toBe('???');
-    expect(state.dialogue.speakerColorHex).toBe('#ffffff');
+    expect(state.dialogue.speakerColorHex).toBeUndefined(); // AC-30: kernel không tự gán màu
   });
 
   it('[TC-SPRITE-PLAYER-03] should handle narrator dialogue with null speaker without speakerColorHex', async () => {

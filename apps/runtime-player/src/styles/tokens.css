@@ -1,0 +1,123 @@
+/* =====================================================================
+   WARM PASTEL PLAYER DESIGN TOKENS
+   Bảng màu giấy ấm (solid warm pastel), chữ cocoa ấm, một màu nhấn
+   peach-coral, không glassmorphism.
+   ===================================================================== */
+:root {
+  color-scheme: light;
+
+  /* Fonts (Self-contained system stacks — zero external requests) */
+  --pf-font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif;
+  --pf-font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+
+  /* Player Stage & Solid Warm Pastel Surfaces (NO Glassmorphism) */
+  --pf-viewport: #f2e5dd;
+  --pf-viewport-deep: #1e1715;
+  --pf-stage: #f8efe9;
+  --pf-panel-solid: #fffaf6;
+  --pf-panel-modal: #fffaf6;
+  --pf-hud-bar: #fffaf6;
+  --pf-control-bg: #fffaf6;
+  --pf-btn-bg: #fffdfc;
+  --pf-panel-header: #f9ece4;
+  --pf-surface: #fdf3ec;
+  --pf-surface-muted: #f4e6dc;
+  --pf-hover: #f5e2d5;
+  --pf-input-bg: #fffdfc;
+  --pf-backdrop: rgba(46, 31, 28, 0.56);
+  --pf-backlog-overlay: rgba(30, 21, 18, 0.78);
+  --pf-scrim: rgba(56, 36, 30, 0.34);
+  --pf-dialogue-shadow: none;
+
+  /* Borders & Pill Radius */
+  --pf-border: #e3cfc3;
+  --pf-border-solid: #ddc6b9;
+  --pf-border-strong: #b39081;
+  --pf-input-border: #8a695c;
+  --pf-radius-pill: 9999px;
+
+  /* Ink & Unified Locked/Unavailable State (Warm Cocoa) */
+  --pf-ink: #2e1f1c;
+  --pf-ink-2: #5c453e;
+  --pf-muted: #755c54;
+  --pf-disabled-bg: #e8d8ce;
+  --pf-disabled-thumb-bg: #dfd0c6;
+  --pf-disabled-bd: #cbb3a6;
+  --pf-disabled-fg: #6e554d;
+
+  /* Single Primary Accent — Warm Pastel Peach-Coral */
+  --pf-accent: #f2b296;
+  --pf-accent-hover: #eba080;
+  --pf-accent-on: #2e1f1c;
+  --pf-accent-bg: #fdebe2;
+  --pf-accent-bg-solid: #fbe2d5;
+  --pf-accent-bd: #c96f4d;
+  --pf-accent-fg: #9e4427;
+  --pf-focus-ring: #c96f4d;
+
+  /* Danger (Pastel Blush-Rose) */
+  --pf-danger: #f3a6b6;
+  --pf-danger-hover: #ec92a5;
+  --pf-danger-on: #3a121c;
+  --pf-danger-bg: #fcebf0;
+  --pf-danger-bg-solid: #f9dce4;
+  --pf-danger-bd: #c84b68;
+  --pf-danger-fg: #9c2341;
+
+  /* Warning (Pastel Honey-Butter — Desync alerts only) */
+  --pf-warning: #e5b869;
+  --pf-warning-bg: #fdf5e2;
+  --pf-warning-bg-solid: #f9e9c5;
+  --pf-warning-bd: #b87c24;
+  --pf-warning-fg: #7a4c0b;
+
+  /* Success (Pastel Sage-Mint — Toast success tone only) */
+  --pf-success: #9ed3b8;
+  --pf-success-bg: #eaf6ef;
+  --pf-success-bg-solid: #d9efe3;
+  --pf-success-bd: #398a64;
+  --pf-success-fg: #1d6142;
+
+  /* Elevation */
+  --pf-shadow-panel: 0 14px 32px -10px rgba(46, 31, 28, 0.16), 0 2px 8px rgba(46, 31, 28, 0.07);
+  --pf-shadow-soft: 0 6px 18px rgba(46, 31, 28, 0.11);
+
+  /* Transitions */
+  --pf-ease-fast: 140ms ease;
+  --pf-ease-panel: 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Sân khấu logic luôn có cạnh ngắn 1080px nên --pf-u = 2px */
+#game-stage {
+  --pf-u: 2px;
+  --pf-text-xs: calc(var(--pf-u) * 11);
+  --pf-text-sm: calc(var(--pf-u) * 12);
+  --pf-text-base: calc(var(--pf-u) * 13);
+  --pf-text-lg: calc(var(--pf-u) * 15);
+  --pf-text-xl: calc(var(--pf-u) * 18);
+  --pf-text-display: calc(var(--pf-u) * 26);
+  --pf-radius-sm: calc(var(--pf-u) * 6);
+  --pf-radius-md: calc(var(--pf-u) * 10);
+  --pf-radius-lg: calc(var(--pf-u) * 14);
+}
+
+/* Game Data Error render thẳng ngoài #game-stage nên tính theo viewport */
+#game-data-error {
+  --pf-u: calc(min(100vw, 100vh) / 540);
+  --pf-text-xs: calc(var(--pf-u) * 11);
+  --pf-text-sm: calc(var(--pf-u) * 12);
+  --pf-text-base: calc(var(--pf-u) * 13);
+  --pf-text-lg: calc(var(--pf-u) * 15);
+  --pf-text-xl: calc(var(--pf-u) * 18);
+  --pf-text-display: calc(var(--pf-u) * 26);
+  --pf-radius-sm: calc(var(--pf-u) * 6);
+  --pf-radius-md: calc(var(--pf-u) * 10);
+  --pf-radius-lg: calc(var(--pf-u) * 14);
+}
+
+/* Không khai ở :root vì CSS custom property được tính một lần tại phần tử khai báo;
+   khai tại .dialogue-box để --pf-panel đọc đúng --vn-dialogue-opacity gán inline trên #dialogue-box. */
+.dialogue-box {
+  --pf-panel: rgba(255, 250, 246, var(--vn-dialogue-opacity, 0.97));
+}

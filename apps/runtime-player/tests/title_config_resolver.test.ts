@@ -173,3 +173,93 @@ describe('resolveTitleConfig', () => {
     expect(reported.filter(d => d.code === 'ERR_MISSING_AUDIO')).toEqual([]);
   });
 });
+
+describe('TASK-player-ui-redesign: author, version and credits in title config (AC-02)', () => {
+  it('PUR-TC-04: returns title, credits, author and version without any asset', () => {
+    const result = resolveTitleConfig('T', { credits: 'C' }, [], {
+      author: 'A',
+      gameVersion: '1.0',
+    });
+
+    expect(result).toEqual({ title: 'T', credits: 'C', author: 'A', version: '1.0' });
+  });
+
+  it('PUR-TC-04: trims author/gameVersion, keeps credits verbatim, works with assets omitted', () => {
+    const credits = '  Story: A\n\nArt: B  ';
+    const result = resolveTitleConfig('T', { credits }, undefined, {
+      author: '  Team  ',
+      gameVersion: ' 1.2.0 ',
+    });
+
+    expect(result).toEqual({ title: 'T', credits, author: 'Team', version: '1.2.0' });
+  });
+
+  it('PUR-TC-04: credits and metadata coexist with resolved asset urls', () => {
+    const assets: AssetRef[] = [
+      {
+        id: 'img_bg',
+        category: 'background',
+        ext: 'png',
+        storageUrl: 'blob:http://localhost/bg',
+        sizeBytes: 1,
+      },
+    ];
+    const result = resolveTitleConfig(
+      'T',
+      { backgroundAssetId: 'img_bg', credits: 'Line 1\nLine 2' },
+      assets,
+      { author: 'A', gameVersion: '2.0' },
+    );
+
+    expect(result).toEqual({
+      title: 'T',
+      backgroundUrl: 'blob:http://localhost/bg',
+      credits: 'Line 1\nLine 2',
+      author: 'A',
+      version: '2.0',
+    });
+  });
+
+  it('PUR-TC-05: wrong-typed metadata (number, object) yields no author/version keys', () => {
+    const result = resolveTitleConfig('T', undefined, [], { author: 42, gameVersion: { v: 1 } });
+
+    expect(result).toEqual({ title: 'T' });
+    expect(result).not.toHaveProperty('author');
+    expect(result).not.toHaveProperty('version');
+  });
+
+  it('PUR-TC-05: null metadata values and an empty metadata object yield no keys', () => {
+    expect(resolveTitleConfig('T', undefined, [], { author: null, gameVersion: null })).toEqual({
+      title: 'T',
+    });
+    expect(resolveTitleConfig('T', undefined, [], {})).toEqual({ title: 'T' });
+  });
+
+  it('PUR-TC-05: whitespace-only author/gameVersion/credits yield no keys', () => {
+    const result = resolveTitleConfig('T', { credits: '  \n\t ' }, [], {
+      author: '   ',
+      gameVersion: '\t',
+    });
+
+    expect(result).toEqual({ title: 'T' });
+    expect(result).not.toHaveProperty('author');
+    expect(result).not.toHaveProperty('version');
+    expect(result).not.toHaveProperty('credits');
+  });
+
+  it('PUR-TC-05: wrong-typed credits from untrusted titleSettings yield no credits key', () => {
+    const badSettings = { credits: 42 } as unknown as ProjectTitleSettings;
+    const result = resolveTitleConfig('T', badSettings, [], { author: 'A' });
+
+    expect(result).toEqual({ title: 'T', author: 'A' });
+    expect(result).not.toHaveProperty('credits');
+  });
+
+  it('PUR-TC-05: the old 3-argument call still works and returns no metadata keys', () => {
+    const result = resolveTitleConfig('T', { credits: 'C' }, []);
+
+    expect(result).not.toHaveProperty('author');
+    expect(result).not.toHaveProperty('version');
+    expect(result).toEqual({ title: 'T', credits: 'C' });
+  });
+});

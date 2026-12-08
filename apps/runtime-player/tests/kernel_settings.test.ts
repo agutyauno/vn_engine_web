@@ -55,6 +55,7 @@ const STORED: PlayerSettingsData = {
   fontSize: 'large',
   boxOpacity: 0.7,
   stageScaleMode: 'auto',
+  hideSystemUI: false,
 };
 
 type AudioMock = NonNullable<KernelAdapters['audio']> & {
@@ -583,5 +584,78 @@ describe('VNRuntimeKernel settings (TASK-player-settings-modal S2)', () => {
       expect(kernel.getState().settings).toEqual(DEFAULT_VIEW_SETTINGS);
       expect(getByTestId('font-size').textContent).toBe('medium');
     });
+  });
+});
+
+// ============================================================================
+// TASK-player-ui-redesign, Pha 3: Hide System UI là cài đặt người chơi (AC-11).
+// ============================================================================
+describe('VNRuntimeKernel hideSystemUI setting (TASK-player-ui-redesign AC-11)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it('TC-17: toggleHideControls flips isControlsHidden and persists { hideSystemUI }', () => {
+    const storage = newStorage();
+    const saveSpy = vi.spyOn(storage, 'saveSettings');
+    const { kernel } = newKernel(storage);
+    expect(kernel.getState().isControlsHidden).toBe(false);
+
+    kernel.toggleHideControls();
+    expect(kernel.getState().isControlsHidden).toBe(true);
+    expect(saveSpy).toHaveBeenCalledTimes(1);
+    expect(saveSpy).toHaveBeenLastCalledWith({ hideSystemUI: true });
+
+    kernel.toggleHideControls();
+    expect(kernel.getState().isControlsHidden).toBe(false);
+    expect(saveSpy).toHaveBeenCalledTimes(2);
+    expect(saveSpy).toHaveBeenLastCalledWith({ hideSystemUI: false });
+  });
+
+  it('TC-17: the persisted hideSystemUI is seen by a new kernel on the same storage', () => {
+    const storage = newStorage();
+    const { kernel } = newKernel(storage);
+
+    kernel.toggleHideControls();
+    storage.flushSettings();
+
+    expect(readPersisted().hideSystemUI).toBe(true);
+    const { kernel: next } = newKernel(newStorage());
+    expect(next.getState().isControlsHidden).toBe(true);
+  });
+
+  it('TC-18: kernel boots with isControlsHidden true when overrides contain hideSystemUI true', () => {
+    const storage = newStorage();
+    vi.spyOn(storage, 'getSettingsOverrides').mockReturnValue({ hideSystemUI: true });
+
+    const { kernel } = newKernel(storage);
+
+    expect(kernel.getState().isControlsHidden).toBe(true);
+  });
+
+  it('TC-18: restoreDefaultSettings returns isControlsHidden to false', () => {
+    const storage = newStorage();
+    const overridesSpy = vi
+      .spyOn(storage, 'getSettingsOverrides')
+      .mockReturnValue({ hideSystemUI: true });
+    const { kernel } = newKernel(storage);
+    expect(kernel.getState().isControlsHidden).toBe(true);
+    overridesSpy.mockRestore();
+
+    kernel.restoreDefaultSettings();
+
+    expect(kernel.getState().isControlsHidden).toBe(false);
+  });
+
+  it('TC-18: no stored override -> isControlsHidden defaults to false', () => {
+    const { kernel } = newKernel(newStorage());
+    expect(kernel.getState().isControlsHidden).toBe(false);
   });
 });

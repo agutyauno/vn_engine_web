@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import type { PlayerViewState } from '../../core/contracts';
 import { DEFAULT_PLAYER_DISPLAY } from '../../core/contracts';
 import { usePlayerState } from '../context/PlayerUIContext';
 import { PreviewStandbyScreen } from './PreviewStandbyScreen';
@@ -36,7 +37,33 @@ function toLogicalStageSize(width: number, height: number): { width: number; hei
 export function PlayerApp(): JSX.Element {
   const state = usePlayerState();
   const containerRef = useRef<HTMLDivElement>(null);
+  const prevModalInRenderRef = useRef<PlayerViewState['activeModal']>(state.activeModal);
+  const prevModalInEffectRef = useRef<PlayerViewState['activeModal']>(state.activeModal);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+
+  // Ghi nhớ phần tử đang focus ngay khi activeModal rời 'none', trước khi commit gắn inert lên HUD.
+  if (prevModalInRenderRef.current === 'none' && state.activeModal !== 'none') {
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+    returnFocusRef.current = activeEl instanceof HTMLElement ? activeEl : null;
+  }
+  prevModalInRenderRef.current = state.activeModal;
+
+  useEffect(() => {
+    const prevModal = prevModalInEffectRef.current;
+    prevModalInEffectRef.current = state.activeModal;
+    if (prevModal !== 'none' && state.activeModal === 'none') {
+      const target = returnFocusRef.current;
+      returnFocusRef.current = null;
+      // Chỉ trả focus khi chưa ai đặt focus (rơi về body), để không đè lên ô nhập tự focus lại.
+      const focusIsFree = !document.activeElement || document.activeElement === document.body;
+      if (target && target.isConnected && focusIsFree) {
+        target.focus({ preventScroll: true });
+      }
+    }
+  }, [state.activeModal]);
+
   const display = state.display ?? DEFAULT_PLAYER_DISPLAY;
+  const isPortrait = display.height > display.width;
   const { lockAspectRatio } = display;
   const { width: stageWidth, height: stageHeight } = toLogicalStageSize(
     display.width,
@@ -91,7 +118,7 @@ export function PlayerApp(): JSX.Element {
     >
       <main
         id="game-stage"
-        className="game-stage"
+        className={`game-stage${isPortrait ? ' is-portrait' : ''}`}
         style={
           {
             '--stage-width': `${stageWidth}px`,

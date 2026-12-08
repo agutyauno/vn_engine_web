@@ -598,3 +598,96 @@ describe('Phase T6: SaveLoadModal grid & guards (RED phase)', () => {
     });
   });
 });
+
+// ============================================================================
+// TASK-player-ui-redesign Pha 5: Save/Load (AC-18).
+// ============================================================================
+describe('TASK-player-ui-redesign Pha 5: Save/Load subtitle and locked empty slots (AC-18)', () => {
+  it('TC-31: save mode shows "Select a slot to save", "Empty Slot" on empty cards and .slot-preview on occupied cards', () => {
+    const slot1 = createMockSlot({ slotIndex: 1, previewText: 'Line one.' });
+    const { container } = renderSaveLoadModal('save', {
+      saveSlots: [slot1, null, null, null, null, null],
+    });
+
+    expect(container.textContent).toContain('Select a slot to save');
+    expect(container.textContent).not.toContain('Select a save to load');
+
+    const cards = container.querySelectorAll('.save-slot-card');
+    const preview = cards[0]!.querySelector('.slot-preview');
+    expect(preview).not.toBeNull();
+    expect(preview!.textContent).toContain('Line one.');
+    expect(cards[1]!.textContent).toContain('Empty Slot');
+  });
+
+  it('TC-31: load mode shows "Select a save to load" and occupied cards have no .slot-preview', () => {
+    const slot1 = createMockSlot({ slotIndex: 1, previewText: 'Line one.' });
+    const slot2 = createMockSlot({ slotIndex: 2, previewText: 'Line two.' });
+    const { container } = renderSaveLoadModal('load', {
+      saveSlots: [slot1, slot2, null, null, null, null],
+    });
+
+    expect(container.textContent).toContain('Select a save to load');
+    expect(container.textContent).not.toContain('Select a slot to save');
+
+    const cards = container.querySelectorAll('.save-slot-card');
+    expect(cards[0]!.querySelector('.slot-preview')).toBeNull();
+    expect(cards[1]!.querySelector('.slot-preview')).toBeNull();
+    expect(container.querySelector('.slot-preview')).toBeNull();
+    // Scene and date stay on occupied cards.
+    expect(cards[0]!.querySelector('.slot-scene')).not.toBeNull();
+    expect(cards[0]!.querySelector('.slot-date')).not.toBeNull();
+  });
+
+  it('TC-32: load mode empty slot shows "Empty", is locked, aria-disabled and not focusable', () => {
+    const slot1 = createMockSlot({ slotIndex: 1 });
+    const { container } = renderSaveLoadModal('load', {
+      mode: 'GAMEPLAY',
+      saveSlots: [slot1, null, null, null, null, null],
+    });
+
+    const cards = container.querySelectorAll<HTMLElement>('.save-slot-card');
+    const empty = cards[1]!;
+    expect(empty.textContent).toContain('Empty');
+    expect(empty.textContent).not.toContain('Empty Slot');
+    expect(empty.classList.contains('locked')).toBe(true);
+    expect(empty.getAttribute('aria-disabled')).toBe('true');
+    expect(empty.tabIndex).toBe(-1);
+
+    // Occupied card stays interactive.
+    const occupied = cards[0]!;
+    expect(occupied.classList.contains('locked')).toBe(false);
+    expect(occupied.getAttribute('aria-disabled')).not.toBe('true');
+    expect(occupied.tabIndex).toBe(0);
+  });
+
+  it('TC-32: load mode click and Enter on a locked empty slot call no action and open no confirm', () => {
+    const actions = createMockActions();
+    const { container } = renderSaveLoadModal(
+      'load',
+      { mode: 'GAMEPLAY', saveSlots: [null, null, null, null, null, null] },
+      actions,
+    );
+
+    const empty = container.querySelectorAll<HTMLElement>('.save-slot-card')[2]!;
+    expect(empty.classList.contains('locked')).toBe(true);
+
+    fireEvent.click(empty);
+    fireEvent.keyDown(empty, { key: 'Enter' });
+
+    expect(vi.mocked(actions.loadSlot)).not.toHaveBeenCalled();
+    expect(vi.mocked(actions.saveSlot)).not.toHaveBeenCalled();
+    expect(container.querySelector('#saveload-confirm')).toBeNull();
+  });
+
+  it('TC-32: save mode empty slot is not locked (keeps "Empty Slot", tabIndex 0)', () => {
+    const { container } = renderSaveLoadModal('save', {
+      saveSlots: [null, null, null, null, null, null],
+    });
+
+    const empty = container.querySelectorAll<HTMLElement>('.save-slot-card')[0]!;
+    expect(empty.textContent).toContain('Empty Slot');
+    expect(empty.classList.contains('locked')).toBe(false);
+    expect(empty.getAttribute('aria-disabled')).not.toBe('true');
+    expect(empty.tabIndex).toBe(0);
+  });
+});

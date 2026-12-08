@@ -41,8 +41,8 @@ describe('VNRuntimeKernel Literal Speaker Resolution (Unified Sprite Layer)', ()
     vi.clearAllMocks();
   });
 
-  describe('TC-KC-01: Speaker Name and Color in Dialogue and Backlog', () => {
-    it('should assign speakerName and default #ffffff colorHex to state.dialogue and backlogEntry', async () => {
+  describe('TC-KC-01 / TC-46 (AC-30): Speaker Name and Color in Dialogue and Backlog', () => {
+    it('TC-46: assigns speakerName but leaves speakerColorHex undefined (no kernel default color) in state.dialogue and backlog', async () => {
       const program: Instruction[] = [
         { type: 'SCENE', name: 'intro' },
         { type: 'DIALOGUE', character: 'Alice Carroll', text: 'Hello, World!' },
@@ -60,19 +60,19 @@ describe('VNRuntimeKernel Literal Speaker Resolution (Unified Sprite Layer)', ()
       // Alice line
       const state1 = kernel.getState();
       expect(state1.dialogue.speakerName).toBe('Alice Carroll');
-      expect(state1.dialogue.speakerColorHex).toBe('#ffffff');
+      expect(state1.dialogue.speakerColorHex).toBeUndefined();
       expect(state1.backlog).toHaveLength(1);
       expect(state1.backlog[0]?.speakerName).toBe('Alice Carroll');
-      expect(state1.backlog[0]?.speakerColorHex).toBe('#ffffff');
+      expect(state1.backlog[0]?.speakerColorHex).toBeUndefined();
 
       // Advance to Bob line
       await kernel.advance();
       const state2 = kernel.getState();
       expect(state2.dialogue.speakerName).toBe('Bob Smith');
-      expect(state2.dialogue.speakerColorHex).toBe('#ffffff');
+      expect(state2.dialogue.speakerColorHex).toBeUndefined();
       expect(state2.backlog).toHaveLength(2);
       expect(state2.backlog[1]?.speakerName).toBe('Bob Smith');
-      expect(state2.backlog[1]?.speakerColorHex).toBe('#ffffff');
+      expect(state2.backlog[1]?.speakerColorHex).toBeUndefined();
     });
 
     it('should leave speakerName and speakerColorHex undefined for narrator without speaker', async () => {
@@ -98,13 +98,13 @@ describe('VNRuntimeKernel Literal Speaker Resolution (Unified Sprite Layer)', ()
       await kernel.advance();
       const state2 = kernel.getState();
       expect(state2.dialogue.speakerName).toBe('Charlie');
-      expect(state2.dialogue.speakerColorHex).toBe('#ffffff');
-      expect(state2.backlog[1]?.speakerColorHex).toBe('#ffffff');
+      expect(state2.dialogue.speakerColorHex).toBeUndefined();
+      expect(state2.backlog[1]?.speakerColorHex).toBeUndefined();
     });
   });
 
   describe('TC-KC-02: Literal Speaker String in Dialogue', () => {
-    it('should directly display mysterious speaker "???" with speakerColorHex', async () => {
+    it('TC-46: displays mysterious speaker "???" without a kernel-assigned speakerColorHex', async () => {
       const program: Instruction[] = [
         { type: 'SCENE', name: 'intro' },
         {
@@ -124,17 +124,17 @@ describe('VNRuntimeKernel Literal Speaker Resolution (Unified Sprite Layer)', ()
 
       const state = kernel.getState();
       expect(state.dialogue.speakerName).toBe('???');
-      expect(state.dialogue.speakerColorHex).toBe('#ffffff');
+      expect(state.dialogue.speakerColorHex).toBeUndefined();
 
       // Backlog entry should also record the literal speaker
       expect(state.backlog).toHaveLength(1);
       expect(state.backlog[0]?.speakerName).toBe('???');
-      expect(state.backlog[0]?.speakerColorHex).toBe('#ffffff');
+      expect(state.backlog[0]?.speakerColorHex).toBeUndefined();
     });
   });
 
   describe('TC-KC-03: CatchUp and Rollback Color Synchronization', () => {
-    it('should restore speakerColorHex on catch-up and rollback', async () => {
+    it('TC-46: keeps speakerColorHex undefined on catch-up and rollback', async () => {
       const program: Instruction[] = [
         { type: 'SCENE', name: 'intro' },
         { type: 'DIALOGUE', character: 'Alice Carroll', text: 'Line 1 by Alice.' },
@@ -148,10 +148,10 @@ describe('VNRuntimeKernel Literal Speaker Resolution (Unified Sprite Layer)', ()
       });
 
       await kernel.startNewGame();
-      expect(kernel.getState().dialogue.speakerColorHex).toBe('#ffffff');
+      expect(kernel.getState().dialogue.speakerColorHex).toBeUndefined();
 
       await kernel.advance();
-      expect(kernel.getState().dialogue.speakerColorHex).toBe('#ffffff');
+      expect(kernel.getState().dialogue.speakerColorHex).toBeUndefined();
 
       // Rollback to Line 1
       const rolled = kernel.rollback();
@@ -160,7 +160,7 @@ describe('VNRuntimeKernel Literal Speaker Resolution (Unified Sprite Layer)', ()
       const rollbackState = kernel.getState();
       expect(rollbackState.dialogue.rawText).toBe('Line 1 by Alice.');
       expect(rollbackState.dialogue.speakerName).toBe('Alice Carroll');
-      expect(rollbackState.dialogue.speakerColorHex).toBe('#ffffff');
+      expect(rollbackState.dialogue.speakerColorHex).toBeUndefined();
     });
   });
 });

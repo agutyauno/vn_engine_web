@@ -227,6 +227,7 @@ describe('AudioAdapter', () => {
         fontSize: 'medium',
         boxOpacity: 0.85,
         stageScaleMode: 'auto',
+        hideSystemUI: false,
       });
       expect(settings).not.toHaveProperty('autoDelay');
     });

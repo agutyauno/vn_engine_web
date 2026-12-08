@@ -370,3 +370,65 @@ describe('Phase 3: Backlog Drawer Color Retention & Standby Clean Screen (TASK-p
     });
   });
 });
+
+// ============================================================================
+// TASK-player-ui-redesign Pha 5: Backlog scrolls to the newest entry (AC-22).
+// ============================================================================
+describe('TASK-player-ui-redesign Pha 5: Backlog auto-scroll (AC-22)', () => {
+  let originalScrollHeight: PropertyDescriptor | undefined;
+
+  beforeEach(() => {
+    // Stub before render so the drawer's mount effect reads 1200.
+    originalScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get: () => 1200,
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    if (originalScrollHeight) {
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', originalScrollHeight);
+    } else {
+      delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight;
+    }
+  });
+
+  function makeEntries(count: number): BacklogEntry[] {
+    return Array.from({ length: count }, (_, i) => ({
+      id: `entry-${i + 1}`,
+      speakerName: 'Alice',
+      text: `Line ${i + 1}`,
+      timestamp: 1700000000000 + i,
+      ...(i % 10 === 4 ? { voiceAssetId: `voice_${i + 1}` } : {}),
+    }));
+  }
+
+  it('TC-37: opening the backlog with 30 entries scrolls .backlog-list to scrollHeight; Replay Voice only on voiced entries', () => {
+    const entries = makeEntries(30);
+    const state = createMockState({ activeModal: 'backlog', backlog: entries });
+
+    const { container } = render(
+      <PlayerUIProvider state={state} actions={createMockActions()}>
+        <BacklogDrawer />
+      </PlayerUIProvider>,
+    );
+
+    const list = container.querySelector<HTMLElement>('.backlog-list');
+    expect(list).not.toBeNull();
+    expect(list!.scrollTop).toBe(1200);
+
+    const rendered = container.querySelectorAll('.backlog-entry');
+    expect(rendered.length).toBe(30);
+    rendered.forEach((row, i) => {
+      const hasVoice = entries[i]!.voiceAssetId !== undefined;
+      expect(
+        row.querySelector('.btn-replay-voice') !== null,
+        `entry ${i + 1} Replay Voice presence`,
+      ).toBe(hasVoice);
+    });
+    expect(container.querySelectorAll('.btn-replay-voice').length).toBe(3);
+  });
+});

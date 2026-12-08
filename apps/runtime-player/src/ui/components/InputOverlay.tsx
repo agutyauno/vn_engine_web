@@ -22,7 +22,7 @@ export function InputOverlay(): JSX.Element | null {
       return;
     }
     setValue(activeInput.defaultValue);
-    inputRef.current?.focus();
+    inputRef.current?.focus({ preventScroll: true });
   }, [hasActiveInput, activeInput?.prompt, activeInput?.defaultValue]);
 
   // Effect riêng để focus lại khi bỏ chặn mà vẫn giữ nguyên chữ người chơi đang gõ
@@ -30,7 +30,7 @@ export function InputOverlay(): JSX.Element | null {
     const wasBlocked = prevBlockedRef.current;
     prevBlockedRef.current = isBlocked;
     if (wasBlocked && !isBlocked && hasActiveInput) {
-      inputRef.current?.focus();
+      inputRef.current?.focus({ preventScroll: true });
     }
   }, [isBlocked, hasActiveInput]);
 
@@ -69,8 +69,13 @@ export function InputOverlay(): JSX.Element | null {
             onChange={handleInput}
             onKeyDown={handleKeyDown}
           />
+          {isEmpty && (
+            <p id="input-empty-hint" className="input-hint">
+              Please enter at least one character to confirm.
+            </p>
+          )}
           <div className="input-actions">
-            <button type="submit" className="wf-btn wf-btn-primary" disabled={isBlocked || isEmpty}>
+            <button type="submit" className="pf-btn pf-btn-primary" disabled={isBlocked || isEmpty}>
               Confirm
             </button>
           </div>
