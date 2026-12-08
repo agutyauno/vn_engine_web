@@ -2,28 +2,15 @@ import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { usePlayerState, usePlayerActions } from '../../context/PlayerUIContext';
 import type { DialogueFontSize } from '../../../core/contracts';
-import {
-  BookOpenIcon,
-  CloseIcon,
-  EyeIcon,
-  KeyboardIcon,
-  SettingsIcon,
-  VolumeIcon,
-  VolumeMuteIcon,
-} from '../common/Icons';
-import type { IconProps } from '../common/Icons';
+import { CloseIcon, SettingsIcon } from '../common/Icons';
 
 type SettingsTab = 'audio' | 'text' | 'display' | 'shortcuts';
 
-const TABS: ReadonlyArray<{
-  id: SettingsTab;
-  label: string;
-  Icon: (props: IconProps) => JSX.Element;
-}> = [
-  { id: 'audio', label: 'Audio', Icon: VolumeIcon },
-  { id: 'text', label: 'Text & Playback', Icon: BookOpenIcon },
-  { id: 'display', label: 'Display', Icon: EyeIcon },
-  { id: 'shortcuts', label: 'Shortcuts', Icon: KeyboardIcon },
+const TABS: ReadonlyArray<{ id: SettingsTab; label: string }> = [
+  { id: 'audio', label: 'Audio' },
+  { id: 'text', label: 'Text & Playback' },
+  { id: 'display', label: 'Display' },
+  { id: 'shortcuts', label: 'Shortcuts' },
 ];
 
 const FONT_SIZES: ReadonlyArray<{ id: DialogueFontSize; label: string }> = [
@@ -50,9 +37,13 @@ const SHORTCUTS: ReadonlyArray<{ keys: ReadonlyArray<LegendToken>; action: strin
   { keys: ['←', OR, 'PageUp'], action: 'Rollback to previous line' },
   { keys: ['A'], action: 'Toggle auto forward' },
   { keys: ['S', OR, 'Tab'], action: 'Toggle skip (seen text only)' },
+  { keys: ['Hold Ctrl'], action: 'Skip while held' },
+  { keys: ['F5'], action: 'Quick save' },
+  { keys: ['F9'], action: 'Quick load' },
   { keys: ['L'], action: 'Open / close dialogue log (backlog)' },
   { keys: ['H'], action: 'Hide all UI (press any key or click to restore)' },
   { keys: ['Right Click'], action: 'Hide system controls' },
+  { keys: ['G'], action: 'Hide system UI' },
   { keys: ['Esc'], action: 'Open settings / close window' },
   { keys: ['1', TO, '9'], action: 'Select choice by number' },
   { keys: ['↑', OR, '↓', THEN, 'Enter'], action: 'Move choice focus and confirm' },
@@ -74,6 +65,7 @@ interface RangeRowProps {
 
 function RangeRow({ id, label, min, max, step, value, display, onValue }: RangeRowProps) {
   const handle = (e: JSX.TargetedEvent<HTMLInputElement, Event>) => onValue(e.currentTarget.value);
+  const pct = max > min ? Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100)) : 0;
   return (
     <div className="setting-row">
       <label htmlFor={id}>{label}</label>
@@ -85,10 +77,11 @@ function RangeRow({ id, label, min, max, step, value, display, onValue }: RangeR
           max={max}
           step={step}
           value={value}
+          style={{ '--range-pct': `${pct}%` } as JSX.CSSProperties}
           onInput={handle}
           onChange={handle}
         />
-        <span className="slider-val">{display}</span>
+        <span className="slider-val tabular">{display}</span>
       </div>
     </div>
   );
@@ -106,10 +99,11 @@ function toggleFullscreen(): void {
 }
 
 export function GameSettingsModal(): JSX.Element {
-  const { mode, audio, settings } = usePlayerState();
+  const { mode, audio, settings, isControlsHidden } = usePlayerState();
   const actions = usePlayerActions();
   const [activeTab, setActiveTab] = useState<SettingsTab>('audio');
   const [showReturnConfirm, setShowReturnConfirm] = useState(false);
+  const [showRestoreConfirm, setShowRestoreConfirm] = useState(false);
   const [previewCharCount, setPreviewCharCount] = useState(0);
 
   const masterVol = audio?.masterVolume ?? 1.0;
@@ -129,7 +123,9 @@ export function GameSettingsModal(): JSX.Element {
       if (e.key !== 'Escape') return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (showReturnConfirm) {
+      if (showRestoreConfirm) {
+        setShowRestoreConfirm(false);
+      } else if (showReturnConfirm) {
         setShowReturnConfirm(false);
       } else {
         actions.closeModal();
@@ -137,7 +133,7 @@ export function GameSettingsModal(): JSX.Element {
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [showReturnConfirm, actions]);
+  }, [showRestoreConfirm, showReturnConfirm, actions]);
 
   // Live typewriter preview: types the sample at 1000/speed ms per char, waits
   // PREVIEW_DWELL_MS at the end, then loops. Timers are cleared on tab switch/unmount.
@@ -169,38 +165,39 @@ export function GameSettingsModal(): JSX.Element {
   return (
     <div
       id="modal-game-settings"
-      className="modal-game-settings wf-modal-backdrop"
+      className="modal-game-settings modal-backdrop"
       onClick={e => {
         if (e.target === e.currentTarget) actions.closeModal();
       }}
     >
-      <div className="modal-settings-window settings-menu-modal">
-        <div className="wf-modal-header modal-settings-header">
-          <div className="settings-title-group">
-            <SettingsIcon size={18} />
-            <h2 className="wf-modal-title">GAME SETTINGS</h2>
+      <div className="modal-settings-window settings-menu-modal modal-window">
+        <div className="modal-header modal-settings-header">
+          <div className="modal-title-group settings-title-group">
+            <SettingsIcon size={17} />
+            <h2>Game Settings</h2>
           </div>
           <button
             id="btn-close-settings"
-            className="btn-close-settings"
+            type="button"
+            className="btn-close-settings btn-icon-close"
             onClick={() => actions.closeModal()}
             aria-label="Close settings"
             title="Close"
           >
-            <CloseIcon size={20} />
+            <CloseIcon size={18} />
           </button>
         </div>
 
         <div className="settings-split-body">
           <nav className="settings-sidebar" aria-label="Settings categories">
-            {TABS.map(({ id, label, Icon }) => (
+            {TABS.map(({ id, label }) => (
               <button
                 key={id}
                 id={`tab-btn-${id}`}
+                type="button"
                 className={`settings-tab-btn${activeTab === id ? ' active' : ''}`}
                 onClick={() => setActiveTab(id)}
               >
-                <Icon size={16} />
                 <span>{label}</span>
               </button>
             ))}
@@ -220,16 +217,20 @@ export function GameSettingsModal(): JSX.Element {
                   onValue={raw => actions.setAudioVolume('master', parseFloat(raw))}
                 />
                 <div className="setting-row">
-                  <span className="setting-label">Mute Audio</span>
+                  <span id="lbl-mute-audio" className="setting-label">
+                    Mute Audio
+                  </span>
                   <button
-                    id="btn-toggle-mute"
-                    className={`wf-btn wf-btn-icon${isMuted ? ' active' : ''}`}
+                    id="switch-mute"
+                    type="button"
+                    role="switch"
+                    aria-checked={isMuted ? 'true' : 'false'}
+                    aria-labelledby="lbl-mute-audio"
+                    title={isMuted ? 'Unmute Audio' : 'Mute Audio'}
+                    className={`pf-switch${isMuted ? ' is-on' : ''}`}
                     onClick={() => actions.toggleMute()}
-                    aria-label="Mute audio"
-                    aria-pressed={isMuted}
                   >
-                    {isMuted ? <VolumeMuteIcon size={16} /> : <VolumeIcon size={16} />}
-                    <span>{isMuted ? 'Muted' : 'Unmuted'}</span>
+                    <span className="pf-switch-thumb" aria-hidden="true" />
                   </button>
                 </div>
                 <RangeRow
@@ -305,10 +306,13 @@ export function GameSettingsModal(): JSX.Element {
             {activeTab === 'display' && (
               <section id="pane-display" className="settings-pane active">
                 <div className="setting-row">
-                  <span className="setting-label">Screen Mode</span>
+                  <span id="lbl-screen-mode" className="setting-label">
+                    Screen Mode
+                  </span>
                   <button
                     id="btn-toggle-fullscreen"
-                    className="wf-btn"
+                    type="button"
+                    className="pf-btn"
                     onClick={toggleFullscreen}
                     aria-label="Toggle Fullscreen"
                     title="Toggle Fullscreen"
@@ -317,13 +321,16 @@ export function GameSettingsModal(): JSX.Element {
                   </button>
                 </div>
                 <div className="setting-row">
-                  <span className="setting-label">Dialogue Font Size</span>
+                  <span id="lbl-font-size" className="setting-label">
+                    Dialogue Font Size
+                  </span>
                   <div className="setting-control" role="group" aria-label="Dialogue font size">
                     {FONT_SIZES.map(({ id, label }) => (
                       <button
                         key={id}
                         id={`btn-font-${id}`}
-                        className={`wf-btn${fontSize === id ? ' active' : ''}`}
+                        type="button"
+                        className={`pf-btn${fontSize === id ? ' active' : ''}`}
                         aria-pressed={fontSize === id}
                         onClick={() => actions.setFontSize(id)}
                       >
@@ -342,6 +349,23 @@ export function GameSettingsModal(): JSX.Element {
                   display={percent(boxOpacity)}
                   onValue={raw => actions.setBoxOpacity(parseFloat(raw))}
                 />
+                <div className="setting-row">
+                  <span id="lbl-hide-system-ui" className="setting-label">
+                    Hide System UI
+                  </span>
+                  <button
+                    id="switch-hide-system-ui"
+                    type="button"
+                    role="switch"
+                    aria-checked={isControlsHidden ? 'true' : 'false'}
+                    aria-labelledby="lbl-hide-system-ui"
+                    title={isControlsHidden ? 'Show System UI' : 'Hide System UI'}
+                    className={`pf-switch${isControlsHidden ? ' is-on' : ''}`}
+                    onClick={() => actions.toggleHideControls()}
+                  >
+                    <span className="pf-switch-thumb" aria-hidden="true" />
+                  </button>
+                </div>
               </section>
             )}
 
@@ -374,15 +398,17 @@ export function GameSettingsModal(): JSX.Element {
           <div className="settings-footer-group">
             <button
               id="btn-restore-defaults"
-              className="wf-btn"
-              onClick={() => actions.restoreDefaultSettings()}
+              type="button"
+              className="pf-btn"
+              onClick={() => setShowRestoreConfirm(true)}
             >
               Restore Defaults
             </button>
             {mode === 'GAMEPLAY' && (
               <button
                 id="btn-settings-load"
-                className="wf-btn"
+                type="button"
+                className="pf-btn"
                 onClick={() => actions.openModal('load')}
               >
                 Load Game
@@ -391,7 +417,8 @@ export function GameSettingsModal(): JSX.Element {
             {mode === 'GAMEPLAY' && (
               <button
                 id="btn-return-title"
-                className="wf-btn wf-btn-danger"
+                type="button"
+                className="pf-btn pf-btn-danger"
                 onClick={() => setShowReturnConfirm(true)}
               >
                 Return to Title
@@ -400,7 +427,8 @@ export function GameSettingsModal(): JSX.Element {
           </div>
           <button
             id="btn-done-settings"
-            className="wf-btn wf-btn-primary"
+            type="button"
+            className="pf-btn pf-btn-primary"
             onClick={() => actions.closeModal()}
           >
             Close
@@ -408,9 +436,9 @@ export function GameSettingsModal(): JSX.Element {
         </div>
 
         {showReturnConfirm && (
-          <div className="settings-confirm-overlay">
+          <div className="settings-confirm-overlay confirm-overlay">
             <div
-              className="settings-confirm-dialog"
+              className="settings-confirm-dialog confirm-dialog"
               role="alertdialog"
               aria-modal="true"
               aria-labelledby="settings-confirm-message"
@@ -419,10 +447,19 @@ export function GameSettingsModal(): JSX.Element {
                 Are you sure you want to return to the Title Screen? Any unsaved progress will be
                 lost.
               </p>
-              <div className="settings-confirm-actions">
+              <div className="settings-confirm-actions confirm-actions">
+                <button
+                  id="btn-cancel-return"
+                  type="button"
+                  className="pf-btn"
+                  onClick={() => setShowReturnConfirm(false)}
+                >
+                  Cancel
+                </button>
                 <button
                   id="btn-confirm-return"
-                  className="wf-btn wf-btn-danger"
+                  type="button"
+                  className="pf-btn pf-btn-danger"
                   onClick={() => {
                     actions.closeModal();
                     actions.returnToTitle();
@@ -430,12 +467,42 @@ export function GameSettingsModal(): JSX.Element {
                 >
                   Return to Title
                 </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {showRestoreConfirm && (
+          <div className="settings-confirm-overlay confirm-overlay">
+            <div
+              id="settings-restore-confirm"
+              className="settings-confirm-dialog confirm-dialog"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="settings-restore-message"
+            >
+              <p id="settings-restore-message">
+                Restore all audio, text, and display settings to their default values?
+              </p>
+              <div className="settings-confirm-actions confirm-actions">
                 <button
-                  id="btn-cancel-return"
-                  className="wf-btn"
-                  onClick={() => setShowReturnConfirm(false)}
+                  id="btn-cancel-restore"
+                  type="button"
+                  className="pf-btn"
+                  onClick={() => setShowRestoreConfirm(false)}
                 >
                   Cancel
+                </button>
+                <button
+                  id="btn-confirm-restore"
+                  type="button"
+                  className="pf-btn pf-btn-primary"
+                  onClick={() => {
+                    actions.restoreDefaultSettings();
+                    setShowRestoreConfirm(false);
+                  }}
+                >
+                  Restore
                 </button>
               </div>
             </div>
