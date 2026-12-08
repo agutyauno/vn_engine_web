@@ -1,8 +1,10 @@
-import React from 'react';
-import { AlertTriangleIcon, XIcon, SaveIcon, TrashIcon } from '../common/Icons';
+import React, { useId, useRef } from 'react';
+import { useModalDialog } from '../../hooks/useModalDialog';
+import { AlertTriangleIcon, CloseIcon, SaveIcon, TrashIcon } from '../common/Icons';
 
 export interface UnsavedChangesModalProps {
   isOpen: boolean;
+  showCloseTabHint?: boolean;
   onSaveAndContinue: () => void | Promise<void>;
   onDiscardAndContinue: () => void;
   onCancel: () => void;
@@ -10,57 +12,84 @@ export interface UnsavedChangesModalProps {
 
 export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
   isOpen,
+  showCloseTabHint = false,
   onSaveAndContinue,
   onDiscardAndContinue,
   onCancel,
 }) => {
+  const titleId = useId();
+  const cancelBtnRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useModalDialog<HTMLDivElement>({
+    isOpen,
+    onClose: onCancel,
+    initialFocus: cancelBtnRef,
+  });
+
   if (!isOpen) return null;
 
   return (
-    <div
-      data-testid="modal-unsaved-changes"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="unsaved-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4 select-none"
-    >
-      <div className="flex w-full max-w-md flex-col rounded-lg border border-neutral-800 bg-neutral-900 shadow-2xl overflow-hidden font-sans">
+    <div className="fixed inset-0 z-60 flex items-center justify-center bg-tf-backdrop backdrop-blur-[3px] p-5 select-none">
+      <div
+        ref={dialogRef}
+        data-testid="modal-unsaved-changes"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="flex w-full max-w-[460px] max-h-[88vh] flex-col rounded-[14px] border border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float overflow-hidden outline-none"
+      >
         {/* Header */}
-        <div className="flex h-12 items-center justify-between border-b border-neutral-800 px-4 bg-neutral-950">
-          <div className="flex items-center gap-2 text-sm font-semibold text-neutral-200">
-            <AlertTriangleIcon size={16} className="text-amber-400" />
-            <span id="unsaved-modal-title">Unsaved Changes</span>
+        <div
+          data-tf-surface="header"
+          className="flex items-center justify-between gap-3 border-b border-tf-header-border bg-tf-header px-[18px] py-[13px] text-tf-header-ink shrink-0"
+        >
+          <div className="flex items-center gap-2">
+            <AlertTriangleIcon
+              size={16}
+              aria-hidden="true"
+              className="shrink-0 text-tf-apricot-header"
+            />
+            <h2 id={titleId} className="m-0 text-tf-lg font-bold leading-snug">
+              Unsaved Changes
+            </h2>
           </div>
 
           <button
             type="button"
             data-testid="btn-close-unsaved"
             onClick={onCancel}
+            aria-label="Close"
             title="Close dialog"
-            className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white transition"
+            className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-[7px] border border-transparent bg-transparent text-tf-header-muted hover:bg-tf-header-hover hover:text-tf-header-ink cursor-pointer transition-colors"
           >
-            <XIcon size={16} />
+            <CloseIcon size={16} aria-hidden="true" />
           </button>
         </div>
 
         {/* Content */}
-        <div className="p-5 text-xs text-neutral-300 space-y-2">
-          <p className="text-sm font-medium text-white">
+        <div className="flex flex-col gap-2 overflow-y-auto p-[18px] flex-1">
+          <p className="m-0 text-tf-base font-bold text-tf-ink">
             There are unsaved modifications in your project.
           </p>
-          <p className="text-neutral-400 leading-relaxed">
+          <p className="m-0 text-tf-sm leading-relaxed text-tf-muted">
             Leaving or switching scenes without saving will discard any modifications made since the
             last save point. What would you like to do?
           </p>
+          {showCloseTabHint && (
+            <p className="m-0 text-tf-sm text-tf-muted">
+              Closing an unsaved tab asks to save before closing.
+            </p>
+          )}
         </div>
 
         {/* Footer Actions */}
-        <div className="flex h-14 items-center justify-between border-t border-neutral-800 px-4 bg-neutral-950/80">
+        <div className="flex items-center justify-between gap-2 border-t border-tf-border-strong bg-tf-sidetab px-[18px] py-3 shrink-0">
           <button
+            ref={cancelBtnRef}
             type="button"
             data-testid="btn-cancel-unsaved"
             onClick={onCancel}
-            className="rounded px-3 py-1.5 text-xs font-medium text-neutral-400 hover:bg-neutral-800 hover:text-white transition"
+            className="h-8 rounded-[7px] border border-tf-border-strong bg-tf-canvas px-3 text-tf-sm font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink cursor-pointer transition-colors"
           >
             Cancel
           </button>
@@ -70,20 +99,20 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
               type="button"
               data-testid="btn-discard-and-continue"
               onClick={onDiscardAndContinue}
-              className="flex items-center gap-1.5 rounded border border-neutral-700 bg-neutral-800/80 px-3 py-1.5 text-xs font-medium text-neutral-300 hover:bg-red-950/60 hover:border-red-800 hover:text-red-300 transition"
+              className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-transparent bg-transparent px-3 text-tf-sm font-semibold text-tf-danger-fg hover:border-tf-danger-bd hover:bg-tf-danger-bg cursor-pointer transition-colors"
             >
-              <TrashIcon size={13} />
-              <span>Don't Save</span>
+              <TrashIcon size={13} aria-hidden="true" />
+              <span>Don&apos;t Save</span>
             </button>
 
             <button
               type="button"
               data-testid="btn-save-and-continue"
               onClick={onSaveAndContinue}
-              className="flex items-center gap-1.5 rounded bg-white px-3.5 py-1.5 text-xs font-semibold text-neutral-950 hover:bg-neutral-200 transition"
+              className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-tf-apricot bg-tf-apricot px-3.5 text-tf-sm font-bold text-tf-apricot-on hover:bg-tf-apricot-hover cursor-pointer transition-colors"
             >
-              <SaveIcon size={13} />
-              <span>Save & Continue</span>
+              <SaveIcon size={13} aria-hidden="true" />
+              <span>Save &amp; Continue</span>
             </button>
           </div>
         </div>

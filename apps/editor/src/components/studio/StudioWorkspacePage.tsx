@@ -32,6 +32,7 @@ import {
 } from './ExportWizardModal';
 import { ColumnSplitter } from './ColumnSplitter';
 import { UnsavedChangesModal } from './UnsavedChangesModal';
+import { SafeDeleteScriptModal } from './SafeDeleteScriptModal';
 import { DraftRecoveryModal } from './DraftRecoveryModal';
 import { ShortcutsHelpModal } from './ShortcutsHelpModal';
 import { useProjectStore } from '../../core/stores/projectStore';
@@ -39,6 +40,7 @@ import { useEditorUIStore } from '../../core/stores/uiStore';
 import { useDiagnosticsStore } from '../../core/stores/diagnosticsStore';
 import { usePreviewStore } from '../../core/stores/livePreviewStore';
 import { useSceneIndexStore } from '../../core/stores/sceneIndexStore';
+import { useToastStore } from '../../core/stores/toastStore';
 import { useCompilerPipeline } from '../../hooks/useCompilerPipeline';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
@@ -58,6 +60,7 @@ import { buildProjectBackup } from '../../core/services/projectBackup';
 import { requestPersistentStorage } from '../../core/services/storagePersistence';
 import { shouldOfferDraft } from '../../core/services/draftSnapshot';
 import { backupFileName, fileSlug, triggerFileDownload } from '../../core/utils/download';
+import { resolveEntryFileId } from '../../core/utils/entryFile';
 
 const ASSET_CATEGORIES: ReadonlyArray<AssetCategory> = [
   'background',
@@ -150,6 +153,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const createFile = useProjectStore(s => s.createFile);
   const renameFile = useProjectStore(s => s.renameFile);
   const deleteFile = useProjectStore(s => s.deleteFile);
+  const revertFile = useProjectStore(s => s.revertFile);
   const saveAsset = useProjectStore(s => s.saveAsset);
   const deleteAsset = useProjectStore(s => s.deleteAsset);
   const renameAsset = useProjectStore(s => s.renameAsset);
@@ -180,6 +184,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const isShortcutsOpen = useEditorUIStore(s => s.isShortcutsOpen);
   const setShortcutsOpen = useEditorUIStore(s => s.setShortcutsOpen);
   const isUnsavedModalOpen = useEditorUIStore(s => s.isUnsavedModalOpen);
+  const pendingNavigationTarget = useEditorUIStore(s => s.pendingNavigationTarget);
   const triggerUnsavedGuard = useEditorUIStore(s => s.triggerUnsavedGuard);
   const resolveUnsavedGuard = useEditorUIStore(s => s.resolveUnsavedGuard);
   const previewStartMode = useEditorUIStore(s => s.previewStartMode);
@@ -196,6 +201,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const setIsPlaying = usePreviewStore(s => s.setIsPlaying);
   const connectionStatus = usePreviewStore(s => s.connectionStatus);
   const sceneIndex = useSceneIndexStore(s => s.index);
+  const sceneIndexStatus = useSceneIndexStore(s => s.status);
 
   const currentProject = project ?? initialProject ?? null;
 
@@ -221,6 +227,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   } | null>(null);
   const quickFixRequestIdRef = useRef(0);
   const [pendingDraft, setPendingDraft] = useState<DraftSnapshot | null>(null);
+  const [pendingDeleteFileId, setPendingDeleteFileId] = useState<string | null>(null);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('problems');
 
   // Pop-out Window Reference
@@ -300,8 +307,8 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     }
   }, [saveProject, repository]);
 
-  // Close tab handler with active tab fallback
-  const handleCloseTab = useCallback((fileId: string) => {
+  // Close tab immediately with active tab fallback
+  const closeTabImmediate = useCallback((fileId: string) => {
     const open = useEditorUIStore.getState().openFileIds;
     const index = open.indexOf(fileId);
     const nextOpen = open.filter(id => id !== fileId);
@@ -312,6 +319,35 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     useEditorUIStore.setState({
       openFileIds: nextOpen,
       activeFileId: nextActive,
+    });
+  }, []);
+
+  // Close tab handler with unsaved changes guard
+  const handleCloseTab = useCallback(
+    (fileId: string) => {
+      const currentDirtyIds = useProjectStore.getState().dirtyFileIds;
+      if (currentDirtyIds.includes(fileId)) {
+        triggerUnsavedGuard({ type: 'close-tab', fileId });
+        return;
+      }
+      closeTabImmediate(fileId);
+    },
+    [triggerUnsavedGuard, closeTabImmediate],
+  );
+
+  const notifyPlayBlocked = useCallback(() => {
+    usePreviewStore.getState().appendConsoleLog('error', 'Fix compile errors before playing');
+    setDrawerTab('problems');
+    useToastStore.getState().show({
+      variant: 'error',
+      message: 'Fix compile errors before playing',
+      action: {
+        label: 'Open Problems',
+        run: () => {
+          useEditorUIStore.getState().setDrawerOpen(true);
+          setDrawerTab('problems');
+        },
+      },
     });
   }, []);
 
@@ -350,16 +386,14 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         });
       } catch (err) {
         console.error('[openOrFocusPopout] On-demand compilation error:', err);
-        usePreviewStore.getState().appendConsoleLog('error', 'Fix compile errors before playing');
-        setDrawerTab('problems');
+        notifyPlayBlocked();
         return;
       }
 
       commitCompileOutput(currentProject, compileResult);
 
       if (!compileResult.success || !compileResult.bytecode) {
-        usePreviewStore.getState().appendConsoleLog('error', 'Fix compile errors before playing');
-        setDrawerTab('problems');
+        notifyPlayBlocked();
         return;
       }
 
@@ -394,6 +428,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       setIsPlaying,
       previewStartMode,
       activeFileId,
+      notifyPlayBlocked,
     ],
   );
 
@@ -446,6 +481,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   // Mount & Load Project
   useEffect(() => {
     setPendingDraft(null);
+    setPendingDeleteFileId(null);
 
     if (initialProject) {
       useProjectStore.getState().initProject(initialProject, repository);
@@ -542,24 +578,36 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   }, [onBackToHub, triggerUnsavedGuard]);
 
   const handleSaveAndContinue = useCallback(async () => {
-    try {
-      await saveProject(repository);
-    } catch (err) {
-      console.error('Failed to save project:', err);
+    const target = useEditorUIStore.getState().pendingNavigationTarget;
+    const saved = await saveProject(repository);
+    if (!saved) {
+      return;
     }
     const nav = pendingNavRef.current;
     pendingNavRef.current = null;
     resolveUnsavedGuard(true);
-    nav?.();
-  }, [saveProject, repository, resolveUnsavedGuard]);
+    if (target?.type === 'close-tab') {
+      closeTabImmediate(target.fileId);
+    } else {
+      nav?.();
+    }
+  }, [saveProject, repository, resolveUnsavedGuard, closeTabImmediate]);
 
   const handleDiscardAndContinue = useCallback(() => {
+    const target = useEditorUIStore.getState().pendingNavigationTarget;
+    if (target?.type === 'close-tab') {
+      revertFile(target.fileId);
+      pendingNavRef.current = null;
+      resolveUnsavedGuard(true);
+      closeTabImmediate(target.fileId);
+      return;
+    }
     useProjectStore.setState({ isDirty: false, dirtyFileIds: [] });
     const nav = pendingNavRef.current;
     pendingNavRef.current = null;
     resolveUnsavedGuard(true);
     nav?.();
-  }, [resolveUnsavedGuard]);
+  }, [revertFile, resolveUnsavedGuard, closeTabImmediate]);
 
   const handleCancelUnsaved = useCallback(() => {
     pendingNavRef.current = null;
@@ -637,10 +685,12 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
           selectTab(createdFile.id);
         }
       }
-      try {
-        await saveProject(repository);
-      } catch (err) {
-        console.error('Failed to create script file:', err);
+      const saved = await saveProject(repository);
+      if (saved) {
+        useToastStore.getState().show({
+          variant: 'success',
+          message: `Created script '${normalizedName}'`,
+        });
       }
     },
     [createFile, selectTab, saveProject, repository],
@@ -650,28 +700,49 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const handleRenameFile = useCallback(
     async (fileId: string, newName: string) => {
       renameFile(fileId, newName);
-      try {
-        await saveProject(repository);
-      } catch (err) {
-        console.error('Failed to rename script file:', err);
+      const saved = await saveProject(repository);
+      if (saved) {
+        const finalName =
+          useProjectStore.getState().project?.files.find(f => f.id === fileId)?.name ?? newName;
+        useToastStore.getState().show({
+          variant: 'success',
+          message: `Renamed script to '${finalName}'`,
+        });
       }
     },
     [renameFile, saveProject, repository],
   );
 
-  // File Deletion
-  const handleDeleteFile = useCallback(
-    async (fileId: string) => {
-      deleteFile(fileId);
-      handleCloseTab(fileId);
-      try {
-        await saveProject(repository);
-      } catch (err) {
-        console.error('Failed to delete script file:', err);
-      }
-    },
-    [deleteFile, handleCloseTab, saveProject, repository],
+  // File Deletion (opens SafeDeleteScriptModal)
+  const pendingDeleteFile = useMemo(
+    () => currentProject?.files.find(f => f.id === pendingDeleteFileId) ?? null,
+    [currentProject, pendingDeleteFileId],
   );
+
+  const handleDeleteFile = useCallback((fileId: string) => {
+    setPendingDeleteFileId(fileId);
+  }, []);
+
+  const handleCancelDeleteFile = useCallback(() => {
+    setPendingDeleteFileId(null);
+  }, []);
+
+  const handleConfirmDeleteFile = useCallback(async () => {
+    const file = pendingDeleteFile;
+    if (!file) return;
+    setPendingDeleteFileId(null);
+    deleteFile(file.id);
+    const stillExists = useProjectStore.getState().project?.files.some(f => f.id === file.id);
+    if (stillExists) return;
+    closeTabImmediate(file.id);
+    const saved = await saveProject(repository);
+    if (saved) {
+      useToastStore.getState().show({
+        variant: 'success',
+        message: `Deleted script '${file.name}'`,
+      });
+    }
+  }, [pendingDeleteFile, deleteFile, closeTabImmediate, saveProject, repository]);
 
   // Set Entry Scene
   const handleSetEntryScene = useCallback(
@@ -847,7 +918,13 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     async (updated: Project) => {
       setSettingsOpen(false);
       useProjectStore.setState({ project: updated, isDirty: true });
-      await saveProject(repository);
+      const saved = await saveProject(repository);
+      if (saved) {
+        useToastStore.getState().show({
+          variant: 'success',
+          message: 'Project settings saved',
+        });
+      }
     },
     [setSettingsOpen, saveProject, repository],
   );
@@ -1017,6 +1094,11 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     setPendingMissingWebExport(null);
   }, []);
 
+  const entryFileId = useMemo(
+    () => (currentProject ? resolveEntryFileId(currentProject, sceneIndex) : null),
+    [currentProject, sceneIndex],
+  );
+
   const memoizedDirtyFileIds = useMemo(() => new Set(dirtyFileIds), [dirtyFileIds]);
 
   if (loading) {
@@ -1110,7 +1192,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
                       <FileExplorerPane
                         files={currentProject.files}
                         activeFileId={currentActiveFileId}
-                        entrySceneName={currentProject.entryScene || 'main.vns'}
+                        entryFileId={entryFileId}
                         dirtyFileIds={memoizedDirtyFileIds}
                         sceneIndex={sceneIndex}
                         createRequest={createScriptRequest}
@@ -1277,9 +1359,23 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       {/* Unsaved Changes Navigation Guard Modal */}
       <UnsavedChangesModal
         isOpen={isUnsavedModalOpen}
+        showCloseTabHint={pendingNavigationTarget?.type === 'close-tab'}
         onSaveAndContinue={handleSaveAndContinue}
         onDiscardAndContinue={handleDiscardAndContinue}
         onCancel={handleCancelUnsaved}
+      />
+
+      {/* Safe Delete Script Confirmation Modal */}
+      <SafeDeleteScriptModal
+        isOpen={pendingDeleteFile !== null}
+        file={pendingDeleteFile}
+        files={currentProject?.files ?? []}
+        sceneIndex={sceneIndex}
+        status={sceneIndexStatus}
+        onCancel={handleCancelDeleteFile}
+        onConfirm={() => {
+          void handleConfirmDeleteFile();
+        }}
       />
 
       {/* Emergency Draft Recovery Modal */}

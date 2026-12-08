@@ -6,7 +6,7 @@ import { FileTextIcon, MoreHorizontalIcon, PlusIcon } from '../common/Icons';
 export interface FileExplorerPaneProps {
   files: ScriptFile[];
   activeFileId: string | null;
-  entrySceneName?: string;
+  entryFileId?: string | null;
   dirtyFileIds?: ReadonlySet<string>;
   sceneIndex?: SceneIndex | null;
   createRequest?: number;
@@ -100,7 +100,7 @@ export function generateDefaultScriptName(existingNames: string[]): string {
 export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
   files,
   activeFileId,
-  entrySceneName,
+  entryFileId,
   dirtyFileIds,
   sceneIndex,
   createRequest,
@@ -298,10 +298,8 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
       )}
 
       {files.map(file => {
-        const effectiveEntry = entrySceneName || 'main.vns';
         const isEntry =
-          file.name === effectiveEntry ||
-          cleanChapterName(file.name) === cleanChapterName(effectiveEntry);
+          entryFileId !== null && entryFileId !== undefined && file.id === entryFileId;
         const isDeleteDisabled = isEntry || files.length <= 1;
         const isActive = file.id === activeFileId;
         const isDirty = dirtyFileIds?.has(file.id) ?? false;
