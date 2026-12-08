@@ -75,6 +75,15 @@ describe('TC-05: StudioSidetab component (AC-06)', () => {
     expect(screen.queryByTestId('studio-sidetab-rail')).toBeNull();
   });
 
+  it('TC-06: tab labels can be truncated at narrow widths, so each tab carries its full label as title', () => {
+    renderSidetab('scripts');
+    expect(screen.getByRole('tab', { name: 'Scripts (3)' })).toHaveAttribute(
+      'title',
+      'Scripts (3)',
+    );
+    expect(screen.getByRole('tab', { name: 'Assets (5)' })).toHaveAttribute('title', 'Assets (5)');
+  });
+
   it('TC-05: aria-selected follows activeTab="assets"', () => {
     renderSidetab('assets');
     expect(screen.getByRole('tab', { name: 'Assets (5)' })).toHaveAttribute(
