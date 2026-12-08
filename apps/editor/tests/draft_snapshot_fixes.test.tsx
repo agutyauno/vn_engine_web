@@ -156,7 +156,8 @@ function editFile(content: string): void {
 
 function saveSettingsWithTitle(title: string): void {
   act(() => {
-    fireEvent.click(screen.getByTestId('activity-bar-btn-settings'));
+    // TC-28 (Pha 3): Settings moved from the removed ActivityBar to the header (AC-05).
+    fireEvent.click(screen.getByTestId('btn-header-settings'));
   });
   expect(screen.getByTestId('modal-project-settings')).toBeInTheDocument();
   act(() => {

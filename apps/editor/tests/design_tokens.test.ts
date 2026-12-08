@@ -228,6 +228,9 @@ const MIGRATED: readonly string[] = [
   'src/App.tsx',
   'src/components/common/Modal.tsx',
   'src/components/common/ToastHost.tsx',
+  'src/components/studio/StudioHeader.tsx',
+  'src/components/studio/StudioSidetab.tsx',
+  'src/components/studio/StudioWorkspacePage.tsx',
 ];
 
 const COLOR_PREFIXES =

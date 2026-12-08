@@ -11,7 +11,7 @@ import {
   validateFileName,
   generateDefaultScriptName,
 } from '../src/components/studio/FileExplorerPane';
-import { ActivityBar } from '../src/components/studio/ActivityBar';
+import { StudioSidetab } from '../src/components/studio/StudioSidetab';
 import { StudioHeader } from '../src/components/studio/StudioHeader';
 import { StudioWorkspacePage } from '../src/components/studio/StudioWorkspacePage';
 import { useEditorUIStore } from '../src/core/stores/uiStore';
@@ -254,29 +254,38 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
     });
   });
 
-  describe('ActivityBar', () => {
-    it('TC-SPRITE-ED-05: renders only 2 monochrome tabs (Scripts and Assets) and does NOT render Characters tab', () => {
+  // TC-28 (Pha 3): ActivityBar is deleted (AC-06). Its tab tests now target StudioSidetab, and the
+  // settings button test targets the header, where Settings moved (AC-05).
+  describe('StudioSidetab (replaces ActivityBar)', () => {
+    const sidetabProps = { scriptCount: 3, assetCount: 0, onToggleCollapsed: vi.fn() };
+
+    it('TC-SPRITE-ED-05: renders only 2 tabs (Scripts and Assets) and does NOT render Characters tab', () => {
       const handleTabChange = vi.fn();
       const { rerender } = render(
-        <ActivityBar activeTab="scripts" onSelectTab={handleTabChange} />,
+        <StudioSidetab {...sidetabProps} activeTab="scripts" onSelectTab={handleTabChange} />,
       );
 
       // Only Scripts and Assets
-      expect(screen.getByTestId('tab-scripts')).toBeInTheDocument();
-      expect(screen.getByTestId('tab-assets')).toBeInTheDocument();
+      const tabs = screen.getAllByRole('tab');
+      expect(tabs).toHaveLength(2);
+      expect(screen.getByRole('tab', { name: /^Scripts/ })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /^Assets/ })).toBeInTheDocument();
 
       // Characters tab must NOT exist in the DOM
+      expect(screen.queryByRole('tab', { name: /Characters/ })).toBeNull();
       expect(screen.queryByTestId('tab-characters')).toBeNull();
 
       // Click Assets tab
-      fireEvent.click(screen.getByTestId('tab-assets'));
+      fireEvent.click(screen.getByRole('tab', { name: /^Assets/ }));
       expect(handleTabChange).toHaveBeenCalledWith('assets');
 
       // Update controlled prop to activeTab="assets"
-      rerender(<ActivityBar activeTab="assets" onSelectTab={handleTabChange} />);
+      rerender(
+        <StudioSidetab {...sidetabProps} activeTab="assets" onSelectTab={handleTabChange} />,
+      );
 
       // Click Scripts tab
-      fireEvent.click(screen.getByTestId('tab-scripts'));
+      fireEvent.click(screen.getByRole('tab', { name: /^Scripts/ }));
       expect(handleTabChange).toHaveBeenCalledWith('scripts');
     });
 
@@ -290,26 +299,29 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
     });
 
     it('strictly complies with Rule 8: zero colored OS emojis in the DOM', () => {
-      const { container } = render(<ActivityBar activeTab="scripts" onSelectTab={vi.fn()} />);
-
-      const text = container.textContent || '';
-      // Regex checking common emoji unicode ranges
       const emojiRegex =
         /[\u{1F300}-\u{1F6FF}\u{1F900}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u;
-      expect(emojiRegex.test(text)).toBe(false);
 
-      // Confirms all icons are pure vector SVGs
+      const expanded = render(
+        <StudioSidetab {...sidetabProps} activeTab="scripts" onSelectTab={vi.fn()} />,
+      );
+      expect(emojiRegex.test(expanded.container.textContent || '')).toBe(false);
+      expanded.unmount();
+
+      // The collapsed rail is icon-only: its three buttons are pure vector SVGs.
+      const { container } = render(
+        <StudioSidetab {...sidetabProps} activeTab={null} onSelectTab={vi.fn()} />,
+      );
+      expect(emojiRegex.test(container.textContent || '')).toBe(false);
       const svgs = container.querySelectorAll('svg');
       expect(svgs.length).toBeGreaterThanOrEqual(3);
     });
 
-    it('renders optional settings button if onOpenSettings is provided', () => {
+    it('renders the settings button in the header when onOpenSettings is provided', () => {
       const handleSettings = vi.fn();
-      render(
-        <ActivityBar activeTab="scripts" onSelectTab={vi.fn()} onOpenSettings={handleSettings} />,
-      );
+      render(<StudioHeader projectTitle="My Project" onOpenSettings={handleSettings} />);
 
-      const settingsBtn = screen.getByTestId('activity-bar-btn-settings');
+      const settingsBtn = screen.getByTestId('btn-header-settings');
       expect(settingsBtn).toBeInTheDocument();
       fireEvent.click(settingsBtn);
       expect(handleSettings).toHaveBeenCalledTimes(1);
@@ -446,7 +458,8 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
       expect(screen.getByTestId('pane-file-explorer')).toBeInTheDocument();
     });
 
-    it('switches navigation panes in Column 1 when ActivityBar tabs are clicked', () => {
+    // TC-28 (Pha 3): tabs live in the sidetab tablist now, not in the ActivityBar.
+    it('switches navigation panes in Column 1 when sidetab tabs are clicked', () => {
       render(
         <StudioWorkspacePage
           projectId="proj-123"
@@ -459,11 +472,11 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
       expect(screen.getByTestId('pane-file-explorer')).toBeInTheDocument();
 
       // Switch to assets
-      fireEvent.click(screen.getByTestId('tab-assets'));
+      fireEvent.click(screen.getByRole('tab', { name: /^Assets/ }));
       expect(screen.getByTestId('pane-assets-placeholder')).toBeInTheDocument();
 
       // Switch back to scripts
-      fireEvent.click(screen.getByTestId('tab-scripts'));
+      fireEvent.click(screen.getByRole('tab', { name: /^Scripts/ }));
       expect(screen.getByTestId('pane-file-explorer')).toBeInTheDocument();
     });
 

@@ -391,7 +391,8 @@ describe('Milestone 9: Project Settings & Export Wizard', () => {
         />,
       );
 
-      const settingsBtn = screen.getByTestId('activity-bar-btn-settings');
+      // TC-28 (Pha 3): Settings moved from the removed ActivityBar to the header (AC-05).
+      const settingsBtn = screen.getByTestId('btn-header-settings');
       fireEvent.click(settingsBtn);
 
       expect(screen.getByTestId('modal-project-settings')).toBeInTheDocument();
