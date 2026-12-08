@@ -111,6 +111,8 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({
   const [projectToDelete, setProjectToDelete] = useState<ProjectSummary | null>(null);
   const [settingsProject, setSettingsProject] = useState<Project | null>(null);
   const settingsProjectRef = useRef<Project | null>(null);
+  const isMountedRef = useRef(true);
+  const settingsRequestSeqRef = useRef(0);
 
   const [isImporting, setIsImporting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
@@ -134,12 +136,22 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({
     }
   }, [repository]);
 
+  const refreshProjectsSafely = useCallback(async () => {
+    try {
+      await loadProjects();
+    } catch {
+      // Giữ danh sách cũ khi làm mới thất bại; AC-T02 không có toast cho đường này.
+    }
+  }, [loadProjects]);
+
   useEffect(() => {
     void loadProjects();
   }, [loadProjects]);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       revokeProjectBlobUrls(settingsProjectRef.current);
       settingsProjectRef.current = null;
     };
@@ -154,8 +166,13 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({
 
   const handleOpenProjectSettings = useCallback(
     async (id: string) => {
+      const requestId = ++settingsRequestSeqRef.current;
       try {
         const loaded = await repository.getProject(id);
+        if (!isMountedRef.current || requestId !== settingsRequestSeqRef.current) {
+          revokeProjectBlobUrls(loaded);
+          return;
+        }
         if (!loaded) {
           useToastStore.getState().show({
             variant: 'error',
@@ -169,6 +186,9 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({
         settingsProjectRef.current = loaded;
         setSettingsProject(loaded);
       } catch {
+        if (!isMountedRef.current || requestId !== settingsRequestSeqRef.current) {
+          return;
+        }
         useToastStore.getState().show({
           variant: 'error',
           message: 'Failed to load project settings.',
@@ -182,20 +202,21 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({
     async (updated: Project) => {
       try {
         await repository.updateProject(updated);
-        closeSettingsModal();
-        await loadProjects();
-        useToastStore.getState().show({
-          variant: 'success',
-          message: 'Project settings saved',
-        });
       } catch {
         useToastStore.getState().show({
           variant: 'error',
           message: 'Failed to save project settings.',
         });
+        return;
       }
+      closeSettingsModal();
+      useToastStore.getState().show({
+        variant: 'success',
+        message: 'Project settings saved',
+      });
+      await refreshProjectsSafely();
     },
-    [repository, closeSettingsModal, loadProjects],
+    [repository, closeSettingsModal, refreshProjectsSafely],
   );
 
   const handleCreateProject = async (params: CreateProjectParams) => {
@@ -210,17 +231,18 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({
     const newTitle = original ? `Copy of ${original.title}` : 'Copy of Project';
     try {
       await repository.duplicateProject(id, newTitle);
-      await loadProjects();
-      useToastStore.getState().show({
-        variant: 'success',
-        message: `Duplicated '${originalTitle}'`,
-      });
     } catch {
       useToastStore.getState().show({
         variant: 'error',
         message: 'Failed to duplicate project.',
       });
+      return;
     }
+    useToastStore.getState().show({
+      variant: 'success',
+      message: `Duplicated '${originalTitle}'`,
+    });
+    await refreshProjectsSafely();
   };
 
   const handleDeleteConfirm = async () => {
@@ -245,11 +267,11 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({
       }
     }
     setProjectToDelete(null);
-    await loadProjects();
     useToastStore.getState().show({
       variant: 'success',
       message: `Deleted project '${deletedTitle}'`,
     });
+    await refreshProjectsSafely();
   };
 
   const clearMessages = () => {
