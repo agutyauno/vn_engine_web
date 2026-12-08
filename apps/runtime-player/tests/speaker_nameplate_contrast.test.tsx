@@ -1,13 +1,11 @@
+// TASK-player-ui-redesign Pha 4, AC-30 / TC-46: kernel không còn gán màu tên mặc định (#ffffff).
+// Khung tên không có màu inline thì dùng chữ --pf-ink trên nền panel sáng (token --pf-*);
+// có màu nhân vật thì vẫn gán inline như cũ.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/preact';
 import { SpeakerNameplate } from '../src/ui/components/SpeakerNameplate';
-
-/** The kernel's fallback speaker color (see kernel_character_colors.test.ts). */
-const KERNEL_DEFAULT_SPEAKER_COLOR = '#ffffff';
-/** WCAG AA contrast for normal text. */
-const MIN_CONTRAST = 4.5;
 
 const css = readFileSync(resolve(__dirname, '../src/wireframe.css'), 'utf8').replace(
   /\/\*[\s\S]*?\*\//g,
@@ -34,36 +32,7 @@ function declaredValue(bodies: string[], prop: RegExp): string | undefined {
   return value;
 }
 
-function parseColor(value: string): [number, number, number] {
-  const v = value.trim().toLowerCase();
-  if (v === 'white') return [255, 255, 255];
-  if (v === 'black') return [0, 0, 0];
-  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(v);
-  if (hex) {
-    const h = hex[1]!;
-    const full = h.length === 3 ? [...h].map(c => c + c).join('') : h;
-    return [0, 2, 4].map(i => parseInt(full.slice(i, i + 2), 16)) as [number, number, number];
-  }
-  const rgb = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(v);
-  if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
-  throw new Error(`Unsupported color literal in .speaker-nameplate: "${value}"`);
-}
-
-function luminance([r, g, b]: [number, number, number]): number {
-  const lin = (c: number): number => {
-    const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-}
-
-function contrast(a: string, b: string): number {
-  const la = luminance(parseColor(a));
-  const lb = luminance(parseColor(b));
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
-
-describe('SpeakerNameplate readability with the default speaker color', () => {
+describe('TC-46: SpeakerNameplate colors without a kernel default speaker color (AC-30)', () => {
   afterEach(() => {
     cleanup();
   });
@@ -72,23 +41,38 @@ describe('SpeakerNameplate readability with the default speaker color', () => {
   const background = declaredValue(bodies, /^background(-color)?$/);
   const textColor = declaredValue(bodies, /^color$/);
 
-  it('defines a .speaker-nameplate rule with a background and a text color', () => {
+  it('TC-46: defines a .speaker-nameplate rule with a background and a text color', () => {
     expect(bodies.length).toBeGreaterThan(0);
     expect(background).toBeDefined();
     expect(textColor).toBeDefined();
   });
 
-  it('keeps the kernel default color (#ffffff) readable on the nameplate background', () => {
-    expect(contrast(KERNEL_DEFAULT_SPEAKER_COLOR, background!)).toBeGreaterThanOrEqual(
-      MIN_CONTRAST,
+  it('TC-46: .speaker-nameplate text color is var(--pf-ink)', () => {
+    expect(textColor?.replace(/\s+/g, '')).toBe('var(--pf-ink)');
+  });
+
+  it('TC-46: .speaker-nameplate background is a --pf-* token (light panel), not a fixed color', () => {
+    expect(background).toMatch(/^var\(\s*--pf-[\w-]+/);
+  });
+
+  it('TC-46: renders no inline text color when the speaker has no color', () => {
+    const { container } = render(<SpeakerNameplate speakerName="Bob" />);
+    const nameplate = container.querySelector<HTMLElement>('#speaker-nameplate');
+    expect(nameplate).not.toBeNull();
+    expect(nameplate!.textContent).toBe('Bob');
+    expect(nameplate!.style.color).toBe('');
+  });
+
+  it('TC-46: renders no inline text color when speakerColorHex is explicitly undefined', () => {
+    const { container } = render(
+      <SpeakerNameplate speakerName="Bob" speakerColorHex={undefined} />,
     );
+    const nameplate = container.querySelector<HTMLElement>('#speaker-nameplate');
+    expect(nameplate).not.toBeNull();
+    expect(nameplate!.style.color).toBe('');
   });
 
-  it('keeps the CSS default text color readable when no speaker color is given', () => {
-    expect(contrast(textColor!, background!)).toBeGreaterThanOrEqual(MIN_CONTRAST);
-  });
-
-  it('still applies a custom speaker color inline', () => {
+  it('TC-46: still applies a custom speaker color inline', () => {
     const { container } = render(
       <SpeakerNameplate speakerName="Alice" speakerColorHex="#38bdf8" />,
     );
@@ -96,14 +80,5 @@ describe('SpeakerNameplate readability with the default speaker color', () => {
     expect(nameplate).not.toBeNull();
     expect(nameplate!.style.color).toBe('rgb(56, 189, 248)');
     expect(nameplate!.style.borderColor).toBe('rgb(56, 189, 248)');
-  });
-
-  it('applies the kernel default color inline for a speaker without a custom color', () => {
-    const { container } = render(
-      <SpeakerNameplate speakerName="Bob" speakerColorHex={KERNEL_DEFAULT_SPEAKER_COLOR} />,
-    );
-    const nameplate = container.querySelector<HTMLElement>('#speaker-nameplate');
-    expect(nameplate?.textContent).toBe('Bob');
-    expect(nameplate!.style.color).toBe('rgb(255, 255, 255)');
   });
 });

@@ -244,11 +244,42 @@ describe('TASK-APPLY-SETTINGS Pha 3b: UI scales with the stage (short side = 108
     expect(stage.style.getPropertyValue('--stage-height').trim()).toBe(expectedH);
   });
 
-  it('TC-29: .dialogue-group width is capped by the stage, not a fixed 1520px', () => {
-    const css = readFileSync(resolve(__dirname, '../src/wireframe.css'), 'utf-8');
-    const block = /\.dialogue-group\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+  // TASK-player-ui-redesign Pha 4 (§4.3): width đổi sang đơn vị --pf-u theo preview.
+  it('TC-29 (TASK-APPLY-SETTINGS): .dialogue-group width uses --pf-u units capped by the stage', () => {
+    const css = readFileSync(resolve(__dirname, '../src/wireframe.css'), 'utf-8').replace(
+      /\/\*[\s\S]*?\*\//g,
+      '',
+    );
+    // Khối có selector (hoặc phần tử cuối của danh sách selector) đúng là `.dialogue-group`.
+    const block = /(?:^|[};,])\s*\.dialogue-group\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(block, '.dialogue-group rule must exist').not.toBe('');
+    const compact = block.replace(/\s+/g, '');
 
     expect(block).not.toMatch(/(^|[\s;])width:\s*1520px/);
-    expect(block).toMatch(/width:\s*min\(\s*1520px\s*,/);
+    expect(compact).toContain('width:min(calc(var(--pf-u)*740),calc(100%-var(--pf-u)*36))');
+  });
+});
+
+describe('TASK-player-ui-redesign Pha 4: #game-stage portrait class (AC-15)', () => {
+  it('TC-25: display 1080x1920 adds class is-portrait to #game-stage', () => {
+    const stage = renderApp({ width: 1080, height: 1920, lockAspectRatio: true });
+
+    expect(stage.classList.contains('is-portrait')).toBe(true);
+    expect(stage.classList.contains('game-stage')).toBe(true);
+  });
+
+  it.each([
+    [1920, 1080],
+    [1080, 1080],
+  ])('TC-25: display %dx%d does not add class is-portrait to #game-stage', (width, height) => {
+    const stage = renderApp({ width, height, lockAspectRatio: true });
+
+    expect(stage.classList.contains('is-portrait')).toBe(false);
+  });
+
+  it('TC-25: without state.display (default 1920x1080) #game-stage has no is-portrait class', () => {
+    const stage = renderApp(undefined);
+
+    expect(stage.classList.contains('is-portrait')).toBe(false);
   });
 });
