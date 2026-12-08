@@ -120,6 +120,7 @@ export const StudioSidetab: React.FC<StudioSidetabProps> = ({
             type="button"
             role="tab"
             aria-selected={activeTab === 'scripts'}
+            title={`Scripts (${scriptCount})`}
             onClick={() => onSelectTab('scripts')}
             className={`h-[30px] px-2 rounded-[6px] border text-tf-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors min-w-0 ${
               activeTab === 'scripts'
@@ -138,6 +139,7 @@ export const StudioSidetab: React.FC<StudioSidetabProps> = ({
             type="button"
             role="tab"
             aria-selected={activeTab === 'assets'}
+            title={`Assets (${assetCount})`}
             onClick={() => onSelectTab('assets')}
             className={`h-[30px] px-2 rounded-[6px] border text-tf-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors min-w-0 ${
               activeTab === 'assets'
