@@ -374,3 +374,49 @@ describe('TC-23: closing Settings (AC-22, AC-M05, AC-24)', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 });
+
+// Form reset only when Settings opens (AC-22 compares against the data "lúc mở"): a new project
+// object arriving while the modal is open (e.g. auto-save finishing in Studio) must not wipe the
+// edits. This is also what made hub_project_settings flaky under load (mount effect re-seeding
+// the form after the first keystroke).
+describe('TC-22/TC-23: form keeps edits while open', () => {
+  it('TC-23: a new project object while open keeps the edited value and still asks to discard', () => {
+    const project = createProject();
+    const { onClose, onSave, rerender } = renderSettings(project);
+    fireEvent.change(screen.getByTestId('input-settings-description'), {
+      target: { value: 'Edited description' },
+    });
+
+    rerender(
+      <ProjectSettingsModal
+        isOpen={true}
+        project={{ ...structuredClone(project), updatedAt: project.updatedAt + 1 }}
+        onClose={onClose}
+        onSave={onSave}
+      />,
+    );
+
+    expect(screen.getByTestId('input-settings-description')).toHaveValue('Edited description');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('dialog', { name: 'Discard changes?' })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('TC-22: closing and reopening with another project shows that project', () => {
+    const project = createProject();
+    const { onClose, onSave, rerender } = renderSettings(project);
+    fireEvent.change(screen.getByTestId('input-settings-description'), {
+      target: { value: 'Edited description' },
+    });
+    const other = createProject({ description: 'Other description' });
+
+    rerender(
+      <ProjectSettingsModal isOpen={false} project={other} onClose={onClose} onSave={onSave} />,
+    );
+    rerender(
+      <ProjectSettingsModal isOpen={true} project={other} onClose={onClose} onSave={onSave} />,
+    );
+
+    expect(screen.getByTestId('input-settings-description')).toHaveValue('Other description');
+  });
+});
