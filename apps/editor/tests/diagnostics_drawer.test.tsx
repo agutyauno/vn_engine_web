@@ -209,7 +209,7 @@ describe('Milestone 7: Bottom Diagnostics Drawer (Column 2 Bottom)', () => {
         />,
       );
 
-      expect(screen.getByTestId('problem-row-rt-1')).toHaveTextContent('chapter1.vns:5');
+      expect(screen.getByTestId('problem-row-rt-1')).toHaveTextContent('chapter1:5');
       expect(screen.getByTestId('problem-row-rt-2')).toHaveTextContent('file-uuid-missing:9');
     });
 
@@ -234,7 +234,8 @@ describe('Milestone 7: Bottom Diagnostics Drawer (Column 2 Bottom)', () => {
       render(<DockProblemsTable diagnostics={sampleDiagnostics} onDiagnosticClick={handleClick} />);
 
       const row = screen.getByTestId('problem-row-diag-1');
-      fireEvent.click(row);
+      // AC-16: Source là nút "<file bỏ .vns>:<dòng>", bấm để nhảy dòng.
+      fireEvent.click(within(row).getByRole('button', { name: 'main:12' }));
 
       expect(handleClick).toHaveBeenCalledTimes(1);
       expect(handleClick).toHaveBeenCalledWith(
@@ -283,7 +284,13 @@ describe('Milestone 7: Bottom Diagnostics Drawer (Column 2 Bottom)', () => {
       const handleInject = vi.fn();
       const variables = { affection: 10, playerName: 'Hero', isDaytime: true };
 
-      render(<RuntimeCheatInjector variables={variables} onInjectVariable={handleInject} />);
+      render(
+        <RuntimeCheatInjector
+          variables={variables}
+          connectionStatus="connected"
+          onInjectVariable={handleInject}
+        />,
+      );
 
       expect(screen.getByTestId('runtime-cheat-injector')).toBeInTheDocument();
       expect(screen.getByText('affection')).toBeInTheDocument();
@@ -305,7 +312,13 @@ describe('Milestone 7: Bottom Diagnostics Drawer (Column 2 Bottom)', () => {
     it('handles boolean and string variable injections properly', () => {
       const handleInject = vi.fn();
 
-      render(<RuntimeCheatInjector variables={{}} onInjectVariable={handleInject} />);
+      render(
+        <RuntimeCheatInjector
+          variables={{}}
+          connectionStatus="connected"
+          onInjectVariable={handleInject}
+        />,
+      );
 
       const nameInput = screen.getByTestId('input-cheat-var-name');
       const valInput = screen.getByTestId('input-cheat-var-value');
@@ -324,11 +337,18 @@ describe('Milestone 7: Bottom Diagnostics Drawer (Column 2 Bottom)', () => {
       expect(handleInject).toHaveBeenCalledWith('guildRank', 'S-Rank');
     });
 
-    it('WL-06: displays "Inject Variable" on the inject button without "(IT-EDT-04)"', () => {
-      render(<RuntimeCheatInjector variables={{}} onInjectVariable={vi.fn()} />);
+    it('WL-06: displays "Inject" on the inject button without "(IT-EDT-04)"', () => {
+      render(
+        <RuntimeCheatInjector
+          variables={{}}
+          connectionStatus="connected"
+          onInjectVariable={vi.fn()}
+        />,
+      );
 
       const injectBtn = screen.getByTestId('btn-inject-cheat');
-      expect(injectBtn).toHaveTextContent('Inject Variable');
+      // AC-17: nút tên "Inject" (trước là "Inject Variable").
+      expect(injectBtn).toHaveTextContent(/^\s*Inject\s*$/);
       expect(injectBtn.textContent).not.toContain('(IT-EDT-04)');
     });
 
@@ -337,11 +357,12 @@ describe('Milestone 7: Bottom Diagnostics Drawer (Column 2 Bottom)', () => {
         <RuntimeCheatInjector
           variables={{ gold: 10 }}
           localVariables={{ gold: 99, mood: 2 }}
+          connectionStatus="connected"
           onInjectVariable={vi.fn()}
         />,
       );
 
-      expect(screen.getByText('Watched VM Variables (3)')).toBeInTheDocument();
+      // AC-16: số biến chuyển lên pill tab Watch (DockDrawer), không còn tiêu đề "Watched VM Variables (N)".
       const table = screen.getByTestId('table-cheat-variables');
       const headers = Array.from(table.querySelectorAll('thead th')).map(th => th.textContent);
       expect(headers).toContain('Scope');
@@ -437,7 +458,9 @@ describe('Milestone 7: Bottom Diagnostics Drawer (Column 2 Bottom)', () => {
       );
       expect(assetWarningRow).toBeInTheDocument();
 
-      fireEvent.click(assetWarningRow);
+      // AC-16: nhảy dòng bằng nút Source "chapter2:<dòng>" của dòng cảnh báo.
+      const warningTr = assetWarningRow.closest('tr') as HTMLElement;
+      fireEvent.click(within(warningTr).getByRole('button', { name: /^chapter2:\d+$/ }));
 
       // Verifies active tab switched to chapter2.vns
       await waitFor(() => {
@@ -457,10 +480,13 @@ describe('Milestone 7: Bottom Diagnostics Drawer (Column 2 Bottom)', () => {
       fireEvent.click(screen.getByTestId('tab-drawer-cheats'));
 
       act(() => {
+        // AC-17: bảng Watch chỉ hiện khi preview đang connected.
+        usePreviewStore.getState().setConnectionStatus('connected');
         usePreviewStore.getState().syncVariables({ gold: 10 }, { mood: 2 });
       });
 
-      expect(screen.getByText('Watched VM Variables (2)')).toBeInTheDocument();
+      // AC-16: số biến (global + local) hiện ở pill của tab Watch.
+      expect(within(screen.getByTestId('tab-drawer-cheats')).getByText('2')).toBeInTheDocument();
       const table = screen.getByTestId('table-cheat-variables');
       const headers = Array.from(table.querySelectorAll('thead th')).map(th => th.textContent);
       expect(headers).toContain('Scope');
@@ -551,7 +577,7 @@ describe('Milestone 7: Bottom Diagnostics Drawer (Column 2 Bottom)', () => {
       expect(groupCountBadge).toHaveTextContent('×3');
 
       // Source column displays first file:line with count of remaining occurrences (+2)
-      expect(screen.getByText(/chapter1\.vns:12/)).toBeInTheDocument();
+      expect(screen.getByText(/chapter1:12/)).toBeInTheDocument();
       expect(screen.getByText(/\(\+2\)/)).toBeInTheDocument();
     });
 
@@ -601,7 +627,8 @@ describe('Milestone 7: Bottom Diagnostics Drawer (Column 2 Bottom)', () => {
 
       // Click 2nd child row (chapter2.vns:25)
       const childRow2 = screen.getByTestId('problem-row-child-diag-dup-2');
-      fireEvent.click(childRow2);
+      // AC-16: bấm nút Source của dòng con để nhảy dòng.
+      fireEvent.click(within(childRow2).getByRole('button', { name: 'chapter2:25' }));
 
       expect(handleDiagnosticClick).toHaveBeenCalledTimes(1);
       expect(handleDiagnosticClick).toHaveBeenCalledWith(

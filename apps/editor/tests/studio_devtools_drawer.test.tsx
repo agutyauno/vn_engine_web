@@ -142,6 +142,8 @@ describe('TASK-studio-cheat-injector-console Phase 2: Watch and Console drawer t
       fireEvent.click(screen.getByTestId('tab-drawer-cheats'));
 
       act(() => {
+        // AC-17: bảng Watch chỉ hiện khi preview đang connected.
+        usePreviewStore.getState().setConnectionStatus('connected');
         usePreviewStore.getState().syncVariables({ affection: 10 });
       });
 
@@ -162,21 +164,25 @@ describe('TASK-studio-cheat-injector-console Phase 2: Watch and Console drawer t
       });
     });
 
-    it('TC-15: Inject while not connected queues the override and logs a Queued line in Console', async () => {
+    // AC-17 (TASK-editor-ui-redesign) thay hành vi cũ "Inject khi chưa kết nối thì xếp hàng":
+    // khi chưa connected, ô nhập và nút Inject bị disabled nên không có override nào được xếp hàng.
+    // Đường xếp hàng của previewBridge.sendVariable vẫn được kiểm ở tests/services/previewBridge*.test.ts.
+    it('TC-15: Inject while not connected is disabled and queues nothing', async () => {
       renderStudio();
 
       fireEvent.click(screen.getByTestId('tab-drawer-cheats'));
       expect(usePreviewStore.getState().connectionStatus).not.toBe('connected');
 
-      fireEvent.change(screen.getByTestId('input-cheat-var-name'), { target: { value: 'gold' } });
-      fireEvent.change(screen.getByTestId('input-cheat-var-value'), { target: { value: '5' } });
+      expect(screen.getByTestId('input-cheat-var-name')).toBeDisabled();
+      expect(screen.getByTestId('input-cheat-var-value')).toBeDisabled();
+      expect(screen.getByTestId('btn-inject-cheat')).toBeDisabled();
+
       fireEvent.click(screen.getByTestId('btn-inject-cheat'));
 
-      expect(usePreviewStore.getState().pendingVariableOverrides.gold).toBe(5);
-
+      expect(usePreviewStore.getState().pendingVariableOverrides).toEqual({});
       fireEvent.click(screen.getByTestId('tab-drawer-console'));
       const stream = screen.getByTestId('console-log-stream');
-      expect(within(stream).getByText(/Queued variable gold = 5/)).toBeInTheDocument();
+      expect(within(stream).queryByText(/Queued variable/)).not.toBeInTheDocument();
     });
 
     it('TC-16: Inject while connected posts SET_VM_VARIABLE to the popout window', async () => {

@@ -245,6 +245,11 @@ const MIGRATED: readonly string[] = [
   // Pha 9
   'src/components/hub/ProjectHubView.tsx',
   'src/components/hub/ProjectCard.tsx',
+  // Pha 10
+  'src/components/studio/DockDrawer.tsx',
+  'src/components/studio/DockProblemsTable.tsx',
+  'src/components/studio/ConsoleLogStream.tsx',
+  'src/components/studio/RuntimeCheatInjector.tsx',
 ];
 
 const COLOR_PREFIXES =
