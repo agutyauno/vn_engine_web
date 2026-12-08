@@ -250,6 +250,12 @@ const MIGRATED: readonly string[] = [
   'src/components/studio/DockProblemsTable.tsx',
   'src/components/studio/ConsoleLogStream.tsx',
   'src/components/studio/RuntimeCheatInjector.tsx',
+  // Pha 11
+  'src/components/studio/ExportWizardModal.tsx',
+  'src/components/studio/ShortcutsHelpModal.tsx',
+  'src/components/studio/DraftRecoveryModal.tsx',
+  'src/components/hub/NewProjectModal.tsx',
+  'src/components/hub/DeleteConfirmModal.tsx',
 ];
 
 const COLOR_PREFIXES =
