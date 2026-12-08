@@ -317,6 +317,55 @@ describe('useDraftSnapshot', () => {
     expect(draftRepo.deleteSnapshot).toHaveBeenCalledWith(PROJECT_ID);
   });
 
+  // Spec: docs/tasks/TASK-editor-ui-redesign.md (Pha 6a, AC-14, TC-14(h) phần draft)
+  it("TC-14(h): Don't Save (revertFile) that clears every dirty change deletes the draft of that project", async () => {
+    loadProject(createProject(MANUAL_SAVE), projectRepo);
+    renderHook(() => useDraftSnapshot(draftRepo));
+
+    edit('edit to discard');
+    expect(useProjectStore.getState().isDirty).toBe(true);
+
+    act(() => {
+      useProjectStore.getState().revertFile('file-main');
+    });
+
+    expect(useProjectStore.getState().isDirty).toBe(false);
+    expect(draftRepo.deleteSnapshot).toHaveBeenCalledTimes(1);
+    expect(draftRepo.deleteSnapshot).toHaveBeenCalledWith(PROJECT_ID);
+
+    await advance(DRAFT_SNAPSHOT_DEBOUNCE_MS * 3);
+    expect(draftRepo.saveSnapshot).not.toHaveBeenCalled();
+  });
+
+  it("TC-14(h): Don't Save (revertFile) that leaves another file dirty keeps the draft", async () => {
+    const project = createProject(MANUAL_SAVE);
+    project.files.push({
+      id: 'file-ch1',
+      name: 'chapter1.vns',
+      content: 'scene ch1:\n  "Saved"',
+      order: 2,
+      version: 1,
+    });
+    loadProject(project, projectRepo);
+    renderHook(() => useDraftSnapshot(draftRepo));
+
+    edit('main edit to discard');
+    act(() => {
+      useProjectStore.getState().updateFileContent('file-ch1', 'ch1 edit to keep');
+    });
+
+    act(() => {
+      useProjectStore.getState().revertFile('file-main');
+    });
+
+    expect(useProjectStore.getState().isDirty).toBe(true);
+    expect(useProjectStore.getState().dirtyFileIds).toEqual(['file-ch1']);
+    expect(draftRepo.deleteSnapshot).not.toHaveBeenCalled();
+
+    await advance(DRAFT_SNAPSHOT_DEBOUNCE_MS);
+    expect(draftRepo.deleteSnapshot).not.toHaveBeenCalled();
+  });
+
   describe('TC-13: repository failures are swallowed', () => {
     let unhandled: unknown[];
     const onUnhandled = (reason: unknown): void => {
