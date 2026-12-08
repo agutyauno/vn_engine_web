@@ -182,21 +182,30 @@ export class IndexedDBProjectRepository implements ProjectRepository {
 
       request.onsuccess = () => {
         const projects: Project[] = request.result || [];
-        const summaries: ProjectSummary[] = projects.map(p => ({
-          id: p.id,
-          title: p.title,
-          description: p.description,
-          updatedAt: p.updatedAt || Date.now(),
-          canvasWidth: p.displaySettings?.width || 1920,
-          canvasHeight: p.displaySettings?.height || 1080,
-          orientation: p.displaySettings?.orientation || 'landscape',
-          scriptCount: p.files?.length || 0,
-          assetCount: p.assets?.length || 0,
-          totalSizeBytes:
-            typeof Blob !== 'undefined'
-              ? new Blob([JSON.stringify(p)]).size
-              : JSON.stringify(p).length,
-        }));
+        const summaries: ProjectSummary[] = projects.map(p => {
+          const bgId = p.titleSettings?.backgroundAssetId;
+          const coverAsset =
+            bgId && p.assets
+              ? p.assets.find(a => a.id === bgId && a.category === 'background')
+              : undefined;
+
+          return {
+            id: p.id,
+            title: p.title,
+            description: p.description,
+            updatedAt: p.updatedAt || Date.now(),
+            canvasWidth: p.displaySettings?.width || 1920,
+            canvasHeight: p.displaySettings?.height || 1080,
+            orientation: p.displaySettings?.orientation || 'landscape',
+            scriptCount: p.files?.length || 0,
+            assetCount: p.assets?.length || 0,
+            totalSizeBytes:
+              typeof Blob !== 'undefined'
+                ? new Blob([JSON.stringify(p)]).size
+                : JSON.stringify(p).length,
+            ...(coverAsset ? { coverAssetId: coverAsset.id } : {}),
+          };
+        });
 
         // Sắp xếp theo ngày cập nhật mới nhất trước
         summaries.sort((a, b) => b.updatedAt - a.updatedAt);
