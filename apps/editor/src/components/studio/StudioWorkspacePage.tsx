@@ -13,11 +13,12 @@ import type {
   ProjectRepository,
 } from '../../core/contracts/repository';
 import { StudioSidetab } from './StudioSidetab';
-import { FileExplorerPane, generateDefaultScriptName } from './FileExplorerPane';
+import { FileExplorerPane } from './FileExplorerPane';
+import { SceneOutline } from './SceneOutline';
 import { StudioHeader } from './StudioHeader';
 import { AssetLibraryPane } from './AssetLibraryPane';
 import { calculateVariableInsertion } from '../../core/services/quickFixService';
-import { EditorTabBar } from './EditorTabBar';
+import { EditorTabBar, EditorBreadcrumb } from './EditorTabBar';
 import { MonacoEditorContainer, type MonacoEditorHandle } from './MonacoEditorContainer';
 import { DockDrawer, type DrawerTab } from './DockDrawer';
 import { DockProblemsTable, type DiagnosticItem } from './DockProblemsTable';
@@ -37,6 +38,7 @@ import { useProjectStore } from '../../core/stores/projectStore';
 import { useEditorUIStore } from '../../core/stores/uiStore';
 import { useDiagnosticsStore } from '../../core/stores/diagnosticsStore';
 import { usePreviewStore } from '../../core/stores/livePreviewStore';
+import { useSceneIndexStore } from '../../core/stores/sceneIndexStore';
 import { useCompilerPipeline } from '../../hooks/useCompilerPipeline';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
@@ -193,6 +195,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   // --- Live Preview Store Hook Injection ---
   const setIsPlaying = usePreviewStore(s => s.setIsPlaying);
   const connectionStatus = usePreviewStore(s => s.connectionStatus);
+  const sceneIndex = useSceneIndexStore(s => s.index);
 
   const currentProject = project ?? initialProject ?? null;
 
@@ -200,6 +203,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const [loading, setLoading] = useState<boolean>(!initialProject && !project);
   const [error, setError] = useState<string | null>(null);
   const [currentCursorLine, setCurrentCursorLine] = useState<number>(1);
+  const [createScriptRequest, setCreateScriptRequest] = useState<number>(0);
   const [isExportOpen, setIsExportOpen] = useState<boolean>(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [exportErrorMessage, setExportErrorMessage] = useState<string | undefined>(undefined);
@@ -579,10 +583,47 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   // Tab Selection
   const handleSelectTab = useCallback(
     (fileId: string) => {
+      if (fileId !== useEditorUIStore.getState().activeFileId) {
+        setCurrentCursorLine(1);
+      }
       selectTab(fileId);
     },
     [selectTab],
   );
+
+  const handleOutlineJumpToScene = useCallback(
+    (fileId: string, line: number) => {
+      selectTab(fileId);
+      setCurrentCursorLine(line);
+      setCursorJumpTarget({ line, col: 1 });
+    },
+    [selectTab, setCursorJumpTarget],
+  );
+
+  const handleOutlineRunScene = useCallback(
+    (sceneName: string) => {
+      void openOrFocusPopout({ scene: sceneName });
+    },
+    [openOrFocusPopout],
+  );
+
+  const handleNewScriptRequest = useCallback(() => {
+    setActiveTab('scripts');
+    setCreateScriptRequest(prev => prev + 1);
+  }, [setActiveTab]);
+
+  const handleSelectSidebarTab = useCallback(
+    (tab: 'scripts' | 'assets') => {
+      setCreateScriptRequest(0);
+      setActiveTab(tab);
+    },
+    [setActiveTab],
+  );
+
+  const handleToggleSidebar = useCallback(() => {
+    setCreateScriptRequest(0);
+    toggleSidebar();
+  }, [toggleSidebar]);
 
   const handleJumpToReference = useCallback(
     (ref: { fileId: string; line: number; column: number }) => {
@@ -985,6 +1026,8 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     setPendingMissingWebExport(null);
   }, []);
 
+  const memoizedDirtyFileIds = useMemo(() => new Set(dirtyFileIds), [dirtyFileIds]);
+
   if (loading) {
     return (
       <div
@@ -1017,15 +1060,10 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     );
   }
 
-  const currentActiveFileId =
-    activeFileId ||
-    useEditorUIStore.getState().activeFileId ||
-    (currentProject?.files && currentProject.files[0]?.id) ||
-    null;
+  const currentActiveFileId = activeFileId;
   const activeFile = (currentProject?.files || []).find(f => f.id === currentActiveFileId) ?? null;
   const canvasWidth = currentProject?.displaySettings?.width ?? 1920;
   const canvasHeight = currentProject?.displaySettings?.height ?? 1080;
-  const memoizedDirtyFileIds = new Set(dirtyFileIds);
 
   return (
     <div
@@ -1073,20 +1111,31 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
                   activeTab={activeTab}
                   scriptCount={currentProject.files.length}
                   assetCount={currentProject.assets.length}
-                  onSelectTab={setActiveTab}
-                  onToggleCollapsed={toggleSidebar}
+                  onSelectTab={handleSelectSidebarTab}
+                  onToggleCollapsed={handleToggleSidebar}
                 >
                   {activeTab === 'scripts' && (
-                    <FileExplorerPane
-                      files={currentProject.files}
-                      activeFileId={currentActiveFileId}
-                      entrySceneName={currentProject.entryScene || 'main.vns'}
-                      onSelectFile={handleSelectTab}
-                      onCreateFile={handleCreateFile}
-                      onRenameFile={handleRenameFile}
-                      onDeleteFile={handleDeleteFile}
-                      onSetEntryScene={handleSetEntryScene}
-                    />
+                    <>
+                      <FileExplorerPane
+                        files={currentProject.files}
+                        activeFileId={currentActiveFileId}
+                        entrySceneName={currentProject.entryScene || 'main.vns'}
+                        dirtyFileIds={memoizedDirtyFileIds}
+                        sceneIndex={sceneIndex}
+                        createRequest={createScriptRequest}
+                        onSelectFile={handleSelectTab}
+                        onCreateFile={handleCreateFile}
+                        onRenameFile={handleRenameFile}
+                        onDeleteFile={handleDeleteFile}
+                        onSetEntryScene={handleSetEntryScene}
+                      />
+                      <SceneOutline
+                        file={activeFile}
+                        sceneIndex={sceneIndex}
+                        onJumpToScene={handleOutlineJumpToScene}
+                        onRunScene={handleOutlineRunScene}
+                      />
+                    </>
                   )}
 
                   {activeTab === 'assets' && (
@@ -1134,8 +1183,8 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
               activeTab={null}
               scriptCount={currentProject.files.length}
               assetCount={currentProject.assets.length}
-              onSelectTab={setActiveTab}
-              onToggleCollapsed={toggleSidebar}
+              onSelectTab={handleSelectSidebarTab}
+              onToggleCollapsed={handleToggleSidebar}
             />
           )}
 
@@ -1147,18 +1196,20 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
             {/* Header Tab Bar */}
             <EditorTabBar
               files={currentProject.files || []}
-              openFileIds={
-                openFileIds.length > 0 ? openFileIds : (currentProject.files || []).map(f => f.id)
-              }
-              activeFileId={currentActiveFileId || ''}
+              openFileIds={openFileIds}
+              activeFileId={currentActiveFileId}
               dirtyFileIds={memoizedDirtyFileIds}
               onSelectTab={handleSelectTab}
               onCloseTab={handleCloseTab}
-              onNewFile={() =>
-                handleCreateFile(
-                  generateDefaultScriptName((currentProject.files || []).map(f => f.name)),
-                )
-              }
+              onNewFile={handleNewScriptRequest}
+            />
+
+            {/* Script & Scene Breadcrumb */}
+            <EditorBreadcrumb
+              file={activeFile}
+              sceneIndex={sceneIndex}
+              cursorLine={currentCursorLine}
+              onJumpToScene={handleOutlineJumpToScene}
             />
 
             {/* Center Monaco Script Editor */}
