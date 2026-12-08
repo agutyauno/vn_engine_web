@@ -3,7 +3,6 @@
 // draft snapshot and the saved project under "Changed files (N)".
 import '@testing-library/jest-dom/vitest';
 import 'fake-indexeddb/auto';
-import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, cleanup } from '@testing-library/react';
 import type { Project, ScriptFile } from '@vn-engine/shared-types';
