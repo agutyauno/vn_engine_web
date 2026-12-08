@@ -635,10 +635,16 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
     const lastSaved = get().lastSavedProject;
     const savedFile = lastSaved?.files.find(f => f.id === fileId);
+    const savedNameLower = savedFile?.name.toLowerCase();
+    const isSavedNameTaken =
+      savedNameLower !== undefined &&
+      currentProject.files.some(f => f.id !== fileId && f.name.toLowerCase() === savedNameLower);
 
     const updatedFiles = savedFile
       ? currentProject.files.map(f =>
-          f.id === fileId ? { ...f, name: savedFile.name, content: savedFile.content } : f,
+          f.id === fileId
+            ? { ...f, name: isSavedNameTaken ? f.name : savedFile.name, content: savedFile.content }
+            : f,
         )
       : currentProject.files.filter(f => f.id !== fileId);
 
