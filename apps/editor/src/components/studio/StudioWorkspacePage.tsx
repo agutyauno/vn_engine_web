@@ -228,6 +228,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const quickFixRequestIdRef = useRef(0);
   const [pendingDraft, setPendingDraft] = useState<DraftSnapshot | null>(null);
   const [pendingDeleteFileId, setPendingDeleteFileId] = useState<string | null>(null);
+  const [isSavingUnsavedGuard, setIsSavingUnsavedGuard] = useState<boolean>(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('problems');
 
   // Pop-out Window Reference
@@ -482,6 +483,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   useEffect(() => {
     setPendingDraft(null);
     setPendingDeleteFileId(null);
+    setIsSavingUnsavedGuard(false);
 
     if (initialProject) {
       useProjectStore.getState().initProject(initialProject, repository);
@@ -578,22 +580,32 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   }, [onBackToHub, triggerUnsavedGuard]);
 
   const handleSaveAndContinue = useCallback(async () => {
+    if (isSavingUnsavedGuard) return;
     const target = useEditorUIStore.getState().pendingNavigationTarget;
-    const saved = await saveProject(repository);
-    if (!saved) {
-      return;
+    setIsSavingUnsavedGuard(true);
+    try {
+      const saved = await saveProject(repository);
+      if (!saved) {
+        return;
+      }
+      if (useEditorUIStore.getState().pendingNavigationTarget !== target) {
+        return;
+      }
+      const nav = pendingNavRef.current;
+      pendingNavRef.current = null;
+      resolveUnsavedGuard(true);
+      if (target?.type === 'close-tab') {
+        closeTabImmediate(target.fileId);
+      } else {
+        nav?.();
+      }
+    } finally {
+      setIsSavingUnsavedGuard(false);
     }
-    const nav = pendingNavRef.current;
-    pendingNavRef.current = null;
-    resolveUnsavedGuard(true);
-    if (target?.type === 'close-tab') {
-      closeTabImmediate(target.fileId);
-    } else {
-      nav?.();
-    }
-  }, [saveProject, repository, resolveUnsavedGuard, closeTabImmediate]);
+  }, [isSavingUnsavedGuard, saveProject, repository, resolveUnsavedGuard, closeTabImmediate]);
 
   const handleDiscardAndContinue = useCallback(() => {
+    if (isSavingUnsavedGuard) return;
     const target = useEditorUIStore.getState().pendingNavigationTarget;
     if (target?.type === 'close-tab') {
       revertFile(target.fileId);
@@ -607,12 +619,13 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     pendingNavRef.current = null;
     resolveUnsavedGuard(true);
     nav?.();
-  }, [revertFile, resolveUnsavedGuard, closeTabImmediate]);
+  }, [isSavingUnsavedGuard, revertFile, resolveUnsavedGuard, closeTabImmediate]);
 
   const handleCancelUnsaved = useCallback(() => {
+    if (isSavingUnsavedGuard) return;
     pendingNavRef.current = null;
     resolveUnsavedGuard(false);
-  }, [resolveUnsavedGuard]);
+  }, [isSavingUnsavedGuard, resolveUnsavedGuard]);
 
   // Header Title Change
   const handleTitleChange = useCallback(
@@ -1360,6 +1373,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       <UnsavedChangesModal
         isOpen={isUnsavedModalOpen}
         showCloseTabHint={pendingNavigationTarget?.type === 'close-tab'}
+        isSaving={isSavingUnsavedGuard}
         onSaveAndContinue={handleSaveAndContinue}
         onDiscardAndContinue={handleDiscardAndContinue}
         onCancel={handleCancelUnsaved}

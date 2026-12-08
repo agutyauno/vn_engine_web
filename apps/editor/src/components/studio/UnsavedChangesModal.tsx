@@ -5,6 +5,7 @@ import { AlertTriangleIcon, CloseIcon, SaveIcon, TrashIcon } from '../common/Ico
 export interface UnsavedChangesModalProps {
   isOpen: boolean;
   showCloseTabHint?: boolean;
+  isSaving?: boolean;
   onSaveAndContinue: () => void | Promise<void>;
   onDiscardAndContinue: () => void;
   onCancel: () => void;
@@ -13,6 +14,7 @@ export interface UnsavedChangesModalProps {
 export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
   isOpen,
   showCloseTabHint = false,
+  isSaving = false,
   onSaveAndContinue,
   onDiscardAndContinue,
   onCancel,
@@ -22,6 +24,7 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
   const dialogRef = useModalDialog<HTMLDivElement>({
     isOpen,
     onClose: onCancel,
+    canClose: !isSaving,
     initialFocus: cancelBtnRef,
   });
 
@@ -57,10 +60,11 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
           <button
             type="button"
             data-testid="btn-close-unsaved"
+            disabled={isSaving}
             onClick={onCancel}
             aria-label="Close"
             title="Close dialog"
-            className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-[7px] border border-transparent bg-transparent text-tf-header-muted hover:bg-tf-header-hover hover:text-tf-header-ink cursor-pointer transition-colors"
+            className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-[7px] border border-transparent bg-transparent text-tf-header-muted hover:bg-tf-header-hover hover:text-tf-header-ink disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
           >
             <CloseIcon size={16} aria-hidden="true" />
           </button>
@@ -88,8 +92,9 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
             ref={cancelBtnRef}
             type="button"
             data-testid="btn-cancel-unsaved"
+            disabled={isSaving}
             onClick={onCancel}
-            className="h-8 rounded-[7px] border border-tf-border-strong bg-tf-canvas px-3 text-tf-sm font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink cursor-pointer transition-colors"
+            className="h-8 rounded-[7px] border border-tf-border-strong bg-tf-canvas px-3 text-tf-sm font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-colors"
           >
             Cancel
           </button>
@@ -98,8 +103,9 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
             <button
               type="button"
               data-testid="btn-discard-and-continue"
+              disabled={isSaving}
               onClick={onDiscardAndContinue}
-              className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-transparent bg-transparent px-3 text-tf-sm font-semibold text-tf-danger-fg hover:border-tf-danger-bd hover:bg-tf-danger-bg cursor-pointer transition-colors"
+              className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-transparent bg-transparent px-3 text-tf-sm font-semibold text-tf-danger-fg hover:border-tf-danger-bd hover:bg-tf-danger-bg disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-colors"
             >
               <TrashIcon size={13} aria-hidden="true" />
               <span>Don&apos;t Save</span>
@@ -108,8 +114,9 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
             <button
               type="button"
               data-testid="btn-save-and-continue"
+              disabled={isSaving}
               onClick={onSaveAndContinue}
-              className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-tf-apricot bg-tf-apricot px-3.5 text-tf-sm font-bold text-tf-apricot-on hover:bg-tf-apricot-hover cursor-pointer transition-colors"
+              className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-tf-apricot bg-tf-apricot px-3.5 text-tf-sm font-bold text-tf-apricot-on hover:bg-tf-apricot-hover disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-colors"
             >
               <SaveIcon size={13} aria-hidden="true" />
               <span>Save &amp; Continue</span>
