@@ -283,3 +283,201 @@ describe('TASK-player-ui-redesign Pha 4: #game-stage portrait class (AC-15)', ()
     expect(stage.classList.contains('is-portrait')).toBe(false);
   });
 });
+
+// ============================================================================
+// TASK-player-ui-redesign Pha 7: Quy ước modal (AC-26, AC-27; TC-41…TC-43)
+// Spec: docs/tasks/TASK-player-ui-redesign.md §2 "Quy ước modal", §4.2 dòng "Modal".
+//
+// AC-26: activeModal khác 'none' và 'inspect' → `inert` trên chính #title-screen (TITLE)
+// hoặc #gameplay-overlay (GAMEPLAY); pendingConfirm không làm HUD inert.
+// AC-27: PlayerApp nhớ document.activeElement khi activeModal rời 'none', trả focus khi
+// về 'none' nếu phần tử còn trong DOM; chuyển thẳng giữa hai modal không đổi điểm trả.
+// ============================================================================
+
+type ModalName = PlayerViewState['activeModal'];
+
+function createModalState(overrides: Partial<PlayerViewState>): PlayerViewState {
+  return {
+    ...createMockState(),
+    display: { width: 1920, height: 1080, lockAspectRatio: true },
+    runtimeError: { code: 'VariableNotFoundError', message: 'boom', showDetails: false },
+    desyncData: { slotIndex: 0, currentHash: 'a', saveHash: 'b', sceneName: 'Scene 1' },
+    ...overrides,
+  } as PlayerViewState;
+}
+
+/** Dựng PlayerApp có thể rerender với state mới (cùng một actions). */
+function renderStateful(initial: PlayerViewState): {
+  parent: HTMLElement;
+  rerenderWith: (next: PlayerViewState) => void;
+} {
+  const actions = createMockActions();
+  const parent = createParent(1000, 1000);
+  const view = render(
+    <PlayerUIProvider state={initial} actions={actions}>
+      <PlayerApp />
+    </PlayerUIProvider>,
+    { container: parent },
+  );
+  return {
+    parent,
+    rerenderWith: next =>
+      view.rerender(
+        <PlayerUIProvider state={next} actions={actions}>
+          <PlayerApp />
+        </PlayerUIProvider>,
+      ),
+  };
+}
+
+function hud(parent: HTMLElement, selector: '#title-screen' | '#gameplay-overlay'): HTMLElement {
+  const el = parent.querySelector<HTMLElement>(selector);
+  if (!el) throw new Error(`${selector} not rendered`);
+  return el;
+}
+
+function button(parent: HTMLElement, selector: string): HTMLButtonElement {
+  const el = parent.querySelector<HTMLButtonElement>(selector);
+  if (!el) throw new Error(`${selector} not rendered`);
+  return el;
+}
+
+describe('TASK-player-ui-redesign Pha 7: modal convention (AC-26 inert, AC-27 focus return)', () => {
+  describe('TC-41: HUD under an open modal is inert', () => {
+    it('TC-41: TITLE + activeModal "settings" → #title-screen has the inert attribute', () => {
+      const { parent } = renderStateful(
+        createModalState({ mode: 'TITLE', activeModal: 'settings' }),
+      );
+
+      expect(hud(parent, '#title-screen').hasAttribute('inert')).toBe(true);
+    });
+
+    it('TC-41: GAMEPLAY + activeModal "save" → #gameplay-overlay has the inert attribute', () => {
+      const { parent } = renderStateful(
+        createModalState({ mode: 'GAMEPLAY', activeModal: 'save' }),
+      );
+
+      expect(hud(parent, '#gameplay-overlay').hasAttribute('inert')).toBe(true);
+    });
+
+    it.each<[ModalName]>([['load'], ['backlog'], ['settings'], ['desync'], ['runtime_error']])(
+      'TC-41: GAMEPLAY + activeModal "%s" → #gameplay-overlay has the inert attribute',
+      modal => {
+        const { parent } = renderStateful(
+          createModalState({ mode: 'GAMEPLAY', activeModal: modal }),
+        );
+
+        expect(hud(parent, '#gameplay-overlay').hasAttribute('inert')).toBe(true);
+      },
+    );
+
+    it.each<[ModalName]>([['load'], ['desync'], ['runtime_error']])(
+      'TC-41: TITLE + activeModal "%s" → #title-screen has the inert attribute',
+      modal => {
+        const { parent } = renderStateful(createModalState({ mode: 'TITLE', activeModal: modal }));
+
+        expect(hud(parent, '#title-screen').hasAttribute('inert')).toBe(true);
+      },
+    );
+
+    it('TC-41: activeModal "none" → neither #title-screen nor #gameplay-overlay is inert', () => {
+      const title = renderStateful(createModalState({ mode: 'TITLE', activeModal: 'none' }));
+      expect(hud(title.parent, '#title-screen').hasAttribute('inert')).toBe(false);
+      cleanup();
+
+      const gameplay = renderStateful(createModalState({ mode: 'GAMEPLAY', activeModal: 'none' }));
+      expect(hud(gameplay.parent, '#gameplay-overlay').hasAttribute('inert')).toBe(false);
+    });
+  });
+
+  describe('TC-42: inspect, pending confirm and closing the modal leave the HUD interactive', () => {
+    it.each<['TITLE' | 'GAMEPLAY', '#title-screen' | '#gameplay-overlay']>([
+      ['TITLE', '#title-screen'],
+      ['GAMEPLAY', '#gameplay-overlay'],
+    ])('TC-42: %s + activeModal "inspect" → %s is not inert', (mode, selector) => {
+      const { parent } = renderStateful(
+        createModalState({
+          mode,
+          activeModal: 'inspect',
+          activeInspectModal: { assetUrl: 'cg.png', title: 'CG' },
+        }),
+      );
+
+      expect(hud(parent, selector).hasAttribute('inert')).toBe(false);
+    });
+
+    it('TC-42: pendingConfirm "quick_load_overwrite" with activeModal "none" → #gameplay-overlay is not inert', () => {
+      const { parent } = renderStateful(
+        createModalState({
+          mode: 'GAMEPLAY',
+          activeModal: 'none',
+          pendingConfirm: 'quick_load_overwrite',
+        }),
+      );
+
+      expect(parent.querySelector('#btn-quickload-confirm')).not.toBeNull();
+      expect(hud(parent, '#gameplay-overlay').hasAttribute('inert')).toBe(false);
+    });
+
+    it.each<['TITLE' | 'GAMEPLAY', '#title-screen' | '#gameplay-overlay', ModalName]>([
+      ['TITLE', '#title-screen', 'settings'],
+      ['GAMEPLAY', '#gameplay-overlay', 'save'],
+    ])(
+      'TC-42: %s, closing the modal (rerender to "none") removes inert from %s',
+      (mode, selector, modal) => {
+        const { parent, rerenderWith } = renderStateful(
+          createModalState({ mode, activeModal: modal }),
+        );
+        expect(hud(parent, selector).hasAttribute('inert')).toBe(true);
+
+        rerenderWith(createModalState({ mode, activeModal: 'none' }));
+
+        expect(hud(parent, selector).hasAttribute('inert')).toBe(false);
+      },
+    );
+  });
+
+  describe('TC-43: focus returns to the element focused before the modal opened', () => {
+    it('TC-43: focus #btn-settings → "settings" → "load" → "none" returns focus to #btn-settings', () => {
+      const { parent, rerenderWith } = renderStateful(
+        createModalState({ mode: 'TITLE', activeModal: 'none' }),
+      );
+      const settingsBtn = button(parent, '#btn-settings');
+      settingsBtn.focus();
+      expect(document.activeElement).toBe(settingsBtn);
+
+      rerenderWith(createModalState({ mode: 'TITLE', activeModal: 'settings' }));
+      // Focus đi vào modal (như người dùng bàn phím) để điểm trả không trùng ngẫu nhiên.
+      button(parent, '#btn-close-settings').focus();
+      expect(document.activeElement).not.toBe(settingsBtn);
+
+      // Chuyển thẳng Settings → Load không được đổi điểm trả focus.
+      rerenderWith(createModalState({ mode: 'TITLE', activeModal: 'load' }));
+      button(parent, '#btn-close-modal').focus();
+      expect(document.activeElement).not.toBe(settingsBtn);
+
+      rerenderWith(createModalState({ mode: 'TITLE', activeModal: 'none' }));
+
+      expect(document.activeElement).toBe(button(parent, '#btn-settings'));
+    });
+
+    it('TC-43: the remembered element was removed from the DOM before "none" → no error', () => {
+      const { parent, rerenderWith } = renderStateful(
+        createModalState({ mode: 'TITLE', activeModal: 'none' }),
+      );
+      const settingsBtn = button(parent, '#btn-settings');
+      settingsBtn.focus();
+      expect(document.activeElement).toBe(settingsBtn);
+
+      rerenderWith(createModalState({ mode: 'TITLE', activeModal: 'settings' }));
+      // Title bị gỡ (ví dụ chuyển sang chờ preview) khi modal còn mở: nút đã nhớ rời DOM.
+      rerenderWith(createModalState({ mode: 'STANDBY', activeModal: 'settings' }));
+      expect(settingsBtn.isConnected).toBe(false);
+
+      expect(() =>
+        rerenderWith(createModalState({ mode: 'STANDBY', activeModal: 'none' })),
+      ).not.toThrow();
+      expect(document.activeElement).not.toBe(settingsBtn);
+    });
+  });
+});
