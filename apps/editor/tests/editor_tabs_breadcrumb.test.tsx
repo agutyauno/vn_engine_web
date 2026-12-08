@@ -426,6 +426,44 @@ describe('TC-11: tab bar inside StudioWorkspacePage (AC-11)', () => {
     },
   );
 
+  // goldfish-diff Pha 5 F1: re-selecting the already open Scripts tab must not break "+".
+  it('TC-11: "+" opens the input again after Cancel and a click on the selected Scripts tab', async () => {
+    setupTestStore({ ui: { activeTab: 'scripts', lastSidebarTab: 'scripts' } });
+    await renderStudio();
+    const plus = () => within(tabBar()).getByRole('button', { name: 'New Script File' });
+
+    fireEvent.click(plus());
+    await screen.findByTestId('input-new-script-name');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByTestId('input-new-script-name')).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: /^Scripts/ }));
+    fireEvent.click(plus());
+
+    const input = await screen.findByTestId('input-new-script-name');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(input);
+    });
+  });
+
+  // goldfish-diff Pha 5 F2: reopening the sidetab with Ctrl+B must not reopen the create input.
+  it('TC-11: after "+" and Cancel, Ctrl+B twice reopens Scripts without the create input', async () => {
+    setupTestStore({ ui: { activeTab: 'scripts', lastSidebarTab: 'scripts' } });
+    await renderStudio();
+
+    fireEvent.click(within(tabBar()).getByRole('button', { name: 'New Script File' }));
+    await screen.findByTestId('input-new-script-name');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
+    expect(useEditorUIStore.getState().activeTab).toBeNull();
+    fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
+    expect(useEditorUIStore.getState().activeTab).toBe('scripts');
+
+    await screen.findByTestId('pane-file-explorer');
+    expect(screen.queryByTestId('input-new-script-name')).toBeNull();
+  });
+
   it('TC-11: no Route Map / Split / Code switch anywhere in the Studio', async () => {
     await renderStudio();
     for (const name of [/route map/i, /^split$/i, /^code$/i]) {
