@@ -26,8 +26,15 @@ export interface ControlBarProps {
 }
 
 export function ControlBar({ variant = 'dialogue' }: ControlBarProps): JSX.Element {
-  const { isControlsHidden, isCleanArtMode, activeModal, pendingConfirm, playbackMode, display } =
-    usePlayerState();
+  const {
+    isControlsHidden,
+    isCleanArtMode,
+    activeModal,
+    pendingConfirm,
+    playbackMode,
+    display,
+    dialogue,
+  } = usePlayerState();
   const actions = usePlayerActions();
   const [isPortraitMenuOpen, setIsPortraitMenuOpen] = useState(false);
   const portraitMenuBtnRef = useRef<HTMLButtonElement>(null);
@@ -43,7 +50,9 @@ export function ControlBar({ variant = 'dialogue' }: ControlBarProps): JSX.Eleme
     isControlsHidden ||
     isCleanArtMode ||
     activeModal !== 'none' ||
-    pendingConfirm !== null;
+    pendingConfirm !== null ||
+    // Script ẩn hộp thoại (HIDE_DIALOGUE): ControlBar vẫn mount nhưng bị ẩn, menu phải đóng.
+    (isDialogueVariant && !dialogue.isVisible);
 
   useEffect(() => {
     if (shouldAutoClose && isPortraitMenuOpen) {
