@@ -679,35 +679,6 @@ body.is-embedded #game-root {
   font-weight: 700;
 }
 
-/* ================================================================
-   5. TOAST THÔNG BÁO TỨC THỜI (TOAST NOTIFICATION)
-   ================================================================ */
-.toast-popup {
-  position: absolute;
-  top: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--pf-panel-modal);
-  color: var(--pf-ink);
-  border: 1px solid var(--pf-border-strong);
-  padding: 8px 22px;
-  font-family: var(--vn-font-mono);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.8px;
-  z-index: 100;
-  pointer-events: none;
-  box-shadow: var(--pf-shadow-soft);
-  transition:
-    opacity var(--vn-transition-normal),
-    transform var(--vn-transition-normal);
-}
-
-.toast-popup.hidden {
-  opacity: 0;
-  transform: translateX(-50%) translateY(-10px);
-}
-
 /* BẢNG DEBUG INSPECTOR */
 .debug-table {
   width: 100%;
@@ -741,31 +712,32 @@ body.is-embedded #game-root {
 }
 
 /* ================================================================
-   9. TOAST THÔNG BÁO TỨC THỜI (TOAST NOTIFICATION)
+   9. TOAST THÔNG BÁO TỨC THỜI (TOAST NOTIFICATION - WARM PASTEL)
    ================================================================ */
 .toast-popup {
   position: absolute;
-  top: 36px;
+  top: calc(var(--pf-u) * 14);
   left: 50%;
   transform: translateX(-50%);
-  background: var(--vn-panel-bg);
-  color: var(--vn-text-primary);
-  border: var(--vn-border-width) solid var(--vn-border-primary);
-  padding: 8px 24px;
-  font-family: var(--vn-font-mono);
-  font-size: 13px;
+  background: var(--pf-panel-modal);
+  color: var(--pf-ink);
+  border: 1px solid var(--pf-border-strong);
+  border-radius: var(--pf-radius-pill);
+  padding: calc(var(--pf-u) * 7) calc(var(--pf-u) * 14);
+  font-family: var(--pf-font-sans);
+  font-size: var(--pf-text-xs);
   font-weight: 600;
-  z-index: 2000;
+  z-index: 45;
   box-shadow: var(--pf-shadow-soft);
   transition:
-    opacity var(--vn-transition-fast),
-    transform var(--vn-transition-fast);
+    opacity var(--pf-ease-fast),
+    transform var(--pf-ease-fast);
   pointer-events: none;
 }
 
 .toast-popup.hidden {
   opacity: 0;
-  transform: translateX(-50%) translateY(-10px);
+  transform: translateX(-50%) translateY(calc(var(--pf-u) * -8));
   pointer-events: none;
 }
 
@@ -773,27 +745,29 @@ body.is-embedded #game-root {
 #toast-notification,
 .toast-notification {
   position: absolute;
-  top: 24px;
-  right: 24px;
+  top: calc(var(--pf-u) * 14);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - var(--pf-u) * 28);
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  background: var(--vn-panel-bg);
-  color: var(--vn-text-primary);
-  border: var(--vn-border-width) solid var(--vn-border-primary);
-  border-radius: 9999px;
-  padding: 8px 18px;
-  font-family: var(--vn-font-mono);
-  font-size: 13px;
+  gap: calc(var(--pf-u) * 8);
+  background: var(--pf-panel-modal);
+  color: var(--pf-ink);
+  border: 1px solid var(--pf-border-strong);
+  border-radius: var(--pf-radius-pill);
+  padding: calc(var(--pf-u) * 7) calc(var(--pf-u) * 14);
+  font-family: var(--pf-font-sans);
+  font-size: var(--pf-text-xs);
   font-weight: 600;
-  letter-spacing: 0.3px;
-  z-index: 3000;
+  z-index: 45;
   cursor: pointer;
   pointer-events: auto;
   box-shadow: var(--pf-shadow-soft);
   transition:
-    opacity var(--vn-transition-fast),
-    transform var(--vn-transition-fast);
+    opacity var(--pf-ease-fast),
+    transform var(--pf-ease-fast),
+    background-color var(--pf-ease-fast);
   user-select: none;
 }
 
@@ -804,7 +778,7 @@ body.is-embedded #game-root {
 
 #toast-notification:focus-visible,
 .toast-notification:focus-visible {
-  outline: 2px solid var(--vn-border-active);
+  outline: 2px solid var(--pf-focus-ring);
   outline-offset: 2px;
 }
 
@@ -816,12 +790,17 @@ body.is-embedded #game-root {
   flex-shrink: 0;
 }
 
+#toast-notification .toast-icon svg,
+.toast-notification .toast-icon svg {
+  width: calc(var(--pf-u) * 15);
+  height: calc(var(--pf-u) * 15);
+}
+
 #toast-notification .toast-message,
 .toast-notification .toast-message {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 480px;
 }
 
 /* Tone variants */
@@ -847,12 +826,12 @@ body.is-embedded #game-root {
 
 #toast-notification.toast-info,
 .toast-notification.toast-info {
-  border-color: var(--vn-border-primary);
+  border-color: var(--pf-accent-bd);
 }
 
 #toast-notification.toast-info .toast-icon,
 .toast-notification.toast-info .toast-icon {
-  color: var(--vn-text-accent);
+  color: var(--pf-accent-fg);
 }
 
 /* ================================================================
@@ -899,20 +878,18 @@ body.is-embedded .public-footer {
 /* ================================================================
    11. KHẢO SÁT VẬT PHẨM & ĐẠO CỤ (CINEMATIC INSPECT MODAL)
    ================================================================ */
+.inspect-overlay,
 .inspect-modal {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 80;
+  inset: 0;
+  z-index: 35;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
-  padding-top: 40px;
+  justify-content: center;
+  padding: calc(var(--pf-u) * 20);
   pointer-events: auto;
-  transition: opacity var(--vn-transition-normal);
+  transition: opacity var(--pf-ease-panel);
 }
 
 .inspect-modal.hidden {
@@ -924,8 +901,6 @@ body.is-embedded .public-footer {
   position: absolute;
   inset: 0;
   background: var(--pf-backdrop);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   z-index: 1;
 }
 
@@ -935,7 +910,9 @@ body.is-embedded .public-footer {
   display: flex;
   flex-direction: column;
   align-items: center;
-  max-width: 600px;
+  gap: calc(var(--pf-u) * 12);
+  max-width: 100%;
+  max-height: 100%;
   animation: inspectPopIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -953,15 +930,14 @@ body.is-embedded .public-footer {
 .inspect-title {
   background: var(--pf-panel-header);
   color: var(--pf-ink);
-  border: 1.5px solid var(--vn-border-primary);
-  font-family: var(--vn-font-mono);
-  font-size: 14px;
+  border: 1px solid var(--pf-border-strong);
+  border-radius: var(--pf-radius-sm);
+  font-family: var(--pf-font-mono);
+  font-size: var(--pf-text-sm);
   font-weight: 700;
-  letter-spacing: 1.5px;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  padding: 6px 20px;
-  margin-bottom: 14px;
-  box-shadow: var(--pf-shadow-soft);
+  padding: calc(var(--pf-u) * 5) calc(var(--pf-u) * 14);
 }
 
 .inspect-title.hidden {
@@ -971,39 +947,48 @@ body.is-embedded .public-footer {
 .inspect-image-wrapper {
   position: relative;
   background: var(--pf-panel-modal);
-  border: 2px solid var(--vn-border-primary);
-  padding: 12px;
+  border: 1px solid var(--pf-border-strong);
+  border-radius: var(--pf-radius-md);
+  padding: calc(var(--pf-u) * 16);
   display: flex;
   align-items: center;
   justify-content: center;
   box-shadow: var(--pf-shadow-panel);
-  min-width: 240px;
-  min-height: 200px;
-  max-width: 480px;
-  max-height: 340px;
+  max-width: 100%;
 }
 
-.inspect-image-wrapper img {
-  max-width: 450px;
-  max-height: 310px;
+.inspect-image-wrapper img,
+.inspect-art-img {
+  max-width: 100%;
+  max-height: calc(var(--pf-u) * 260);
+  width: auto;
+  height: auto;
   object-fit: contain;
+  border-radius: calc(var(--pf-u) * 8);
   display: block;
 }
 
 .inspect-close-btn {
   position: absolute;
-  top: -14px;
-  right: -14px;
+  top: calc(var(--pf-u) * -12);
+  right: calc(var(--pf-u) * -12);
+  width: calc(var(--pf-u) * 28);
+  height: calc(var(--pf-u) * 28);
+  border-radius: var(--pf-radius-pill);
   background: var(--pf-surface);
   color: var(--pf-ink);
-  border: 1.5px solid var(--vn-border-primary);
-  font-family: var(--vn-font-mono);
-  font-size: 12px;
-  font-weight: 700;
-  padding: 3px 8px;
+  border: 1px solid var(--pf-border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
   z-index: 3;
-  transition: all var(--vn-transition-fast);
+  transition: all var(--pf-ease-fast);
+}
+
+.inspect-close-btn svg {
+  width: calc(var(--pf-u) * 16);
+  height: calc(var(--pf-u) * 16);
 }
 
 .inspect-close-btn:hover {
@@ -1024,7 +1009,7 @@ body.is-embedded .public-footer {
   background: transparent;
   pointer-events: none;
   z-index: 15;
-  transition: opacity var(--vn-transition-normal);
+  transition: opacity var(--pf-ease-panel);
 }
 
 .preview-standby-screen.hidden {
@@ -1556,6 +1541,7 @@ body.is-embedded #game-stage {
   border-color: var(--vn-btn-border-hover);
 }
 
+/* Input Overlay */
 .input-overlay {
   position: absolute;
   inset: 0;
@@ -1565,26 +1551,30 @@ body.is-embedded #game-stage {
   background: var(--pf-backdrop);
   z-index: 22;
   pointer-events: auto;
+  padding: calc(var(--pf-u) * 16);
 }
 
 .input-dialog {
-  width: 85%;
-  max-width: 540px;
-  background: var(--vn-panel-bg);
-  border: var(--vn-border-width) solid var(--vn-border-primary);
-  border-radius: var(--vn-radius-base);
-  padding: 24px 28px;
+  width: 100%;
+  max-width: calc(var(--pf-u) * 420);
+  background: var(--pf-panel-modal);
+  border: 1px solid var(--pf-border-strong);
+  border-radius: var(--pf-radius-lg);
+  padding: calc(var(--pf-u) * 20);
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  color: var(--vn-text-primary);
+  gap: calc(var(--pf-u) * 12);
+  box-shadow: var(--pf-shadow-panel);
+  color: var(--pf-ink);
 }
 
 .input-prompt {
-  font-family: var(--vn-font-body);
-  font-size: var(--vn-font-size-dialogue);
-  line-height: var(--vn-line-height-dialogue);
-  color: var(--vn-text-primary);
+  margin: 0;
+  font-family: var(--pf-font-sans);
+  font-size: var(--pf-text-lg);
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--pf-ink);
   word-wrap: break-word;
   white-space: pre-wrap;
 }
@@ -1592,25 +1582,40 @@ body.is-embedded #game-stage {
 .input-form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: calc(var(--pf-u) * 12);
 }
 
 .input-field {
   width: 100%;
   background: var(--pf-input-bg);
-  color: var(--vn-text-primary);
-  border: var(--vn-border-width) solid var(--pf-input-border);
-  border-radius: var(--vn-radius-base);
-  padding: 10px 14px;
-  font-family: var(--vn-font-body);
-  font-size: 16px;
+  color: var(--pf-ink);
+  border: 1px solid var(--pf-input-border);
+  border-radius: var(--pf-radius-sm);
+  padding: calc(var(--pf-u) * 8) calc(var(--pf-u) * 12);
+  font-family: var(--pf-font-sans);
+  font-size: var(--pf-text-base);
   outline: none;
   user-select: text;
-  transition: border-color var(--vn-transition-fast);
+  transition: border-color var(--pf-ease-fast);
 }
 
 .input-field:focus {
-  border-color: var(--vn-border-active);
+  border-color: var(--pf-accent);
+  outline: 2px solid var(--pf-focus-ring);
+  outline-offset: 1px;
+}
+
+.input-field:disabled {
+  background: var(--pf-disabled-bg);
+  border-color: var(--pf-disabled-bd);
+  color: var(--pf-disabled-fg);
+  cursor: not-allowed;
+}
+
+.input-hint {
+  margin: 0;
+  font-size: var(--pf-text-xs);
+  color: var(--pf-danger-fg);
 }
 
 .input-actions {
@@ -1643,8 +1648,7 @@ body.is-embedded #game-stage {
 .modal-backdrop,
 .modal-saveload-backdrop,
 .modal-game-settings,
-.modal-desync-backdrop,
-.inspect-overlay {
+.modal-desync-backdrop {
   position: absolute;
   inset: 0;
   background: var(--pf-backdrop);
@@ -1690,20 +1694,6 @@ body.is-embedded #game-stage {
   box-shadow: var(--pf-shadow-panel);
   color: var(--pf-ink);
   padding: 0;
-}
-
-.modal-desync-window {
-  width: 80%;
-  max-width: 880px;
-  max-height: 85%;
-  background: var(--vn-panel-bg);
-  border: var(--vn-border-width) solid var(--vn-border-primary);
-  border-radius: var(--vn-radius-base);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 20px;
-  color: var(--vn-text-primary);
 }
 
 .modal-header {
@@ -2084,146 +2074,180 @@ body.is-embedded #game-stage {
   color: var(--pf-panel-solid);
 }
 
-.desync-details {
-  margin: 16px 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-family: var(--vn-font-mono);
-  font-size: 13px;
-}
-
-.desync-actions {
-  display: flex;
-  gap: 12px;
-  justify-content: flex-end;
-  margin-top: 20px;
-}
-
-.desync-actions button {
-  background: var(--vn-btn-bg);
-  color: var(--vn-btn-text);
-  border: 1px solid var(--vn-btn-border);
-  padding: 8px 16px;
-  font-family: var(--vn-font-mono);
-  cursor: pointer;
-}
-
-.desync-actions button:hover {
-  background: var(--vn-btn-hover-bg);
-  color: var(--vn-btn-hover-text);
-}
-
 /* ================================================================
-   RUNTIME ERROR MODAL - TASK-vm-runtime-error-surface Pha 3
+   DESYNC & RUNTIME ERROR MODALS (WARM PASTEL)
    ================================================================ */
 .modal-runtime-error-backdrop {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
+  inset: 0;
   background: var(--pf-backdrop);
   z-index: 30;
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: calc(var(--pf-u) * 16);
   pointer-events: auto;
 }
 
-.modal-runtime-error-window {
-  width: 80%;
-  max-width: 640px;
+.modal-desync-window,
+.modal-runtime-error-window,
+.error-modal-window {
+  width: 100%;
+  max-width: calc(var(--pf-u) * 460);
   max-height: 85%;
-  background: var(--vn-panel-bg);
-  border: var(--vn-border-width) solid var(--vn-border-primary);
-  border-radius: var(--vn-radius-base);
+  padding: calc(var(--pf-u) * 22);
+  background: var(--pf-panel-modal);
+  border: 1px solid var(--pf-border-strong);
+  border-radius: var(--pf-radius-lg);
+  box-shadow: var(--pf-shadow-panel);
   display: flex;
   flex-direction: column;
+  gap: calc(var(--pf-u) * 12);
   overflow: hidden;
-  padding: 24px;
-  color: var(--vn-text-primary);
+  color: var(--pf-ink);
 }
 
 .runtime-error-header {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--vn-border-secondary);
+  gap: calc(var(--pf-u) * 8);
+  padding-bottom: calc(var(--pf-u) * 10);
+  border-bottom: 1px solid var(--pf-border-solid);
 }
 
 .runtime-error-icon {
+  color: var(--pf-danger-fg);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  color: var(--vn-text-primary);
+}
+
+.desync-header {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--pf-u) * 8);
+  color: var(--pf-warning-fg);
+  padding-bottom: calc(var(--pf-u) * 10);
+  border-bottom: 1px solid var(--pf-border-solid);
+}
+
+.desync-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.runtime-error-icon svg,
+.desync-icon svg,
+.desync-header svg {
+  width: calc(var(--pf-u) * 20);
+  height: calc(var(--pf-u) * 20);
+  flex-shrink: 0;
+}
+
+.runtime-error-header h2,
+.desync-header h2 {
+  margin: 0;
+  font-size: var(--pf-text-lg);
+  font-weight: 700;
 }
 
 .runtime-error-header h2 {
-  margin: 0;
-  font-size: 18px;
+  color: var(--pf-ink);
+}
+
+.desync-header h2 {
+  color: var(--pf-warning-fg);
 }
 
 .runtime-error-summary {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--pf-text-base);
   line-height: 1.5;
-  color: var(--vn-text-secondary);
+  color: var(--pf-ink-2);
 }
 
-.runtime-error-details {
-  margin-top: 16px;
-  padding: 12px;
-  border: 1px solid var(--vn-border-secondary);
+.runtime-error-details,
+.desync-details {
+  padding: calc(var(--pf-u) * 10) calc(var(--pf-u) * 12);
+  border-radius: var(--pf-radius-sm);
   background: var(--pf-input-bg);
+  border: 1px solid var(--pf-border-solid);
+  font-family: var(--pf-font-mono);
+  font-size: var(--pf-text-xs);
+  line-height: 1.45;
+  color: var(--pf-ink-2);
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  font-family: var(--vn-font-mono);
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--vn-text-primary);
+  gap: calc(var(--pf-u) * 4);
   overflow-y: auto;
   word-break: break-word;
 }
 
 .runtime-error-message {
-  font-weight: 600;
-  color: var(--vn-text-primary);
+  font-weight: 700;
+  color: var(--pf-danger-fg);
 }
 
 .runtime-error-meta {
-  color: var(--vn-text-secondary);
+  color: var(--pf-ink-2);
 }
 
-.runtime-error-actions {
+.desync-actions,
+.runtime-error-actions,
+.error-modal-actions {
   display: flex;
-  gap: 12px;
   justify-content: flex-end;
-  margin-top: 20px;
+  gap: calc(var(--pf-u) * 8);
+  flex-wrap: wrap;
+  margin-top: calc(var(--pf-u) * 4);
 }
 
+/* RuntimeErrorModal không dùng .pf-btn trên TSX nên map nút và #btn-runtime-error-load qua selector sẵn có */
 .runtime-error-actions button {
-  background: var(--vn-btn-bg);
-  color: var(--vn-btn-text);
-  border: 1px solid var(--vn-btn-border);
-  border-radius: var(--vn-radius-button);
-  padding: 8px 16px;
-  font-family: var(--vn-font-mono);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--pf-u) * 6);
+  padding: calc(var(--pf-u) * 6) calc(var(--pf-u) * 12);
+  border-radius: var(--pf-radius-sm);
+  border: 1px solid var(--pf-border-strong);
+  background: var(--pf-surface);
+  color: var(--pf-ink);
+  font-family: var(--pf-font-sans);
+  font-size: var(--pf-text-sm);
+  font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
   transition:
-    background-color var(--vn-transition-fast),
-    color var(--vn-transition-fast),
-    border-color var(--vn-transition-fast);
+    background-color var(--pf-ease-fast),
+    border-color var(--pf-ease-fast),
+    color var(--pf-ease-fast);
 }
 
-.runtime-error-actions button:hover {
-  background: var(--vn-btn-hover-bg);
-  color: var(--vn-btn-hover-text);
-  border-color: var(--vn-btn-border-hover);
+.runtime-error-actions button:hover:not(:disabled) {
+  background: var(--pf-hover);
+  border-color: var(--pf-ink-2);
+}
+
+.runtime-error-actions button:focus-visible {
+  outline: 2px solid var(--pf-focus-ring);
+  outline-offset: 2px;
+}
+
+#btn-runtime-error-load {
+  background: var(--pf-accent);
+  border-color: var(--pf-accent);
+  color: var(--pf-accent-on);
+  font-weight: 700;
+}
+
+#btn-runtime-error-load:hover:not(:disabled) {
+  background: var(--pf-accent-hover);
+  border-color: var(--pf-accent-hover);
+  color: var(--pf-accent-on);
 }
 
 /* ================================================================
@@ -2568,30 +2592,35 @@ kbd {
 }
 
 /* ================================================================
-   MÀN HÌNH LỖI NẠP DỮ LIỆU GAME (GAME DATA ERROR SCREEN)
+   MÀN HÌNH LỖI NẠP DỮ LIỆU GAME (GAME DATA ERROR SCREEN - WARM PASTEL)
    ================================================================ */
-#game-data-error {
+#game-data-error,
+.game-data-error-screen {
   position: fixed;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   background-color: var(--pf-stage);
-  color: var(--vn-text-primary);
-  font-family: var(--vn-font-body);
+  color: var(--pf-ink);
+  font-family: var(--pf-font-sans);
   z-index: 9999;
-  padding: 24px;
+  padding: calc(var(--pf-u) * 20);
   box-sizing: border-box;
 }
 
 .game-data-error-card {
-  max-width: 480px;
   width: 100%;
-  padding: 32px;
-  background: var(--vn-panel-bg);
-  border: var(--vn-border-width, 1px) solid var(--vn-border-primary);
-  border-radius: var(--vn-radius-base);
+  max-width: calc(var(--pf-u) * 460);
+  padding: calc(var(--pf-u) * 22);
+  background: var(--pf-panel-modal);
+  border: 1px solid var(--pf-border-strong);
+  border-radius: var(--pf-radius-lg);
   box-shadow: var(--pf-shadow-panel);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--pf-u) * 12);
   text-align: center;
   box-sizing: border-box;
 }
@@ -2600,23 +2629,27 @@ kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 20px;
   color: var(--pf-danger-fg);
 }
 
+.game-data-error-icon svg {
+  width: calc(var(--pf-u) * 44);
+  height: calc(var(--pf-u) * 44);
+}
+
 .game-data-error-title {
-  margin: 0 0 12px 0;
-  font-size: 1.25rem;
-  font-weight: 600;
+  margin: 0;
+  font-size: var(--pf-text-xl);
+  font-weight: 700;
   letter-spacing: -0.01em;
-  color: var(--vn-text-primary);
+  color: var(--pf-ink);
 }
 
 .game-data-error-description {
-  margin: 0 0 20px 0;
-  font-size: 0.95rem;
+  margin: 0;
+  font-size: var(--pf-text-base);
   line-height: 1.5;
-  color: var(--vn-text-secondary);
+  color: var(--pf-ink-2);
 }
 
 .game-data-error-meta {
@@ -2625,12 +2658,16 @@ kbd {
 
 .game-data-error-code {
   display: inline-block;
-  padding: 4px 10px;
+  padding: calc(var(--pf-u) * 3) calc(var(--pf-u) * 10);
   background: var(--pf-input-bg);
-  border: 1px solid var(--vn-border-muted);
-  border-radius: var(--vn-radius-base);
-  font-family: var(--vn-font-mono, monospace);
-  font-size: 0.85rem;
+  border: 1px solid var(--pf-border-strong);
+  border-radius: calc(var(--pf-u) * 5);
+  font-family: var(--pf-font-mono);
+  font-size: var(--pf-text-xs);
   color: var(--pf-danger-fg);
   user-select: text;
+}
+
+#btn-reload-game-data {
+  margin-top: calc(var(--pf-u) * 4);
 }
