@@ -1,13 +1,17 @@
 // @vitest-environment jsdom
 // apps/editor/tests/scripts_pane.test.tsx
-// TASK-editor-ui-redesign Pha 5 - TC-07 (trừ phần entry theo resolveEntryFileId, thuộc Pha 6b), AC-08.
+// TASK-editor-ui-redesign Pha 5 - TC-07, AC-08; Pha 6b - TC-07(entry): nhãn Entry và khoá Delete theo
+// resolveEntryFileId.
 //
 // Contract chọn cho FileExplorerPane (props, component thuần):
 //   dirtyFileIds?: ReadonlySet<string>   // file trong tập này có chấm chưa lưu (title "Unsaved changes")
 //   sceneIndex?: SceneIndex | null       // dòng phụ "N scene"/"N scenes" = số SceneEntry có fileId của file
 //                                        // (tính cả scene cục bộ); null/undefined → không có dòng phụ
 // StudioWorkspacePage truyền `dirtyFileIds` của projectStore và `index` của sceneIndexStore.
-// Nhãn Entry và khoá Delete theo entry giữ hành vi hiện có qua prop `entrySceneName` (Pha 6b đổi).
+//   entryFileId?: string | null          // Pha 6b, thay `entrySceneName`: file có id này mang nhãn "Entry"
+//                                        // và Delete bị khoá (title "Entry scene cannot be deleted");
+//                                        // null/undefined → không file nào là entry.
+// StudioWorkspacePage tính entryFileId = resolveEntryFileId(project, sceneIndexStore.index).
 import '@testing-library/jest-dom/vitest';
 import 'fake-indexeddb/auto';
 import type { ComponentProps } from 'react';
@@ -44,7 +48,7 @@ function renderPane(overrides: Partial<PaneProps> = {}) {
   const props: PaneProps = {
     files: FILES,
     activeFileId: 'f-main',
-    entrySceneName: 'main.vns',
+    entryFileId: 'f-main',
     onSelectFile: vi.fn(),
     onCreateFile: vi.fn(),
     onRenameFile: vi.fn(),
@@ -191,7 +195,7 @@ describe('TC-07: "Script actions" menu (AC-08)', () => {
     const { props } = renderPane({
       files: solo,
       activeFileId: 'f-solo',
-      entrySceneName: 'other.vns',
+      entryFileId: null,
     });
     const menu = openActions('f-solo');
     const del = within(menu).getByRole('menuitem', { name: 'Delete Script' });
@@ -448,5 +452,141 @@ describe('TC-07: Scripts pane inside StudioWorkspacePage (AC-08, AC-10)', () => 
     });
     expect(within(row('file-main')).getByTitle('Unsaved changes')).toBeInTheDocument();
     expect(within(row('file-ch')).queryByTitle('Unsaved changes')).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// TC-07(entry) (Pha 6b): nhãn Entry và khoá Delete theo resolveEntryFileId
+// ---------------------------------------------------------------------------
+
+describe('TC-07(entry): FileExplorerPane follows entryFileId (AC-08)', () => {
+  it('TC-07(entry): the file with entryFileId gets the Entry label and a locked Delete; main.vns is an ordinary file', () => {
+    const { props } = renderPane({ entryFileId: 'f-ch1' });
+    expect(within(row('f-ch1')).getByText('Entry')).toBeInTheDocument();
+    expect(within(row('f-main')).queryByText('Entry')).toBeNull();
+
+    const chDelete = within(openActions('f-ch1')).getByRole('menuitem', { name: 'Delete Script' });
+    expect(isDisabled(chDelete)).toBe(true);
+    expect(chDelete).toHaveAttribute('title', 'Entry scene cannot be deleted');
+    fireEvent.keyDown(window, { key: 'Escape', code: 'Escape' });
+
+    const mainDelete = within(openActions('f-main')).getByRole('menuitem', {
+      name: 'Delete Script',
+    });
+    expect(isDisabled(mainDelete)).toBe(false);
+    fireEvent.click(mainDelete);
+    expect(props.onDeleteFile).toHaveBeenCalledWith('f-main');
+  });
+
+  it('TC-07(entry): entryFileId null -> no Entry label and main.vns is deletable', () => {
+    const { props } = renderPane({ entryFileId: null });
+    for (const id of ['f-main', 'f-ch1', 'f-end']) {
+      expect(within(row(id)).queryByText('Entry')).toBeNull();
+    }
+    const mainDelete = within(openActions('f-main')).getByRole('menuitem', {
+      name: 'Delete Script',
+    });
+    expect(isDisabled(mainDelete)).toBe(false);
+    fireEvent.click(mainDelete);
+    expect(props.onDeleteFile).toHaveBeenCalledWith('f-main');
+  });
+});
+
+describe('TC-07(entry): entry file inside StudioWorkspacePage uses resolveEntryFileId (AC-08)', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, 'innerWidth', {
+      value: 1920,
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  function entryProject(entryScene: string | undefined, files: ScriptFile[]): Project {
+    const base = makeStudioProject();
+    return {
+      ...base,
+      id: `proj-entry-${entryScene ?? 'empty'}`,
+      files,
+      ...(entryScene !== undefined ? { entryScene } : {}),
+    };
+  }
+
+  async function renderEntryStudio(project: Project): Promise<void> {
+    render(
+      <StudioWorkspacePage
+        projectId={project.id}
+        repository={createRepo(project)}
+        initialProject={project}
+      />,
+    );
+    await waitFor(() => {
+      expect(useSceneIndexStore.getState().status).toBe('ready');
+    });
+  }
+
+  function expectEntry(entryId: string, others: string[]): void {
+    expect(within(row(entryId)).getByText('Entry')).toBeInTheDocument();
+    for (const id of others) {
+      expect(within(row(id)).queryByText('Entry')).toBeNull();
+    }
+    const del = within(openActions(entryId)).getByRole('menuitem', { name: 'Delete Script' });
+    expect(isDisabled(del)).toBe(true);
+    expect(del).toHaveAttribute('title', 'Entry scene cannot be deleted');
+    fireEvent.keyDown(window, { key: 'Escape', code: 'Escape' });
+  }
+
+  it("TC-07(entry): entryScene 'start' with start.vns -> Entry on start.vns, main.vns deletable", async () => {
+    await renderEntryStudio(
+      entryProject('start', [
+        { id: 'e-main', name: 'main.vns', order: 0, version: 1, content: STUDIO_CHAPTER },
+        {
+          id: 'e-start',
+          name: 'start.vns',
+          order: 1,
+          version: 1,
+          content: ['scene opening {', '    "Start."', '}'].join('\n'),
+        },
+      ]),
+    );
+    expectEntry('e-start', ['e-main']);
+    const mainDelete = within(openActions('e-main')).getByRole('menuitem', {
+      name: 'Delete Script',
+    });
+    expect(isDisabled(mainDelete)).toBe(false);
+  });
+
+  it("TC-07(entry): entryScene 'intro' declared in chapter1.vns (no file named intro) -> Entry on chapter1.vns", async () => {
+    await renderEntryStudio(
+      entryProject('intro', [
+        {
+          id: 'e-main',
+          name: 'main.vns',
+          order: 0,
+          version: 1,
+          content: ['scene other {', '    "Other."', '}'].join('\n'),
+        },
+        {
+          id: 'e-ch1',
+          name: 'chapter1.vns',
+          order: 1,
+          version: 1,
+          content: ['scene intro {', '    "Intro."', '}'].join('\n'),
+        },
+      ]),
+    );
+    await waitFor(() => {
+      expect(within(row('e-ch1')).getByText('Entry')).toBeInTheDocument();
+    });
+    expectEntry('e-ch1', ['e-main']);
+  });
+
+  it('TC-07(entry): empty entryScene -> Entry on main.vns', async () => {
+    await renderEntryStudio(
+      entryProject(undefined, [
+        { id: 'e-ch1', name: 'chapter1.vns', order: 0, version: 1, content: STUDIO_CHAPTER },
+        { id: 'e-main', name: 'main.vns', order: 1, version: 1, content: STUDIO_MAIN },
+      ]),
+    );
+    expectEntry('e-main', ['e-ch1']);
   });
 });

@@ -31,6 +31,8 @@ const mockFiles: ScriptFile[] = [
 
 // TC-28 (Pha 5, AC-08): rename/delete/set-entry moved from loose row buttons into the
 // "Script actions" menu, so these tests open the menu and use its menu items.
+// TC-28 (Pha 6b, AC-08): FileExplorerPane takes `entryFileId` (from resolveEntryFileId in
+// StudioWorkspacePage) instead of `entrySceneName`.
 function openScriptActions(fileId: string): HTMLElement {
   const row = screen.getByTestId(`file-item-${fileId}`);
   const btn = within(row)
@@ -56,7 +58,7 @@ describe('FileExplorerPane: Configurable Entry Scene', () => {
       <FileExplorerPane
         files={mockFiles}
         activeFileId="file-main"
-        entrySceneName="main.vns"
+        entryFileId="file-main"
         onSelectFile={vi.fn()}
         onCreateFile={vi.fn()}
         onRenameFile={vi.fn()}
@@ -79,13 +81,13 @@ describe('FileExplorerPane: Configurable Entry Scene', () => {
     expect(onSetEntryScene).toHaveBeenCalledWith('prologue.vns');
   });
 
-  it('TC-ENTRY-02: honors custom entrySceneName and does not hardcode main.vns as entry', () => {
+  it('TC-ENTRY-02: honors a custom entryFileId and does not hardcode main.vns as entry', () => {
     const renderPane = () =>
       render(
         <FileExplorerPane
           files={mockFiles}
           activeFileId="file-prologue"
-          entrySceneName="prologue.vns"
+          entryFileId="file-prologue"
           onSelectFile={vi.fn()}
           onCreateFile={vi.fn()}
           onRenameFile={vi.fn()}
@@ -115,7 +117,7 @@ describe('FileExplorerPane: Configurable Entry Scene', () => {
       <FileExplorerPane
         files={mockFiles}
         activeFileId="file-main"
-        entrySceneName="main.vns"
+        entryFileId="file-main"
         onSelectFile={vi.fn()}
         onCreateFile={vi.fn()}
         onRenameFile={vi.fn()}

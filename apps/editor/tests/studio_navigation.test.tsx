@@ -19,6 +19,8 @@ import { useEditorUIStore } from '../src/core/stores/uiStore';
 // TC-28 (Pha 5, AC-08): rename/delete moved from loose row buttons into the per-row
 // "Script actions" menu, and the open file is marked with aria-current="true" instead of a
 // text-white class. These helpers open the menu and return it.
+// TC-28 (Pha 6b, AC-08): FileExplorerPane takes `entryFileId` (from resolveEntryFileId in
+// StudioWorkspacePage) instead of `entrySceneName`.
 function openScriptActions(fileId: string): HTMLElement {
   const row = screen.getByTestId(`file-item-${fileId}`);
   const btn = within(row)
@@ -77,7 +79,7 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
         <FileExplorerPane
           files={mockFiles}
           activeFileId="f-1"
-          entrySceneName="main.vns"
+          entryFileId="f-1"
           onSelectFile={handleSelect}
           onCreateFile={vi.fn()}
           onRenameFile={vi.fn()}
@@ -106,7 +108,7 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
         <FileExplorerPane
           files={mockFiles}
           activeFileId="f-1"
-          entrySceneName="main.vns"
+          entryFileId="f-1"
           onSelectFile={vi.fn()}
           onCreateFile={handleCreate}
           onRenameFile={vi.fn()}
@@ -130,7 +132,7 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
         <FileExplorerPane
           files={mockFiles}
           activeFileId="f-1"
-          entrySceneName="main.vns"
+          entryFileId="f-1"
           onSelectFile={vi.fn()}
           onCreateFile={handleCreate}
           onRenameFile={vi.fn()}
@@ -165,7 +167,7 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
         <FileExplorerPane
           files={mockFiles}
           activeFileId="f-1"
-          entrySceneName="main.vns"
+          entryFileId="f-1"
           onSelectFile={vi.fn()}
           onCreateFile={vi.fn()}
           onRenameFile={vi.fn()}
@@ -198,7 +200,7 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
         <FileExplorerPane
           files={singleFile}
           activeFileId="f-only"
-          entrySceneName="other.vns"
+          entryFileId={null}
           onSelectFile={vi.fn()}
           onCreateFile={vi.fn()}
           onRenameFile={vi.fn()}
@@ -220,7 +222,7 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
         <FileExplorerPane
           files={mockFiles}
           activeFileId="f-2"
-          entrySceneName="main.vns"
+          entryFileId="f-1"
           onSelectFile={vi.fn()}
           onCreateFile={vi.fn()}
           onRenameFile={handleRename}
