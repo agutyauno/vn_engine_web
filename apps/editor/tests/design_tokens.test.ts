@@ -238,6 +238,10 @@ const MIGRATED: readonly string[] = [
   // Pha 6b
   'src/components/studio/SafeDeleteScriptModal.tsx',
   'src/components/studio/UnsavedChangesModal.tsx',
+  // Pha 7
+  'src/components/studio/ProjectSettingsModal.tsx',
+  'src/components/studio/AssetSelectorModal.tsx',
+  'src/components/studio/AssetPickerField.tsx',
 ];
 
 const COLOR_PREFIXES =
