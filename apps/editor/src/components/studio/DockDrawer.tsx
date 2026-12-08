@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { isAnyModalOpen } from '../../hooks/useKeyboardShortcuts';
 import {
   AlertCircleIcon,
+  AlertTriangleIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   SlidersIcon,
@@ -15,17 +16,24 @@ export interface DockDrawerProps {
   activeTab?: DrawerTab;
   errorCount: number;
   warningCount?: number;
+  watchCount?: number;
+  logCount?: number;
   height?: number;
   onToggleDrawer: () => void;
   onSelectTab?: (tab: DrawerTab) => void;
   children: React.ReactNode;
 }
 
+const PILL_BASE =
+  'inline-flex items-center gap-1 px-[7px] py-[2px] rounded-full border text-tf-xs font-bold leading-[1.3] font-tf-mono tabular-nums whitespace-nowrap';
+
 export const DockDrawer: React.FC<DockDrawerProps> = ({
   isOpen,
   activeTab = 'problems',
   errorCount,
   warningCount = 0,
+  watchCount = 0,
+  logCount = 0,
   height = 180,
   onToggleDrawer,
   onSelectTab,
@@ -45,7 +53,7 @@ export const DockDrawer: React.FC<DockDrawerProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onToggleDrawer]);
 
-  const effectiveHeight = isOpen ? `${height}px` : '30px';
+  const effectiveHeight = isOpen ? `${height}px` : '38px';
 
   const handleTabClick = (tab: DrawerTab) => {
     if (!isOpen) onToggleDrawer();
@@ -53,21 +61,22 @@ export const DockDrawer: React.FC<DockDrawerProps> = ({
   };
 
   const tabClassName = (tab: DrawerTab) =>
-    `flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium transition rounded-t ${
+    `inline-flex h-[27px] items-center gap-1.5 rounded-[7px] border px-2.5 text-tf-sm font-semibold cursor-pointer transition-colors whitespace-nowrap ${
       activeTab === tab
-        ? 'bg-neutral-900 text-white border-b-2 border-amber-500'
-        : 'text-neutral-400 hover:text-white border-b-2 border-transparent'
+        ? 'border-tf-apricot-bd bg-tf-apricot-bg text-tf-apricot-fg'
+        : 'border-transparent bg-transparent text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink'
     }`;
 
   return (
-    <div
+    <section
       data-testid="dock-drawer"
-      className="flex flex-col border-t border-neutral-800 bg-neutral-900/95 text-xs shrink-0 select-none"
+      aria-label="Diagnostics and Debugger"
+      className="flex flex-col border-t border-tf-border-strong bg-tf-canvas text-tf-ink text-tf-sm shrink-0 select-none"
       style={{ height: effectiveHeight }}
     >
       {/* Drawer Header Bar */}
-      <div className="flex h-[30px] items-center justify-between border-b border-neutral-800 px-3 bg-neutral-950">
-        <div role="tablist" className="flex items-center gap-1">
+      <div className="flex h-[38px] shrink-0 items-center justify-between border-b border-tf-border-strong bg-tf-dock-header px-2.5">
+        <div role="tablist" className="flex items-center gap-1.5">
           {/* Problems Tab */}
           <button
             type="button"
@@ -77,24 +86,25 @@ export const DockDrawer: React.FC<DockDrawerProps> = ({
             onClick={() => handleTabClick('problems')}
             className={tabClassName('problems')}
           >
-            <AlertCircleIcon
-              size={12}
-              className={errorCount > 0 ? 'text-rose-400' : 'text-neutral-500'}
-            />
+            <AlertCircleIcon size={13} aria-hidden="true" />
             <span>Problems</span>
             {errorCount > 0 && (
               <span
                 data-testid="drawer-error-count"
-                className="rounded-full bg-rose-500/20 px-1.5 py-0.2 text-[10px] font-mono text-rose-400"
+                title={errorCount === 1 ? '1 error' : `${errorCount} errors`}
+                className={`${PILL_BASE} border-tf-danger-bd bg-tf-danger-bg text-tf-danger-fg`}
               >
+                <AlertCircleIcon size={11} aria-hidden="true" />
                 {errorCount}
               </span>
             )}
             {warningCount > 0 && (
               <span
                 data-testid="drawer-warning-count"
-                className="rounded-full bg-amber-500/20 px-1.5 py-0.2 text-[10px] font-mono text-amber-400"
+                title={warningCount === 1 ? '1 warning' : `${warningCount} warnings`}
+                className={`${PILL_BASE} border-tf-warning-bd bg-tf-warning-bg text-tf-warning-fg`}
               >
+                <AlertTriangleIcon size={11} aria-hidden="true" />
                 {warningCount}
               </span>
             )}
@@ -109,8 +119,13 @@ export const DockDrawer: React.FC<DockDrawerProps> = ({
             onClick={() => handleTabClick('cheats')}
             className={tabClassName('cheats')}
           >
-            <SlidersIcon size={12} />
+            <SlidersIcon size={13} aria-hidden="true" />
             <span>Watch</span>
+            <span
+              className={`${PILL_BASE} border-tf-neutral-bd bg-tf-neutral-bg text-tf-neutral-fg`}
+            >
+              {watchCount}
+            </span>
           </button>
 
           {/* Console Tab */}
@@ -122,28 +137,39 @@ export const DockDrawer: React.FC<DockDrawerProps> = ({
             onClick={() => handleTabClick('console')}
             className={tabClassName('console')}
           >
-            <TerminalIcon size={12} />
+            <TerminalIcon size={13} aria-hidden="true" />
             <span>Console</span>
+            {logCount > 0 && (
+              <span
+                className={`${PILL_BASE} border-tf-neutral-bd bg-tf-neutral-bg text-tf-neutral-fg`}
+              >
+                {logCount}
+              </span>
+            )}
           </button>
         </div>
 
-        {/* Drawer Action Controls */}
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] text-neutral-500 font-mono hidden sm:inline">Ctrl + `</span>
-          <button
-            type="button"
-            data-testid="btn-toggle-drawer"
-            onClick={onToggleDrawer}
-            title={isOpen ? 'Collapse Diagnostics Drawer' : 'Expand Diagnostics Drawer'}
-            className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white transition"
-          >
-            {isOpen ? <ChevronDownIcon size={14} /> : <ChevronUpIcon size={14} />}
-          </button>
-        </div>
+        {/* Drawer Toggle Control */}
+        <button
+          type="button"
+          data-testid="btn-toggle-drawer"
+          onClick={onToggleDrawer}
+          aria-label={isOpen ? 'Collapse drawer' : 'Expand drawer'}
+          title="Toggle Drawer (Ctrl+`)"
+          className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-[7px] border border-transparent bg-transparent text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink cursor-pointer transition-colors"
+        >
+          {isOpen ? (
+            <ChevronDownIcon size={14} aria-hidden="true" />
+          ) : (
+            <ChevronUpIcon size={14} aria-hidden="true" />
+          )}
+        </button>
       </div>
 
       {/* Drawer Body */}
-      {isOpen && <div className="flex-1 overflow-auto bg-neutral-950 font-sans">{children}</div>}
-    </div>
+      {isOpen && (
+        <div className="flex-1 min-h-0 overflow-auto bg-tf-canvas font-sans">{children}</div>
+      )}
+    </section>
   );
 };

@@ -114,10 +114,12 @@ interface StudioWatchPanelProps {
 const StudioWatchPanel: React.FC<StudioWatchPanelProps> = ({ onInjectVariable }) => {
   const watchedVariables = usePreviewStore(s => s.watchedVariables);
   const watchedLocalVariables = usePreviewStore(s => s.watchedLocalVariables);
+  const connectionStatus = usePreviewStore(s => s.connectionStatus);
   return (
     <RuntimeCheatInjector
       variables={watchedVariables}
       localVariables={watchedLocalVariables}
+      connectionStatus={connectionStatus}
       onInjectVariable={onInjectVariable}
     />
   );
@@ -200,6 +202,10 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   // --- Live Preview Store Hook Injection ---
   const setIsPlaying = usePreviewStore(s => s.setIsPlaying);
   const connectionStatus = usePreviewStore(s => s.connectionStatus);
+  const watchCount = usePreviewStore(
+    s => Object.keys(s.watchedVariables).length + Object.keys(s.watchedLocalVariables).length,
+  );
+  const logCount = usePreviewStore(s => s.consoleLogs.length);
   const sceneIndex = useSceneIndexStore(s => s.index);
   const sceneIndexStatus = useSceneIndexStore(s => s.status);
 
@@ -1322,6 +1328,8 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
               activeTab={drawerTab}
               errorCount={errorCount}
               warningCount={warningCount}
+              watchCount={watchCount}
+              logCount={logCount}
               height={drawerHeight}
               onToggleDrawer={toggleDrawer}
               onSelectTab={setDrawerTab}

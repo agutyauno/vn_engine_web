@@ -1,14 +1,15 @@
-import React, { useState, useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { EngineDiagnostic } from '@vn-engine/shared-types';
 import type { EditorDiagnostic } from '../../core/services/reconciliation';
+import { cleanChapterName } from './FileExplorerPane';
 import {
   AlertCircleIcon,
   AlertTriangleIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
   InfoIcon,
   ZapIcon,
-  CheckIcon,
-  ChevronRightIcon,
-  ChevronDownIcon,
 } from '../common/Icons';
 
 export type DiagnosticItem = EngineDiagnostic | EditorDiagnostic;
@@ -24,7 +25,7 @@ export interface DiagnosticGroup {
 }
 
 /**
- * Tên hiển thị ở cột SOURCE: `fileName` nếu có; với chẩn đoán chỉ có `fileId` (lỗi runtime từ
+ * Tên hiển thị ở cột Source: `fileName` nếu có; với chẩn đoán chỉ có `fileId` (lỗi runtime từ
  * player) thì tra tên file, không tra được thì dùng chính `fileId`.
  */
 function sourceNameOf(
@@ -36,6 +37,36 @@ function sourceNameOf(
   if (!fileId) return undefined;
   return resolveFileName?.(fileId) ?? fileId;
 }
+
+function formatSourceLabel(fileName: string, line?: number): string {
+  const base = cleanChapterName(fileName);
+  return line ? `${base}:${line}` : base;
+}
+
+const SeverityPill: React.FC<{ severity: DiagnosticGroup['severity']; code?: string }> = ({
+  severity,
+  code,
+}) => {
+  const isError = severity === 'error';
+  const isWarning = severity === 'warning';
+  const label = isError ? 'Error' : isWarning ? 'Warning' : 'Info';
+  const toneClass = isError
+    ? 'border-tf-danger-bd bg-tf-danger-bg text-tf-danger-fg'
+    : isWarning
+      ? 'border-tf-warning-bd bg-tf-warning-bg text-tf-warning-fg'
+      : 'border-tf-neutral-bd bg-tf-neutral-bg text-tf-neutral-fg';
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1 px-[7px] py-[2px] rounded-full border text-tf-xs font-bold leading-[1.3] whitespace-nowrap ${toneClass}`}
+    >
+      {isError && <AlertCircleIcon size={11} aria-hidden="true" />}
+      {isWarning && <AlertTriangleIcon size={11} aria-hidden="true" />}
+      {!isError && !isWarning && <InfoIcon size={11} aria-hidden="true" />}
+      {code ? `${label} · ${code}` : label}
+    </span>
+  );
+};
 
 export interface DockProblemsTableProps {
   diagnostics: DiagnosticItem[];
@@ -52,17 +83,9 @@ export const DockProblemsTable: React.FC<DockProblemsTableProps> = ({
   resolveFileName,
   onDiagnosticClick,
   onQuickFix,
-  filter: controlledFilter,
-  onFilterChange,
+  filter = 'all',
 }) => {
-  const [internalFilter, setInternalFilter] = useState<'all' | 'error' | 'warning' | 'info'>('all');
   const [expandedGroupKeys, setExpandedGroupKeys] = useState<Set<string>>(new Set());
-  const currentFilter = controlledFilter ?? internalFilter;
-
-  const handleFilterClick = (f: 'all' | 'error' | 'warning' | 'info') => {
-    setInternalFilter(f);
-    onFilterChange?.(f);
-  };
 
   const toggleGroup = (groupKey: string) => {
     setExpandedGroupKeys(prev => {
@@ -77,8 +100,8 @@ export const DockProblemsTable: React.FC<DockProblemsTableProps> = ({
   };
 
   const filteredDiagnostics = (diagnostics || []).filter(d => {
-    if (currentFilter === 'all') return true;
-    return d.severity === currentFilter;
+    if (filter === 'all') return true;
+    return d.severity === filter;
   });
 
   const diagnosticGroups = useMemo<DiagnosticGroup[]>(() => {
@@ -116,10 +139,10 @@ export const DockProblemsTable: React.FC<DockProblemsTableProps> = ({
     return (
       <div
         data-testid="zero-problems-message"
-        className="flex h-full items-center justify-center p-6 text-neutral-500 font-mono text-xs"
+        className="flex h-full items-center justify-center p-6 text-tf-muted font-tf-mono text-tf-xs"
       >
         <div className="flex items-center gap-2">
-          <CheckIcon size={14} className="text-emerald-500" />
+          <CheckIcon size={14} aria-hidden="true" className="text-tf-ink-2" />
           <span>Zero issues detected in current script workspace.</span>
         </div>
       </div>
@@ -129,336 +152,233 @@ export const DockProblemsTable: React.FC<DockProblemsTableProps> = ({
   return (
     <div
       data-testid="dock-problems-table"
-      className="h-full flex flex-col overflow-hidden select-none"
+      className="h-full flex flex-col overflow-auto bg-tf-canvas px-3 py-2 select-none"
     >
-      {/* Filter toolbar */}
-      <div className="flex items-center gap-2 border-b border-neutral-800 bg-neutral-900/40 px-3 py-1 text-xs">
-        <span className="text-[11px] font-medium text-neutral-400">Filter:</span>
-        <button
-          type="button"
-          data-testid="btn-filter-all"
-          onClick={() => handleFilterClick('all')}
-          className={`rounded px-2 py-0.5 text-[11px] transition ${
-            currentFilter === 'all'
-              ? 'bg-neutral-700 text-white'
-              : 'text-neutral-400 hover:text-white'
-          }`}
-        >
-          All ({diagnostics.length})
-        </button>
-        <button
-          type="button"
-          data-testid="btn-filter-error"
-          onClick={() => handleFilterClick('error')}
-          className={`rounded px-2 py-0.5 text-[11px] transition ${
-            currentFilter === 'error'
-              ? 'bg-rose-950 text-rose-300 border border-rose-800'
-              : 'text-neutral-400 hover:text-rose-300'
-          }`}
-        >
-          Errors ({diagnostics.filter(d => d.severity === 'error').length})
-        </button>
-        <button
-          type="button"
-          data-testid="btn-filter-warning"
-          onClick={() => handleFilterClick('warning')}
-          className={`rounded px-2 py-0.5 text-[11px] transition ${
-            currentFilter === 'warning'
-              ? 'bg-amber-950 text-amber-300 border border-amber-800'
-              : 'text-neutral-400 hover:text-amber-300'
-          }`}
-        >
-          Warnings ({diagnostics.filter(d => d.severity === 'warning').length})
-        </button>
-        <button
-          type="button"
-          data-testid="btn-filter-info"
-          onClick={() => handleFilterClick('info')}
-          className={`rounded px-2 py-0.5 text-[11px] transition ${
-            currentFilter === 'info'
-              ? 'bg-sky-950 text-sky-300 border border-sky-800'
-              : 'text-neutral-400 hover:text-sky-300'
-          }`}
-        >
-          Info ({diagnostics.filter(d => d.severity === 'info').length})
-        </button>
-      </div>
+      <table className="w-full border-collapse text-left text-tf-sm">
+        <thead>
+          <tr>
+            <th className="w-[140px] border-b border-tf-border-strong bg-tf-sidetab px-2 py-1.5 text-left text-tf-xs font-bold text-tf-ink-2">
+              Severity
+            </th>
+            <th className="w-[120px] border-b border-tf-border-strong bg-tf-sidetab px-2 py-1.5 text-left text-tf-xs font-bold text-tf-ink-2">
+              Source
+            </th>
+            <th className="border-b border-tf-border-strong bg-tf-sidetab px-2 py-1.5 text-left text-tf-xs font-bold text-tf-ink-2">
+              Message
+            </th>
+            <th className="w-[120px] border-b border-tf-border-strong bg-tf-sidetab px-2 py-1.5 text-left text-tf-xs font-bold text-tf-ink-2">
+              Action
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {diagnosticGroups.map(group => {
+            const isGroup = group.items.length > 1;
 
-      <div className="flex-1 overflow-auto">
-        <table className="w-full border-collapse text-left text-xs">
-          <thead>
-            <tr className="border-b border-neutral-800 bg-neutral-900/60 text-[10px] uppercase font-mono text-neutral-400">
-              <th className="py-1 px-3 w-8">Type</th>
-              <th className="py-1 px-3 w-20">Category</th>
-              <th className="py-1 px-3">Description</th>
-              <th className="py-1 px-3 w-36">Source</th>
-              <th className="py-1 px-3 w-28 text-right">Action</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-neutral-900">
-            {diagnosticGroups.map(group => {
-              const isGroup = group.items.length > 1;
-              const isError = group.severity === 'error';
-              const isWarning = group.severity === 'warning';
-
-              if (!isGroup) {
-                // Single diagnostic row (count = 1)
-                const diag = group.items[0];
-                if (!diag) return null;
-                const diagId = 'id' in diag && diag.id ? diag.id : group.groupKey;
-                const fileName = sourceNameOf(diag, resolveFileName);
-                const line = 'line' in diag ? diag.line : undefined;
-                const quickFix = 'quickFix' in diag ? diag.quickFix : undefined;
-
-                return (
-                  <tr
-                    key={diagId}
-                    data-testid={`problem-row-${diagId}`}
-                    onClick={() => onDiagnosticClick?.(diag)}
-                    className="group cursor-pointer hover:bg-neutral-900 transition-colors"
-                  >
-                    {/* Severity Icon */}
-                    <td className="py-1.5 px-3">
-                      {isError && <AlertCircleIcon size={13} className="text-rose-400" />}
-                      {isWarning && <AlertTriangleIcon size={13} className="text-amber-400" />}
-                      {!isError && !isWarning && <InfoIcon size={13} className="text-sky-400" />}
-                    </td>
-
-                    {/* Category Badge */}
-                    <td className="py-1.5 px-3">
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-mono uppercase ${
-                          group.category === 'compiler'
-                            ? 'bg-rose-950/60 text-rose-300 border border-rose-800/40'
-                            : group.category === 'asset'
-                              ? 'bg-amber-950/60 text-amber-300 border border-amber-800/40'
-                              : group.category === 'character'
-                                ? 'bg-sky-950/60 text-sky-300 border border-sky-800/40'
-                                : 'bg-neutral-800 text-neutral-300'
-                        }`}
-                      >
-                        {group.category}
-                      </span>
-                    </td>
-
-                    {/* Description */}
-                    <td className="py-1.5 px-3 text-neutral-200">
-                      <div className="flex items-center gap-2">
-                        {group.code && (
-                          <span className="shrink-0 rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] font-mono text-neutral-400 border border-neutral-700">
-                            {group.code}
-                          </span>
-                        )}
-                        <span className="font-sans text-xs group-hover:text-white transition-colors">
-                          {group.message}
-                        </span>
-                      </div>
-                    </td>
-
-                    {/* Source File & Line */}
-                    <td className="py-1.5 px-3 font-mono text-[11px] text-neutral-400">
-                      {fileName ? (
-                        <span>
-                          {fileName}
-                          {line ? `:${line}` : ''}
-                        </span>
-                      ) : (
-                        <span className="text-neutral-600">—</span>
-                      )}
-                    </td>
-
-                    {/* Action */}
-                    <td className="py-1.5 px-3 text-right">
-                      {quickFix && onQuickFix && (
-                        <button
-                          type="button"
-                          data-testid={`btn-quickfix-${diagId}`}
-                          onClick={e => {
-                            e.stopPropagation();
-                            onQuickFix(diag);
-                          }}
-                          title={`Quick Fix: ${quickFix.type}`}
-                          className="inline-flex items-center gap-1 rounded bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-[11px] font-medium text-amber-300 hover:bg-amber-500/20 hover:border-amber-500/50 transition"
-                        >
-                          <ZapIcon size={10} />
-                          <span>Quick Fix</span>
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              }
-
-              // Accordion Group Parent Row (count > 1)
-              const isExpanded = expandedGroupKeys.has(group.groupKey);
-              const firstItem = group.items[0];
-              if (!firstItem) return null;
-              const firstFileName = sourceNameOf(firstItem, resolveFileName);
-              const firstLine = 'line' in firstItem ? firstItem.line : undefined;
+            if (!isGroup) {
+              const diag = group.items[0];
+              if (!diag) return null;
+              const diagId = 'id' in diag && diag.id ? diag.id : group.groupKey;
+              const fileName = sourceNameOf(diag, resolveFileName);
+              const line = 'line' in diag ? diag.line : undefined;
+              const quickFix = 'quickFix' in diag ? diag.quickFix : undefined;
 
               return (
-                <React.Fragment key={`group-${group.groupKey}`}>
-                  <tr
-                    data-testid={`problem-row-group-${group.groupKey}`}
-                    onClick={() => toggleGroup(group.groupKey)}
-                    className="group cursor-pointer hover:bg-neutral-900 transition-colors"
-                  >
-                    {/* Severity Icon */}
-                    <td className="py-1.5 px-3">
-                      {isError && <AlertCircleIcon size={13} className="text-rose-400" />}
-                      {isWarning && <AlertTriangleIcon size={13} className="text-amber-400" />}
-                      {!isError && !isWarning && <InfoIcon size={13} className="text-sky-400" />}
-                    </td>
+                <tr
+                  key={diagId}
+                  data-testid={`problem-row-${diagId}`}
+                  className="hover:bg-tf-hover"
+                >
+                  <td className="border-b border-tf-border px-2 py-1.5 align-middle">
+                    <SeverityPill severity={group.severity} code={group.code} />
+                  </td>
 
-                    {/* Category Badge */}
-                    <td className="py-1.5 px-3">
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-mono uppercase ${
-                          group.category === 'compiler'
-                            ? 'bg-rose-950/60 text-rose-300 border border-rose-800/40'
-                            : group.category === 'asset'
-                              ? 'bg-amber-950/60 text-amber-300 border border-amber-800/40'
-                              : group.category === 'character'
-                                ? 'bg-sky-950/60 text-sky-300 border border-sky-800/40'
-                                : 'bg-neutral-800 text-neutral-300'
-                        }`}
+                  <td className="border-b border-tf-border px-2 py-1.5 align-middle">
+                    {fileName ? (
+                      <button
+                        type="button"
+                        onClick={() => onDiagnosticClick?.(diag)}
+                        title={`Jump to ${fileName}${line ? ` line ${line}` : ''}`}
+                        className="inline-flex h-6 items-center rounded-[6px] border border-transparent bg-transparent px-2 font-tf-mono text-tf-xs font-semibold tabular-nums text-tf-ink hover:bg-tf-card hover:border-tf-border-strong cursor-pointer transition-colors"
                       >
-                        {group.category}
-                      </span>
-                    </td>
+                        {formatSourceLabel(fileName, line)}
+                      </button>
+                    ) : (
+                      <span className="text-tf-xs text-tf-muted">—</span>
+                    )}
+                  </td>
 
-                    {/* Description with Toggle Accordion & Badge Count */}
-                    <td className="py-1.5 px-3 text-neutral-200">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          data-testid={`btn-toggle-group-${group.groupKey}`}
-                          onClick={e => {
-                            e.stopPropagation();
-                            toggleGroup(group.groupKey);
-                          }}
-                          className="p-0.5 rounded hover:bg-neutral-800 text-neutral-400 hover:text-white transition"
-                          title={isExpanded ? 'Collapse group' : 'Expand group'}
-                        >
-                          {isExpanded ? (
-                            <ChevronDownIcon size={12} />
-                          ) : (
-                            <ChevronRightIcon size={12} />
-                          )}
-                        </button>
-                        {group.code && (
-                          <span className="shrink-0 rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] font-mono text-neutral-400 border border-neutral-700">
-                            {group.code}
-                          </span>
-                        )}
-                        <span className="font-sans text-xs group-hover:text-white transition-colors">
-                          {group.message}
-                        </span>
-                        <span
-                          data-testid="badge-group-count"
-                          className="rounded-full bg-neutral-800 border border-neutral-700 px-1.5 py-0.2 text-[10px] font-mono text-neutral-300 ml-1"
-                        >
-                          ×{group.items.length}
-                        </span>
-                      </div>
-                    </td>
+                  <td className="border-b border-tf-border px-2 py-1.5 align-middle text-tf-ink">
+                    {group.message}
+                  </td>
 
-                    {/* Source: first file:line (+N) */}
-                    <td className="py-1.5 px-3 font-mono text-[11px] text-neutral-400">
-                      {firstFileName ? (
-                        <span>
-                          {firstFileName}
-                          {firstLine ? `:${firstLine}` : ''}{' '}
-                          <span className="text-neutral-500 font-sans text-[10px]">
-                            (+{group.items.length - 1})
-                          </span>
-                        </span>
-                      ) : (
-                        <span className="text-neutral-600">—</span>
-                      )}
-                    </td>
-
-                    {/* Group Quick Fix Action */}
-                    <td className="py-1.5 px-3 text-right">
-                      {group.quickFix && onQuickFix && (
-                        <button
-                          type="button"
-                          data-testid={`btn-quickfix-group-${group.groupKey}`}
-                          onClick={e => {
-                            e.stopPropagation();
-                            const target =
-                              group.items.find(it => 'quickFix' in it && it.quickFix) || firstItem;
-                            if (target) onQuickFix(target);
-                          }}
-                          title={`Quick Fix: ${group.quickFix.type}`}
-                          className="inline-flex items-center gap-1 rounded bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-[11px] font-medium text-amber-300 hover:bg-amber-500/20 hover:border-amber-500/50 transition"
-                        >
-                          <ZapIcon size={10} />
-                          <span>Quick Fix</span>
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-
-                  {/* Child Rows when expanded */}
-                  {isExpanded &&
-                    group.items.map((item, itemIdx) => {
-                      const childId =
-                        'id' in item && item.id ? item.id : `${group.groupKey}-${itemIdx}`;
-                      const childFileName = sourceNameOf(item, resolveFileName);
-                      const childLine = 'line' in item ? item.line : undefined;
-                      const childCol = 'col' in item ? item.col : undefined;
-                      const childQuickFix = 'quickFix' in item ? item.quickFix : undefined;
-
-                      return (
-                        <tr
-                          key={childId}
-                          data-testid={`problem-row-child-${childId}`}
-                          onClick={() => onDiagnosticClick?.(item)}
-                          className="group cursor-pointer bg-neutral-950/40 hover:bg-neutral-900/80 transition-colors border-b border-neutral-900/60"
-                        >
-                          <td className="py-1 px-3" />
-                          <td className="py-1 px-3" />
-                          <td className="py-1 px-3 pl-8 text-neutral-400 font-mono text-[11px]">
-                            <div className="flex items-center gap-2">
-                              <span className="text-neutral-600">↳</span>
-                              <span>
-                                {childFileName}:{childLine}
-                                {childCol ? `:${childCol}` : ''}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="py-1 px-3 font-mono text-[11px] text-neutral-400">
-                            {childFileName
-                              ? `${childFileName}${childLine ? `:${childLine}` : ''}`
-                              : '—'}
-                          </td>
-                          <td className="py-1 px-3 text-right">
-                            {childQuickFix && onQuickFix && (
-                              <button
-                                type="button"
-                                data-testid={`btn-quickfix-${childId}`}
-                                onClick={e => {
-                                  e.stopPropagation();
-                                  onQuickFix(item);
-                                }}
-                                title={`Quick Fix: ${childQuickFix.type}`}
-                                className="inline-flex items-center gap-1 rounded bg-amber-500/10 border border-amber-500/30 px-1.5 py-0.5 text-[10px] font-medium text-amber-300 hover:bg-amber-500/20 transition"
-                              >
-                                <ZapIcon size={9} />
-                                <span>Fix</span>
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                </React.Fragment>
+                  <td className="border-b border-tf-border px-2 py-1.5 align-middle">
+                    {quickFix && onQuickFix ? (
+                      <button
+                        type="button"
+                        data-testid={`btn-quickfix-${diagId}`}
+                        onClick={() => onQuickFix(diag)}
+                        title={`Quick Fix: ${quickFix.type}`}
+                        className="inline-flex h-6 items-center gap-1 rounded-[6px] border border-tf-border-strong bg-tf-card px-2 text-tf-xs font-semibold text-tf-ink hover:bg-tf-hover hover:border-tf-ink-2 cursor-pointer transition-colors"
+                      >
+                        <ZapIcon size={11} aria-hidden="true" />
+                        <span>Quick Fix</span>
+                      </button>
+                    ) : (
+                      <span className="text-tf-xs text-tf-muted">—</span>
+                    )}
+                  </td>
+                </tr>
               );
-            })}
-          </tbody>
-        </table>
-      </div>
+            }
+
+            const isExpanded = expandedGroupKeys.has(group.groupKey);
+            const firstItem = group.items[0];
+            if (!firstItem) return null;
+            const firstFileName = sourceNameOf(firstItem, resolveFileName);
+            const firstLine = 'line' in firstItem ? firstItem.line : undefined;
+
+            return (
+              <React.Fragment key={`group-${group.groupKey}`}>
+                <tr
+                  data-testid={`problem-row-group-${group.groupKey}`}
+                  onClick={() => toggleGroup(group.groupKey)}
+                  className="cursor-pointer hover:bg-tf-hover transition-colors"
+                >
+                  <td className="border-b border-tf-border px-2 py-1.5 align-middle">
+                    <SeverityPill severity={group.severity} code={group.code} />
+                  </td>
+
+                  <td className="border-b border-tf-border px-2 py-1.5 align-middle font-tf-mono text-tf-xs text-tf-ink-2 tabular-nums">
+                    {firstFileName ? (
+                      <span>
+                        {formatSourceLabel(firstFileName, firstLine)}{' '}
+                        <span className="font-sans text-tf-muted">(+{group.items.length - 1})</span>
+                      </span>
+                    ) : (
+                      <span className="text-tf-muted">—</span>
+                    )}
+                  </td>
+
+                  <td className="border-b border-tf-border px-2 py-1.5 align-middle text-tf-ink">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        data-testid={`btn-toggle-group-${group.groupKey}`}
+                        onClick={e => {
+                          e.stopPropagation();
+                          toggleGroup(group.groupKey);
+                        }}
+                        aria-label={isExpanded ? 'Collapse group' : 'Expand group'}
+                        title={isExpanded ? 'Collapse group' : 'Expand group'}
+                        className="inline-flex h-5 w-5 items-center justify-center rounded-[5px] border border-transparent bg-transparent text-tf-ink-2 hover:bg-tf-card hover:text-tf-ink cursor-pointer transition-colors"
+                      >
+                        {isExpanded ? (
+                          <ChevronDownIcon size={12} aria-hidden="true" />
+                        ) : (
+                          <ChevronRightIcon size={12} aria-hidden="true" />
+                        )}
+                      </button>
+                      <span>{group.message}</span>
+                      <span
+                        data-testid="badge-group-count"
+                        className="inline-flex items-center px-[7px] py-[2px] rounded-full border border-tf-neutral-bd bg-tf-neutral-bg text-tf-neutral-fg text-tf-xs font-bold leading-[1.3] font-tf-mono tabular-nums"
+                      >
+                        ×{group.items.length}
+                      </span>
+                    </div>
+                  </td>
+
+                  <td className="border-b border-tf-border px-2 py-1.5 align-middle">
+                    {group.quickFix && onQuickFix ? (
+                      <button
+                        type="button"
+                        data-testid={`btn-quickfix-group-${group.groupKey}`}
+                        onClick={e => {
+                          e.stopPropagation();
+                          const target =
+                            group.items.find(it => 'quickFix' in it && it.quickFix) || firstItem;
+                          if (target) onQuickFix(target);
+                        }}
+                        title={`Quick Fix: ${group.quickFix.type}`}
+                        className="inline-flex h-6 items-center gap-1 rounded-[6px] border border-tf-border-strong bg-tf-card px-2 text-tf-xs font-semibold text-tf-ink hover:bg-tf-hover hover:border-tf-ink-2 cursor-pointer transition-colors"
+                      >
+                        <ZapIcon size={11} aria-hidden="true" />
+                        <span>Quick Fix</span>
+                      </button>
+                    ) : (
+                      <span className="text-tf-xs text-tf-muted">—</span>
+                    )}
+                  </td>
+                </tr>
+
+                {isExpanded &&
+                  group.items.map((item, itemIdx) => {
+                    const childId =
+                      'id' in item && item.id ? item.id : `${group.groupKey}-${itemIdx}`;
+                    const childFileName = sourceNameOf(item, resolveFileName);
+                    const childLine = 'line' in item ? item.line : undefined;
+                    const childCol = 'col' in item ? item.col : undefined;
+                    const childQuickFix = 'quickFix' in item ? item.quickFix : undefined;
+
+                    return (
+                      <tr
+                        key={childId}
+                        data-testid={`problem-row-child-${childId}`}
+                        className="bg-tf-sidetab hover:bg-tf-hover transition-colors"
+                      >
+                        <td className="border-b border-tf-border px-2 py-1 align-middle" />
+
+                        <td className="border-b border-tf-border px-2 py-1 align-middle">
+                          {childFileName ? (
+                            <button
+                              type="button"
+                              onClick={() => onDiagnosticClick?.(item)}
+                              title={`Jump to ${childFileName}${childLine ? ` line ${childLine}` : ''}`}
+                              className="inline-flex h-6 items-center rounded-[6px] border border-transparent bg-transparent px-2 font-tf-mono text-tf-xs font-semibold tabular-nums text-tf-ink hover:bg-tf-card hover:border-tf-border-strong cursor-pointer transition-colors"
+                            >
+                              {formatSourceLabel(childFileName, childLine)}
+                            </button>
+                          ) : (
+                            <span className="text-tf-xs text-tf-muted">—</span>
+                          )}
+                        </td>
+
+                        <td className="border-b border-tf-border px-2 py-1 pl-6 align-middle font-tf-mono text-tf-xs text-tf-ink-2">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-tf-muted">↳</span>
+                            <span>
+                              {childFileName ? cleanChapterName(childFileName) : '—'}
+                              {childLine ? `:${childLine}` : ''}
+                              {childCol ? `:${childCol}` : ''}
+                            </span>
+                          </div>
+                        </td>
+
+                        <td className="border-b border-tf-border px-2 py-1 align-middle">
+                          {childQuickFix && onQuickFix ? (
+                            <button
+                              type="button"
+                              data-testid={`btn-quickfix-${childId}`}
+                              onClick={() => onQuickFix(item)}
+                              title={`Quick Fix: ${childQuickFix.type}`}
+                              className="inline-flex h-6 items-center gap-1 rounded-[6px] border border-tf-border-strong bg-tf-card px-2 text-tf-xs font-semibold text-tf-ink hover:bg-tf-hover hover:border-tf-ink-2 cursor-pointer transition-colors"
+                            >
+                              <ZapIcon size={10} aria-hidden="true" />
+                              <span>Quick Fix</span>
+                            </button>
+                          ) : (
+                            <span className="text-tf-xs text-tf-muted">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </React.Fragment>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 };
