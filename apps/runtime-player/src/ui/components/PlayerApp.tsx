@@ -37,6 +37,7 @@ export function PlayerApp(): JSX.Element {
   const state = usePlayerState();
   const containerRef = useRef<HTMLDivElement>(null);
   const display = state.display ?? DEFAULT_PLAYER_DISPLAY;
+  const isPortrait = display.height > display.width;
   const { lockAspectRatio } = display;
   const { width: stageWidth, height: stageHeight } = toLogicalStageSize(
     display.width,
@@ -91,7 +92,7 @@ export function PlayerApp(): JSX.Element {
     >
       <main
         id="game-stage"
-        className="game-stage"
+        className={`game-stage${isPortrait ? ' is-portrait' : ''}`}
         style={
           {
             '--stage-width': `${stageWidth}px`,

@@ -403,6 +403,18 @@ body.is-embedded #game-root {
   text-shadow: 0 1px 3px var(--pf-viewport-deep);
 }
 
+/* Portrait adaptation for Title & Credits */
+#game-stage.is-portrait .title-screen-container {
+  justify-content: center;
+  align-items: center;
+  padding: calc(var(--pf-u) * 24) calc(var(--pf-u) * 18);
+}
+
+#game-stage.is-portrait .title-screen-box {
+  width: 100%;
+  padding: calc(var(--pf-u) * 20);
+}
+
 /* Credits Screen */
 .credits-screen-box {
   position: relative;
@@ -481,6 +493,11 @@ body.is-embedded #game-root {
   justify-content: flex-end;
 }
 
+#game-stage.is-portrait .credits-screen-box {
+  width: 100%;
+  padding: calc(var(--pf-u) * 20);
+}
+
 /* Exit fallback screen */
 #exit-screen {
   justify-content: center;
@@ -494,149 +511,8 @@ body.is-embedded #game-root {
 }
 
 /* ================================================================
-   3. HỘP THOẠI & THẺ TÊN NHÂN VẬT (DIALOGUE & NAMEPLATE)
+   3. NÚT CHUNG WIREFRAME (.wf-btn - GIỮ TƯƠNG THÍCH MODAL)
    ================================================================ */
-.dialogue-wrapper {
-  pointer-events: auto;
-  margin: 0 4% 14px 4%;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  transition:
-    opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* TÊN NHÂN VẬT (NAMEPLATE GẮN SÁT KHÍT VỚI HỘP THOẠI) */
-.speaker-nameplate {
-  display: inline-block;
-  align-self: flex-start;
-  /* Nền tối: SpeakerNameplate gán speakerColorHex inline (mặc định kernel là #ffffff) */
-  background: #000000;
-  color: #ffffff;
-  border: var(--vn-border-width) solid #ffffff;
-  border-bottom: none;
-  padding: 4px 18px;
-  border-radius: var(--vn-radius-base);
-  font-family: var(--vn-font-mono);
-  font-weight: 700;
-  font-size: var(--vn-font-size-nameplate);
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  margin-bottom: -1px; /* Sát khít tuyệt đối với cạnh trên của hộp thoại */
-  z-index: 2;
-  position: relative;
-  transition:
-    border-color var(--vn-transition-fast),
-    color var(--vn-transition-fast);
-}
-
-.speaker-nameplate.hidden {
-  display: none !important;
-}
-
-/* HỘP THOẠI CHÍNH (DIALOGUE BOX) */
-.dialogue-box {
-  /* Độ mờ nền điều khiển bởi settings.boxOpacity (DialogueBox gán --vn-dialogue-opacity inline) */
-  background: var(
-    --pf-panel,
-    color-mix(
-      in srgb,
-      var(--pf-panel-solid) calc(var(--vn-dialogue-opacity, 0.97) * 100%),
-      transparent
-    )
-  );
-  border: var(--vn-border-width) solid var(--pf-border);
-  border-radius: var(--vn-radius-base);
-  padding: 20px 26px 16px 26px;
-  min-height: 110px;
-  position: relative;
-  cursor: pointer;
-  box-shadow: var(--pf-shadow-soft);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  transition:
-    border-color var(--vn-transition-fast),
-    box-shadow var(--vn-transition-fast);
-}
-
-.dialogue-box.hidden {
-  display: none !important;
-}
-
-.dialogue-box:hover {
-  border-color: var(--vn-border-active);
-  box-shadow: var(--pf-shadow-panel);
-}
-
-/* NỘI DUNG VĂN BẢN THOẠI (TYPEWRITER TEXT) */
-.dialogue-text {
-  font-size: var(--vn-font-size-dialogue);
-  line-height: var(--vn-line-height-dialogue);
-  color: var(--vn-text-primary);
-  min-height: 56px;
-  word-wrap: break-word;
-  white-space: pre-wrap;
-  font-weight: 400;
-  letter-spacing: 0.2px;
-}
-
-/* CỠ CHỮ THOẠI THEO settings.fontSize (medium = --vn-font-size-dialogue mặc định 1.15rem) */
-.dialogue-text.font-small {
-  font-size: 1rem;
-}
-
-.dialogue-text.font-medium {
-  font-size: var(--vn-font-size-dialogue);
-}
-
-.dialogue-text.font-large {
-  font-size: 1.35rem;
-}
-
-/* CON TRỎ CHỜ TIẾP TỤC (NEXT INDICATOR) - CĂN GÓC DƯỚI BÊN PHẢI */
-.dialogue-next-indicator {
-  position: absolute;
-  right: 18px;
-  bottom: 12px;
-  font-family: var(--vn-font-mono);
-  font-size: 14px;
-  line-height: 1;
-  color: var(--pf-accent-fg);
-  user-select: none;
-  animation: indicatorBounce 1s infinite ease-in-out;
-  transition: opacity var(--vn-transition-fast);
-  cursor: pointer;
-}
-
-@keyframes indicatorBounce {
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: translateY(0);
-  }
-  50% {
-    opacity: 1;
-    transform: translateY(4px);
-  }
-}
-
-/* ================================================================
-   4. THANH ĐIỀU KHIỂN (CONTROL BAR - ĐẶT DƯỚI ĐÁY MÀN HÌNH)
-   ================================================================ */
-.control-bar {
-  pointer-events: auto;
-  display: flex;
-  gap: 6px;
-  margin-top: 8px;
-  justify-content: center;
-  align-items: center;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  width: 100%;
-}
-
-/* NÚT BẤM WIREFRAME CHUẨN SWISS */
 .wf-btn {
   background: var(--vn-btn-bg);
   color: var(--vn-btn-text);
@@ -707,96 +583,6 @@ body.is-embedded #game-root {
 .toast-popup.hidden {
   opacity: 0;
   transform: translateX(-50%) translateY(-10px);
-}
-
-/* ================================================================
-   6. HỘP LỰA CHỌN RẼ NHÁNH (CHOICE OVERLAY - CĂN CHÍNH GIỮA)
-   ================================================================ */
-#choice-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: auto;
-  background: var(--pf-scrim);
-  z-index: 20;
-}
-
-#choice-overlay.hidden {
-  display: none;
-}
-
-/* Thanh điều khiển rút gọn khi đang ở menu lựa chọn: nằm trên #choice-overlay (z-index 20) */
-.choice-controls {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 16px;
-  z-index: 21;
-  display: flex;
-  justify-content: center;
-  padding: 0 16px;
-  pointer-events: none;
-}
-
-.choice-controls .control-bar {
-  pointer-events: auto;
-  justify-content: center;
-  width: auto;
-}
-
-#choice-buttons-list {
-  width: 85%;
-  max-width: 580px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-}
-
-.choice-btn {
-  width: 100%;
-  background: var(--vn-choice-bg);
-  color: var(--vn-choice-text);
-  border: var(--vn-border-width) solid var(--vn-choice-border);
-  border-radius: var(--vn-radius-base);
-  padding: 14px 24px;
-  font-size: 16px;
-  font-weight: 500;
-  font-family: var(--vn-font-body);
-  text-align: center;
-  cursor: pointer;
-  transition:
-    background-color var(--vn-transition-fast),
-    color var(--vn-transition-fast),
-    border-color var(--vn-transition-fast);
-  letter-spacing: 0.3px;
-  outline: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.choice-btn:hover:not(:disabled),
-.choice-btn.selected:not(:disabled),
-.choice-btn:focus-visible:not(:disabled) {
-  background: var(--vn-choice-hover-bg);
-  color: var(--vn-choice-hover-text);
-  border-color: var(--vn-choice-border);
-  font-weight: 700;
-}
-
-.choice-btn:disabled {
-  opacity: 0.35;
-  background: var(--vn-choice-disabled-bg);
-  border-color: var(--vn-choice-disabled-border);
-  color: var(--vn-choice-disabled-text);
-  cursor: not-allowed;
 }
 
 /* ================================================================
@@ -1497,6 +1283,7 @@ body.is-embedded .public-footer {
   justify-content: center;
   overflow: hidden;
   background-color: var(--pf-stage);
+  font-size: var(--pf-text-base);
   box-shadow: var(--pf-shadow-panel);
   transform-origin: center center;
 }
@@ -1516,31 +1303,39 @@ body.is-embedded #game-stage {
 #pixi-canvas-container,
 .pixi-canvas-container {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
+  inset: 0;
   z-index: 1;
+  overflow: hidden;
 }
 
 #gameplay-overlay,
 .gameplay-overlay {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
+  inset: 0;
   z-index: 10;
   pointer-events: none;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  transition: opacity var(--vn-transition-normal);
+  transition: opacity var(--pf-ease-panel);
 }
 
 .gameplay-overlay.clean-art-mode {
   opacity: 0;
   pointer-events: none;
+}
+
+.clean-art-restore-zone {
+  position: absolute;
+  inset: 0;
+  z-index: 24;
+  cursor: pointer;
+  display: none;
+  pointer-events: auto;
+}
+
+.clean-art-restore-zone.is-active {
+  display: block;
 }
 
 #bottom-click-zone,
@@ -1549,7 +1344,7 @@ body.is-embedded #game-stage {
   bottom: 0;
   left: 0;
   width: 100%;
-  height: 40%;
+  height: 100%;
   z-index: 15;
   pointer-events: auto;
   cursor: pointer;
@@ -1560,92 +1355,313 @@ body.is-embedded #game-stage {
   height: 100%;
 }
 
-#dialogue-group,
+/* Không dùng transform trên .dialogue-group để position: fixed của #portrait-menu-backdrop bám theo #game-stage */
 .dialogue-group {
   pointer-events: auto;
   position: absolute;
-  bottom: 28px;
-  left: 50%;
-  transform: translateX(-50%);
-  /* Không vượt khỏi sân khấu hẹp (màn dọc, 4:3); lề 40px mỗi bên. */
-  width: min(1520px, calc(100% - 80px));
+  bottom: calc(var(--pf-u) * 16);
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: min(calc(var(--pf-u) * 740), calc(100% - var(--pf-u) * 36));
   display: flex;
   flex-direction: column;
   z-index: 20;
   transition:
-    opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    opacity var(--pf-ease-panel),
+    transform var(--pf-ease-panel);
 }
 
-#control-bar,
+#game-stage.is-portrait .dialogue-group {
+  width: calc(100% - var(--pf-u) * 24);
+  bottom: calc(var(--pf-u) * 34);
+}
+
+.speaker-nameplate {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  min-width: calc(var(--pf-u) * 96);
+  height: calc(var(--pf-u) * 28);
+  background: var(--pf-panel-solid);
+  color: var(--pf-ink);
+  border: 1px solid var(--pf-border);
+  border-bottom: none;
+  padding: 0 calc(var(--pf-u) * 14);
+  border-radius: var(--pf-radius-sm) var(--pf-radius-sm) 0 0;
+  font-family: var(--pf-font-mono);
+  font-weight: 700;
+  font-size: var(--pf-text-sm);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1;
+  margin-bottom: -1px;
+  position: relative;
+  z-index: 2;
+  transition:
+    border-color var(--pf-ease-fast),
+    color var(--pf-ease-fast);
+}
+
+.speaker-nameplate.hidden {
+  display: none !important;
+}
+
+.dialogue-box {
+  background: var(
+    --pf-panel,
+    color-mix(
+      in srgb,
+      var(--pf-panel-solid) calc(var(--vn-dialogue-opacity, 0.97) * 100%),
+      transparent
+    )
+  );
+  border: 1px solid var(--pf-border);
+  border-radius: 0 var(--pf-radius-md) var(--pf-radius-md) var(--pf-radius-md);
+  padding: calc(var(--pf-u) * 12) calc(var(--pf-u) * 22) calc(var(--pf-u) * 20)
+    calc(var(--pf-u) * 22);
+  height: calc(var(--pf-u) * 108);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: var(--pf-shadow-soft);
+  transition: border-color var(--pf-ease-fast);
+}
+
+#game-stage.is-portrait .dialogue-box {
+  height: calc(var(--pf-u) * 204);
+  padding: calc(var(--pf-u) * 14) calc(var(--pf-u) * 16) calc(var(--pf-u) * 22)
+    calc(var(--pf-u) * 16);
+}
+
+.dialogue-box.no-speaker,
+.dialogue-box:first-child {
+  border-radius: var(--pf-radius-md);
+}
+
+.dialogue-box.hidden {
+  display: none !important;
+}
+
+.dialogue-box:hover {
+  border-color: var(--pf-border-strong);
+}
+
+.dialogue-text {
+  color: var(--pf-ink);
+  line-height: 1.55;
+  width: 100%;
+  max-width: none;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: calc(var(--pf-u) * 4);
+  text-shadow: var(--pf-dialogue-shadow);
+  word-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.dialogue-text.font-small {
+  font-size: var(--pf-text-base);
+}
+
+.dialogue-text.font-medium {
+  font-size: var(--pf-text-lg);
+}
+
+.dialogue-text.font-large {
+  font-size: var(--pf-text-xl);
+}
+
+.dialogue-next-indicator {
+  position: absolute;
+  right: calc(var(--pf-u) * 14);
+  bottom: calc(var(--pf-u) * 10);
+  font-family: var(--pf-font-mono);
+  font-size: var(--pf-text-xs);
+  line-height: 1;
+  color: var(--pf-accent-fg);
+  animation: indicatorBounce 1s infinite ease-in-out;
+  user-select: none;
+  cursor: pointer;
+}
+
+@keyframes indicatorBounce {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(3px);
+  }
+}
+
+/* Control Bar */
 .control-bar {
+  pointer-events: auto;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 8px;
-  transition:
-    opacity 0.2s ease,
-    visibility 0.2s ease;
+  gap: calc(var(--pf-u) * 6);
+  margin-top: calc(var(--pf-u) * 8);
+  flex-wrap: wrap;
+  position: relative;
 }
 
 .control-bar.hidden {
-  opacity: 0;
-  pointer-events: none;
+  display: none;
+}
+
+.control-bar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--pf-u) * 4);
+}
+
+.control-bar-divider {
+  width: 1px;
+  height: calc(var(--pf-u) * 18);
+  background: var(--pf-border);
+  margin: 0 calc(var(--pf-u) * 2);
+  flex-shrink: 0;
 }
 
 .control-bar-btn {
-  background: var(--vn-btn-bg);
-  color: var(--vn-btn-text);
-  border: var(--vn-border-width) solid var(--vn-btn-border);
-  padding: 5px 11px;
-  font-size: 12px;
-  font-family: var(--vn-font-mono);
-  border-radius: var(--vn-radius-button);
+  background: var(--pf-control-bg);
+  color: var(--pf-ink-2);
+  border: 1px solid var(--pf-border-strong);
+  border-radius: var(--pf-radius-sm);
+  width: calc(var(--pf-u) * 32);
+  height: calc(var(--pf-u) * 30);
+  padding: 0;
   cursor: pointer;
-  transition:
-    background-color var(--vn-transition-fast),
-    color var(--vn-transition-fast),
-    border-color var(--vn-transition-fast);
-  outline: none;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  touch-action: manipulation;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  transition:
+    background-color var(--pf-ease-fast),
+    border-color var(--pf-ease-fast),
+    color var(--pf-ease-fast);
+}
+
+.control-bar-btn svg {
+  width: calc(var(--pf-u) * 15);
+  height: calc(var(--pf-u) * 15);
+  flex-shrink: 0;
+}
+
+#btn-portrait-menu svg {
+  width: calc(var(--pf-u) * 16);
+  height: calc(var(--pf-u) * 16);
 }
 
 .control-bar-btn:hover:not(:disabled) {
-  background: var(--vn-btn-hover-bg);
-  color: var(--vn-btn-hover-text);
-  border-color: var(--vn-btn-border-hover);
-}
-
-.control-bar-btn:active:not(:disabled) {
-  background: var(--vn-btn-active-bg);
-  color: var(--pf-accent-on);
+  background: var(--pf-hover);
+  border-color: var(--pf-ink);
+  color: var(--pf-ink);
 }
 
 .control-bar-btn:disabled {
   opacity: 0.35;
-  border-color: var(--vn-choice-disabled-border);
-  color: var(--vn-choice-disabled-text);
+  border-color: var(--pf-disabled-bd);
+  color: var(--pf-disabled-fg);
   cursor: not-allowed;
 }
 
 .control-bar-btn.active {
   background: var(--pf-accent);
-  color: var(--pf-accent-on);
   border-color: var(--pf-accent);
-  font-weight: 700;
+  color: var(--pf-accent-on);
 }
 
+.portrait-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 27;
+  background: transparent;
+  pointer-events: auto;
+}
+
+.control-bar-menu-wrap {
+  position: relative;
+  display: inline-flex;
+  z-index: 28;
+}
+
+.control-bar-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--pf-u) * 8);
+  min-width: calc(var(--pf-u) * 168);
+  background: var(--pf-panel-modal);
+  border: 1px solid var(--pf-border-strong);
+  border-radius: var(--pf-radius-md);
+  box-shadow: var(--pf-shadow-panel);
+  padding: calc(var(--pf-u) * 6);
+  display: none;
+  flex-direction: column;
+  gap: calc(var(--pf-u) * 4);
+  z-index: 28;
+}
+
+.control-bar-popover.is-open {
+  display: flex;
+}
+
+.control-bar-menu-item {
+  width: 100%;
+  min-height: calc(var(--pf-u) * 36);
+  padding: calc(var(--pf-u) * 6) calc(var(--pf-u) * 10);
+  border: 1px solid transparent;
+  border-radius: var(--pf-radius-sm);
+  background: transparent;
+  color: var(--pf-ink);
+  font-size: var(--pf-text-sm);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--pf-u) * 8);
+  cursor: pointer;
+  text-align: left;
+  touch-action: manipulation;
+  transition:
+    background-color var(--pf-ease-fast),
+    border-color var(--pf-ease-fast),
+    color var(--pf-ease-fast);
+}
+
+.control-bar-menu-item svg {
+  width: calc(var(--pf-u) * 15);
+  height: calc(var(--pf-u) * 15);
+  flex-shrink: 0;
+}
+
+.control-bar-menu-item:hover:not(:disabled) {
+  background: var(--pf-hover);
+  border-color: var(--pf-border-strong);
+}
+
+#game-stage.is-portrait .control-bar {
+  justify-content: center;
+  gap: calc(var(--pf-u) * 6);
+}
+
+#game-stage.is-portrait .control-bar-btn {
+  width: calc(var(--pf-u) * 40);
+  height: calc(var(--pf-u) * 40);
+}
+
+/* Choice Overlay */
 .choice-overlay {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
+  inset: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1653,62 +1669,88 @@ body.is-embedded #game-stage {
   pointer-events: auto;
   background: var(--pf-scrim);
   z-index: 20;
+  padding: calc(var(--pf-u) * 20);
+}
+
+.choice-overlay.hidden {
+  display: none;
 }
 
 .choice-buttons-list {
-  width: 85%;
-  max-width: 580px;
+  width: 100%;
+  max-width: calc(var(--pf-u) * 440);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
+  gap: calc(var(--pf-u) * 10);
 }
 
 .choice-button {
   width: 100%;
-  background: var(--vn-choice-bg);
-  color: var(--vn-choice-text);
-  border: var(--vn-border-width) solid var(--vn-choice-border);
-  border-radius: var(--vn-radius-base);
-  padding: 14px 24px;
-  font-size: 16px;
-  font-weight: 500;
-  font-family: var(--vn-font-body);
+  background: var(--pf-panel-modal);
+  color: var(--pf-ink);
+  border: 1px solid var(--pf-border-strong);
+  border-radius: var(--pf-radius-md);
+  padding: calc(var(--pf-u) * 11) calc(var(--pf-u) * 16);
+  font-family: var(--pf-font-sans);
+  font-size: var(--pf-text-base);
+  font-weight: 600;
   text-align: center;
   cursor: pointer;
-  transition:
-    background-color var(--vn-transition-fast),
-    color var(--vn-transition-fast),
-    border-color var(--vn-transition-fast);
-  letter-spacing: 0.3px;
-  outline: none;
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: calc(var(--pf-u) * 8);
+  transition: all var(--pf-ease-fast);
 }
 
 .choice-button:hover:not(:disabled),
-.choice-button.selected:not(:disabled),
 .choice-button.focused:not(:disabled) {
-  background: var(--vn-choice-hover-bg);
-  color: var(--vn-choice-hover-text);
-  border-color: var(--vn-choice-border);
-  font-weight: 700;
+  background: var(--pf-accent);
+  border-color: var(--pf-accent);
+  color: var(--pf-accent-on);
 }
 
 .choice-badge {
-  font-family: var(--vn-font-mono);
-  font-size: 13px;
+  font-family: var(--pf-font-mono);
+  font-size: var(--pf-text-xs);
   font-weight: 700;
-  margin-right: 8px;
-  color: var(--vn-text-muted);
+  color: var(--pf-accent-fg);
 }
 
-.choice-button:hover .choice-badge,
-.choice-button.selected .choice-badge,
-.choice-button.focused .choice-badge {
-  color: var(--vn-choice-hover-text);
+.choice-button:hover:not(:disabled) .choice-badge,
+.choice-button.focused:not(:disabled) .choice-badge {
+  color: var(--pf-accent-on);
+}
+
+.choice-button:disabled,
+.choice-button.disabled {
+  background: var(--pf-disabled-bg);
+  border: 1px dashed var(--pf-disabled-bd);
+  color: var(--pf-disabled-fg);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.choice-button:disabled .choice-badge,
+.choice-button.disabled .choice-badge {
+  color: var(--pf-disabled-fg);
+}
+
+.choice-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--pf-u) * 14);
+  z-index: 21;
+  display: flex;
+  justify-content: center;
+  padding: 0 calc(var(--pf-u) * 12);
+  pointer-events: none;
+}
+
+.choice-controls .control-bar {
+  pointer-events: auto;
+  margin-top: 0;
 }
 
 .settings-fullscreen-btn {
@@ -1727,15 +1769,6 @@ body.is-embedded #game-stage {
   background: var(--vn-btn-hover-bg);
   color: var(--vn-btn-hover-text);
   border-color: var(--vn-btn-border-hover);
-}
-
-.choice-button:disabled,
-.choice-button.disabled {
-  opacity: 0.35;
-  background: var(--vn-choice-disabled-bg);
-  border-color: var(--vn-choice-disabled-border);
-  color: var(--vn-choice-disabled-text);
-  cursor: not-allowed;
 }
 
 .input-overlay {
@@ -1801,22 +1834,21 @@ body.is-embedded #game-stage {
 }
 
 .emergency-rollback-btn {
-  margin-top: 16px;
+  margin-top: calc(var(--pf-u) * 14);
   background: var(--pf-danger-bg-solid);
   color: var(--pf-danger-fg);
   border: 1px solid var(--pf-danger-bd);
-  padding: 10px 24px;
-  font-family: var(--vn-font-mono);
-  font-size: 13px;
-  font-weight: 600;
+  border-radius: var(--pf-radius-sm);
+  padding: calc(var(--pf-u) * 8) calc(var(--pf-u) * 18);
+  font-family: var(--pf-font-mono);
+  font-size: var(--pf-text-sm);
+  font-weight: 700;
   cursor: pointer;
-  border-radius: 2px;
-  transition: all 0.2s ease;
+  transition: all var(--pf-ease-fast);
 }
 
 .emergency-rollback-btn:hover {
   background: var(--pf-danger);
-  border-color: var(--pf-danger-bd);
   color: var(--pf-danger-on);
 }
 

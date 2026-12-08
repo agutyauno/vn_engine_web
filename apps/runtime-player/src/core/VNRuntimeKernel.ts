@@ -785,9 +785,9 @@ export class VNRuntimeKernel {
     }
   }
 
-  private resolveSpeakerColor(characterId?: string | null): string | undefined {
-    if (!characterId) return undefined;
-    return '#ffffff';
+  /** Kernel không tự gán màu tên mặc định (AC-30); trả `undefined` để UI dùng màu theo theme. */
+  private resolveSpeakerColor(_characterId?: string | null): string | undefined {
+    return undefined;
   }
 
   private resolveSpeakerName(instruction?: DialogueInstruction | null): string | undefined {
