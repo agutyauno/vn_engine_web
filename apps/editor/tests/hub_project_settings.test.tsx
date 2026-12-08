@@ -201,3 +201,105 @@ describe('TC-16: Project Settings from a Hub card (AC-15, AC-T02)', () => {
     });
   });
 });
+
+// Pha 9 goldfish-diff F1: a successful write must not be reported as failed when the list
+// refresh that follows it fails.
+describe('TC-16/TC-31: list refresh failing after a successful write (goldfish F1)', () => {
+  it('TC-16: Save Settings succeeds but listProjects rejects → "Project settings saved", no save error', async () => {
+    const repo = await renderHub();
+    chooseCardMenuItem('Alpha', 'Project Settings');
+    const dialog = await screen.findByTestId('modal-project-settings');
+    vi.mocked(repo.listProjects).mockRejectedValueOnce(new Error('idb closed'));
+    fireEvent.change(within(dialog).getByTestId('input-settings-title'), {
+      target: { value: 'Alpha Prime' },
+    });
+    fireEvent.click(within(dialog).getByTestId('btn-save-settings'));
+
+    await waitFor(() => expect(toastMessages()).toContain(SAVED));
+    expect(toastMessages()).not.toContain(SAVE_FAILED);
+    expect(repo.updateProject).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('modal-project-settings')).toBeNull();
+  });
+
+  it('TC-31: Duplicate succeeds but listProjects rejects → "Duplicated \'Alpha\'", no duplicate error', async () => {
+    const repo = await renderHub();
+    vi.mocked(repo.listProjects).mockRejectedValueOnce(new Error('idb closed'));
+    chooseCardMenuItem('Alpha', 'Duplicate Project');
+
+    await waitFor(() => expect(toastMessages()).toContain("Duplicated 'Alpha'"));
+    expect(toastMessages()).not.toContain('Failed to duplicate project.');
+    expect(repo.duplicateProject).toHaveBeenCalledTimes(1);
+  });
+
+  it('TC-31: Delete succeeds but listProjects rejects → "Deleted project \'Alpha\'"', async () => {
+    const repo = await renderHub();
+    vi.mocked(repo.listProjects).mockRejectedValueOnce(new Error('idb closed'));
+    chooseCardMenuItem('Alpha', 'Delete Project');
+    fireEvent.change(screen.getByTestId('confirm-delete-title-input'), {
+      target: { value: 'Alpha' },
+    });
+    fireEvent.click(screen.getByTestId('btn-confirm-delete-project'));
+
+    await waitFor(() => expect(toastMessages()).toContain("Deleted project 'Alpha'"));
+    expect(toastMessages()).not.toContain('Failed to delete project.');
+    expect(repo.deleteProject).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Pha 9 goldfish-diff F2: a getProject result that arrives late must not be adopted.
+describe('TC-16: late getProject results (goldfish F2)', () => {
+  function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>(r => {
+      resolve = r;
+    });
+    return { promise, resolve };
+  }
+
+  it('TC-16: Hub unmounts before getProject resolves → loaded blob: URLs are revoked, nothing opens', async () => {
+    const project = projectWithAssets();
+    const repo = createFakeHubRepository([project]);
+    const pending = deferred<Project | null>();
+    vi.mocked(repo.getProject).mockReturnValueOnce(pending.promise);
+    const view = render(
+      <>
+        <ProjectHubView repository={repo} onOpenProject={vi.fn()} />
+        <ToastHost />
+      </>,
+    );
+    await screen.findByText('Alpha');
+    chooseCardMenuItem('Alpha', 'Project Settings');
+    view.unmount();
+
+    pending.resolve(structuredClone(project));
+    await waitFor(() => expect(urls.revokeObjectURL).toHaveBeenCalledWith('blob:loaded-bg'));
+    expect(urls.revokeObjectURL).toHaveBeenCalledWith('blob:loaded-ui');
+    expect(urls.revokeObjectURL).not.toHaveBeenCalledWith('https://cdn.example/x.png');
+  });
+
+  it("TC-16: Settings for A then B, A resolves last → modal shows B; A's blob: URLs are revoked", async () => {
+    const alpha = projectWithAssets();
+    const beta = makeHubProject({ id: 'proj-beta', title: 'Beta', updatedAt: 2000 });
+    const repo = createFakeHubRepository([alpha, beta]);
+    const pendingAlpha = deferred<Project | null>();
+    vi.mocked(repo.getProject).mockImplementation(async (id: string) =>
+      id === 'proj-alpha' ? pendingAlpha.promise : structuredClone(beta),
+    );
+    render(
+      <>
+        <ProjectHubView repository={repo} onOpenProject={vi.fn()} />
+        <ToastHost />
+      </>,
+    );
+    await screen.findByText('Beta');
+    chooseCardMenuItem('Alpha', 'Project Settings');
+    chooseCardMenuItem('Beta', 'Project Settings');
+    const dialog = await screen.findByTestId('modal-project-settings');
+    expect(within(dialog).getByTestId('input-settings-title')).toHaveValue('Beta');
+
+    pendingAlpha.resolve(structuredClone(alpha));
+    await waitFor(() => expect(urls.revokeObjectURL).toHaveBeenCalledWith('blob:loaded-bg'));
+    expect(urls.revokeObjectURL).toHaveBeenCalledWith('blob:loaded-ui');
+    expect(within(settingsDialog()).getByTestId('input-settings-title')).toHaveValue('Beta');
+  });
+});
