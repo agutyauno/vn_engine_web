@@ -955,6 +955,16 @@ describe('TASK-player-ui-redesign Pha 4: Control Bar layout (AC-13..AC-15)', () 
         { display: LANDSCAPE },
         a => expect(a.openModal).toHaveBeenCalledWith('settings'),
       ],
+      [
+        'dialogue hidden by script (HIDE_DIALOGUE)',
+        {
+          dialogue: {
+            ...createMockState().dialogue,
+            isVisible: false,
+          },
+        },
+        a => expect(a.openModal).toHaveBeenCalledWith('settings'),
+      ],
     ])(
       'TC-26b: %s closes the menu and Escape reaches the existing handler',
       (_label, overrides, expectEscapeHandled) => {
