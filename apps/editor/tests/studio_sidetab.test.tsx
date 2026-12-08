@@ -384,6 +384,37 @@ describe('TC-05: sidetab inside StudioWorkspacePage (AC-06)', () => {
     expect(readLayout().sidebarCollapsed).toBe(false);
   });
 
+  // goldfish-diff Pha 3 F1: the clicked button is unmounted, focus must move to the other tree.
+  it('TC-05: keyboard focus moves between Collapse and the rail instead of dropping to body', () => {
+    renderStudio(makeProject('proj-sidetab-a', 2));
+
+    const collapse = screen.getByRole('button', { name: 'Collapse sidebar' });
+    collapse.focus();
+    fireEvent.click(collapse);
+    expectCollapsed();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Expand sidebar' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
+    expectExpandedOn('Scripts');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Collapse sidebar' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    const openAssets = screen.getByRole('button', { name: 'Open Assets sidebar' });
+    openAssets.focus();
+    fireEvent.click(openAssets);
+    expectExpandedOn('Assets');
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Assets (2)' }));
+  });
+
+  it('TC-05: Ctrl+B from the editor does not steal focus into the sidetab', () => {
+    renderStudio(makeProject('proj-sidetab-a', 2));
+    const outside = screen.getByTestId('btn-header-play');
+    outside.focus();
+    fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
+    expectCollapsed();
+    expect(document.activeElement).toBe(outside);
+  });
+
   it('TC-05: opening another project keeps the Assets tab (no reset to Scripts)', () => {
     const projectA = makeProject('proj-sidetab-a', 2);
     const projectB = makeProject('proj-sidetab-b', 3);

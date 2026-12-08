@@ -184,6 +184,12 @@ describe('TC-04: StudioHeader layout (AC-05)', () => {
     expect(callbacks.onOpenShortcuts).toHaveBeenCalledTimes(1);
   });
 
+  // goldfish-diff Pha 3 (ngoài phạm vi, nhận): a heading inside a <button> is presentational.
+  it('TC-04: the rename button holds no heading element', () => {
+    renderHeader();
+    expect(screen.getByTitle('Click to rename project').querySelector('h1, h2, h3')).toBeNull();
+  });
+
   describe('TC-04: rename behaviour is kept', () => {
     function startEditing(): HTMLElement {
       fireEvent.click(screen.getByTitle('Click to rename project'));
