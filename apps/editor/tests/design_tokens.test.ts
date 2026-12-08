@@ -235,6 +235,9 @@ const MIGRATED: readonly string[] = [
   'src/components/studio/FileExplorerPane.tsx',
   'src/components/studio/SceneOutline.tsx',
   'src/components/studio/EditorTabBar.tsx',
+  // Pha 6b
+  'src/components/studio/SafeDeleteScriptModal.tsx',
+  'src/components/studio/UnsavedChangesModal.tsx',
 ];
 
 const COLOR_PREFIXES =
