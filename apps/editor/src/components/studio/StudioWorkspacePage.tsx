@@ -12,7 +12,7 @@ import type {
   DraftSnapshotRepository,
   ProjectRepository,
 } from '../../core/contracts/repository';
-import { ActivityBar, type StudioTab } from './ActivityBar';
+import { StudioSidetab } from './StudioSidetab';
 import { FileExplorerPane, generateDefaultScriptName } from './FileExplorerPane';
 import { StudioHeader } from './StudioHeader';
 import { AssetLibraryPane } from './AssetLibraryPane';
@@ -124,8 +124,6 @@ const StudioConsolePanel: React.FC = () => {
   return <ConsoleLogStream logs={consoleLogs} onClearLogs={clearConsoleLogs} />;
 };
 
-let lastLoadedProjectId: string | null = null;
-
 export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   projectId,
   repository,
@@ -166,6 +164,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
 
   const activeTab = useEditorUIStore(s => s.activeTab);
   const setActiveTab = useEditorUIStore(s => s.setActiveTab);
+  const toggleSidebar = useEditorUIStore(s => s.toggleSidebar);
   const activeFileId = useEditorUIStore(s => s.activeFileId);
   const openFileIds = useEditorUIStore(s => s.openFileIds);
   const selectTab = useEditorUIStore(s => s.selectTab);
@@ -193,6 +192,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
 
   // --- Live Preview Store Hook Injection ---
   const setIsPlaying = usePreviewStore(s => s.setIsPlaying);
+  const connectionStatus = usePreviewStore(s => s.connectionStatus);
 
   const currentProject = project ?? initialProject ?? null;
 
@@ -311,24 +311,6 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     });
   }, []);
 
-  const previousTabRef = useRef<StudioTab>('scripts');
-
-  useEffect(() => {
-    if (activeTab !== null) {
-      previousTabRef.current = activeTab;
-    }
-  }, [activeTab]);
-
-  const handleToggleSidebar = useCallback(() => {
-    const currentTab = useEditorUIStore.getState().activeTab;
-    if (currentTab !== null) {
-      previousTabRef.current = currentTab;
-      setActiveTab(null);
-    } else {
-      setActiveTab(previousTabRef.current || 'scripts');
-    }
-  }, [setActiveTab]);
-
   // Pop-out Preview Launcher & Hot Reload Handlers
   const openOrFocusPopout = useCallback(
     async (targetOptions?: { scene?: string; line?: number }) => {
@@ -431,7 +413,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     onTogglePlay: handleQuickPlayAction,
     onRunFromCursor: handleRunFromCursorAction,
     onToggleDrawer: toggleDrawer,
-    onToggleSidebar: handleToggleSidebar,
+    onToggleSidebar: toggleSidebar,
     onOpenSettings: () => setSettingsOpen(true),
     onCloseTab: () => {
       if (activeFileId) {
@@ -460,13 +442,6 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   // Mount & Load Project
   useEffect(() => {
     setPendingDraft(null);
-
-    if (lastLoadedProjectId !== projectId) {
-      lastLoadedProjectId = projectId;
-      if (useEditorUIStore.getState().activeTab !== null) {
-        useEditorUIStore.setState({ activeTab: 'scripts' });
-      }
-    }
 
     if (initialProject) {
       useProjectStore.getState().initProject(initialProject, repository);
@@ -1014,7 +989,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     return (
       <div
         data-testid="studio-loading-state"
-        className="flex h-screen w-screen items-center justify-center bg-neutral-950 text-sm text-neutral-400 font-mono"
+        className="flex h-screen w-screen items-center justify-center bg-tf-tray text-tf-sm text-tf-muted font-tf-mono"
       >
         Loading project workspace...
       </div>
@@ -1025,7 +1000,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     return (
       <div
         data-testid="studio-error-state"
-        className="flex h-screen w-screen flex-col items-center justify-center bg-neutral-950 text-sm text-red-400 font-mono gap-4"
+        className="flex h-screen w-screen flex-col items-center justify-center bg-tf-tray text-tf-sm text-tf-danger font-tf-mono gap-4"
       >
         <span>{error ?? 'Project not found.'}</span>
         {onBackToHub && (
@@ -1033,7 +1008,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
             type="button"
             data-testid="btn-error-back-hub"
             onClick={onBackToHub}
-            className="rounded bg-neutral-800 px-4 py-2 text-xs text-neutral-200 hover:bg-neutral-700 hover:text-white transition"
+            className="rounded-[7px] border border-tf-border-strong bg-tf-card px-4 py-2 text-tf-xs font-semibold text-tf-ink hover:bg-tf-hover transition"
           >
             Back to Hub
           </button>
@@ -1055,7 +1030,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   return (
     <div
       data-testid="studio-workspace-page"
-      className="flex h-screen w-screen flex-col bg-neutral-950 text-neutral-100 font-sans overflow-hidden select-none"
+      className="flex h-screen w-screen flex-col bg-tf-tray text-tf-ink font-sans overflow-hidden select-none"
     >
       {/* Top Header */}
       {currentProject && (
@@ -1068,6 +1043,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
           height={canvasHeight}
           isDirty={isDirty}
           isSaving={isSaving}
+          connectionStatus={connectionStatus}
           previewStartMode={previewStartMode}
           onTogglePreviewStartMode={handleTogglePreviewStartMode}
           onTitleChange={handleTitleChange}
@@ -1075,6 +1051,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
           onBack={handleBackToHub}
           onBackToHub={handleBackToHub}
           onOpenSettings={handleOpenSettingsModal}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
           onExport={handleOpenExportModal}
           onQuickPlay={handleQuickPlayAction}
           onRunFromCursor={handleRunFromCursorAction}
@@ -1084,72 +1061,88 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       {/* 3-Column Director Workspace */}
       {currentProject && (
         <main className="flex flex-1 min-h-0 overflow-hidden">
-          {/* Column 1: Static Navigator (Activity Bar + FileExplorer / CharacterManager / AssetLibrary) */}
-          <div
-            data-testid="col-navigation"
-            className="flex shrink-0 h-full border-r border-neutral-800 bg-neutral-900/40"
-            style={{ width: `${activeTab === null ? 48 : navWidth}px` }}
-          >
-            <ActivityBar
-              activeTab={activeTab}
-              onSelectTab={setActiveTab}
-              onOpenSettings={handleOpenSettingsModal}
-              onOpenShortcuts={() => setShortcutsOpen(true)}
-            />
+          {/* Column 1: Collapsible Resource Sidetab (or Icon Rail when collapsed) */}
+          {activeTab !== null ? (
+            <>
+              <div
+                data-testid="col-navigation"
+                className="flex shrink-0 h-full border-r border-tf-chrome-border bg-tf-chrome-bg"
+                style={{ width: `${navWidth}px` }}
+              >
+                <StudioSidetab
+                  activeTab={activeTab}
+                  scriptCount={currentProject.files.length}
+                  assetCount={currentProject.assets.length}
+                  onSelectTab={setActiveTab}
+                  onToggleCollapsed={toggleSidebar}
+                >
+                  {activeTab === 'scripts' && (
+                    <FileExplorerPane
+                      files={currentProject.files}
+                      activeFileId={currentActiveFileId}
+                      entrySceneName={currentProject.entryScene || 'main.vns'}
+                      onSelectFile={handleSelectTab}
+                      onCreateFile={handleCreateFile}
+                      onRenameFile={handleRenameFile}
+                      onDeleteFile={handleDeleteFile}
+                      onSetEntryScene={handleSetEntryScene}
+                    />
+                  )}
 
-            {activeTab === 'scripts' && (
-              <FileExplorerPane
-                files={currentProject.files}
-                activeFileId={currentActiveFileId}
-                entrySceneName={currentProject.entryScene || 'main.vns'}
-                onSelectFile={handleSelectTab}
-                onCreateFile={handleCreateFile}
-                onRenameFile={handleRenameFile}
-                onDeleteFile={handleDeleteFile}
-                onSetEntryScene={handleSetEntryScene}
-              />
-            )}
-
-            {activeTab === 'assets' && (
-              <div data-testid="pane-assets-placeholder" className="flex-1 min-w-0 w-auto h-full">
-                <AssetLibraryPane
-                  project={currentProject}
-                  assetUsage={assetUsage}
-                  assetUsageStale={assetUsageStale}
-                  quickFixAsset={pendingQuickFixAsset}
-                  onQuickFixPickerOpened={requestId =>
-                    setPendingQuickFixAsset(curr =>
-                      curr && curr.requestId === requestId ? { ...curr, pickerOpened: true } : curr,
-                    )
-                  }
-                  onClearQuickFix={() => setPendingQuickFixAsset(null)}
-                  onAddAsset={handleAddAsset}
-                  onDeleteAsset={handleDeleteAsset}
-                  onDeleteSprite={handleDeleteSprite}
-                  onDeleteAssets={handleDeleteAssets}
-                  onChangeAssetsCategory={handleChangeAssetsCategory}
-                  onRenameAsset={renameAsset}
-                  onRenameSprite={renameSprite}
-                  onJumpToReference={handleJumpToReference}
-                  onInsertSnippet={handleInsertSnippet}
-                />
+                  {activeTab === 'assets' && (
+                    <div
+                      data-testid="pane-assets-placeholder"
+                      className="flex-1 min-w-0 w-auto h-full"
+                    >
+                      <AssetLibraryPane
+                        project={currentProject}
+                        assetUsage={assetUsage}
+                        assetUsageStale={assetUsageStale}
+                        quickFixAsset={pendingQuickFixAsset}
+                        onQuickFixPickerOpened={requestId =>
+                          setPendingQuickFixAsset(curr =>
+                            curr && curr.requestId === requestId
+                              ? { ...curr, pickerOpened: true }
+                              : curr,
+                          )
+                        }
+                        onClearQuickFix={() => setPendingQuickFixAsset(null)}
+                        onAddAsset={handleAddAsset}
+                        onDeleteAsset={handleDeleteAsset}
+                        onDeleteSprite={handleDeleteSprite}
+                        onDeleteAssets={handleDeleteAssets}
+                        onChangeAssetsCategory={handleChangeAssetsCategory}
+                        onRenameAsset={renameAsset}
+                        onRenameSprite={renameSprite}
+                        onJumpToReference={handleJumpToReference}
+                        onInsertSnippet={handleInsertSnippet}
+                      />
+                    </div>
+                  )}
+                </StudioSidetab>
               </div>
-            )}
-          </div>
 
-          {/* Resizable Nav Splitter */}
-          {activeTab !== null && (
-            <ColumnSplitter
-              type="nav"
-              onResize={delta => setNavWidth(navWidth + delta)}
-              onReset={() => setNavWidth(260)}
+              {/* Resizable Nav Splitter */}
+              <ColumnSplitter
+                type="nav"
+                onResize={delta => setNavWidth(navWidth + delta)}
+                onReset={() => setNavWidth(260)}
+              />
+            </>
+          ) : (
+            <StudioSidetab
+              activeTab={null}
+              scriptCount={currentProject.files.length}
+              assetCount={currentProject.assets.length}
+              onSelectTab={setActiveTab}
+              onToggleCollapsed={toggleSidebar}
             />
           )}
 
           {/* Column 2: Center Workspace (Editor Tab Bar + Monaco Script Workspace + Bottom Drawer) */}
           <div
             data-testid="col-workspace"
-            className="flex flex-1 flex-col min-w-0 h-full bg-neutral-950"
+            className="flex flex-1 flex-col min-w-0 h-full bg-tf-canvas"
           >
             {/* Header Tab Bar */}
             <EditorTabBar
