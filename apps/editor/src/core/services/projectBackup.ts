@@ -352,6 +352,7 @@ function readTitle(value: unknown): ProjectTitleSettings {
     ...optional(t, 'backgroundAssetId', text),
     ...optional(t, 'logoAssetId', text),
     ...optional(t, 'bgmAssetId', text),
+    ...optional(t, 'credits', text),
   };
 }
 
@@ -385,6 +386,8 @@ function readProject(
       p.defaultLanguage === undefined ? 'en' : text(p.defaultLanguage, 'default language'),
     updatedAt: identity.now,
     ...optional(p, 'description', text),
+    ...optional(p, 'author', text),
+    ...optional(p, 'gameVersion', text),
     ...optional(p, 'entryScene', text),
     ...optional(p, 'displaySettings', readDisplay),
     ...optional(p, 'gameplaySettings', readGameplay),
