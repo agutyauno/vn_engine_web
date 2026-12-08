@@ -54,7 +54,9 @@ export function PlayerApp(): JSX.Element {
     if (prevModal !== 'none' && state.activeModal === 'none') {
       const target = returnFocusRef.current;
       returnFocusRef.current = null;
-      if (target && target.isConnected) {
+      // Chỉ trả focus khi chưa ai đặt focus (rơi về body), để không đè lên ô nhập tự focus lại.
+      const focusIsFree = !document.activeElement || document.activeElement === document.body;
+      if (target && target.isConnected && focusIsFree) {
         target.focus({ preventScroll: true });
       }
     }
