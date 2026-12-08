@@ -1669,6 +1669,12 @@ body.is-embedded #game-stage {
   pointer-events: auto;
 }
 
+/* Như preview: Backlog mở thì ẩn hộp thoại, Control Bar và lựa chọn bên dưới. */
+#game-stage:has(#modal-backlog) .dialogue-group,
+#game-stage:has(#modal-backlog) .choice-overlay {
+  visibility: hidden;
+}
+
 .modal-window,
 .modal-saveload-window,
 .modal-settings-window {
@@ -1753,6 +1759,23 @@ body.is-embedded #game-stage {
   background: var(--pf-hover);
   color: var(--pf-ink);
   border-color: var(--pf-border-strong);
+}
+
+/* Icon trong modal đo theo --pf-u như preview (iconSvg size × --pf-u). */
+.btn-icon-close svg {
+  width: calc(var(--pf-u) * 18);
+  height: calc(var(--pf-u) * 18);
+}
+
+.modal-title-group svg {
+  width: calc(var(--pf-u) * 17);
+  height: calc(var(--pf-u) * 17);
+}
+
+.btn-delete-slot svg,
+.btn-replay-voice svg {
+  width: calc(var(--pf-u) * 14);
+  height: calc(var(--pf-u) * 14);
 }
 
 /* Save / Load Grid */
