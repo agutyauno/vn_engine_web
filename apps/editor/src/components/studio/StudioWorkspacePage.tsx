@@ -612,18 +612,9 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     setCreateScriptRequest(prev => prev + 1);
   }, [setActiveTab]);
 
-  const handleSelectSidebarTab = useCallback(
-    (tab: 'scripts' | 'assets') => {
-      setCreateScriptRequest(0);
-      setActiveTab(tab);
-    },
-    [setActiveTab],
-  );
-
-  const handleToggleSidebar = useCallback(() => {
+  const handleCreateRequestHandled = useCallback(() => {
     setCreateScriptRequest(0);
-    toggleSidebar();
-  }, [toggleSidebar]);
+  }, []);
 
   const handleJumpToReference = useCallback(
     (ref: { fileId: string; line: number; column: number }) => {
@@ -1111,8 +1102,8 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
                   activeTab={activeTab}
                   scriptCount={currentProject.files.length}
                   assetCount={currentProject.assets.length}
-                  onSelectTab={handleSelectSidebarTab}
-                  onToggleCollapsed={handleToggleSidebar}
+                  onSelectTab={setActiveTab}
+                  onToggleCollapsed={toggleSidebar}
                 >
                   {activeTab === 'scripts' && (
                     <>
@@ -1123,6 +1114,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
                         dirtyFileIds={memoizedDirtyFileIds}
                         sceneIndex={sceneIndex}
                         createRequest={createScriptRequest}
+                        onCreateRequestHandled={handleCreateRequestHandled}
                         onSelectFile={handleSelectTab}
                         onCreateFile={handleCreateFile}
                         onRenameFile={handleRenameFile}
@@ -1183,8 +1175,8 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
               activeTab={null}
               scriptCount={currentProject.files.length}
               assetCount={currentProject.assets.length}
-              onSelectTab={handleSelectSidebarTab}
-              onToggleCollapsed={handleToggleSidebar}
+              onSelectTab={setActiveTab}
+              onToggleCollapsed={toggleSidebar}
             />
           )}
 

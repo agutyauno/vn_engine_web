@@ -10,6 +10,7 @@ export interface FileExplorerPaneProps {
   dirtyFileIds?: ReadonlySet<string>;
   sceneIndex?: SceneIndex | null;
   createRequest?: number;
+  onCreateRequestHandled?: () => void;
   onSelectFile: (fileId: string) => void;
   onCreateFile: (name: string) => void;
   onRenameFile: (fileId: string, newName: string) => void;
@@ -103,6 +104,7 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
   dirtyFileIds,
   sceneIndex,
   createRequest,
+  onCreateRequestHandled,
   onSelectFile,
   onCreateFile,
   onRenameFile,
@@ -122,24 +124,20 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
   const newInputRef = useRef<HTMLInputElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const openMenuWrapperRef = useRef<HTMLDivElement>(null);
-  const lastCreateRequestRef = useRef(0);
 
   useEffect(() => {
-    if (
-      createRequest !== undefined &&
-      createRequest > 0 &&
-      createRequest !== lastCreateRequestRef.current
-    ) {
-      lastCreateRequestRef.current = createRequest;
+    if (createRequest !== undefined && createRequest > 0) {
       setIsCreating(true);
       setNewFileName('');
       setValidationError(null);
       setOpenMenuFileId(null);
+      newInputRef.current?.focus();
       requestAnimationFrame(() => {
         newInputRef.current?.focus();
       });
+      onCreateRequestHandled?.();
     }
-  }, [createRequest]);
+  }, [createRequest, onCreateRequestHandled]);
 
   useEffect(() => {
     if (isCreating) {
