@@ -123,12 +123,12 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             title="Click to rename project"
             className="group inline-flex items-center gap-1.5 rounded-[7px] border border-transparent bg-transparent px-2 py-1 text-tf-lg font-bold text-tf-header-ink hover:bg-tf-header-hover hover:border-tf-header-border cursor-pointer transition-colors min-w-0"
           >
-            <h1
+            <span
               data-testid="header-project-title"
-              className="m-0 text-tf-lg font-bold tracking-tight truncate"
+              className="text-tf-lg font-bold tracking-tight truncate"
             >
               {resolvedTitle}
-            </h1>
+            </span>
             <EditIcon
               size={13}
               aria-hidden="true"

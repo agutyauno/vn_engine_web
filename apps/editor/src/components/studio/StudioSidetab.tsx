@@ -1,7 +1,13 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ChevronLeftIcon, ChevronRightIcon, FileTextIcon, ImageIcon } from '../common/Icons';
 
 export type StudioTab = 'scripts' | 'assets';
+
+type SidetabFocusTarget = 'expand' | 'collapse' | 'scripts' | 'assets' | null;
+
+// StudioWorkspacePage mounts separate instances for the expanded sidetab and the collapsed rail,
+// so a click-initiated focus handoff must survive unmount/remount across those two branches.
+let pendingFocusTarget: SidetabFocusTarget = null;
 
 export interface StudioSidetabProps {
   activeTab: StudioTab | null;
@@ -20,6 +26,32 @@ export const StudioSidetab: React.FC<StudioSidetabProps> = ({
   onToggleCollapsed,
   children,
 }) => {
+  const expandBtnRef = useRef<HTMLButtonElement>(null);
+  const collapseBtnRef = useRef<HTMLButtonElement>(null);
+  const scriptsTabRef = useRef<HTMLButtonElement>(null);
+  const assetsTabRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const target = pendingFocusTarget;
+    pendingFocusTarget = null;
+    if (!target) return;
+
+    if (activeTab === null) {
+      if (target === 'expand') {
+        expandBtnRef.current?.focus();
+      }
+      return;
+    }
+
+    if (target === 'collapse') {
+      collapseBtnRef.current?.focus();
+    } else if (target === 'scripts' && activeTab === 'scripts') {
+      scriptsTabRef.current?.focus();
+    } else if (target === 'assets' && activeTab === 'assets') {
+      assetsTabRef.current?.focus();
+    }
+  }, [activeTab]);
+
   if (activeTab === null) {
     return (
       <aside
@@ -28,8 +60,12 @@ export const StudioSidetab: React.FC<StudioSidetabProps> = ({
         className="flex w-11 shrink-0 h-full flex-col items-center py-2 px-1.5 gap-1.5 bg-tf-chrome-bg border-r border-tf-chrome-border text-tf-chrome-ink select-none"
       >
         <button
+          ref={expandBtnRef}
           type="button"
-          onClick={onToggleCollapsed}
+          onClick={() => {
+            pendingFocusTarget = 'collapse';
+            onToggleCollapsed();
+          }}
           aria-label="Expand sidebar"
           title="Expand sidebar"
           className="w-8 h-8 rounded-[7px] border border-tf-chrome-border bg-tf-chrome-card text-tf-chrome-ink hover:bg-tf-chrome-hover inline-flex items-center justify-center cursor-pointer transition-colors"
@@ -41,7 +77,10 @@ export const StudioSidetab: React.FC<StudioSidetabProps> = ({
 
         <button
           type="button"
-          onClick={() => onSelectTab('scripts')}
+          onClick={() => {
+            pendingFocusTarget = 'scripts';
+            onSelectTab('scripts');
+          }}
           aria-label="Open Scripts sidebar"
           title="Scripts"
           className="w-8 h-8 rounded-[7px] border border-transparent bg-transparent text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink inline-flex items-center justify-center cursor-pointer transition-colors"
@@ -51,7 +90,10 @@ export const StudioSidetab: React.FC<StudioSidetabProps> = ({
 
         <button
           type="button"
-          onClick={() => onSelectTab('assets')}
+          onClick={() => {
+            pendingFocusTarget = 'assets';
+            onSelectTab('assets');
+          }}
           aria-label="Open Assets sidebar"
           title="Assets"
           className="w-8 h-8 rounded-[7px] border border-transparent bg-transparent text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink inline-flex items-center justify-center cursor-pointer transition-colors"
@@ -74,6 +116,7 @@ export const StudioSidetab: React.FC<StudioSidetabProps> = ({
           className="flex-1 grid grid-cols-2 gap-1.5 min-w-0"
         >
           <button
+            ref={scriptsTabRef}
             type="button"
             role="tab"
             aria-selected={activeTab === 'scripts'}
@@ -91,6 +134,7 @@ export const StudioSidetab: React.FC<StudioSidetabProps> = ({
           </button>
 
           <button
+            ref={assetsTabRef}
             type="button"
             role="tab"
             aria-selected={activeTab === 'assets'}
@@ -109,8 +153,12 @@ export const StudioSidetab: React.FC<StudioSidetabProps> = ({
         </div>
 
         <button
+          ref={collapseBtnRef}
           type="button"
-          onClick={onToggleCollapsed}
+          onClick={() => {
+            pendingFocusTarget = 'expand';
+            onToggleCollapsed();
+          }}
           aria-label="Collapse sidebar"
           title="Collapse sidebar"
           className="h-7 w-7 shrink-0 inline-flex items-center justify-center rounded-[6px] border border-transparent bg-transparent text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink cursor-pointer transition-colors"
