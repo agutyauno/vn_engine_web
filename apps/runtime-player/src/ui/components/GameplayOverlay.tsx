@@ -251,6 +251,10 @@ export function GameplayOverlay(): JSX.Element {
     }
   };
 
+  const activeModal = state?.activeModal ?? 'none';
+  const isHudBlocked = activeModal !== 'none' && activeModal !== 'inspect';
+  const cleanArtClass = isCleanArtMode ? ' clean-art-mode' : '';
+  const dimmedClass = isHudBlocked ? ' is-hud-dimmed' : '';
   const isAwaitingPauseAdvance = state?.isAwaitingPauseAdvance ?? false;
   const isFullScreenClick = !state?.dialogue?.isVisible || isAwaitingPauseAdvance;
   const inputKey = state?.activeInput
@@ -260,7 +264,8 @@ export function GameplayOverlay(): JSX.Element {
   return (
     <div
       id="gameplay-overlay"
-      className={`gameplay-overlay ${isCleanArtMode ? 'clean-art-mode' : ''}`}
+      className={`gameplay-overlay${cleanArtClass}${dimmedClass}`}
+      inert={isHudBlocked ? true : undefined}
       onContextMenu={e => {
         e.preventDefault();
         actions.toggleHideControls();

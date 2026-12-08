@@ -10,7 +10,7 @@ function cssUrl(value: string): string {
 }
 
 export function TitleScreen(): JSX.Element {
-  const { titleConfig, hasSaveData } = usePlayerState();
+  const { titleConfig, hasSaveData, activeModal } = usePlayerState();
   const actions = usePlayerActions();
 
   const [view, setView] = useState<TitleView>('menu');
@@ -85,7 +85,10 @@ export function TitleScreen(): JSX.Element {
   const hasBackground = Boolean(rawBg && rawBg.trim().length > 0);
   const bgUrl = hasBackground ? cssUrl(rawBg!.trim()) : '';
 
-  const containerClass = `title-screen-container${hasBackground ? ' has-background' : ''}`;
+  const isHudBlocked = (activeModal ?? 'none') !== 'none' && activeModal !== 'inspect';
+  const bgClass = hasBackground ? ' has-background' : '';
+  const dimmedClass = isHudBlocked ? ' is-hud-dimmed' : '';
+  const containerClass = `title-screen-container${bgClass}${dimmedClass}`;
   const containerStyle = hasBackground ? { backgroundImage: `url("${bgUrl}")` } : undefined;
 
   return (
@@ -93,6 +96,7 @@ export function TitleScreen(): JSX.Element {
       id="title-screen"
       className={containerClass}
       style={containerStyle}
+      inert={isHudBlocked ? true : undefined}
       onPointerDown={() => actions.unlockAudio()}
       onKeyDown={() => actions.unlockAudio()}
     >

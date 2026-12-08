@@ -107,6 +107,23 @@
   --vn-radius-button: var(--pf-radius-sm);
 }
 
+/* Viền focus chỉ hiện với điều hướng bàn phím (:focus-visible), tắt khi bấm chuột */
+#game-stage :focus-visible,
+#game-data-error :focus-visible {
+  outline: 2px solid var(--pf-focus-ring);
+  outline-offset: 2px;
+}
+
+#game-stage :focus:not(:focus-visible),
+#game-data-error :focus:not(:focus-visible) {
+  outline: none;
+}
+
+#game-stage [role='dialog']:focus,
+#game-stage [role='alertdialog']:focus {
+  outline: none;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -393,6 +410,14 @@ body.is-embedded #game-root {
   z-index: 25;
   overflow: hidden;
   pointer-events: auto;
+}
+
+.title-screen-container.is-hud-dimmed {
+  pointer-events: none;
+}
+
+.title-screen-container.is-hud-dimmed .title-screen-box {
+  filter: brightness(0.86) saturate(0.8);
 }
 
 .title-screen-container.has-background {
@@ -1095,6 +1120,20 @@ body.is-embedded #game-stage {
   pointer-events: none;
 }
 
+.gameplay-overlay.is-hud-dimmed {
+  pointer-events: none;
+  filter: brightness(0.84) saturate(0.78);
+}
+
+.gameplay-overlay.is-hud-dimmed .dialogue-group,
+.gameplay-overlay.is-hud-dimmed .bottom-click-zone,
+.gameplay-overlay.is-hud-dimmed .control-bar,
+.gameplay-overlay.is-hud-dimmed .choice-overlay,
+.gameplay-overlay.is-hud-dimmed .choice-controls,
+.gameplay-overlay.is-hud-dimmed .input-overlay {
+  pointer-events: none !important;
+}
+
 .clean-art-restore-zone {
   position: absolute;
   inset: 0;
@@ -1599,7 +1638,7 @@ body.is-embedded #game-stage {
   transition: border-color var(--pf-ease-fast);
 }
 
-.input-field:focus {
+.input-field:focus-visible {
   border-color: var(--pf-accent);
   outline: 2px solid var(--pf-focus-ring);
   outline-offset: 1px;
