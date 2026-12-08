@@ -428,3 +428,46 @@ describe('TASK-PLAYER-INPUT-FIXES Phase 3: input overlay fixes', () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// TASK-player-ui-redesign, Pha 6 (AC-23): gợi ý khi ô nhập trống
+// ---------------------------------------------------------------------------
+
+const EMPTY_HINT_TEXT = 'Please enter at least one character to confirm.';
+
+describe('TASK-player-ui-redesign Pha 6: Text Input empty hint (AC-23)', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('TC-38: shows #input-empty-hint with Confirm disabled while the box is empty, hides it after typing "a", and shows it again for "   "', () => {
+    const actions = createMockActions();
+    const view = renderWith({ activeInput: { prompt: 'Tên?', defaultValue: '' } }, actions);
+    const input = getTextInput(view.container);
+
+    // Ô trống: dòng gợi ý hiện đúng chữ, Confirm bị khoá
+    const hint = view.container.querySelector('#input-empty-hint');
+    expect(hint).not.toBeNull();
+    expect(hint?.textContent?.trim()).toBe(EMPTY_HINT_TEXT);
+    expect(getConfirm().disabled).toBe(true);
+
+    // Có ký tự: dòng gợi ý không có trong DOM, Confirm mở
+    typeInto(input, 'a');
+    expect(view.container.querySelector('#input-empty-hint')).toBeNull();
+    expect(getConfirm().disabled).toBe(false);
+
+    // Chỉ có khoảng trắng: dòng gợi ý hiện lại, Confirm khoá lại
+    typeInto(input, '   ');
+    const hintAgain = view.container.querySelector('#input-empty-hint');
+    expect(hintAgain).not.toBeNull();
+    expect(hintAgain?.textContent?.trim()).toBe(EMPTY_HINT_TEXT);
+    expect(getConfirm().disabled).toBe(true);
+  });
+
+  it('TC-38: does not render #input-empty-hint when the box starts with a non-empty defaultValue', () => {
+    const view = renderWith({ activeInput: ACTIVE_INPUT }, createMockActions());
+    expect(getTextInput(view.container).value).toBe('Ren');
+    expect(view.container.querySelector('#input-empty-hint')).toBeNull();
+    expect(getConfirm().disabled).toBe(false);
+  });
+});

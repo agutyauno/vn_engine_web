@@ -1008,6 +1008,66 @@ describe('Modals', () => {
       fireEvent.click(container.querySelector('#btn-desync-cancel')!);
       expect(actions.resolveDesync).toHaveBeenCalledWith('cancel');
     });
+
+    // TASK-player-ui-redesign, Pha 6 (AC-24)
+    const TC39_DESYNC_DATA = {
+      slotIndex: 1,
+      currentHash: 'hash-now',
+      saveHash: 'hash-saved',
+      sceneName: 'chapter_one',
+    };
+
+    function renderDesync(actions = createMockActions()) {
+      const view = render(
+        <PlayerUIProvider
+          state={createMockState({ activeModal: 'desync', desyncData: TC39_DESYNC_DATA })}
+          actions={actions}
+        >
+          <DesyncModal data={TC39_DESYNC_DATA} />
+        </PlayerUIProvider>,
+      );
+      return { ...view, actions };
+    }
+
+    it('TC-39: shows the explanation paragraph with the exact text', () => {
+      const { container } = renderDesync();
+      const modal = container.querySelector('#modal-desync');
+      expect(modal).not.toBeNull();
+      const expected =
+        'The script has changed since this save was created. Continuing may cause unexpected behavior; Restart begins this scene cleanly from the start.';
+      // Một phần tử riêng (đoạn) chứa đúng câu giải thích, không lẫn chữ khác
+      const blocks = Array.from(modal!.querySelectorAll('*')).map(el =>
+        (el.textContent ?? '').replace(/\s+/g, ' ').trim(),
+      );
+      expect(blocks).toContain(expected);
+    });
+
+    it('TC-39: buttons are in DOM order Cancel, Restart, Continue and Continue has wf-btn-primary', () => {
+      const { container } = renderDesync();
+      const modal = container.querySelector('#modal-desync');
+      expect(modal).not.toBeNull();
+      const order = Array.from(modal!.querySelectorAll('button'))
+        .map(b => b.id)
+        .filter(id => id.startsWith('btn-desync-'));
+      expect(order).toEqual(['btn-desync-cancel', 'btn-desync-restart', 'btn-desync-continue']);
+
+      const continueBtn = container.querySelector('#btn-desync-continue');
+      expect(continueBtn).not.toBeNull();
+      expect(continueBtn!.classList.contains('wf-btn-primary')).toBe(true);
+    });
+
+    it.each([
+      ['#btn-desync-cancel', 'cancel'],
+      ['#btn-desync-restart', 'restart'],
+      ['#btn-desync-continue', 'continue'],
+    ] as const)('TC-39: %s calls resolveDesync("%s") exactly once', (selector, choice) => {
+      const { container, actions } = renderDesync();
+      const button = container.querySelector<HTMLButtonElement>(selector);
+      expect(button).not.toBeNull();
+      fireEvent.click(button!);
+      expect(actions.resolveDesync).toHaveBeenCalledTimes(1);
+      expect(actions.resolveDesync).toHaveBeenCalledWith(choice);
+    });
   });
 });
 
