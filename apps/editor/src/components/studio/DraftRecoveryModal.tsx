@@ -1,111 +1,134 @@
-import React, { useEffect, useRef } from 'react';
-import { AlertTriangleIcon, RotateCcwIcon, TrashIcon } from '../common/Icons';
+import React, { useMemo } from 'react';
+import type { ScriptFile } from '@vn-engine/shared-types';
+import { Modal } from '../common/Modal';
+import { RotateCcwIcon, TrashIcon } from '../common/Icons';
 
 export interface DraftRecoveryModalProps {
   isOpen: boolean;
   capturedAt: number;
+  draftFiles?: ScriptFile[];
+  savedFiles?: ScriptFile[];
   onRestore: () => void;
   onDiscard: () => void;
+}
+
+interface ChangedDraftFile {
+  name: string;
+  status: 'modified' | 'new' | 'deleted';
+}
+
+function computeChangedFiles(
+  draftFiles: ReadonlyArray<ScriptFile>,
+  savedFiles: ReadonlyArray<ScriptFile>,
+): ChangedDraftFile[] {
+  const savedById = new Map(savedFiles.map(f => [f.id, f]));
+  const draftById = new Map(draftFiles.map(f => [f.id, f]));
+  const changes: ChangedDraftFile[] = [];
+
+  for (const draft of draftFiles) {
+    const saved = savedById.get(draft.id);
+    if (!saved) {
+      changes.push({ name: draft.name, status: 'new' });
+    } else if (saved.content !== draft.content || saved.name !== draft.name) {
+      changes.push({ name: draft.name, status: 'modified' });
+    }
+  }
+
+  for (const saved of savedFiles) {
+    if (!draftById.has(saved.id)) {
+      changes.push({ name: saved.name, status: 'deleted' });
+    }
+  }
+
+  changes.sort((a, b) => a.name.localeCompare(b.name));
+  return changes;
 }
 
 export const DraftRecoveryModal: React.FC<DraftRecoveryModalProps> = ({
   isOpen,
   capturedAt,
+  draftFiles,
+  savedFiles,
   onRestore,
   onDiscard,
 }) => {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const discardButtonRef = useRef<HTMLButtonElement>(null);
-  const restoreButtonRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!isOpen) return;
-
-    dialogRef.current?.focus();
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab') return;
-
-      const first = discardButtonRef.current;
-      const last = restoreButtonRef.current;
-      const active = document.activeElement;
-
-      if (e.shiftKey) {
-        if (active === first || (active !== first && active !== last)) {
-          e.preventDefault();
-          last?.focus();
-        }
-      } else if (active === last || (active !== first && active !== last)) {
-        e.preventDefault();
-        first?.focus();
-      }
-    };
-
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isOpen]);
-
-  if (!isOpen) return null;
+  const changedFiles = useMemo(() => {
+    if (!draftFiles || !savedFiles) return null;
+    return computeChangedFiles(draftFiles, savedFiles);
+  }, [draftFiles, savedFiles]);
 
   const formattedTime = new Date(capturedAt).toLocaleString();
 
   return (
-    <div
-      ref={dialogRef}
-      tabIndex={-1}
-      data-testid="modal-draft-recovery"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="draft-recovery-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4 select-none outline-none"
-    >
-      <div className="flex w-full max-w-md flex-col rounded-lg border border-neutral-800 bg-neutral-900 shadow-2xl overflow-hidden font-sans">
-        {/* Header */}
-        <div className="flex h-12 items-center border-b border-neutral-800 px-4 bg-neutral-950">
-          <div className="flex items-center gap-2 text-sm font-semibold text-neutral-200">
-            <AlertTriangleIcon size={16} className="text-amber-400" />
-            <span id="draft-recovery-modal-title">Recover Unsaved Draft</span>
-          </div>
-        </div>
+    <Modal
+      isOpen={isOpen}
+      title="Recover Unsaved Draft"
+      initialFocus="dialog"
+      size="sm"
+      testId="modal-draft-recovery"
+      footer={
+        <>
+          <button
+            type="button"
+            data-testid="btn-discard-draft"
+            onClick={onDiscard}
+            className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-tf-border-strong bg-tf-card px-3 text-tf-sm font-semibold text-tf-danger-fg hover:border-tf-danger-bd hover:bg-tf-danger-bg cursor-pointer transition-colors"
+          >
+            <TrashIcon size={13} aria-hidden="true" />
+            <span>Discard Draft</span>
+          </button>
 
-        {/* Content */}
-        <div className="p-5 text-xs text-neutral-300 space-y-2">
-          <p className="text-sm font-medium text-white">
+          <button
+            type="button"
+            data-testid="btn-restore-draft"
+            onClick={onRestore}
+            className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-tf-apricot bg-tf-apricot px-3.5 text-tf-sm font-bold text-tf-apricot-on hover:bg-tf-apricot-hover cursor-pointer transition-colors"
+          >
+            <RotateCcwIcon size={13} aria-hidden="true" />
+            <span>Restore Draft</span>
+          </button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1.5">
+          <p className="m-0 text-tf-base font-bold text-tf-ink">
             An unsaved script draft captured at {formattedTime} was found.
           </p>
-          <p className="text-neutral-400 leading-relaxed">
+          <p className="m-0 text-tf-sm leading-relaxed text-tf-muted">
             Would you like to restore these unsaved script changes or discard the draft and keep the
             last saved version?
           </p>
         </div>
 
-        {/* Footer Actions */}
-        <div className="flex h-14 items-center justify-end gap-2 border-t border-neutral-800 px-4 bg-neutral-950/80">
-          <button
-            ref={discardButtonRef}
-            type="button"
-            data-testid="btn-discard-draft"
-            onClick={onDiscard}
-            className="flex items-center gap-1.5 rounded border border-neutral-700 bg-neutral-800/80 px-3 py-1.5 text-xs font-medium text-neutral-300 hover:bg-red-950/60 hover:border-red-800 hover:text-red-300 transition"
-          >
-            <TrashIcon size={13} />
-            <span>Discard Draft</span>
-          </button>
-
-          <button
-            ref={restoreButtonRef}
-            type="button"
-            data-testid="btn-restore-draft"
-            onClick={onRestore}
-            className="flex items-center gap-1.5 rounded bg-white px-3.5 py-1.5 text-xs font-semibold text-neutral-950 hover:bg-neutral-200 transition"
-          >
-            <RotateCcwIcon size={13} />
-            <span>Restore Draft</span>
-          </button>
-        </div>
+        {changedFiles !== null && changedFiles.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <div className="text-tf-xs font-bold uppercase tracking-wide text-tf-muted">
+              Changed files ({changedFiles.length})
+            </div>
+            <ul className="m-0 max-h-[140px] list-none divide-y divide-tf-border overflow-y-auto rounded-[8px] border border-tf-border-strong bg-tf-sidetab p-0">
+              {changedFiles.map((item, idx) => (
+                <li
+                  key={`${item.status}-${item.name}-${idx}`}
+                  className="flex items-center justify-between gap-2 px-2.5 py-1.5 font-tf-mono text-tf-xs text-tf-ink"
+                >
+                  <span className="truncate">{item.name}</span>
+                  {item.status !== 'modified' && (
+                    <span
+                      className={`shrink-0 font-semibold ${
+                        item.status === 'new' ? 'text-tf-apricot-fg' : 'text-tf-danger-fg'
+                      }`}
+                    >
+                      {' '}
+                      {item.status === 'new' ? '(new)' : '(deleted)'}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
-    </div>
+    </Modal>
   );
 };

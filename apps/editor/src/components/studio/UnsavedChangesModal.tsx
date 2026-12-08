@@ -1,6 +1,6 @@
-import React, { useId, useRef } from 'react';
-import { useModalDialog } from '../../hooks/useModalDialog';
-import { AlertTriangleIcon, CloseIcon, SaveIcon, TrashIcon } from '../common/Icons';
+import React, { useRef } from 'react';
+import { Modal } from '../common/Modal';
+import { SaveIcon, TrashIcon } from '../common/Icons';
 
 export interface UnsavedChangesModalProps {
   isOpen: boolean;
@@ -19,75 +19,20 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
   onDiscardAndContinue,
   onCancel,
 }) => {
-  const titleId = useId();
   const cancelBtnRef = useRef<HTMLButtonElement>(null);
-  const dialogRef = useModalDialog<HTMLDivElement>({
-    isOpen,
-    onClose: onCancel,
-    canClose: !isSaving,
-    initialFocus: cancelBtnRef,
-  });
-
-  if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-60 flex items-center justify-center bg-tf-backdrop backdrop-blur-[3px] p-5 select-none">
-      <div
-        ref={dialogRef}
-        data-testid="modal-unsaved-changes"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        className="flex w-full max-w-[460px] max-h-[88vh] flex-col rounded-[14px] border border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float overflow-hidden outline-none"
-      >
-        {/* Header */}
-        <div
-          data-tf-surface="header"
-          className="flex items-center justify-between gap-3 border-b border-tf-header-border bg-tf-header px-[18px] py-[13px] text-tf-header-ink shrink-0"
-        >
-          <div className="flex items-center gap-2">
-            <AlertTriangleIcon
-              size={16}
-              aria-hidden="true"
-              className="shrink-0 text-tf-apricot-header"
-            />
-            <h2 id={titleId} className="m-0 text-tf-lg font-bold leading-snug">
-              Unsaved Changes
-            </h2>
-          </div>
-
-          <button
-            type="button"
-            data-testid="btn-close-unsaved"
-            disabled={isSaving}
-            onClick={onCancel}
-            aria-label="Close"
-            title="Close dialog"
-            className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-[7px] border border-transparent bg-transparent text-tf-header-muted hover:bg-tf-header-hover hover:text-tf-header-ink disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-          >
-            <CloseIcon size={16} aria-hidden="true" />
-          </button>
-        </div>
-
-        {/* Content */}
-        <div className="flex flex-col gap-2 overflow-y-auto p-[18px] flex-1">
-          <p className="m-0 text-tf-base font-bold text-tf-ink">
-            There are unsaved modifications in your project.
-          </p>
-          <p className="m-0 text-tf-sm leading-relaxed text-tf-muted">
-            Leaving or switching scenes without saving will discard any modifications made since the
-            last save point. What would you like to do?
-          </p>
-          {showCloseTabHint && (
-            <p className="m-0 text-tf-sm text-tf-muted">
-              Closing an unsaved tab asks to save before closing.
-            </p>
-          )}
-        </div>
-
-        {/* Footer Actions */}
-        <div className="flex items-center justify-between gap-2 border-t border-tf-border-strong bg-tf-sidetab px-[18px] py-3 shrink-0">
+    <Modal
+      isOpen={isOpen}
+      title="Unsaved Changes"
+      onClose={onCancel}
+      canClose={!isSaving}
+      initialFocus={cancelBtnRef}
+      size="sm"
+      testId="modal-unsaved-changes"
+      closeButtonTestId="btn-close-unsaved"
+      footer={
+        <div className="flex w-full items-center justify-between gap-2">
           <button
             ref={cancelBtnRef}
             type="button"
@@ -123,7 +68,22 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
             </button>
           </div>
         </div>
+      }
+    >
+      <div className="flex flex-col gap-2">
+        <p className="m-0 text-tf-base font-bold text-tf-ink">
+          There are unsaved modifications in your project.
+        </p>
+        <p className="m-0 text-tf-sm leading-relaxed text-tf-muted">
+          Leaving or switching scenes without saving will discard any modifications made since the
+          last save point. What would you like to do?
+        </p>
+        {showCloseTabHint && (
+          <p className="m-0 text-tf-sm text-tf-muted">
+            Closing an unsaved tab asks to save before closing.
+          </p>
+        )}
       </div>
-    </div>
+    </Modal>
   );
 };

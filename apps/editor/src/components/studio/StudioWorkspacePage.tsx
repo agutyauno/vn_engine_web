@@ -144,6 +144,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
 }) => {
   // --- Project Store Hook Injection ---
   const project = useProjectStore(s => s.project);
+  const lastSavedProject = useProjectStore(s => s.lastSavedProject);
   const assetUsage = useProjectStore(s => s.assetUsage);
   const assetUsageStale = useProjectStore(s => s.assetUsageStale);
   const isDirty = useProjectStore(s => s.isDirty);
@@ -1404,6 +1405,8 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       <DraftRecoveryModal
         isOpen={pendingDraft !== null}
         capturedAt={pendingDraft?.capturedAt ?? 0}
+        draftFiles={pendingDraft?.files}
+        savedFiles={lastSavedProject?.files ?? currentProject?.files}
         onRestore={handleRestoreDraft}
         onDiscard={handleDiscardDraft}
       />

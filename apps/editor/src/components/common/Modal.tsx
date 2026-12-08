@@ -12,6 +12,7 @@ export interface ModalProps {
   footer?: React.ReactNode;
   children: React.ReactNode;
   testId?: string;
+  closeButtonTestId?: string;
 }
 
 const SIZE_CLASS: Record<NonNullable<ModalProps['size']>, string> = {
@@ -30,6 +31,7 @@ export const Modal: React.FC<ModalProps> = ({
   footer,
   children,
   testId,
+  closeButtonTestId,
 }) => {
   const titleId = useId();
   const dialogRef = useModalDialog<HTMLDivElement>({
@@ -62,6 +64,7 @@ export const Modal: React.FC<ModalProps> = ({
           {onClose ? (
             <button
               type="button"
+              data-testid={closeButtonTestId}
               onClick={onClose}
               disabled={canClose === false}
               aria-label="Close"
