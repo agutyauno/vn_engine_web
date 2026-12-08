@@ -1,6 +1,7 @@
 import { Compiler, type AssetReference } from '@vn-engine/dsl-compiler';
 import type { ScriptFile, Instruction, EngineDiagnostic, AssetRef } from '@vn-engine/shared-types';
 import { toEngineDiagnostics } from './compilerDiagnostics';
+import { buildSceneIndex, type SceneIndex } from './sceneIndex';
 
 export interface CompilerWorkerRequest {
   requestId: number;
@@ -16,6 +17,7 @@ export interface CompilerWorkerResponse {
   bytecode?: Instruction[];
   diagnostics: EngineDiagnostic[];
   assetReferences?: AssetReference[];
+  sceneIndex?: SceneIndex;
 }
 
 const compiler = new Compiler();
@@ -29,6 +31,7 @@ self.onmessage = (event: MessageEvent<CompilerWorkerRequest>) => {
     });
 
     const compilerDiagnostics = toEngineDiagnostics(result, requestId);
+    const sceneIndex = result.ast !== undefined ? buildSceneIndex(result.ast) : undefined;
 
     if (result.success && result.program) {
       const response: CompilerWorkerResponse = {
@@ -39,6 +42,7 @@ self.onmessage = (event: MessageEvent<CompilerWorkerRequest>) => {
         ...(result.assetReferences !== undefined
           ? { assetReferences: result.assetReferences }
           : {}),
+        ...(sceneIndex !== undefined ? { sceneIndex } : {}),
       };
       self.postMessage(response);
     } else {
@@ -50,6 +54,7 @@ self.onmessage = (event: MessageEvent<CompilerWorkerRequest>) => {
         ...(result.assetReferences !== undefined
           ? { assetReferences: result.assetReferences }
           : {}),
+        ...(sceneIndex !== undefined ? { sceneIndex } : {}),
       };
       self.postMessage(response);
     }

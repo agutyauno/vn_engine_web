@@ -2,6 +2,7 @@ import { Compiler, type AssetReference } from '@vn-engine/dsl-compiler';
 import type { ScriptFile, Instruction, EngineDiagnostic, AssetRef } from '@vn-engine/shared-types';
 import type { CompilerWorkerRequest, CompilerWorkerResponse } from './compiler.worker';
 import { toEngineDiagnostics } from './compilerDiagnostics';
+import { buildSceneIndex, type SceneIndex } from './sceneIndex';
 
 export interface CompileExecutionOptions {
   assets?: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>;
@@ -14,6 +15,7 @@ export interface CompileOutput {
   bytecode?: Instruction[];
   diagnostics: EngineDiagnostic[];
   assetReferences?: AssetReference[];
+  sceneIndex?: SceneIndex;
 }
 
 interface PendingCompileRequest {
@@ -73,6 +75,7 @@ export class CompilerService {
     });
 
     const compilerDiagnostics = toEngineDiagnostics(result, requestId);
+    const sceneIndex = result.ast !== undefined ? buildSceneIndex(result.ast) : undefined;
 
     if (result.success && result.program) {
       this.latestProgram = result.program;
@@ -84,6 +87,7 @@ export class CompilerService {
         ...(result.assetReferences !== undefined
           ? { assetReferences: result.assetReferences }
           : {}),
+        ...(sceneIndex !== undefined ? { sceneIndex } : {}),
       };
     }
 
@@ -93,6 +97,7 @@ export class CompilerService {
       bytecode: undefined,
       diagnostics: compilerDiagnostics,
       ...(result.assetReferences !== undefined ? { assetReferences: result.assetReferences } : {}),
+      ...(sceneIndex !== undefined ? { sceneIndex } : {}),
     };
   }
 
@@ -153,6 +158,7 @@ export class CompilerService {
         bytecode: data.bytecode,
         diagnostics: data.diagnostics || [],
         ...(data.assetReferences !== undefined ? { assetReferences: data.assetReferences } : {}),
+        ...(data.sceneIndex !== undefined ? { sceneIndex: data.sceneIndex } : {}),
       });
     }
   }
