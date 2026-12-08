@@ -218,16 +218,17 @@ describe('GameSettingsModal (S3 split-view)', () => {
     });
   });
 
+  // TASK-player-ui-redesign Pha 5 (AC-19, §4.3): nút Mute đổi thành công tắc #switch-mute.
   describe('SET-03: mute toggle', () => {
-    it('#btn-toggle-mute calls toggleMute and shows "Unmuted" when not muted', () => {
+    it('#switch-mute calls toggleMute and reports aria-checked="false" when not muted', () => {
       const { container, actions } = renderModal();
-      const btn = q(container, '#pane-audio #btn-toggle-mute');
-      expect(btn.textContent).toContain('Unmuted');
+      const btn = q(container, '#pane-audio #switch-mute');
+      expect(btn.getAttribute('aria-checked')).toBe('false');
       fireEvent.click(btn);
       expect(actions.toggleMute).toHaveBeenCalledTimes(1);
     });
 
-    it('shows "Muted" label when audio.isMuted is true', () => {
+    it('reports aria-checked="true" when audio.isMuted is true', () => {
       const { container } = renderModal({
         audio: {
           masterVolume: 1.0,
@@ -236,9 +237,7 @@ describe('GameSettingsModal (S3 split-view)', () => {
           currentTracks: {},
         },
       });
-      const btn = q(container, '#btn-toggle-mute');
-      expect(btn.textContent).toContain('Muted');
-      expect(btn.textContent).not.toContain('Unmuted');
+      expect(q(container, '#switch-mute').getAttribute('aria-checked')).toBe('true');
     });
   });
 
@@ -530,10 +529,13 @@ describe('GameSettingsModal (S3 split-view)', () => {
 
   describe('SET-09 (UI part): restore defaults', () => {
     // TASK-APPLY-SETTINGS AC-08: giữ nút và tên action, chỉ đổi hành vi ở kernel.
-    it('TC-18: #btn-restore-defaults "Restore Defaults" calls restoreDefaultSettings', () => {
+    // TASK-player-ui-redesign AC-20: bấm nút mở hộp xác nhận; chỉ "Restore" mới gọi action.
+    it('TC-18: #btn-restore-defaults "Restore Defaults" calls restoreDefaultSettings after confirming', () => {
       const { container, actions } = renderModal();
       expect(q(container, '#btn-restore-defaults').textContent).toBe('Restore Defaults');
       fireEvent.click(q(container, '#btn-restore-defaults'));
+      expect(actions.restoreDefaultSettings).not.toHaveBeenCalled();
+      fireEvent.click(q(container, '#btn-confirm-restore'));
       expect(actions.restoreDefaultSettings).toHaveBeenCalledTimes(1);
       expect(actions.closeModal).not.toHaveBeenCalled();
     });
@@ -859,6 +861,181 @@ describe('S4: DialogueBox font size & opacity', () => {
       const bodies = ruleBodies(`.dialogue-text.font-${size}`);
       expect(bodies.length).toBeGreaterThan(0);
       expect(bodies.some(b => /font-size\s*:/.test(b))).toBe(true);
+    });
+  });
+});
+
+// ============================================================================
+// TASK-player-ui-redesign Pha 5: Settings tabs, switches, Restore confirm, shortcuts
+// (AC-19, AC-20, AC-21).
+// ============================================================================
+describe('TASK-player-ui-redesign Pha 5: GameSettingsModal redesign', () => {
+  const RESTORE_TEXT = 'Restore all audio, text, and display settings to their default values?';
+
+  describe('AC-19: title, text-only tabs and switches', () => {
+    it('TC-33: heading reads "Game Settings"', () => {
+      const { container } = renderModal();
+      const heading = q(container, '#modal-game-settings h2');
+      expect((heading.textContent ?? '').trim()).toBe('Game Settings');
+      expect(container.textContent).not.toContain('GAME SETTINGS');
+    });
+
+    it('TC-33: the four tab buttons contain text only (no svg)', () => {
+      const { container } = renderModal();
+      const labels: Record<(typeof TABS)[number], string> = {
+        audio: 'Audio',
+        text: 'Text & Playback',
+        display: 'Display',
+        shortcuts: 'Shortcuts',
+      };
+      for (const tab of TABS) {
+        const btn = q(container, `#tab-btn-${tab}`);
+        expect(btn.querySelector('svg'), `#tab-btn-${tab} must not contain an svg`).toBeNull();
+        expect((btn.textContent ?? '').trim()).toBe(labels[tab]);
+      }
+    });
+
+    it('TC-33: #switch-mute is role="switch", aria-checked follows audio.isMuted and click calls toggleMute', () => {
+      const { container, actions } = renderModal();
+      const sw = q(container, '#pane-audio #switch-mute');
+      expect(sw.getAttribute('role')).toBe('switch');
+      expect(sw.getAttribute('aria-checked')).toBe('false');
+      expect(container.querySelector('#btn-toggle-mute')).toBeNull();
+
+      fireEvent.click(sw);
+      expect(actions.toggleMute).toHaveBeenCalledTimes(1);
+      cleanup();
+
+      const muted = renderModal({
+        audio: {
+          masterVolume: 1.0,
+          channelVolumes: { music: 0.8, sound: 0.8, voice: 1.0, ambience: 1.0 },
+          isMuted: true,
+          currentTracks: {},
+        },
+      });
+      expect(q(muted.container, '#switch-mute').getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('TC-33: Display tab #switch-hide-system-ui is role="switch", aria-checked follows isControlsHidden and click calls toggleHideControls', () => {
+      const { container, actions } = renderModal({ isControlsHidden: false });
+      openTab(container, 'display');
+      const sw = q(container, '#pane-display #switch-hide-system-ui');
+      expect(sw.getAttribute('role')).toBe('switch');
+      expect(sw.getAttribute('aria-checked')).toBe('false');
+
+      fireEvent.click(sw);
+      expect(actions.toggleHideControls).toHaveBeenCalledTimes(1);
+      cleanup();
+
+      const hidden = renderModal({ isControlsHidden: true });
+      openTab(hidden.container, 'display');
+      expect(q(hidden.container, '#switch-hide-system-ui').getAttribute('aria-checked')).toBe(
+        'true',
+      );
+    });
+  });
+
+  describe('AC-20: Restore Defaults confirmation', () => {
+    it('TC-34: Restore Defaults opens the confirm; Cancel closes it without restoring; Restore calls once', () => {
+      const { container, actions } = renderModal();
+      expect(container.textContent).not.toContain(RESTORE_TEXT);
+
+      fireEvent.click(q(container, '#btn-restore-defaults'));
+      expect(container.textContent).toContain(RESTORE_TEXT);
+      expect((q(container, '#btn-confirm-restore').textContent ?? '').trim()).toBe('Restore');
+      expect((q(container, '#btn-cancel-restore').textContent ?? '').trim()).toBe('Cancel');
+      expect(actions.restoreDefaultSettings).not.toHaveBeenCalled();
+
+      fireEvent.click(q(container, '#btn-cancel-restore'));
+      expect(container.textContent).not.toContain(RESTORE_TEXT);
+      expect(container.querySelector('#btn-confirm-restore')).toBeNull();
+      expect(actions.restoreDefaultSettings).not.toHaveBeenCalled();
+      expect(actions.closeModal).not.toHaveBeenCalled();
+
+      fireEvent.click(q(container, '#btn-restore-defaults'));
+      fireEvent.click(q(container, '#btn-confirm-restore'));
+      expect(actions.restoreDefaultSettings).toHaveBeenCalledTimes(1);
+    });
+
+    it('TC-35: Escape with the restore confirm open only closes the confirm; second Escape calls closeModal', () => {
+      const { container, actions } = renderModal({ mode: 'TITLE' });
+      fireEvent.click(q(container, '#btn-restore-defaults'));
+      expect(container.textContent).toContain(RESTORE_TEXT);
+
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(container.textContent).not.toContain(RESTORE_TEXT);
+      expect(container.querySelector('#btn-confirm-restore')).toBeNull();
+      expect(actions.closeModal).not.toHaveBeenCalled();
+      expect(actions.restoreDefaultSettings).not.toHaveBeenCalled();
+      expect(container.querySelector('#modal-game-settings')).not.toBeNull();
+
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(actions.closeModal).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('AC-21: Shortcuts legend', () => {
+    interface Row {
+      keys: string;
+      kbds: string[];
+      action: string;
+    }
+
+    function rows(container: Element): Row[] {
+      return Array.from(q(container, '#pane-shortcuts').querySelectorAll('.shortcut-row')).map(
+        row => ({
+          keys: (row.querySelector('.shortcut-keys')?.textContent ?? '').replace(/\s+/g, ' '),
+          kbds: Array.from(row.querySelectorAll('kbd')).map(k => (k.textContent ?? '').trim()),
+          action: (row.querySelector('.shortcut-action')?.textContent ?? '').trim(),
+        }),
+      );
+    }
+
+    function rowFor(container: Element, action: string): Row {
+      const row = rows(container).find(r => r.action === action);
+      expect(row, `expected a shortcut row "${action}"`).toBeDefined();
+      return row!;
+    }
+
+    it('TC-36: lists F5 Quick save, F9 Quick load, Hold Ctrl Skip while held, G Hide system UI', () => {
+      const { container } = renderModal();
+      openTab(container, 'shortcuts');
+
+      expect(rowFor(container, 'Quick save').kbds).toContain('F5');
+      expect(rowFor(container, 'Quick load').kbds).toContain('F9');
+      const ctrl = rowFor(container, 'Skip while held');
+      expect(ctrl.keys).toMatch(/Hold\s*Ctrl/);
+      expect(rowFor(container, 'Hide system UI').kbds).toContain('G');
+    });
+
+    it('TC-36: the H row reads "Hide all UI (press any key or click to restore)"', () => {
+      const { container } = renderModal();
+      openTab(container, 'shortcuts');
+      const hRow = rows(container).find(r => r.kbds.includes('H'));
+      expect(hRow, 'expected a row with <kbd>H</kbd>').toBeDefined();
+      expect(hRow!.action).toBe('Hide all UI (press any key or click to restore)');
+    });
+
+    it('TC-36: keeps every existing legend row', () => {
+      const { container } = renderModal();
+      openTab(container, 'shortcuts');
+      const listed = rows(container).map(r => r.action);
+      for (const action of [
+        'Advance / complete dialogue',
+        'Rollback to previous line',
+        'Toggle auto forward',
+        'Toggle skip (seen text only)',
+        'Open / close dialogue log (backlog)',
+        'Hide all UI (press any key or click to restore)',
+        'Hide system controls',
+        'Open settings / close window',
+        'Select choice by number',
+        'Move choice focus and confirm',
+      ]) {
+        expect(listed, `missing legend row "${action}"`).toContain(action);
+      }
+      expect(rowFor(container, 'Hide system controls').kbds).toContain('Right Click');
     });
   });
 });
