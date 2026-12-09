@@ -407,9 +407,7 @@ describe('Draft snapshot fixes: Phase 2 (L5, DraftRecoveryModal focus)', () => {
     expect(draftRepo.deleteSnapshot).not.toHaveBeenCalled();
     const state = useProjectStore.getState();
     expect(state.isDirty).toBe(false);
-    expect(state.project?.files.find(f => f.id === 'file-1')?.content).toBe(
-      savedFiles[0]?.content,
-    );
+    expect(state.project?.files.find(f => f.id === 'file-1')?.content).toBe(savedFiles[0]?.content);
   });
 
   it('TC-07: after the modal closes, Tab is no longer trapped', async () => {

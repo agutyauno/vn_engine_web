@@ -417,7 +417,9 @@ describe('DraftRecoveryModal', () => {
 describe('hub/DeleteConfirmModal', () => {
   const PROJECT_TITLE = 'Doomed Project';
 
-  const renderDelete = (opts: { isDeleting?: boolean; onConfirm?: () => Promise<void> | void } = {}) => {
+  const renderDelete = (
+    opts: { isDeleting?: boolean; onConfirm?: () => Promise<void> | void } = {},
+  ) => {
     const onClose = vi.fn();
     const onConfirm = vi.fn(opts.onConfirm ?? (() => undefined));
     render(
