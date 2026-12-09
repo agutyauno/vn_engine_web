@@ -488,14 +488,14 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="asset-import-dialog-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-tf-backdrop backdrop-blur-xs p-4 select-none"
     >
-      <div className="relative flex w-full max-w-4xl max-h-[90vh] flex-col rounded-lg border border-neutral-800 bg-neutral-900 shadow-2xl overflow-hidden font-sans">
+      <div className="relative flex w-full max-w-4xl max-h-[90vh] flex-col rounded-lg border border-tf-chrome-border bg-tf-chrome-bg shadow-2xl overflow-hidden font-sans">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-neutral-800 bg-neutral-950 px-5 py-3.5 shrink-0">
+        <div className="flex items-center justify-between border-b border-tf-chrome-border bg-tf-chrome-header px-5 py-3.5 shrink-0">
           <div className="flex items-center gap-2">
-            <UploadIcon size={16} className="text-neutral-400" />
-            <h2 id="asset-import-dialog-title" className="text-sm font-semibold text-neutral-100">
+            <UploadIcon size={16} className="text-tf-chrome-muted" />
+            <h2 id="asset-import-dialog-title" className="text-sm font-semibold text-tf-chrome-ink">
               Import Assets
             </h2>
           </div>
@@ -505,7 +505,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
             onClick={handleRequestClose}
             aria-label="Close import assets dialog"
             title="Close"
-            className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white transition"
+            className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
           >
             <CloseIcon size={16} />
           </button>
@@ -514,12 +514,12 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-3">
           {selectedCount > 0 && (
-            <div className="flex items-center justify-between rounded-md border border-neutral-800 bg-neutral-950 px-3 py-2 text-xs">
-              <span className="font-medium text-neutral-200 tabular-nums">
+            <div className="flex items-center justify-between rounded-md border border-tf-chrome-border bg-tf-chrome-header px-3 py-2 text-xs">
+              <span className="font-medium text-tf-chrome-ink-2 tabular-nums">
                 {selectedCount} selected
               </span>
               <div className="flex items-center gap-2">
-                <span className="text-neutral-400">Category</span>
+                <span className="text-tf-chrome-muted">Category</span>
                 <select
                   aria-label="Change category for selected import rows"
                   value=""
@@ -528,7 +528,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                     if (!val) return;
                     handleBulkCategoryChange(val);
                   }}
-                  className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs text-neutral-100 focus:border-neutral-500 focus:outline-hidden"
+                  className="rounded border border-tf-chrome-border bg-tf-chrome-bg px-2 py-1 text-xs text-tf-chrome-ink focus:border-tf-chrome-border-strong focus:outline-hidden"
                 >
                   <option value="">Choose category…</option>
                   {CATEGORY_OPTIONS.map(opt => (
@@ -541,9 +541,9 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
             </div>
           )}
 
-          <div className="overflow-x-auto rounded-md border border-neutral-800 bg-neutral-950">
+          <div className="overflow-x-auto rounded-md border border-tf-chrome-border bg-tf-chrome-header">
             <table className="w-full border-collapse text-left text-xs">
-              <thead className="border-b border-neutral-800 bg-neutral-900/70 text-[11px] uppercase tracking-wider text-neutral-400">
+              <thead className="border-b border-tf-chrome-border bg-tf-chrome-bg/70 text-[11px] uppercase tracking-wider text-tf-chrome-muted">
                 <tr>
                   <th className="w-8 px-2.5 py-2 text-center">
                     <input
@@ -551,7 +551,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                       checked={allSelected}
                       onChange={e => handleToggleAll(e.target.checked)}
                       aria-label="Select all import rows"
-                      className="accent-neutral-100 cursor-pointer"
+                      className="accent-tf-apricot cursor-pointer"
                     />
                   </th>
                   <th className="w-10 px-2 py-2">Type</th>
@@ -561,15 +561,15 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                   <th className="min-w-[200px] px-2.5 py-2">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-neutral-800/80">
+              <tbody className="divide-y divide-tf-chrome-border">
                 {evaluated.map((item, idx) => {
                   const { row, id, status, message } = item;
                   const fileName = row.file.name;
                   const rowBg =
                     status === 'error'
-                      ? 'bg-red-950/20'
+                      ? 'bg-tf-danger/20'
                       : status === 'check'
-                        ? 'bg-amber-950/15'
+                        ? 'bg-tf-warning/20'
                         : status === 'exists' && row.existsAction === 'skip'
                           ? 'opacity-75'
                           : '';
@@ -584,12 +584,12 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                             updateRow(idx, r => ({ ...r, selected: e.target.checked }))
                           }
                           aria-label={`Select ${fileName}`}
-                          className="mt-1 accent-neutral-100 cursor-pointer"
+                          className="mt-1 accent-tf-apricot cursor-pointer"
                         />
                       </td>
 
-                      <td className="px-2 py-2 align-top text-neutral-400">
-                        <div className="flex h-7 w-7 items-center justify-center rounded border border-neutral-800 bg-neutral-900">
+                      <td className="px-2 py-2 align-top text-tf-chrome-muted">
+                        <div className="flex h-7 w-7 items-center justify-center rounded border border-tf-chrome-border bg-tf-chrome-bg">
                           {!row.supported ? (
                             <FileTextIcon size={14} />
                           ) : row.isAudio ? (
@@ -602,7 +602,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
 
                       <td className="px-2.5 py-2 align-top">
                         <span
-                          className="block max-w-[180px] truncate pt-1 font-mono text-neutral-200"
+                          className="block max-w-[180px] truncate pt-1 font-mono text-tf-chrome-ink-2"
                           title={row.file.webkitRelativePath || fileName}
                         >
                           {fileName}
@@ -619,7 +619,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                             updateRow(idx, r => withRowCategory(r, nextCat));
                             setHasEdits(true);
                           }}
-                          className="w-full rounded border border-neutral-800 bg-neutral-900 px-2 py-1 text-xs text-neutral-100 focus:border-neutral-500 focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
+                          className="w-full rounded border border-tf-chrome-border bg-tf-chrome-bg px-2 py-1 text-xs text-tf-chrome-ink focus:border-tf-chrome-border-strong focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           {CATEGORY_OPTIONS.map(opt => (
                             <option key={opt.value} value={opt.value}>
@@ -647,7 +647,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                                 }));
                                 setHasEdits(true);
                               }}
-                              className="w-full min-w-[80px] rounded border border-neutral-800 bg-neutral-900 px-2 py-1 font-mono text-xs text-neutral-100 placeholder-neutral-500 focus:border-neutral-500 focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
+                              className="w-full min-w-[80px] rounded border border-tf-chrome-border bg-tf-chrome-bg px-2 py-1 font-mono text-xs text-tf-chrome-ink placeholder-tf-chrome-muted focus:border-tf-chrome-border-strong focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
                             />
                             <input
                               type="text"
@@ -664,7 +664,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                                 }));
                                 setHasEdits(true);
                               }}
-                              className="w-full min-w-[80px] rounded border border-neutral-800 bg-neutral-900 px-2 py-1 font-mono text-xs text-neutral-100 placeholder-neutral-500 focus:border-neutral-500 focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
+                              className="w-full min-w-[80px] rounded border border-tf-chrome-border bg-tf-chrome-bg px-2 py-1 font-mono text-xs text-tf-chrome-ink placeholder-tf-chrome-muted focus:border-tf-chrome-border-strong focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
                             />
                           </div>
                         ) : (
@@ -683,14 +683,14 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                               }));
                               setHasEdits(true);
                             }}
-                            className="w-full rounded border border-neutral-800 bg-neutral-900 px-2 py-1 font-mono text-xs text-neutral-100 placeholder-neutral-500 focus:border-neutral-500 focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="w-full rounded border border-tf-chrome-border bg-tf-chrome-bg px-2 py-1 font-mono text-xs text-tf-chrome-ink placeholder-tf-chrome-muted focus:border-tf-chrome-border-strong focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
                           />
                         )}
                       </td>
 
                       <td className="px-2.5 py-2 align-top">
                         {status === 'ready' && (
-                          <span className="inline-flex items-center gap-1 rounded border border-emerald-800/60 bg-emerald-950/60 px-1.5 py-0.5 text-[11px] font-medium text-emerald-300">
+                          <span className="inline-flex items-center gap-1 rounded border border-tf-asset-bg-dot/60 bg-tf-asset-bg/30 px-1.5 py-0.5 text-[11px] font-medium text-tf-asset-bg-dot">
                             <CheckIcon size={11} />
                             <span>Ready</span>
                           </span>
@@ -698,17 +698,17 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
 
                         {status === 'check' && (
                           <div className="space-y-1">
-                            <span className="inline-flex items-center gap-1 rounded border border-amber-700/60 bg-amber-950/60 px-1.5 py-0.5 text-[11px] font-medium text-amber-300">
+                            <span className="inline-flex items-center gap-1 rounded border border-tf-warning-bd bg-tf-warning/30 px-1.5 py-0.5 text-[11px] font-medium text-tf-warning-bg">
                               <AlertTriangleIcon size={11} />
                               <span>Check</span>
                             </span>
-                            <p className="text-[11px] text-amber-200/90 leading-snug">{message}</p>
+                            <p className="text-[11px] text-tf-warning-bg leading-snug">{message}</p>
                           </div>
                         )}
 
                         {status === 'exists' && (
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="inline-flex items-center gap-1 rounded border border-amber-700/60 bg-amber-950/60 px-1.5 py-0.5 text-[11px] font-medium text-amber-300">
+                            <span className="inline-flex items-center gap-1 rounded border border-tf-warning-bd bg-tf-warning/30 px-1.5 py-0.5 text-[11px] font-medium text-tf-warning-bg">
                               <AlertTriangleIcon size={11} />
                               <span>Exists</span>
                             </span>
@@ -720,7 +720,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                                 updateRow(idx, r => ({ ...r, existsAction: val }));
                                 setHasEdits(true);
                               }}
-                              className="rounded border border-neutral-700 bg-neutral-900 px-1.5 py-0.5 text-[11px] text-neutral-100 focus:border-neutral-500 focus:outline-hidden"
+                              className="rounded border border-tf-chrome-border bg-tf-chrome-bg px-1.5 py-0.5 text-[11px] text-tf-chrome-ink focus:border-tf-chrome-border-strong focus:outline-hidden"
                             >
                               <option value="skip">Skip</option>
                               <option value="replace">Replace file</option>
@@ -730,11 +730,11 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
 
                         {status === 'error' && (
                           <div className="space-y-1">
-                            <span className="inline-flex items-center gap-1 rounded border border-red-800/60 bg-red-950/60 px-1.5 py-0.5 text-[11px] font-medium text-red-300">
+                            <span className="inline-flex items-center gap-1 rounded border border-tf-danger-bd bg-tf-danger/30 px-1.5 py-0.5 text-[11px] font-medium text-tf-danger-bg">
                               <AlertCircleIcon size={11} />
                               <span>Error</span>
                             </span>
-                            <p className="text-[11px] text-red-300 leading-snug">{message}</p>
+                            <p className="text-[11px] text-tf-danger-bg leading-snug">{message}</p>
                           </div>
                         )}
                       </td>
@@ -750,24 +750,24 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
         {confirmingDiscard && (
           <div
             role="alert"
-            className="flex items-center justify-between border-t border-amber-800/60 bg-amber-950/40 px-5 py-2.5 text-xs shrink-0"
+            className="flex items-center justify-between border-t border-tf-warning-bd bg-tf-warning/20 px-5 py-2.5 text-xs shrink-0"
           >
-            <div className="flex items-center gap-2 text-amber-200 font-medium">
-              <AlertTriangleIcon size={14} className="text-amber-400 shrink-0" />
+            <div className="flex items-center gap-2 text-tf-warning-bg font-medium">
+              <AlertTriangleIcon size={14} className="text-tf-warning-bg shrink-0" />
               <span>Discard {rows.length} files?</span>
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setConfirmingDiscard(false)}
-                className="rounded border border-neutral-700 bg-neutral-800 px-3 py-1 text-xs font-medium text-neutral-200 hover:bg-neutral-700 transition"
+                className="rounded border border-tf-chrome-border bg-tf-chrome-card px-3 py-1 text-xs font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-hover transition"
               >
                 Keep Editing
               </button>
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded bg-red-600 px-3 py-1 text-xs font-semibold text-white hover:bg-red-500 transition"
+                className="rounded bg-tf-danger px-3 py-1 text-xs font-semibold text-tf-danger-on hover:bg-tf-danger-fg transition"
               >
                 Discard
               </button>
@@ -776,25 +776,27 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
         )}
 
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-neutral-800 bg-neutral-950/80 px-5 py-3.5 shrink-0">
+        <div className="flex items-center justify-between border-t border-tf-chrome-border bg-tf-chrome-header/80 px-5 py-3.5 shrink-0">
           <button
             ref={cancelButtonRef}
             type="button"
             onClick={handleRequestClose}
-            className="rounded border border-neutral-700 bg-neutral-800 px-3.5 py-1.5 text-xs font-medium text-neutral-300 hover:bg-neutral-700 hover:text-white transition"
+            className="rounded border border-tf-chrome-border bg-tf-chrome-card px-3.5 py-1.5 text-xs font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink transition"
           >
             Cancel
           </button>
 
           <div className="flex items-center gap-3">
             {skippedCount > 0 && (
-              <span className="text-xs text-neutral-400 tabular-nums">{skippedCount} skipped</span>
+              <span className="text-xs text-tf-chrome-muted tabular-nums">
+                {skippedCount} skipped
+              </span>
             )}
             <button
               type="button"
               disabled={importCount === 0}
               onClick={handleCommitImport}
-              className="rounded bg-neutral-100 px-4 py-1.5 text-xs font-semibold text-neutral-950 hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed transition"
+              className="rounded bg-tf-apricot px-4 py-1.5 text-xs font-semibold text-tf-apricot-on hover:bg-tf-apricot-hover disabled:opacity-50 disabled:cursor-not-allowed transition"
             >
               {importButtonLabel}
             </button>

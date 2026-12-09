@@ -446,8 +446,8 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`relative flex h-full flex-1 min-w-0 w-full flex-col bg-neutral-900 border-r border-neutral-800 text-neutral-200 select-none transition-colors ${
-        isDragging ? 'border-sky-500 bg-sky-950/20' : ''
+      className={`relative flex h-full flex-1 min-w-0 w-full flex-col bg-tf-chrome-bg border-r border-tf-chrome-border text-tf-chrome-ink-2 select-none transition-colors ${
+        isDragging ? 'border-tf-chrome-active-bd bg-tf-chrome-active-bg/20' : ''
       }`}
     >
       <input
@@ -469,12 +469,12 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
       />
 
       {/* Toolbar */}
-      <div className="border-b border-neutral-800 px-3 py-2.5 space-y-2 shrink-0">
+      <div className="border-b border-tf-chrome-border px-3 py-2.5 space-y-2 shrink-0">
         <div className="flex items-center gap-1.5">
           <div className="relative flex-1 min-w-0">
             <SearchIcon
               size={13}
-              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-500"
+              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-tf-chrome-muted"
               aria-hidden="true"
             />
             <input
@@ -484,7 +484,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
               value={filter.query}
               onChange={e => setAssetLibraryFilter({ query: e.target.value })}
               placeholder="Search assets"
-              className="w-full rounded border border-neutral-800 bg-neutral-950 pl-8 pr-2.5 py-1 text-xs text-neutral-200 placeholder-neutral-500 focus:border-neutral-600 focus:outline-hidden transition"
+              className="w-full rounded border border-tf-chrome-border bg-tf-chrome-header pl-8 pr-2.5 py-1 text-xs text-tf-chrome-ink-2 placeholder-tf-chrome-muted focus:border-tf-chrome-border-strong focus:outline-hidden transition"
             />
           </div>
 
@@ -494,7 +494,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             aria-label="Expand asset gallery"
             title="Expand Asset Studio"
             onClick={() => setIsGalleryOpen(true)}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-neutral-800 bg-neutral-950 text-neutral-300 hover:bg-neutral-800 hover:text-white transition"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-tf-chrome-border bg-tf-chrome-header text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
           >
             <MaximizeIcon size={13} aria-hidden="true" />
           </button>
@@ -508,7 +508,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
               aria-expanded={isAddMenuOpen}
               onClick={() => setIsAddMenuOpen(open => !open)}
               title="Add assets"
-              className="flex h-7 shrink-0 items-center gap-1 rounded bg-neutral-100 px-2.5 text-xs font-semibold text-neutral-900 hover:bg-neutral-200 transition"
+              className="flex h-7 shrink-0 items-center gap-1 rounded bg-tf-apricot px-2.5 text-xs font-semibold text-tf-apricot-on hover:bg-tf-apricot-hover transition"
             >
               <PlusIcon size={13} aria-hidden="true" />
               <span>Add</span>
@@ -517,7 +517,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             {isAddMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-full z-30 mt-1 min-w-[120px] rounded-md border border-neutral-700 bg-neutral-900 py-1 shadow-xl"
+                className="absolute right-0 top-full z-30 mt-1 min-w-[120px] rounded-md border border-tf-chrome-border bg-tf-chrome-bg py-1 shadow-xl"
               >
                 <button
                   type="button"
@@ -527,7 +527,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
                     setIsAddMenuOpen(false);
                     triggerFilePicker();
                   }}
-                  className="block w-full px-3 py-1.5 text-left text-xs text-neutral-300 transition hover:bg-neutral-800/60 hover:text-white"
+                  className="block w-full px-3 py-1.5 text-left text-xs text-tf-chrome-ink-2 transition hover:bg-tf-chrome-card/60 hover:text-tf-chrome-ink"
                 >
                   Files…
                 </button>
@@ -539,7 +539,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
                     setIsAddMenuOpen(false);
                     folderInputRef.current?.click();
                   }}
-                  className="block w-full px-3 py-1.5 text-left text-xs text-neutral-300 transition hover:bg-neutral-800/60 hover:text-white"
+                  className="block w-full px-3 py-1.5 text-left text-xs text-tf-chrome-ink-2 transition hover:bg-tf-chrome-card/60 hover:text-tf-chrome-ink"
                 >
                   Folder…
                 </button>
@@ -556,7 +556,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             onChange={e =>
               setAssetLibraryFilter({ category: e.target.value as AssetCategory | 'all' })
             }
-            className="min-w-0 flex-1 rounded border border-neutral-800 bg-neutral-950 px-2 py-1 text-xs text-neutral-200 focus:border-neutral-600 focus:outline-hidden cursor-pointer"
+            className="min-w-0 flex-1 rounded border border-tf-chrome-border bg-tf-chrome-header px-2 py-1 text-xs text-tf-chrome-ink-2 focus:border-tf-chrome-border-strong focus:outline-hidden cursor-pointer"
           >
             {CATEGORY_OPTIONS.map(opt => (
               <option key={opt.value} value={opt.value}>
@@ -574,7 +574,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
               aria-haspopup="menu"
               aria-expanded={isSortMenuOpen}
               onClick={() => setIsSortMenuOpen(open => !open)}
-              className="flex h-7 items-center gap-1 rounded border border-neutral-800 bg-neutral-950 px-2 text-xs text-neutral-300 hover:bg-neutral-800 hover:text-white transition"
+              className="flex h-7 items-center gap-1 rounded border border-tf-chrome-border bg-tf-chrome-header px-2 text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
             >
               <ArrowUpDownIcon size={12} aria-hidden="true" />
             </button>
@@ -582,7 +582,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             {isSortMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-full z-30 mt-1 min-w-[120px] rounded-md border border-neutral-700 bg-neutral-900 py-1 shadow-xl"
+                className="absolute right-0 top-full z-30 mt-1 min-w-[120px] rounded-md border border-tf-chrome-border bg-tf-chrome-bg py-1 shadow-xl"
               >
                 {SORT_OPTIONS.map(opt => {
                   const selected = filter.sort === opt.value;
@@ -598,8 +598,8 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
                       }}
                       className={`block w-full px-3 py-1.5 text-left text-xs transition ${
                         selected
-                          ? 'bg-neutral-800 font-semibold text-white'
-                          : 'text-neutral-300 hover:bg-neutral-800/60 hover:text-white'
+                          ? 'bg-tf-chrome-card font-semibold text-tf-chrome-ink'
+                          : 'text-tf-chrome-ink-2 hover:bg-tf-chrome-card/60 hover:text-tf-chrome-ink'
                       }`}
                     >
                       {opt.label}
@@ -623,10 +623,10 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             onClick={() => setAssetLibraryFilter({ unusedOnly: !filter.unusedOnly })}
             className={`flex h-7 shrink-0 items-center gap-1 rounded border px-2 text-xs transition ${
               normalizedUsage === null
-                ? 'border-neutral-800 bg-neutral-950 text-neutral-600 cursor-not-allowed opacity-60'
+                ? 'border-tf-chrome-border bg-tf-chrome-header text-tf-chrome-muted cursor-not-allowed opacity-60'
                 : unusedActive
-                  ? 'border-amber-600/70 bg-amber-950/50 text-amber-200'
-                  : 'border-neutral-800 bg-neutral-950 text-neutral-300 hover:bg-neutral-800 hover:text-white'
+                  ? 'border-tf-warning-bd bg-tf-warning/30 text-tf-warning-bg'
+                  : 'border-tf-chrome-border bg-tf-chrome-header text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink'
             }`}
           >
             <BanIcon size={12} aria-hidden="true" />
@@ -642,8 +642,8 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             onClick={handleToggleSelectMode}
             className={`flex h-7 shrink-0 items-center gap-1 rounded border px-2 text-xs transition ${
               isSelecting
-                ? 'border-sky-600/70 bg-sky-950/50 text-sky-200'
-                : 'border-neutral-800 bg-neutral-950 text-neutral-300 hover:bg-neutral-800 hover:text-white'
+                ? 'border-tf-chrome-active-bd/70 bg-tf-chrome-active-bg/50 text-tf-chrome-active-fg'
+                : 'border-tf-chrome-border bg-tf-chrome-header text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink'
             }`}
           >
             <CheckIcon size={12} aria-hidden="true" />
@@ -656,16 +656,16 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
       {unusedActive && (
         <div
           data-testid="unused-cleanup-row"
-          className="flex items-center justify-between gap-2 border-b border-neutral-800 bg-neutral-950/60 px-3 py-1.5 text-xs shrink-0"
+          className="flex items-center justify-between gap-2 border-b border-tf-chrome-border bg-tf-chrome-header/60 px-3 py-1.5 text-xs shrink-0"
         >
-          <span className="text-neutral-300 tabular-nums">{`${unusedAssets.length} unused`}</span>
+          <span className="text-tf-chrome-ink-2 tabular-nums">{`${unusedAssets.length} unused`}</span>
           <button
             type="button"
             data-testid="btn-cleanup-unused"
             disabled={cleanupButtonState.disabled}
             title={cleanupButtonState.title}
             onClick={handleOpenCleanupUnused}
-            className="rounded border border-amber-700/60 bg-amber-950/40 px-2 py-0.5 text-[11px] font-medium text-amber-200 hover:bg-amber-900/50 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed transition"
+            className="rounded border border-tf-warning-bd bg-tf-warning/20 px-2 py-0.5 text-[11px] font-medium text-tf-warning-bg hover:bg-tf-warning/30 hover:text-tf-chrome-ink disabled:opacity-50 disabled:cursor-not-allowed transition"
           >
             Clean up unused…
           </button>
@@ -676,10 +676,14 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
       {quickFixAsset && (
         <div
           data-testid="quickfix-pending-badge"
-          className="mx-3 mt-3 flex items-center justify-between rounded border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-300 shrink-0"
+          className="mx-3 mt-3 flex items-center justify-between rounded border border-tf-warning-bd bg-tf-warning/20 p-2 text-xs text-tf-warning-bg shrink-0"
         >
           <div className="flex items-center gap-1.5 overflow-hidden">
-            <AlertTriangleIcon size={14} className="shrink-0 text-amber-400" aria-hidden="true" />
+            <AlertTriangleIcon
+              size={14}
+              className="shrink-0 text-tf-warning-bg"
+              aria-hidden="true"
+            />
             <span className="truncate">Uncreated: {quickFixAsset.id}</span>
           </div>
           <button
@@ -694,7 +698,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
                   : {}),
               })
             }
-            className="shrink-0 rounded bg-amber-500/20 px-2 py-0.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/30 transition"
+            className="shrink-0 rounded bg-tf-warning/20 px-2 py-0.5 text-[11px] font-medium text-tf-warning-bg hover:bg-tf-warning/30 transition"
           >
             Import…
           </button>
@@ -729,7 +733,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
           }
         />
 
-        <div className="rounded-md border border-dashed border-neutral-800 bg-neutral-950/40 px-3 py-3 text-center text-[11px] text-neutral-500">
+        <div className="rounded-md border border-dashed border-tf-chrome-border bg-tf-chrome-header/40 px-3 py-3 text-center text-[11px] text-tf-chrome-muted">
           Drop PNG, WebP, OGG, MP3 here to import
         </div>
       </div>
@@ -827,13 +831,13 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
           role="dialog"
           aria-modal="true"
           onClick={() => setLightboxAsset(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xs p-6 select-none"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-tf-backdrop backdrop-blur-xs p-6 select-none"
         >
           <div
             onClick={e => e.stopPropagation()}
-            className="relative flex flex-col items-center max-w-4xl max-h-[90vh] rounded-lg border border-neutral-800 bg-neutral-950 p-2 shadow-2xl overflow-hidden"
+            className="relative flex flex-col items-center max-w-4xl max-h-[90vh] rounded-lg border border-tf-chrome-border bg-tf-chrome-header p-2 shadow-2xl overflow-hidden"
           >
-            <div className="flex w-full items-center justify-between px-3 py-2 border-b border-neutral-800 text-xs text-neutral-300">
+            <div className="flex w-full items-center justify-between px-3 py-2 border-b border-tf-chrome-border text-xs text-tf-chrome-ink-2">
               <span className="font-mono font-medium truncate">{lightboxAsset.id}</span>
               <button
                 type="button"
@@ -842,7 +846,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
                 title="Close"
                 draggable={false}
                 onClick={() => setLightboxAsset(null)}
-                className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white transition"
+                className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
               >
                 <XIcon size={16} aria-hidden="true" />
               </button>

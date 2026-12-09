@@ -89,8 +89,8 @@ export const ColumnSplitter: React.FC<ColumnSplitterProps> = ({
   const orientation = isVertical ? 'vertical' : 'horizontal';
 
   const defaultClasses = isVertical
-    ? 'w-1 hover:w-1.5 cursor-col-resize bg-neutral-800 hover:bg-neutral-600 transition-all select-none shrink-0'
-    : 'h-1 hover:h-1.5 cursor-row-resize bg-neutral-800 hover:bg-neutral-600 transition-all select-none shrink-0';
+    ? 'w-1 hover:w-1.5 cursor-col-resize bg-tf-chrome-card hover:bg-tf-chrome-hover transition-all select-none shrink-0'
+    : 'h-1 hover:h-1.5 cursor-row-resize bg-tf-chrome-card hover:bg-tf-chrome-hover transition-all select-none shrink-0';
 
   return (
     <div

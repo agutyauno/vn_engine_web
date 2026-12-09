@@ -82,7 +82,7 @@ export const StickyAudioPlayer: React.FC<StickyAudioPlayerProps> = ({ asset, onC
   return (
     <div
       data-testid="sticky-audio-player"
-      className="sticky bottom-0 left-0 right-0 z-20 flex items-center justify-between border-t border-neutral-800 bg-neutral-900/95 px-3 py-2 backdrop-blur shadow-lg text-xs"
+      className="sticky bottom-0 left-0 right-0 z-20 flex items-center justify-between border-t border-tf-chrome-border bg-tf-chrome-bg/95 px-3 py-2 backdrop-blur shadow-lg text-xs"
     >
       <div className="flex items-center gap-2 min-w-0 flex-1">
         <button
@@ -92,7 +92,7 @@ export const StickyAudioPlayer: React.FC<StickyAudioPlayerProps> = ({ asset, onC
           title={isPlaying ? 'Pause' : 'Play'}
           draggable={false}
           onClick={handleTogglePlay}
-          className="flex h-7 w-7 items-center justify-center rounded-full bg-neutral-800 border border-neutral-700 text-neutral-200 hover:bg-neutral-700 hover:text-white transition shrink-0"
+          className="flex h-7 w-7 items-center justify-center rounded-full bg-tf-chrome-card border border-tf-chrome-border text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink transition shrink-0"
         >
           {isPlaying ? <PauseIcon size={12} /> : <PlayIcon size={12} />}
         </button>
@@ -100,14 +100,14 @@ export const StickyAudioPlayer: React.FC<StickyAudioPlayerProps> = ({ asset, onC
         <div className="flex flex-col min-w-0 flex-1">
           <span
             data-testid="sticky-player-track-name"
-            className="truncate font-medium text-neutral-200 text-[11px]"
+            className="truncate font-medium text-tf-chrome-ink-2 text-[11px]"
             title={asset.id}
           >
             {asset.id}
           </span>
           <span
             data-testid="sticky-player-duration"
-            className="text-[10px] text-neutral-400 font-mono"
+            className="text-[10px] text-tf-chrome-muted font-mono"
           >
             {formatTime(currentTime)} / {formatTime(duration)}
           </span>
@@ -121,7 +121,7 @@ export const StickyAudioPlayer: React.FC<StickyAudioPlayerProps> = ({ asset, onC
         title="Close audio player"
         draggable={false}
         onClick={onClose}
-        className="ml-2 flex h-6 w-6 items-center justify-center rounded text-neutral-400 hover:bg-neutral-800 hover:text-white transition shrink-0"
+        className="ml-2 flex h-6 w-6 items-center justify-center rounded text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition shrink-0"
       >
         <CloseIcon size={12} />
       </button>
