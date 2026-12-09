@@ -9,7 +9,7 @@ Project Hub subsystem for TaleForge Studio. Serves as the landing view for manag
 - `ProjectHubView`: Root dashboard view component for listing and managing projects
 - `ProjectHubViewProps`: Props interface (`repository: ProjectRepository`, `draftSnapshotRepository?: DraftSnapshotRepository`, `onOpenProject: (projectId: string) => void`)
 - `ProjectCard`: Card component for individual project metadata and action shortcuts
-- `ProjectCardProps`: Props interface (`project`, `onOpen`, `onDuplicate`, `onDelete`, `onSettings`, `onExportZip`)
+- `ProjectCardProps`: Props interface (`project`, `onOpen`, `onDuplicate`, `onDelete`, `onSettings`, `onExportZip`, `getAssetBlob?`); actions sit in a card menu, the cover shows the project's `coverAssetId` image (checker placeholder when missing)
 - `NewProjectModal`: Modal dialog for creating projects with preset or custom resolutions
 - `NewProjectModalProps`: Props interface (`isOpen`, `isSubmitting`, `onClose`, `onCreate`, `onSubmit`)
 - `DeleteConfirmModal`: Safe deletion confirmation modal requiring exact title matching
@@ -28,7 +28,8 @@ Project Hub subsystem for TaleForge Studio. Serves as the landing view for manag
 - Project deletion requires typing the exact project title before confirmation is enabled.
 - Project name must be between 1 and 60 characters and non-empty.
 - Custom canvas resolutions must enforce minimum dimensions (320x240) and maximum limits (3840x2160).
-- `DeleteConfirmModal` and `NewProjectModal` set `role="dialog"`, `aria-modal="true"`, and `aria-labelledby` on their outermost backdrop elements.
+- `DeleteConfirmModal` and `NewProjectModal` use the shared `Modal` frame (focus trap, Escape closes unless busy, focus returns to the opener).
+- Settings opens `ProjectSettingsModal` from the card menu; a successful write shows a success toast even if refreshing the list fails afterwards, and late `getProject` results for a closed or replaced request are ignored.
 
 ## Side Effects
 

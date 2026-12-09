@@ -28,6 +28,8 @@ Core application services powering compilation, sandboxed runtime communication,
 - `storagePersistence.ts`: `PersistenceStatus = 'persisted' | 'denied' | 'unsupported'`, `PersistableStorage` (optional `persisted` / `persist`), `getPersistentStorageStatus(storage?)` and `requestPersistentStorage(storage?)`. Without an argument both read `navigator.storage` at call time.
 - `draftSnapshot.ts`: Pure emergency draft snapshot helpers: `DRAFT_SNAPSHOT_DEBOUNCE_MS` (`1000`), `buildDraftSnapshot(project, now?)`, `shouldOfferDraft(saved, snapshot)`, and `changedDraftFileIds(savedFiles, draftFiles)`.
 
+- `sceneIndex.ts`: `buildSceneIndex(ast: ProgramAST): SceneIndex` lists scenes (`SceneEntry`: `name`, `displayName`, `isLocal`, `fileId`, `line`) and jump/call targets (`SceneReference`); used by Scene Outline, the Entry label and Safe Delete script
+
 ## Invariants
 
 - `CompilerService` sequence guard discards responses with `requestId < latestRequestId` to prevent race conditions.
