@@ -218,7 +218,9 @@ export const MonacoEditorContainer = React.forwardRef<
   const compilerDiagnostics = useDiagnosticsStore(s => s.compilerDiagnostics);
   const reconciliationDiagnostics = useDiagnosticsStore(s => s.reconciliationDiagnostics);
 
-  // Initialize Monaco and language features
+  // Initialize Monaco and language features; re-run when the mount point appears again
+  // after the "No file open" state (closing every tab unmounts it).
+  const hasFile = file !== null;
   useEffect(() => {
     const isJsdom =
       typeof window !== 'undefined' &&
@@ -292,7 +294,7 @@ export const MonacoEditorContainer = React.forwardRef<
         setIsMonacoMounted(false);
       }
     };
-  }, []);
+  }, [hasFile]);
 
   // Update content when active file changes in Monaco
   useEffect(() => {

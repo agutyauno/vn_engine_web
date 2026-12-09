@@ -91,7 +91,7 @@ describe('Monaco is recreated after the no-file state', () => {
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
 
     rerender(<MonacoEditorContainer file={null} project={PROJECT} />);
-    expect(editors[0].dispose).toHaveBeenCalled();
+    expect(editors[0]?.dispose).toHaveBeenCalled();
 
     rerender(<MonacoEditorContainer file={FILE} project={PROJECT} />);
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
