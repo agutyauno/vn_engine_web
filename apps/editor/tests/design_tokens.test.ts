@@ -1,6 +1,6 @@
 // TASK-editor-ui-redesign, Pha 1: TC-01 (AC-01, AC-03) and TC-02 (AC-02).
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const EDITOR_ROOT = resolve(__dirname, '..');
@@ -219,44 +219,18 @@ describe('TC-01: design tokens in apps/editor/src/index.css', () => {
 });
 
 /**
- * Files already migrated to tokens (paths relative to apps/editor).
- * Each phase appends its own files; the last phase covers every .tsx in
- * src/components/ plus src/App.tsx.
+ * Files migrated to tokens (paths relative to apps/editor). Pha 12 completes
+ * the migration: every .tsx under src/components/ plus src/App.tsx, scanned
+ * from disk so a new component file is covered without editing this list.
  */
-const MIGRATED: readonly string[] = [
-  'src/components/studio/MonacoEditorContainer.tsx',
-  'src/App.tsx',
-  'src/components/common/Modal.tsx',
-  'src/components/common/ToastHost.tsx',
-  'src/components/studio/StudioHeader.tsx',
-  'src/components/studio/StudioSidetab.tsx',
-  'src/components/studio/StudioWorkspacePage.tsx',
-  // Pha 5
-  'src/components/studio/FileExplorerPane.tsx',
-  'src/components/studio/SceneOutline.tsx',
-  'src/components/studio/EditorTabBar.tsx',
-  // Pha 6b
-  'src/components/studio/SafeDeleteScriptModal.tsx',
-  'src/components/studio/UnsavedChangesModal.tsx',
-  // Pha 7
-  'src/components/studio/ProjectSettingsModal.tsx',
-  'src/components/studio/AssetSelectorModal.tsx',
-  'src/components/studio/AssetPickerField.tsx',
-  // Pha 9
-  'src/components/hub/ProjectHubView.tsx',
-  'src/components/hub/ProjectCard.tsx',
-  // Pha 10
-  'src/components/studio/DockDrawer.tsx',
-  'src/components/studio/DockProblemsTable.tsx',
-  'src/components/studio/ConsoleLogStream.tsx',
-  'src/components/studio/RuntimeCheatInjector.tsx',
-  // Pha 11
-  'src/components/studio/ExportWizardModal.tsx',
-  'src/components/studio/ShortcutsHelpModal.tsx',
-  'src/components/studio/DraftRecoveryModal.tsx',
-  'src/components/hub/NewProjectModal.tsx',
-  'src/components/hub/DeleteConfirmModal.tsx',
-];
+const listTsx = (relDir: string): string[] =>
+  readdirSync(resolve(EDITOR_ROOT, relDir), { withFileTypes: true }).flatMap(entry => {
+    const rel = `${relDir}/${entry.name}`;
+    if (entry.isDirectory()) return listTsx(rel);
+    return entry.name.endsWith('.tsx') ? [rel] : [];
+  });
+
+const MIGRATED: readonly string[] = ['src/App.tsx', ...listTsx('src/components')].sort();
 
 const COLOR_PREFIXES =
   'bg|text|border|ring|from|to|via|fill|stroke|outline|divide|placeholder|shadow|accent|caret|decoration';
@@ -327,6 +301,12 @@ describe('TC-02: raw color scanner self-check', () => {
 });
 
 describe('TC-02: migrated files use only token colors', () => {
+  it('TC-02: MIGRATED covers App.tsx and every component .tsx', () => {
+    expect(MIGRATED).toContain('src/App.tsx');
+    expect(MIGRATED).toContain('src/components/studio/AssetLibraryPane.tsx');
+    expect(MIGRATED.length).toBeGreaterThanOrEqual(39);
+  });
+
   it.each(MIGRATED)('TC-02: %s has no raw color classes, hex or rgb()', rel => {
     const report = scanForRawColors(readEditorFile(rel)).map(
       v => `${rel}:${v.line} ${v.rule} "${v.match}"`,
