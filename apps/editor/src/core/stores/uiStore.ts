@@ -15,6 +15,8 @@ export interface AssetLibraryFilter {
   sort: AssetSortOption;
 }
 
+export type SidebarTab = 'scripts' | 'assets';
+
 export interface EditorUIStoreState {
   // Layout Dimensions (Persisted in localStorage)
   navWidth: number; // Default: 260px (Range: 200px - 450px)
@@ -22,7 +24,8 @@ export interface EditorUIStoreState {
   drawerHeight: number; // Default: 200px (Range: 120px - 480px)
 
   // Workspace Navigation
-  activeTab: 'scripts' | 'assets' | null;
+  activeTab: SidebarTab | null;
+  lastSidebarTab: SidebarTab;
   assetLibraryFilter: AssetLibraryFilter;
   openFileIds: string[];
   activeFileId: string | null;
@@ -46,7 +49,8 @@ export interface EditorUIStoreState {
 
   setPreviewStartMode: (mode: 'title' | 'scene') => void;
 
-  setActiveTab: (tab: 'scripts' | 'assets' | null) => void;
+  setActiveTab: (tab: SidebarTab | null) => void;
+  toggleSidebar: () => void;
   setAssetLibraryFilter: (patch: Partial<AssetLibraryFilter>) => void;
   selectTab: (fileId: string) => void;
   closeTab: (fileId: string) => void;
@@ -67,40 +71,65 @@ export interface EditorUIStoreState {
 
 const STORAGE_KEY = 'vn_editor_layout_dims';
 
-function getInitialDimensions(): { navWidth: number; previewWidth: number; drawerHeight: number } {
-  const defaults = { navWidth: 260, previewWidth: 440, drawerHeight: 200 };
+interface PersistedLayout {
+  navWidth: number;
+  previewWidth: number;
+  drawerHeight: number;
+  sidebarCollapsed: boolean;
+  lastSidebarTab: SidebarTab;
+}
+
+function isSidebarTab(value: unknown): value is SidebarTab {
+  return value === 'scripts' || value === 'assets';
+}
+
+function getInitialLayout(): PersistedLayout {
+  const defaults: PersistedLayout = {
+    navWidth: 260,
+    previewWidth: 440,
+    drawerHeight: 200,
+    sidebarCollapsed: false,
+    lastSidebarTab: 'scripts',
+  };
   if (typeof window === 'undefined' || !window.localStorage) {
     return defaults;
   }
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaults;
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return defaults;
+    }
+    const obj = parsed as Record<string, unknown>;
     return {
-      navWidth: typeof parsed.navWidth === 'number' ? parsed.navWidth : defaults.navWidth,
-      previewWidth:
-        typeof parsed.previewWidth === 'number' ? parsed.previewWidth : defaults.previewWidth,
-      drawerHeight:
-        typeof parsed.drawerHeight === 'number' ? parsed.drawerHeight : defaults.drawerHeight,
+      navWidth: typeof obj.navWidth === 'number' ? obj.navWidth : defaults.navWidth,
+      previewWidth: typeof obj.previewWidth === 'number' ? obj.previewWidth : defaults.previewWidth,
+      drawerHeight: typeof obj.drawerHeight === 'number' ? obj.drawerHeight : defaults.drawerHeight,
+      sidebarCollapsed:
+        typeof obj.sidebarCollapsed === 'boolean'
+          ? obj.sidebarCollapsed
+          : defaults.sidebarCollapsed,
+      lastSidebarTab: isSidebarTab(obj.lastSidebarTab)
+        ? obj.lastSidebarTab
+        : defaults.lastSidebarTab,
     };
   } catch {
     return defaults;
   }
 }
 
-function persistDimensions(dims: {
-  navWidth: number;
-  previewWidth: number;
-  drawerHeight: number;
-}): void {
+function persistLayout(layout: PersistedLayout): void {
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(dims));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
     } catch {
       // Ignore storage errors in restricted contexts
     }
   }
 }
+
+const initialLayout = getInitialLayout();
 
 export const initialUIState: Omit<
   EditorUIStoreState,
@@ -110,6 +139,7 @@ export const initialUIState: Omit<
   | 'clampCompositeBounds'
   | 'resetDimensions'
   | 'setActiveTab'
+  | 'toggleSidebar'
   | 'setAssetLibraryFilter'
   | 'selectTab'
   | 'closeTab'
@@ -125,14 +155,17 @@ export const initialUIState: Omit<
   | 'resolveUnsavedGuard'
   | 'setPreviewStartMode'
 > = {
-  ...getInitialDimensions(),
+  navWidth: initialLayout.navWidth,
+  previewWidth: initialLayout.previewWidth,
+  drawerHeight: initialLayout.drawerHeight,
   assetLibraryFilter: {
     query: '',
     category: 'all',
     unusedOnly: false,
     sort: 'name_asc',
   },
-  activeTab: 'scripts',
+  activeTab: initialLayout.sidebarCollapsed ? null : initialLayout.lastSidebarTab,
+  lastSidebarTab: initialLayout.lastSidebarTab,
   openFileIds: [],
   activeFileId: null,
   isDrawerOpen: false,
@@ -171,10 +204,12 @@ export const useEditorUIStore = create<EditorUIStoreState>((set, get) => ({
     }
 
     set({ navWidth: clampedNav, previewWidth: adjustedPreview });
-    persistDimensions({
+    persistLayout({
       navWidth: clampedNav,
       previewWidth: adjustedPreview,
       drawerHeight: get().drawerHeight,
+      sidebarCollapsed: get().activeTab === null,
+      lastSidebarTab: get().lastSidebarTab,
     });
   },
 
@@ -190,20 +225,24 @@ export const useEditorUIStore = create<EditorUIStoreState>((set, get) => ({
     }
 
     set({ previewWidth: clampedPreview, navWidth: adjustedNav });
-    persistDimensions({
+    persistLayout({
       navWidth: adjustedNav,
       previewWidth: clampedPreview,
       drawerHeight: get().drawerHeight,
+      sidebarCollapsed: get().activeTab === null,
+      lastSidebarTab: get().lastSidebarTab,
     });
   },
 
   setDrawerHeight: height => {
     const clamped = clamp(height, 120, 480);
     set({ drawerHeight: clamped });
-    persistDimensions({
+    persistLayout({
       navWidth: get().navWidth,
       previewWidth: get().previewWidth,
       drawerHeight: clamped,
+      sidebarCollapsed: get().activeTab === null,
+      lastSidebarTab: get().lastSidebarTab,
     });
   },
 
@@ -216,10 +255,12 @@ export const useEditorUIStore = create<EditorUIStoreState>((set, get) => ({
       const clampedNav = clamp(currentNav, 200, Math.min(450, maxCombined - 320));
       const clampedPreview = clamp(maxCombined - clampedNav, 320, 720);
       set({ navWidth: clampedNav, previewWidth: clampedPreview });
-      persistDimensions({
+      persistLayout({
         navWidth: clampedNav,
         previewWidth: clampedPreview,
         drawerHeight: get().drawerHeight,
+        sidebarCollapsed: get().activeTab === null,
+        lastSidebarTab: get().lastSidebarTab,
       });
     }
   },
@@ -227,12 +268,61 @@ export const useEditorUIStore = create<EditorUIStoreState>((set, get) => ({
   resetDimensions: () => {
     const defaults = { navWidth: 260, previewWidth: 440, drawerHeight: 200 };
     set(defaults);
-    persistDimensions(defaults);
+    persistLayout({
+      ...defaults,
+      sidebarCollapsed: get().activeTab === null,
+      lastSidebarTab: get().lastSidebarTab,
+    });
   },
 
   setPreviewStartMode: mode => set({ previewStartMode: mode }),
 
-  setActiveTab: tab => set({ activeTab: tab }),
+  setActiveTab: tab => {
+    if (tab !== null) {
+      set({ activeTab: tab, lastSidebarTab: tab });
+      persistLayout({
+        navWidth: get().navWidth,
+        previewWidth: get().previewWidth,
+        drawerHeight: get().drawerHeight,
+        sidebarCollapsed: false,
+        lastSidebarTab: tab,
+      });
+    } else {
+      const lastTab = get().lastSidebarTab;
+      set({ activeTab: null });
+      persistLayout({
+        navWidth: get().navWidth,
+        previewWidth: get().previewWidth,
+        drawerHeight: get().drawerHeight,
+        sidebarCollapsed: true,
+        lastSidebarTab: lastTab,
+      });
+    }
+  },
+
+  toggleSidebar: () => {
+    const current = get().activeTab;
+    if (current !== null) {
+      set({ activeTab: null, lastSidebarTab: current });
+      persistLayout({
+        navWidth: get().navWidth,
+        previewWidth: get().previewWidth,
+        drawerHeight: get().drawerHeight,
+        sidebarCollapsed: true,
+        lastSidebarTab: current,
+      });
+    } else {
+      const nextTab = get().lastSidebarTab;
+      set({ activeTab: nextTab });
+      persistLayout({
+        navWidth: get().navWidth,
+        previewWidth: get().previewWidth,
+        drawerHeight: get().drawerHeight,
+        sidebarCollapsed: false,
+        lastSidebarTab: nextTab,
+      });
+    }
+  },
 
   setAssetLibraryFilter: patch =>
     set(state => ({

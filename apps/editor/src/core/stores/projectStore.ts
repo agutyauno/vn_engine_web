@@ -13,6 +13,9 @@ import type {
 import { parseAssetId, validateAssetId, type AssetIdError } from '@vn-engine/dsl-compiler';
 import type { ProjectRepository } from '../contracts/repository';
 import { useDiagnosticsStore } from './diagnosticsStore';
+import { useToastStore } from './toastStore';
+import { useSceneIndexStore } from './sceneIndexStore';
+import { resolveEntryFileId } from '../utils/entryFile';
 import { removeAssetFromTitleSettings } from '../utils/titleSettings';
 import {
   DEFAULT_PROJECT_DISPLAY_SETTINGS,
@@ -28,6 +31,7 @@ export type RenameAssetResult =
 
 export interface ProjectStoreState {
   project: Project | null;
+  lastSavedProject: Project | null;
   isDirty: boolean;
   dirtyFileIds: string[];
   isSaving: boolean;
@@ -39,7 +43,7 @@ export interface ProjectStoreState {
   setRepository: (repo: ProjectRepository) => void;
 
   updateFileContent: (fileId: string, content: string) => void;
-  saveProject: (repo?: ProjectRepository) => Promise<void>;
+  saveProject: (repo?: ProjectRepository) => Promise<boolean>;
 
   updateProjectMetadata: (metadata: Partial<ProjectMetadata>) => void;
   updateDisplaySettings: (settings: Partial<ProjectDisplaySettings>) => void;
@@ -49,6 +53,7 @@ export interface ProjectStoreState {
   createFile: (name: string) => void;
   renameFile: (fileId: string, newName: string) => void;
   deleteFile: (fileId: string) => void;
+  revertFile: (fileId: string) => void;
   restoreDraftFiles: (files: ScriptFile[]) => void;
 
   saveAsset: (asset: AssetRef, blob?: Blob) => Promise<void>;
@@ -93,6 +98,7 @@ export const initialProjectState: Omit<
   | 'createFile'
   | 'renameFile'
   | 'deleteFile'
+  | 'revertFile'
   | 'restoreDraftFiles'
   | 'saveCharacter'
   | 'deleteCharacter'
@@ -107,6 +113,7 @@ export const initialProjectState: Omit<
   | 'applyAssetUsage'
 > = {
   project: null,
+  lastSavedProject: null,
   isDirty: false,
   dirtyFileIds: [],
   isSaving: false,
@@ -166,7 +173,56 @@ function renameAssetsInTitleSettings(
   if (current.bgmAssetId !== undefined) {
     next.bgmAssetId = renames.get(current.bgmAssetId) ?? current.bgmAssetId;
   }
+  if (current.credits !== undefined) {
+    next.credits = current.credits;
+  }
   return next;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) {
+    return true;
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+      return false;
+    }
+    for (let i = 0; i < a.length; i += 1) {
+      if (!deepEqual(a[i], b[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (!isPlainRecord(a) || !isPlainRecord(b)) {
+    return false;
+  }
+  const keysA = Object.keys(a).filter(k => a[k] !== undefined);
+  const keysB = Object.keys(b).filter(k => b[k] !== undefined);
+  if (keysA.length !== keysB.length) {
+    return false;
+  }
+  for (const key of keysA) {
+    if (!Object.prototype.hasOwnProperty.call(b, key) || !deepEqual(a[key], b[key])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function stripFilesAndUpdatedAt(project: Project): Omit<Project, 'files' | 'updatedAt'> {
+  const { files: _files, updatedAt: _updatedAt, ...rest } = project;
+  void _files;
+  void _updatedAt;
+  return rest;
+}
+
+function hasProjectChangesOutsideFiles(current: Project, saved: Project): boolean {
+  return !deepEqual(stripFilesAndUpdatedAt(current), stripFilesAndUpdatedAt(saved));
 }
 
 function renameAssetList(
@@ -222,6 +278,7 @@ async function applyAndSaveAssetRenames(
     if (latest === before) {
       set({
         project: newProject,
+        lastSavedProject: newProject,
         isDirty: false,
         dirtyFileIds: [],
         assetUsageStale: true,
@@ -251,6 +308,7 @@ async function applyAndSaveAssetRenames(
 
     set({
       project: merged,
+      lastSavedProject: newProject,
       isDirty: true,
       assetUsageStale: true,
     });
@@ -276,6 +334,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     }
     set({
       project,
+      lastSavedProject: project,
       isDirty: false,
       dirtyFileIds: [],
       isSaving: false,
@@ -289,6 +348,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     projectLoadGeneration += 1;
     set({
       project,
+      lastSavedProject: project,
       isDirty: false,
       dirtyFileIds: [],
       isSaving: false,
@@ -340,7 +400,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       clearAutoSaveTimer();
       const delayMs = currentProject.editorSettings?.autoSaveDebounceMs ?? 1000;
       autoSaveTimer = setTimeout(() => {
-        get().saveProject();
+        void get().saveProject();
       }, delayMs);
     }
   },
@@ -348,7 +408,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   saveProject: async repo => {
     clearAutoSaveTimer();
     const currentProject = get().project;
-    if (!currentProject) return;
+    if (!currentProject) return false;
 
     const repository = repo ?? activeRepository;
     const snapshottedDirtyIds = [...get().dirtyFileIds];
@@ -362,7 +422,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       }
 
       // A project loaded during the save already reset the dirty state.
-      if (projectLoadGeneration !== generationAtSave) return;
+      if (projectLoadGeneration !== generationAtSave) return true;
 
       // Every store mutation replaces the project object, so any difference
       // from the saved snapshot is a change that has not been persisted yet.
@@ -375,9 +435,11 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       );
 
       set({
+        lastSavedProject: currentProject,
         dirtyFileIds: remainingDirtyIds,
         isDirty: remainingDirtyIds.length > 0 || latestProject !== currentProject,
       });
+      return true;
     } catch (error) {
       // Only retain dirty state if no newer project was loaded while the save was in flight.
       if (projectLoadGeneration === generationAtSave) {
@@ -393,6 +455,11 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
         category: 'runtime',
         timestamp: Date.now(),
       });
+      useToastStore.getState().show({
+        variant: 'error',
+        message: 'Failed to save project.',
+      });
+      return false;
     } finally {
       // Unconditionally release isSaving state
       set({ isSaving: false });
@@ -537,8 +604,13 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     const target = currentProject.files.find(f => f.id === fileId);
     if (!target) return;
 
-    // Protection: never delete main.vns
-    if (target.name.toLowerCase() === 'main.vns') {
+    if (currentProject.files.length <= 1) {
+      return;
+    }
+
+    // Chặn xoá file entry (xác định qua resolveEntryFileId)
+    const entryFileId = resolveEntryFileId(currentProject, useSceneIndexStore.getState().index);
+    if (entryFileId !== null && fileId === entryFileId) {
       return;
     }
 
@@ -553,6 +625,52 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       },
       dirtyFileIds,
       isDirty: true,
+      assetUsageStale: true,
+    });
+  },
+
+  revertFile: fileId => {
+    const currentProject = get().project;
+    if (!currentProject) return;
+
+    const lastSaved = get().lastSavedProject;
+    const savedFile = lastSaved?.files.find(f => f.id === fileId);
+    const savedNameLower = savedFile?.name.toLowerCase();
+    const isSavedNameTaken =
+      savedNameLower !== undefined &&
+      currentProject.files.some(f => f.id !== fileId && f.name.toLowerCase() === savedNameLower);
+
+    const updatedFiles = savedFile
+      ? currentProject.files.map(f =>
+          f.id === fileId
+            ? { ...f, name: isSavedNameTaken ? f.name : savedFile.name, content: savedFile.content }
+            : f,
+        )
+      : currentProject.files.filter(f => f.id !== fileId);
+
+    const remainingDirtyIds = get().dirtyFileIds.filter(id => id !== fileId);
+    const updatedProject: Project = {
+      ...currentProject,
+      files: updatedFiles,
+      updatedAt: Date.now(),
+    };
+
+    const hasDeletedSavedFile =
+      lastSaved !== null && lastSaved.files.some(sf => !updatedFiles.some(uf => uf.id === sf.id));
+
+    const nextIsDirty =
+      remainingDirtyIds.length > 0 ||
+      hasDeletedSavedFile ||
+      (lastSaved !== null && hasProjectChangesOutsideFiles(updatedProject, lastSaved));
+
+    if (!nextIsDirty) {
+      clearAutoSaveTimer();
+    }
+
+    set({
+      project: updatedProject,
+      dirtyFileIds: remainingDirtyIds,
+      isDirty: nextIsDirty,
       assetUsageStale: true,
     });
   },

@@ -156,7 +156,8 @@ function editFile(content: string): void {
 
 function saveSettingsWithTitle(title: string): void {
   act(() => {
-    fireEvent.click(screen.getByTestId('activity-bar-btn-settings'));
+    // TC-28 (Pha 3): Settings moved from the removed ActivityBar to the header (AC-05).
+    fireEvent.click(screen.getByTestId('btn-header-settings'));
   });
   expect(screen.getByTestId('modal-project-settings')).toBeInTheDocument();
   act(() => {
@@ -385,6 +386,28 @@ describe('Draft snapshot fixes: Phase 2 (L5, DraftRecoveryModal focus)', () => {
     focusElement(editorTextarea);
     expect(pressTab(true)).toBe(false);
     expect(document.activeElement).toBe(restore);
+  });
+
+  // TASK-editor-ui-redesign TC-28 (Pha 11, AC-M08): after the move to the shared Modal frame,
+  // Escape still does nothing in the recovery modal (no Discard, no Restore, modal stays open).
+  it('TC-28 (AC-M08): Escape in the Studio recovery modal neither discards nor restores the draft', async () => {
+    const project = makeProject();
+    const repo = createMockRepository(project);
+    const draftRepo = createMockDraftRepository(async () => makeDraft());
+    renderStudio(repo, draftRepo);
+    await waitForStudioLoaded();
+    expect(await screen.findByTestId('modal-draft-recovery')).toBeInTheDocument();
+
+    act(() => {
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    });
+    await flushAsync();
+
+    expect(screen.getByTestId('modal-draft-recovery')).toBeInTheDocument();
+    expect(draftRepo.deleteSnapshot).not.toHaveBeenCalled();
+    const state = useProjectStore.getState();
+    expect(state.isDirty).toBe(false);
+    expect(state.project?.files.find(f => f.id === 'file-1')?.content).toBe(savedFiles[0]?.content);
   });
 
   it('TC-07: after the modal closes, Tab is no longer trapped', async () => {

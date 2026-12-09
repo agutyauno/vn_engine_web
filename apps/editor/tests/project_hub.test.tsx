@@ -6,6 +6,7 @@ import 'fake-indexeddb/auto';
 import type { DraftSnapshotRepository } from '../src/core/contracts/repository';
 import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
 import { ProjectHubView, getQuotaBadgeInfo } from '../src/components/hub/ProjectHubView';
+import { chooseCardMenuItem } from './hubTestHelpers';
 
 describe('ProjectHubView (TDD)', () => {
   let repo: IndexedDBProjectRepository;
@@ -137,9 +138,9 @@ describe('ProjectHubView (TDD)', () => {
       expect(screen.getByText('Original VN')).toBeInTheDocument();
     });
 
-    // Click duplicate button
-    const dupBtn = screen.getByTestId(`btn-duplicate-project-${original.id}`);
-    fireEvent.click(dupBtn);
+    // TC-28 (AC-19): Duplicate moved into the card's "More actions" menu
+    expect(screen.getByTestId(`card-project-${original.id}`)).toBeInTheDocument();
+    chooseCardMenuItem('Original VN', 'Duplicate Project');
 
     await waitFor(() => {
       expect(screen.getByText('Copy of Original VN')).toBeInTheDocument();
@@ -169,8 +170,9 @@ describe('ProjectHubView (TDD)', () => {
       expect(screen.getByText('Draft Project')).toBeInTheDocument();
     });
 
-    // Click delete button on card
-    fireEvent.click(screen.getByTestId(`btn-delete-project-${toDelete.id}`));
+    // TC-28 (AC-19): Delete moved into the card's "More actions" menu
+    expect(screen.getByTestId(`card-project-${toDelete.id}`)).toBeInTheDocument();
+    chooseCardMenuItem('Draft Project', 'Delete Project');
 
     // Delete modal should be visible
     expect(screen.getByTestId('modal-delete-project')).toBeInTheDocument();
@@ -279,13 +281,12 @@ describe('ProjectHubView (TDD)', () => {
     const handleOpen = vi.fn();
     render(<ProjectHubView repository={repo} onOpenProject={handleOpen} />);
 
+    // TC-28 (AC-18): the quota badge became a storage meter (role="progressbar") and a
+    // "<used> / <quota> · Local" pill in the summary strip.
     await waitFor(() => {
-      const badge = screen.getByTestId('hub-quota-badge');
-      expect(badge).toBeInTheDocument();
-      expect(badge).toHaveAttribute('data-status', 'warning');
-      expect(badge).toHaveAttribute('data-color', 'yellow');
-      expect(badge).toHaveTextContent('Storage High');
-      expect(badge).toHaveTextContent('80.0 MB / 100.0 MB (80%)');
+      const meter = screen.getByRole('progressbar');
+      expect(Number(meter.getAttribute('aria-valuenow'))).toBeCloseTo(80, 0);
+      expect(screen.getByText('80.0 MB / 100.0 MB · Local')).toBeInTheDocument();
     });
   });
 
@@ -420,7 +421,9 @@ describe('ProjectHubView (TDD)', () => {
       expect(screen.getByText('Project With Draft')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByTestId(`btn-delete-project-${toDelete.id}`));
+    // TC-28 (AC-19): Delete moved into the card's "More actions" menu
+    expect(screen.getByTestId(`card-project-${toDelete.id}`)).toBeInTheDocument();
+    chooseCardMenuItem('Project With Draft', 'Delete Project');
     fireEvent.change(screen.getByTestId('confirm-delete-title-input'), {
       target: { value: 'Project With Draft' },
     });
@@ -463,7 +466,9 @@ describe('ProjectHubView (TDD)', () => {
       expect(screen.getByText('Draft Delete Fails')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByTestId(`btn-delete-project-${toDelete.id}`));
+    // TC-28 (AC-19): Delete moved into the card's "More actions" menu
+    expect(screen.getByTestId(`card-project-${toDelete.id}`)).toBeInTheDocument();
+    chooseCardMenuItem('Draft Delete Fails', 'Delete Project');
     fireEvent.change(screen.getByTestId('confirm-delete-title-input'), {
       target: { value: 'Draft Delete Fails' },
     });

@@ -22,6 +22,8 @@ export function buildHotReloadPayload(
     projectId: project.id,
     assets: project.assets,
     title: project.title,
+    ...(project.author ? { author: project.author } : {}),
+    ...(project.gameVersion ? { gameVersion: project.gameVersion } : {}),
     displaySettings: normalizeDisplaySettings(project.displaySettings),
     gameplaySettings: normalizeGameplaySettings(project.gameplaySettings),
   };

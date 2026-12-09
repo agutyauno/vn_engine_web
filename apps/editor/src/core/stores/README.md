@@ -10,6 +10,8 @@ Centralized state management stores built with Zustand. Manages active project d
 - `ProjectStoreState`: State and actions interface for projectStore (including `restoreDraftFiles`, `assetUsage`, `assetUsageStale`, `applyAssetUsage`, `renameAsset`, `renameSprite`, `deleteSprite`, `deleteAssets`, `setAssetsCategory`, `clearProject`, and `RenameAssetResult`)
 - `useEditorUIStore`: Zustand store for layout panel dimensions, active tabs, and modals
 - `EditorUIStoreState`, `PendingNavigationTarget`: State and actions interface for uiStore (including `previewStartMode` and `setPreviewStartMode`)
+- `useToastStore`, `ToastState`, `Toast`, `ToastVariant` (`success | info | error`), `ToastAction`, `TOAST_AUTO_HIDE_MS` (4000), `TOAST_MAX_VISIBLE` (3): toast queue; `show({ variant, message, action? })` returns the id, a duplicate variant+message reuses the existing toast, non-error toasts auto-hide, error toasts stay until dismissed, the oldest toast is evicted past the limit
+- `useSceneIndexStore`, `SceneIndexState`, `SceneIndexStatus` (`ready | stale | unavailable`): latest `SceneIndex` from the compiler; `apply(index, compiledFiles)` marks it `stale` when the project files changed since that compile, `markStale()` on edits, `reset()`
 - `useDiagnosticsStore`: Zustand store for compiler, reconciliation, and runtime diagnostics
 - `DiagnosticsStoreState`: State and actions interface for diagnosticsStore
 - `usePreviewStore`: Zustand store for live preview playback, variables, and preview console logs

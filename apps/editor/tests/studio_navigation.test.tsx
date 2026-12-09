@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
 import type { Project, ScriptFile } from '@vn-engine/shared-types';
 import type { ProjectRepository } from '../src/core/contracts/repository';
 import {
@@ -11,16 +11,52 @@ import {
   validateFileName,
   generateDefaultScriptName,
 } from '../src/components/studio/FileExplorerPane';
-import { ActivityBar } from '../src/components/studio/ActivityBar';
+import { StudioSidetab } from '../src/components/studio/StudioSidetab';
 import { StudioHeader } from '../src/components/studio/StudioHeader';
 import { StudioWorkspacePage } from '../src/components/studio/StudioWorkspacePage';
 import { useEditorUIStore } from '../src/core/stores/uiStore';
 
+// TC-28 (Pha 5, AC-08): rename/delete moved from loose row buttons into the per-row
+// "Script actions" menu, and the open file is marked with aria-current="true" instead of a
+// text-white class. These helpers open the menu and return it.
+// TC-28 (Pha 6b, AC-08): FileExplorerPane takes `entryFileId` (from resolveEntryFileId in
+// StudioWorkspacePage) instead of `entrySceneName`.
+function openScriptActions(fileId: string): HTMLElement {
+  const row = screen.getByTestId(`file-item-${fileId}`);
+  const btn = within(row)
+    .queryAllByRole('button')
+    .find(
+      b =>
+        b.getAttribute('title') === 'Script actions' ||
+        b.getAttribute('aria-label') === 'Script actions',
+    );
+  if (!btn) throw new Error(`no "Script actions" button in row ${fileId}`);
+  fireEvent.click(btn);
+  const menus = screen.getAllByRole('menu');
+  return menus[menus.length - 1] as HTMLElement;
+}
+
+function isMenuItemDisabled(el: HTMLElement): boolean {
+  return el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true';
+}
+
 describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
   const mockFiles: ScriptFile[] = [
-    { id: 'f-1', name: 'main.vns', content: 'say "Welcome"', order: 0, version: 1 },
-    { id: 'f-2', name: 'chapter_1.vns', content: 'say "Chapter 1"', order: 1, version: 1 },
-    { id: 'f-3', name: 'ending.vns', content: 'say "Ending"', order: 2, version: 1 },
+    { id: 'f-1', name: 'main.vns', content: 'scene start {\n  "Welcome"\n}', order: 0, version: 1 },
+    {
+      id: 'f-2',
+      name: 'chapter_1.vns',
+      content: 'scene chapter_1 {\n  "Chapter 1"\n}',
+      order: 1,
+      version: 1,
+    },
+    {
+      id: 'f-3',
+      name: 'ending.vns',
+      content: 'scene ending {\n  "Ending"\n}',
+      order: 2,
+      version: 1,
+    },
   ];
 
   const mockProject: Project = {
@@ -55,7 +91,7 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
         <FileExplorerPane
           files={mockFiles}
           activeFileId="f-1"
-          entrySceneName="main.vns"
+          entryFileId="f-1"
           onSelectFile={handleSelect}
           onCreateFile={vi.fn()}
           onRenameFile={vi.fn()}
@@ -72,10 +108,10 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
       expect(screen.getByTestId('badge-entry-f-1')).toBeInTheDocument();
       expect(screen.queryByTestId('badge-entry-f-2')).not.toBeInTheDocument();
 
-      // Active file row styling
+      // Active file row is marked with aria-current (TC-28 Pha 5)
       const activeItem = screen.getByTestId('file-item-f-1');
       expect(activeItem).toBeInTheDocument();
-      expect(activeItem.className).toContain('text-white');
+      expect(activeItem.querySelector('[aria-current="true"]')).not.toBeNull();
     });
 
     it('creates a new script file with valid name and normalizes .vns extension', () => {
@@ -84,7 +120,7 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
         <FileExplorerPane
           files={mockFiles}
           activeFileId="f-1"
-          entrySceneName="main.vns"
+          entryFileId="f-1"
           onSelectFile={vi.fn()}
           onCreateFile={handleCreate}
           onRenameFile={vi.fn()}
@@ -108,7 +144,7 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
         <FileExplorerPane
           files={mockFiles}
           activeFileId="f-1"
-          entrySceneName="main.vns"
+          entryFileId="f-1"
           onSelectFile={vi.fn()}
           onCreateFile={handleCreate}
           onRenameFile={vi.fn()}
@@ -143,7 +179,7 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
         <FileExplorerPane
           files={mockFiles}
           activeFileId="f-1"
-          entrySceneName="main.vns"
+          entryFileId="f-1"
           onSelectFile={vi.fn()}
           onCreateFile={vi.fn()}
           onRenameFile={vi.fn()}
@@ -151,13 +187,17 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
         />,
       );
 
-      // Entry file delete button should be disabled
-      const entryDeleteBtn = screen.getByTestId('btn-delete-file-f-1');
-      expect(entryDeleteBtn).toBeDisabled();
+      // Entry file delete item should be disabled
+      const entryDeleteBtn = within(openScriptActions('f-1')).getByRole('menuitem', {
+        name: 'Delete Script',
+      });
+      expect(isMenuItemDisabled(entryDeleteBtn)).toBe(true);
 
-      // Non-entry file delete button should be enabled
-      const chapterDeleteBtn = screen.getByTestId('btn-delete-file-f-2');
-      expect(chapterDeleteBtn).not.toBeDisabled();
+      // Non-entry file delete item should be enabled
+      const chapterDeleteBtn = within(openScriptActions('f-2')).getByRole('menuitem', {
+        name: 'Delete Script',
+      });
+      expect(isMenuItemDisabled(chapterDeleteBtn)).toBe(false);
       fireEvent.click(chapterDeleteBtn);
       expect(handleDelete).toHaveBeenCalledWith('f-2');
     });
@@ -172,7 +212,7 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
         <FileExplorerPane
           files={singleFile}
           activeFileId="f-only"
-          entrySceneName="other.vns"
+          entryFileId={null}
           onSelectFile={vi.fn()}
           onCreateFile={vi.fn()}
           onRenameFile={vi.fn()}
@@ -180,8 +220,10 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
         />,
       );
 
-      const deleteBtn = screen.getByTestId('btn-delete-file-f-only');
-      expect(deleteBtn).toBeDisabled();
+      const deleteBtn = within(openScriptActions('f-only')).getByRole('menuitem', {
+        name: 'Delete Script',
+      });
+      expect(isMenuItemDisabled(deleteBtn)).toBe(true);
       fireEvent.click(deleteBtn);
       expect(handleDelete).not.toHaveBeenCalled();
     });
@@ -192,7 +234,7 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
         <FileExplorerPane
           files={mockFiles}
           activeFileId="f-2"
-          entrySceneName="main.vns"
+          entryFileId="f-1"
           onSelectFile={vi.fn()}
           onCreateFile={vi.fn()}
           onRenameFile={handleRename}
@@ -201,7 +243,9 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
       );
 
       // Trigger rename on chapter_1
-      const renameBtn = screen.getByTestId('btn-rename-file-f-2');
+      const renameBtn = within(openScriptActions('f-2')).getByRole('menuitem', {
+        name: 'Rename Script',
+      });
       fireEvent.click(renameBtn);
 
       const renameInput = screen.getByTestId('input-rename-file-f-2');
@@ -254,29 +298,38 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
     });
   });
 
-  describe('ActivityBar', () => {
-    it('TC-SPRITE-ED-05: renders only 2 monochrome tabs (Scripts and Assets) and does NOT render Characters tab', () => {
+  // TC-28 (Pha 3): ActivityBar is deleted (AC-06). Its tab tests now target StudioSidetab, and the
+  // settings button test targets the header, where Settings moved (AC-05).
+  describe('StudioSidetab (replaces ActivityBar)', () => {
+    const sidetabProps = { scriptCount: 3, assetCount: 0, onToggleCollapsed: vi.fn() };
+
+    it('TC-SPRITE-ED-05: renders only 2 tabs (Scripts and Assets) and does NOT render Characters tab', () => {
       const handleTabChange = vi.fn();
       const { rerender } = render(
-        <ActivityBar activeTab="scripts" onSelectTab={handleTabChange} />,
+        <StudioSidetab {...sidetabProps} activeTab="scripts" onSelectTab={handleTabChange} />,
       );
 
       // Only Scripts and Assets
-      expect(screen.getByTestId('tab-scripts')).toBeInTheDocument();
-      expect(screen.getByTestId('tab-assets')).toBeInTheDocument();
+      const tabs = screen.getAllByRole('tab');
+      expect(tabs).toHaveLength(2);
+      expect(screen.getByRole('tab', { name: /^Scripts/ })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /^Assets/ })).toBeInTheDocument();
 
       // Characters tab must NOT exist in the DOM
+      expect(screen.queryByRole('tab', { name: /Characters/ })).toBeNull();
       expect(screen.queryByTestId('tab-characters')).toBeNull();
 
       // Click Assets tab
-      fireEvent.click(screen.getByTestId('tab-assets'));
+      fireEvent.click(screen.getByRole('tab', { name: /^Assets/ }));
       expect(handleTabChange).toHaveBeenCalledWith('assets');
 
       // Update controlled prop to activeTab="assets"
-      rerender(<ActivityBar activeTab="assets" onSelectTab={handleTabChange} />);
+      rerender(
+        <StudioSidetab {...sidetabProps} activeTab="assets" onSelectTab={handleTabChange} />,
+      );
 
       // Click Scripts tab
-      fireEvent.click(screen.getByTestId('tab-scripts'));
+      fireEvent.click(screen.getByRole('tab', { name: /^Scripts/ }));
       expect(handleTabChange).toHaveBeenCalledWith('scripts');
     });
 
@@ -290,26 +343,29 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
     });
 
     it('strictly complies with Rule 8: zero colored OS emojis in the DOM', () => {
-      const { container } = render(<ActivityBar activeTab="scripts" onSelectTab={vi.fn()} />);
-
-      const text = container.textContent || '';
-      // Regex checking common emoji unicode ranges
       const emojiRegex =
         /[\u{1F300}-\u{1F6FF}\u{1F900}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u;
-      expect(emojiRegex.test(text)).toBe(false);
 
-      // Confirms all icons are pure vector SVGs
+      const expanded = render(
+        <StudioSidetab {...sidetabProps} activeTab="scripts" onSelectTab={vi.fn()} />,
+      );
+      expect(emojiRegex.test(expanded.container.textContent || '')).toBe(false);
+      expanded.unmount();
+
+      // The collapsed rail is icon-only: its three buttons are pure vector SVGs.
+      const { container } = render(
+        <StudioSidetab {...sidetabProps} activeTab={null} onSelectTab={vi.fn()} />,
+      );
+      expect(emojiRegex.test(container.textContent || '')).toBe(false);
       const svgs = container.querySelectorAll('svg');
       expect(svgs.length).toBeGreaterThanOrEqual(3);
     });
 
-    it('renders optional settings button if onOpenSettings is provided', () => {
+    it('renders the settings button in the header when onOpenSettings is provided', () => {
       const handleSettings = vi.fn();
-      render(
-        <ActivityBar activeTab="scripts" onSelectTab={vi.fn()} onOpenSettings={handleSettings} />,
-      );
+      render(<StudioHeader projectTitle="My Project" onOpenSettings={handleSettings} />);
 
-      const settingsBtn = screen.getByTestId('activity-bar-btn-settings');
+      const settingsBtn = screen.getByTestId('btn-header-settings');
       expect(settingsBtn).toBeInTheDocument();
       fireEvent.click(settingsBtn);
       expect(handleSettings).toHaveBeenCalledTimes(1);
@@ -446,7 +502,8 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
       expect(screen.getByTestId('pane-file-explorer')).toBeInTheDocument();
     });
 
-    it('switches navigation panes in Column 1 when ActivityBar tabs are clicked', () => {
+    // TC-28 (Pha 3): tabs live in the sidetab tablist now, not in the ActivityBar.
+    it('switches navigation panes in Column 1 when sidetab tabs are clicked', () => {
       render(
         <StudioWorkspacePage
           projectId="proj-123"
@@ -459,11 +516,11 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
       expect(screen.getByTestId('pane-file-explorer')).toBeInTheDocument();
 
       // Switch to assets
-      fireEvent.click(screen.getByTestId('tab-assets'));
+      fireEvent.click(screen.getByRole('tab', { name: /^Assets/ }));
       expect(screen.getByTestId('pane-assets-placeholder')).toBeInTheDocument();
 
       // Switch back to scripts
-      fireEvent.click(screen.getByTestId('tab-scripts'));
+      fireEvent.click(screen.getByRole('tab', { name: /^Scripts/ }));
       expect(screen.getByTestId('pane-file-explorer')).toBeInTheDocument();
     });
 
@@ -516,8 +573,18 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
       });
 
       // 2. Delete non-entry file
-      const deleteBtn = screen.getByTestId('btn-delete-file-f-2');
+      const deleteBtn = within(openScriptActions('f-2')).getByRole('menuitem', {
+        name: 'Delete Script',
+      });
       fireEvent.click(deleteBtn);
+
+      // TC-28 (Pha 6b, AC-13): Delete Script opens the Safe Delete modal; confirm once the
+      // script check is ready (mock files use valid VNS so the scene index becomes ready).
+      const confirm = await screen.findByRole('button', { name: 'Delete Script' });
+      await waitFor(() => {
+        expect(confirm).not.toBeDisabled();
+      });
+      fireEvent.click(confirm);
 
       await waitFor(() => {
         expect(mockRepo.updateProject).toHaveBeenCalledWith(

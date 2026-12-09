@@ -265,21 +265,20 @@ describe('Phase E1: AssetSelectorModal Component', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(handleClose).toHaveBeenCalledTimes(2);
 
-    // 3. Backdrop click
-    const backdrop = screen.getByTestId('asset-selector-modal');
+    // 3. Backdrop click does NOT close (TASK-editor-ui-redesign AC-M: "Bấm nền mờ ngoài modal
+    //    không đóng modal nào"; replaces the old backdrop-closes expectation).
+    const dialog = screen.getByRole('dialog');
+    const backdrop = dialog.parentElement as HTMLElement;
     fireEvent.click(backdrop);
-    expect(handleClose).toHaveBeenCalledTimes(3);
+    expect(handleClose).toHaveBeenCalledTimes(2);
 
     // 4. Content click inside dialog does NOT trigger onClose
     const searchInput = screen.getByTestId('asset-selector-search');
     fireEvent.click(searchInput);
-    expect(handleClose).toHaveBeenCalledTimes(3);
+    expect(handleClose).toHaveBeenCalledTimes(2);
 
-    const dialog = screen.getByRole('dialog');
-    if (dialog !== backdrop) {
-      fireEvent.click(dialog);
-      expect(handleClose).toHaveBeenCalledTimes(3);
-    }
+    fireEvent.click(dialog);
+    expect(handleClose).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -28,6 +28,8 @@ Core application services powering compilation, sandboxed runtime communication,
 - `storagePersistence.ts`: `PersistenceStatus = 'persisted' | 'denied' | 'unsupported'`, `PersistableStorage` (optional `persisted` / `persist`), `getPersistentStorageStatus(storage?)` and `requestPersistentStorage(storage?)`. Without an argument both read `navigator.storage` at call time.
 - `draftSnapshot.ts`: Pure emergency draft snapshot helpers: `DRAFT_SNAPSHOT_DEBOUNCE_MS` (`1000`), `buildDraftSnapshot(project, now?)`, `shouldOfferDraft(saved, snapshot)`, and `changedDraftFileIds(savedFiles, draftFiles)`.
 
+- `sceneIndex.ts`: `buildSceneIndex(ast: ProgramAST): SceneIndex` lists scenes (`SceneEntry`: `name`, `displayName`, `isLocal`, `fileId`, `line`) and jump/call targets (`SceneReference`); used by Scene Outline, the Entry label and Safe Delete script
+
 ## Invariants
 
 - `CompilerService` sequence guard discards responses with `requestId < latestRequestId` to prevent race conditions.
@@ -39,6 +41,7 @@ Core application services powering compilation, sandboxed runtime communication,
 - `buildHotReloadPayload` adds `entryScene` (resolved with `resolveEntrySceneName`: an entry file becomes the first scene declared in it) on every hot reload, and omits it when the project has no entry or it cannot be resolved.
 - `buildPublishedGameZip` preserves remote HTTP/HTTPS assets without fetching blobs; packages local blobs into `game-assets/<sha256-16>.<ext>` (resolving `<ext>` from `asset.ext` when matching `^[a-z0-9]{1,5}$`, falling back to MIME map, then `bin`) with content-hash deduplication; omits missing blobs with warnings naming `asset.id`; preserves `data:` URLs.
 - `buildPublishedGameZip` sets `bundle.projectId` to `resolveGameId(project)`.
+- `buildHotReloadPayload` and `buildPublishedGameZip` copy `author` and `gameVersion` next to `title` when the project has them (no key otherwise); `titleSettings.credits` travels inside `titleSettings`. `parseProjectBackup` reads all three as optional strings and rejects a non-string value as `invalid_project`.
 - `buildHotReloadPayload` and `buildPublishedGameZip` always attach `displaySettings` and `gameplaySettings` normalized with `normalizeDisplaySettings` / `normalizeGameplaySettings` (fresh copies, §4 defaults when the project has none), so the player always receives canonical units.
 - `buildPublishedGameZip` omits `entryScene` if unresolvable and omits `titleSettings` if absent from project.
 - Runtime manifest is untrusted: every path must be relative POSIX made of `[A-Za-z0-9._-]` segments (no `.`/`..`, `\`, `:`, empty segments), unique, must include `index.html`, and must not touch the reserved paths `project.json`, `README.txt`, `manifest.json`, `game-assets/`. Any bad entry rejects the whole manifest (`error`), so nothing is exported. A missing manifest (404, network error, or the dev server's `text/html` fallback) is `missing`, and the caller exports a game-only ZIP.

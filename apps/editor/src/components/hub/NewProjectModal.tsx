@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import { CreateProjectParams } from '../../core/contracts/repository';
-import { CloseIcon } from '../common/Icons';
+import { Modal } from '../common/Modal';
 
 export interface NewProjectModalProps {
   isOpen: boolean;
@@ -31,6 +31,10 @@ export const PRESET_RESOLUTIONS: Record<
   '4:3': { width: 1024, height: 768, orientation: 'landscape', label: 'Classic 4:3 (1024 × 768)' },
 };
 
+const INPUT_CLASS =
+  'h-8 w-full rounded-[6px] border border-tf-input-border bg-tf-canvas px-2.5 text-tf-sm text-tf-ink placeholder:text-tf-muted focus:outline-none';
+const LABEL_CLASS = 'block text-tf-sm font-bold text-tf-ink-2';
+
 export const NewProjectModal: React.FC<NewProjectModalProps> = ({
   isOpen,
   isSubmitting = false,
@@ -45,8 +49,30 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
   const [height, setHeight] = useState<number | string>(1080);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
 
-  if (!isOpen) return null;
+  const formId = useId();
+  const nameInputId = useId();
+  const aspectSelectId = useId();
+  const widthInputId = useId();
+  const heightInputId = useId();
+  const descInputId = useId();
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const submittingRef = useRef(false);
+
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
+    if (isOpen) {
+      setTitle('');
+      setDescription('');
+      setPreset('16:9');
+      setWidth(1920);
+      setHeight(1080);
+      setError(null);
+      setSubmitting(false);
+      submittingRef.current = false;
+    }
+  }
 
   const handlePresetChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const nextPreset = e.target.value as AspectPreset;
@@ -59,9 +85,8 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
     setError(null);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (submitting || isSubmitting) return;
+  const submitProject = async () => {
+    if (submittingRef.current || submitting || isSubmitting) return;
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
       setError('Project name is required');
@@ -104,6 +129,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
     }
 
     try {
+      submittingRef.current = true;
       setSubmitting(true);
       setError(null);
       const orientation = numWidth >= numHeight ? 'landscape' : 'portrait';
@@ -124,8 +150,14 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to create project');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void submitProject();
   };
 
   const busy = submitting || isSubmitting;
@@ -133,143 +165,149 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
     preset === 'custom' && Boolean(error?.toLowerCase().includes('resolution'));
 
   return (
-    <div
-      data-testid="modal-new-project"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="new-project-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-    >
-      <div className="w-full max-w-lg rounded-lg border border-neutral-700 bg-neutral-900 p-6 text-neutral-100 shadow-xl">
-        <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
-          <h2 id="new-project-modal-title" className="text-lg font-semibold tracking-wide">
-            Create New Project
-          </h2>
+    <Modal
+      isOpen={isOpen}
+      title="Create New Project"
+      onClose={onClose}
+      canClose={!busy}
+      initialFocus={nameInputRef}
+      size="md"
+      testId="modal-new-project"
+      footer={
+        <>
           <button
             type="button"
+            data-testid="btn-cancel-create-project"
             onClick={onClose}
-            aria-label="Close"
-            className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white"
+            disabled={busy}
+            className="h-8 rounded-[7px] border border-tf-border-strong bg-tf-card px-3 text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-colors"
           >
-            <CloseIcon size={18} />
+            Cancel
           </button>
+          <button
+            type="submit"
+            form={formId}
+            data-testid="btn-confirm-create-project"
+            disabled={busy}
+            onClick={e => {
+              e.preventDefault();
+              void submitProject();
+            }}
+            className="h-8 rounded-[7px] border border-tf-apricot bg-tf-apricot px-3.5 text-tf-sm font-bold text-tf-apricot-on hover:bg-tf-apricot-hover disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-colors"
+          >
+            {busy ? 'Creating...' : 'Create Project'}
+          </button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={handleSubmit} className="flex flex-col gap-3.5">
+        <div className="flex flex-col gap-1">
+          <label htmlFor={nameInputId} className={LABEL_CLASS}>
+            Project Name <span className="text-tf-danger">*</span>
+          </label>
+          <input
+            ref={nameInputRef}
+            id={nameInputId}
+            type="text"
+            data-testid="input-project-name"
+            value={title}
+            onChange={e => {
+              setTitle(e.target.value);
+              if (error) setError(null);
+            }}
+            placeholder="e.g. My First Visual Novel"
+            className={INPUT_CLASS}
+          />
+          {error && !presetIsResolutionError && (
+            <p
+              data-testid="error-project-name"
+              className="m-0 text-tf-xs font-semibold text-tf-danger-fg"
+            >
+              {error}
+            </p>
+          )}
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <div>
-            <label className="block text-xs font-medium uppercase tracking-wider text-neutral-400">
-              Project Name <span className="text-red-400">*</span>
-            </label>
-            <input
-              type="text"
-              autoFocus
-              data-testid="input-project-name"
-              value={title}
-              onChange={e => {
-                setTitle(e.target.value);
-                if (error) setError(null);
-              }}
-              placeholder="e.g. My First Visual Novel"
-              className="mt-1 w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-neutral-100 placeholder-neutral-500 focus:border-neutral-400 focus:outline-none"
-            />
-            {error && !presetIsResolutionError && (
-              <p data-testid="error-project-name" className="mt-1 text-xs text-red-400">
+        <div className="flex flex-col gap-1">
+          <label htmlFor={aspectSelectId} className={LABEL_CLASS}>
+            Aspect Ratio &amp; Resolution
+          </label>
+          <select
+            id={aspectSelectId}
+            data-testid="select-project-aspect"
+            value={preset}
+            onChange={handlePresetChange}
+            className={INPUT_CLASS}
+          >
+            <option value="16:9">Landscape 16:9 (1920 × 1080)</option>
+            <option value="9:16">Portrait 9:16 (1080 × 1920) - Mobile</option>
+            <option value="4:3">Classic 4:3 (1024 × 768)</option>
+            <option value="custom">Custom Resolution</option>
+          </select>
+        </div>
+
+        {preset === 'custom' && (
+          <div className="flex flex-col gap-1">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1">
+                <label htmlFor={widthInputId} className={LABEL_CLASS}>
+                  Width (px)
+                </label>
+                <input
+                  id={widthInputId}
+                  type="number"
+                  data-testid="input-project-width"
+                  value={width}
+                  onChange={e => {
+                    setWidth(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  className={`${INPUT_CLASS} font-tf-mono tabular-nums`}
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label htmlFor={heightInputId} className={LABEL_CLASS}>
+                  Height (px)
+                </label>
+                <input
+                  id={heightInputId}
+                  type="number"
+                  data-testid="input-project-height"
+                  value={height}
+                  onChange={e => {
+                    setHeight(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  className={`${INPUT_CLASS} font-tf-mono tabular-nums`}
+                />
+              </div>
+            </div>
+            {error && presetIsResolutionError && (
+              <p
+                data-testid="error-project-resolution"
+                className="m-0 text-tf-xs font-semibold text-tf-danger-fg"
+              >
                 {error}
               </p>
             )}
           </div>
+        )}
 
-          <div>
-            <label className="block text-xs font-medium uppercase tracking-wider text-neutral-400">
-              Aspect Ratio & Resolution
-            </label>
-            <select
-              id="select-canvas-resolution"
-              data-testid="select-project-aspect"
-              value={preset}
-              onChange={handlePresetChange}
-              className="mt-1 w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-neutral-100 focus:border-neutral-400 focus:outline-none"
-            >
-              <option value="16:9">Landscape 16:9 (1920 × 1080)</option>
-              <option value="9:16">Portrait 9:16 (1080 × 1920) - Mobile</option>
-              <option value="4:3">Classic 4:3 (1024 × 768)</option>
-              <option value="custom">Custom Resolution</option>
-            </select>
-          </div>
-
-          {preset === 'custom' && (
-            <div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-neutral-400">Width (px)</label>
-                  <input
-                    type="number"
-                    data-testid="input-project-width"
-                    value={width}
-                    onChange={e => {
-                      setWidth(e.target.value);
-                      if (error) setError(null);
-                    }}
-                    className="mt-1 w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-1.5 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-neutral-400">Height (px)</label>
-                  <input
-                    type="number"
-                    data-testid="input-project-height"
-                    value={height}
-                    onChange={e => {
-                      setHeight(e.target.value);
-                      if (error) setError(null);
-                    }}
-                    className="mt-1 w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-1.5 text-sm"
-                  />
-                </div>
-              </div>
-              {error && presetIsResolutionError && (
-                <p data-testid="error-project-resolution" className="mt-1 text-xs text-red-400">
-                  {error}
-                </p>
-              )}
-            </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-medium uppercase tracking-wider text-neutral-400">
-              Description (Optional)
-            </label>
-            <textarea
-              data-testid="input-project-desc"
-              rows={3}
-              value={description}
-              onChange={e => setDescription(e.target.value)}
-              placeholder="Brief summary or premise of your project..."
-              className="mt-1 w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-neutral-100 placeholder-neutral-500 focus:border-neutral-400 focus:outline-none"
-            />
-          </div>
-
-          <div className="flex justify-end space-x-3 pt-3 border-t border-neutral-800">
-            <button
-              type="button"
-              data-testid="btn-cancel-create-project"
-              onClick={onClose}
-              disabled={busy}
-              className="rounded px-4 py-2 text-sm font-medium text-neutral-300 hover:bg-neutral-800 disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              data-testid="btn-confirm-create-project"
-              disabled={busy}
-              className="rounded bg-white px-4 py-2 text-sm font-semibold text-neutral-950 hover:bg-neutral-200 disabled:opacity-50"
-            >
-              {busy ? 'Creating...' : 'Create Project'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="flex flex-col gap-1">
+          <label htmlFor={descInputId} className={LABEL_CLASS}>
+            Description (Optional)
+          </label>
+          <textarea
+            id={descInputId}
+            data-testid="input-project-desc"
+            rows={3}
+            value={description}
+            onChange={e => setDescription(e.target.value)}
+            placeholder="Brief summary or premise of your project..."
+            className="w-full rounded-[6px] border border-tf-input-border bg-tf-canvas px-2.5 py-2 text-tf-sm text-tf-ink placeholder:text-tf-muted focus:outline-none"
+          />
+        </div>
+      </form>
+    </Modal>
   );
 };

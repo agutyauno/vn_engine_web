@@ -21,14 +21,14 @@ export function cleanDropText(text: string): string {
 }
 
 export const DEFAULT_MONACO_OPTIONS: monacoType.editor.IStandaloneEditorConstructionOptions = {
-  theme: 'vs-dark',
+  theme: 'taleforge-paper',
   automaticLayout: true,
   minimap: { enabled: true },
   scrollBeyondLastLine: false,
   fontSize: 13,
   lineNumbers: 'on',
   renderWhitespace: 'selection',
-  fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
+  fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
   tabSize: 2,
   dropIntoEditor: { enabled: false },
 };
@@ -218,7 +218,9 @@ export const MonacoEditorContainer = React.forwardRef<
   const compilerDiagnostics = useDiagnosticsStore(s => s.compilerDiagnostics);
   const reconciliationDiagnostics = useDiagnosticsStore(s => s.reconciliationDiagnostics);
 
-  // Initialize Monaco and language features
+  // Initialize Monaco and language features; re-run when the mount point appears again
+  // after the "No file open" state (closing every tab unmounts it).
+  const hasFile = file !== null;
   useEffect(() => {
     const isJsdom =
       typeof window !== 'undefined' &&
@@ -292,7 +294,7 @@ export const MonacoEditorContainer = React.forwardRef<
         setIsMonacoMounted(false);
       }
     };
-  }, []);
+  }, [hasFile]);
 
   // Update content when active file changes in Monaco
   useEffect(() => {
@@ -412,7 +414,7 @@ export const MonacoEditorContainer = React.forwardRef<
     return (
       <div
         data-testid="monaco-editor-container"
-        className="flex h-full w-full flex-col items-center justify-center bg-neutral-950 p-6 text-xs text-neutral-500 font-mono select-none"
+        className="flex h-full w-full flex-col items-center justify-center bg-tf-canvas p-6 text-xs text-tf-muted font-mono select-none"
       >
         <span>No file open. Select or create a script file to start editing.</span>
       </div>
@@ -422,7 +424,7 @@ export const MonacoEditorContainer = React.forwardRef<
   return (
     <div
       data-testid="monaco-editor-container"
-      className="relative flex-1 w-full h-full min-h-0 bg-neutral-950 overflow-hidden"
+      className="relative flex-1 w-full h-full min-h-0 bg-tf-canvas overflow-hidden"
     >
       {/* Real Monaco Canvas Mount Point */}
       <div ref={containerRef} className="h-full w-full" />
@@ -440,7 +442,7 @@ export const MonacoEditorContainer = React.forwardRef<
             onChange?.(e.target.value);
           }}
           placeholder="// Type your VNS script here..."
-          className="absolute inset-0 h-full w-full resize-none border-none bg-neutral-950 p-4 font-mono text-xs text-neutral-200 outline-none focus:ring-0"
+          className="absolute inset-0 h-full w-full resize-none border-none bg-tf-canvas p-4 font-mono text-xs text-tf-ink outline-none focus:ring-0"
           spellCheck={false}
         />
       )}

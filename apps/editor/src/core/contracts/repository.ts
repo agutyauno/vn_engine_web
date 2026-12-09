@@ -28,6 +28,7 @@ export interface ProjectSummary {
   scriptCount: number;
   assetCount: number;
   totalSizeBytes: number;
+  coverAssetId?: string;
 }
 
 export interface CreateProjectParams {

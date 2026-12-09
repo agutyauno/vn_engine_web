@@ -31,16 +31,16 @@ export const AssetBulkActionBar: React.FC<AssetBulkActionBarProps> = ({
   return (
     <div
       data-testid="asset-bulk-bar"
-      className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-800 bg-neutral-950/95 px-3 py-2 text-xs shrink-0"
+      className="flex flex-wrap items-center justify-between gap-2 border-t border-tf-chrome-border bg-tf-chrome-header/95 px-3 py-2 text-xs shrink-0"
     >
-      <span className="font-medium text-neutral-200 tabular-nums">{`${count} selected`}</span>
+      <span className="font-medium text-tf-chrome-ink-2 tabular-nums">{`${count} selected`}</span>
       <div className="flex flex-wrap items-center gap-1.5">
         <button
           type="button"
           data-testid="btn-bulk-delete"
           disabled={count === 0}
           onClick={onRequestDelete}
-          className="rounded border border-red-800/70 bg-red-950/50 px-2.5 py-1 text-[11px] font-medium text-red-200 hover:bg-red-900/60 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition"
+          className="rounded border border-tf-danger-bd bg-tf-danger/30 px-2.5 py-1 text-[11px] font-medium text-tf-danger-bg hover:bg-tf-danger/40 hover:text-tf-chrome-ink disabled:opacity-40 disabled:cursor-not-allowed transition"
         >
           Delete selected
         </button>
@@ -50,7 +50,7 @@ export const AssetBulkActionBar: React.FC<AssetBulkActionBarProps> = ({
           disabled={count === 0 || isMixedGroup}
           title={isMixedGroup ? 'Selected assets mix images and audio' : undefined}
           onClick={onRequestChangeCategory}
-          className="rounded border border-neutral-700 bg-neutral-800 px-2.5 py-1 text-[11px] font-medium text-neutral-200 hover:bg-neutral-700 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition"
+          className="rounded border border-tf-chrome-border bg-tf-chrome-card px-2.5 py-1 text-[11px] font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink disabled:opacity-40 disabled:cursor-not-allowed transition"
         >
           Change category
         </button>
@@ -58,7 +58,7 @@ export const AssetBulkActionBar: React.FC<AssetBulkActionBarProps> = ({
           type="button"
           data-testid="btn-bulk-done"
           onClick={onDone}
-          className="rounded bg-neutral-100 px-2.5 py-1 text-[11px] font-semibold text-neutral-950 hover:bg-neutral-200 transition"
+          className="rounded bg-tf-apricot px-2.5 py-1 text-[11px] font-semibold text-tf-apricot-on hover:bg-tf-apricot-hover transition"
         >
           Done
         </button>
@@ -155,22 +155,26 @@ export const BulkDeleteDialog: React.FC<BulkDeleteDialogProps> = ({
           onClose();
         }
       }}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 select-none"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-tf-backdrop backdrop-blur-xs p-4 select-none"
     >
       <div
         onClick={e => e.stopPropagation()}
-        className="flex w-full max-w-md flex-col rounded-lg border border-neutral-800 bg-neutral-900 shadow-2xl overflow-hidden font-sans"
+        className="flex w-full max-w-md flex-col rounded-lg border border-tf-chrome-border bg-tf-chrome-bg shadow-2xl overflow-hidden font-sans"
       >
-        <div className="flex items-center justify-between border-b border-neutral-800 bg-neutral-950 px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-tf-chrome-border bg-tf-chrome-header px-5 py-3.5">
           <div className="flex items-center gap-2 min-w-0">
             {hasInUseWarning ? (
-              <AlertTriangleIcon size={16} className="shrink-0 text-amber-400" aria-hidden="true" />
+              <AlertTriangleIcon
+                size={16}
+                className="shrink-0 text-tf-warning-bg"
+                aria-hidden="true"
+              />
             ) : (
-              <TrashIcon size={16} className="shrink-0 text-red-400" aria-hidden="true" />
+              <TrashIcon size={16} className="shrink-0 text-tf-danger-bg" aria-hidden="true" />
             )}
             <h2
               id="bulk-delete-dialog-title"
-              className="truncate text-sm font-semibold text-neutral-100"
+              className="truncate text-sm font-semibold text-tf-chrome-ink"
             >
               {titleText}
             </h2>
@@ -180,53 +184,53 @@ export const BulkDeleteDialog: React.FC<BulkDeleteDialogProps> = ({
             onClick={onClose}
             aria-label="Close delete confirmation"
             title="Close"
-            className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white transition shrink-0"
+            className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition shrink-0"
           >
             <CloseIcon size={16} aria-hidden="true" />
           </button>
         </div>
 
         <div className="p-5 space-y-3.5">
-          <p className="text-xs text-neutral-200">
+          <p className="text-xs text-tf-chrome-ink-2">
             {count === 1
               ? 'Remove the selected asset from this project? Scripts will not be modified.'
               : `Remove ${count} selected assets from this project? Scripts will not be modified.`}
           </p>
 
           {assetUsage === null ? (
-            <p className="text-xs text-amber-300">
+            <p className="text-xs text-tf-warning-bg">
               Waiting for the script check to finish; references are not listed.
             </p>
           ) : inUseItems.length > 0 ? (
             <div className="space-y-1.5">
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-tf-chrome-muted">
                 {`In use (${inUseItems.length})`}
               </span>
-              <div className="max-h-48 overflow-y-auto rounded border border-neutral-800 bg-neutral-950 p-1.5 space-y-1">
+              <div className="max-h-48 overflow-y-auto rounded border border-tf-chrome-border bg-tf-chrome-header p-1.5 space-y-1">
                 {inUseItems.map(item => (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between gap-2 rounded bg-neutral-900/60 px-2.5 py-1.5 text-xs text-neutral-200"
+                    className="flex items-center justify-between gap-2 rounded bg-tf-chrome-bg/60 px-2.5 py-1.5 text-xs text-tf-chrome-ink-2"
                   >
                     <span className="font-mono truncate">{item.id}</span>
-                    <span className="text-[11px] text-amber-300 shrink-0">{item.summary}</span>
+                    <span className="text-[11px] text-tf-warning-bg shrink-0">{item.summary}</span>
                   </div>
                 ))}
               </div>
             </div>
           ) : (
-            <p className="text-xs text-neutral-400">
+            <p className="text-xs text-tf-chrome-muted">
               None of the selected assets are referenced in scripts or the title screen.
             </p>
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-neutral-800 bg-neutral-950/80 px-5 py-3.5">
+        <div className="flex items-center justify-end gap-2 border-t border-tf-chrome-border bg-tf-chrome-header/80 px-5 py-3.5">
           <button
             ref={cancelButtonRef}
             type="button"
             onClick={onClose}
-            className="rounded border border-neutral-700 bg-neutral-800 px-3.5 py-1.5 text-xs font-medium text-neutral-300 hover:bg-neutral-700 hover:text-white transition"
+            className="rounded border border-tf-chrome-border bg-tf-chrome-card px-3.5 py-1.5 text-xs font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink transition"
           >
             Cancel
           </button>
@@ -234,7 +238,7 @@ export const BulkDeleteDialog: React.FC<BulkDeleteDialogProps> = ({
             type="button"
             disabled={count === 0}
             onClick={onConfirm}
-            className="rounded bg-red-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed transition"
+            className="rounded bg-tf-danger px-3.5 py-1.5 text-xs font-semibold text-tf-danger-on hover:bg-tf-danger-fg disabled:opacity-50 disabled:cursor-not-allowed transition"
           >
             {titleText}
           </button>
@@ -337,14 +341,14 @@ export const BulkCategoryDialog: React.FC<BulkCategoryDialogProps> = ({
           onClose();
         }
       }}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 select-none"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-tf-backdrop backdrop-blur-xs p-4 select-none"
     >
       <div
         onClick={e => e.stopPropagation()}
-        className="flex w-full max-w-md flex-col rounded-lg border border-neutral-800 bg-neutral-900 shadow-2xl overflow-hidden font-sans"
+        className="flex w-full max-w-md flex-col rounded-lg border border-tf-chrome-border bg-tf-chrome-bg shadow-2xl overflow-hidden font-sans"
       >
-        <div className="flex items-center justify-between border-b border-neutral-800 bg-neutral-950 px-5 py-3.5">
-          <h2 id="bulk-category-dialog-title" className="text-sm font-semibold text-neutral-100">
+        <div className="flex items-center justify-between border-b border-tf-chrome-border bg-tf-chrome-header px-5 py-3.5">
+          <h2 id="bulk-category-dialog-title" className="text-sm font-semibold text-tf-chrome-ink">
             Change category
           </h2>
           <button
@@ -352,7 +356,7 @@ export const BulkCategoryDialog: React.FC<BulkCategoryDialogProps> = ({
             onClick={onClose}
             aria-label="Close change category dialog"
             title="Close"
-            className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white transition"
+            className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
           >
             <CloseIcon size={16} aria-hidden="true" />
           </button>
@@ -360,14 +364,14 @@ export const BulkCategoryDialog: React.FC<BulkCategoryDialogProps> = ({
 
         <form onSubmit={handleSubmit} className="flex flex-col">
           <div className="p-5 space-y-4">
-            <p className="text-xs text-neutral-300">
+            <p className="text-xs text-tf-chrome-ink-2">
               {`Update category for ${assets.length} selected ${assets.length === 1 ? 'asset' : 'assets'}.`}
             </p>
 
             <div className="space-y-1">
               <label
                 htmlFor="bulk-category-select"
-                className="block text-xs font-medium text-neutral-300"
+                className="block text-xs font-medium text-tf-chrome-ink-2"
               >
                 Category
               </label>
@@ -375,7 +379,7 @@ export const BulkCategoryDialog: React.FC<BulkCategoryDialogProps> = ({
                 id="bulk-category-select"
                 value={targetCategory}
                 onChange={e => setTargetCategory(e.target.value as AssetCategory)}
-                className="w-full rounded border border-neutral-800 bg-neutral-950 px-3 py-2 text-xs text-neutral-100 focus:border-neutral-500 focus:outline-hidden cursor-pointer"
+                className="w-full rounded border border-tf-chrome-border bg-tf-chrome-header px-3 py-2 text-xs text-tf-chrome-ink focus:border-tf-chrome-border-strong focus:outline-hidden cursor-pointer"
               >
                 {categoryOptions.map(opt => (
                   <option key={opt.value} value={opt.value}>
@@ -388,10 +392,10 @@ export const BulkCategoryDialog: React.FC<BulkCategoryDialogProps> = ({
             {validationErrors.length > 0 && (
               <div
                 role="alert"
-                className="max-h-40 overflow-y-auto rounded border border-red-500/40 bg-red-950/30 p-3 space-y-1.5"
+                className="max-h-40 overflow-y-auto rounded border border-tf-danger-bd bg-tf-danger/20 p-3 space-y-1.5"
               >
                 {validationErrors.map(item => (
-                  <p key={item.id} className="flex items-start gap-1.5 text-xs text-red-300">
+                  <p key={item.id} className="flex items-start gap-1.5 text-xs text-tf-danger-bg">
                     <AlertCircleIcon size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
                     <span className="font-mono break-all">{`${item.id}: ${item.message}`}</span>
                   </p>
@@ -400,19 +404,19 @@ export const BulkCategoryDialog: React.FC<BulkCategoryDialogProps> = ({
             )}
           </div>
 
-          <div className="flex items-center justify-end gap-2 border-t border-neutral-800 bg-neutral-950/80 px-5 py-3.5">
+          <div className="flex items-center justify-end gap-2 border-t border-tf-chrome-border bg-tf-chrome-header/80 px-5 py-3.5">
             <button
               ref={cancelButtonRef}
               type="button"
               onClick={onClose}
-              className="rounded border border-neutral-700 bg-neutral-800 px-3.5 py-1.5 text-xs font-medium text-neutral-300 hover:bg-neutral-700 hover:text-white transition"
+              className="rounded border border-tf-chrome-border bg-tf-chrome-card px-3.5 py-1.5 text-xs font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink transition"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={!canApply}
-              className="rounded bg-neutral-100 px-4 py-1.5 text-xs font-semibold text-neutral-950 hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed transition"
+              className="rounded bg-tf-apricot px-4 py-1.5 text-xs font-semibold text-tf-apricot-on hover:bg-tf-apricot-hover disabled:opacity-50 disabled:cursor-not-allowed transition"
             >
               Apply
             </button>
@@ -553,18 +557,18 @@ export const CleanupUnusedDialog: React.FC<CleanupUnusedDialogProps> = ({
           onClose();
         }
       }}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 select-none"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-tf-backdrop backdrop-blur-xs p-4 select-none"
     >
       <div
         onClick={e => e.stopPropagation()}
-        className="flex w-full max-w-md flex-col rounded-lg border border-neutral-800 bg-neutral-900 shadow-2xl overflow-hidden font-sans"
+        className="flex w-full max-w-md flex-col rounded-lg border border-tf-chrome-border bg-tf-chrome-bg shadow-2xl overflow-hidden font-sans"
       >
-        <div className="flex items-center justify-between border-b border-neutral-800 bg-neutral-950 px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-tf-chrome-border bg-tf-chrome-header px-5 py-3.5">
           <div className="flex items-center gap-2 min-w-0">
-            <TrashIcon size={16} className="shrink-0 text-red-400" aria-hidden="true" />
+            <TrashIcon size={16} className="shrink-0 text-tf-danger-bg" aria-hidden="true" />
             <h2
               id="cleanup-unused-dialog-title"
-              className="truncate text-sm font-semibold text-neutral-100"
+              className="truncate text-sm font-semibold text-tf-chrome-ink"
             >
               Clean up unused assets
             </h2>
@@ -574,7 +578,7 @@ export const CleanupUnusedDialog: React.FC<CleanupUnusedDialogProps> = ({
             onClick={onClose}
             aria-label="Close clean up unused dialog"
             title="Close"
-            className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white transition shrink-0"
+            className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition shrink-0"
           >
             <CloseIcon size={16} aria-hidden="true" />
           </button>
@@ -582,10 +586,10 @@ export const CleanupUnusedDialog: React.FC<CleanupUnusedDialogProps> = ({
 
         <div className="p-5 space-y-3.5">
           <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-neutral-300">
+            <span className="text-tf-chrome-ink-2">
               Select unused assets to remove. Scripts will not be modified.
             </span>
-            <span className="font-medium text-neutral-200 tabular-nums shrink-0">
+            <span className="font-medium text-tf-chrome-ink-2 tabular-nums shrink-0">
               {`${selectedCount} of ${totalCount} selected`}
             </span>
           </div>
@@ -593,23 +597,27 @@ export const CleanupUnusedDialog: React.FC<CleanupUnusedDialogProps> = ({
           {assetUsageStale && (
             <p
               role="alert"
-              className="flex items-center gap-1.5 rounded border border-amber-500/40 bg-amber-950/30 px-3 py-2 text-xs text-amber-300"
+              className="flex items-center gap-1.5 rounded border border-tf-warning-bd bg-tf-warning/20 px-3 py-2 text-xs text-tf-warning-bg"
             >
-              <AlertTriangleIcon size={14} className="shrink-0 text-amber-400" aria-hidden="true" />
+              <AlertTriangleIcon
+                size={14}
+                className="shrink-0 text-tf-warning-bg"
+                aria-hidden="true"
+              />
               <span>Fix syntax errors to refresh asset usage.</span>
             </p>
           )}
 
           {totalCount === 0 ? (
-            <p className="text-xs text-neutral-400">No unused assets found.</p>
+            <p className="text-xs text-tf-chrome-muted">No unused assets found.</p>
           ) : (
-            <div className="max-h-60 overflow-y-auto rounded border border-neutral-800 bg-neutral-950 p-1.5 space-y-1">
+            <div className="max-h-60 overflow-y-auto rounded border border-tf-chrome-border bg-tf-chrome-header p-1.5 space-y-1">
               {snapshotAssets.map(asset => {
                 const checked = checkedIds.has(asset.id);
                 return (
                   <div
                     key={asset.id}
-                    className="flex items-center justify-between gap-2 rounded bg-neutral-900/60 px-2.5 py-1.5 text-xs text-neutral-200 hover:bg-neutral-800/70 transition"
+                    className="flex items-center justify-between gap-2 rounded bg-tf-chrome-bg/60 px-2.5 py-1.5 text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card/70 transition"
                   >
                     <label className="flex flex-1 min-w-0 items-center gap-2 cursor-pointer">
                       <input
@@ -617,11 +625,11 @@ export const CleanupUnusedDialog: React.FC<CleanupUnusedDialogProps> = ({
                         aria-label={asset.id}
                         checked={checked}
                         onChange={() => handleToggleId(asset.id)}
-                        className="h-3.5 w-3.5 shrink-0 rounded border-neutral-600 bg-neutral-950 accent-sky-500 cursor-pointer"
+                        className="h-3.5 w-3.5 shrink-0 rounded border-tf-chrome-border-strong bg-tf-chrome-header accent-tf-apricot cursor-pointer"
                       />
                       <span className="font-mono truncate">{asset.id}</span>
                     </label>
-                    <span className="text-[11px] text-neutral-400 shrink-0">
+                    <span className="text-[11px] text-tf-chrome-muted shrink-0">
                       {CATEGORY_LABELS[asset.category]}
                     </span>
                   </div>
@@ -631,12 +639,12 @@ export const CleanupUnusedDialog: React.FC<CleanupUnusedDialogProps> = ({
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-neutral-800 bg-neutral-950/80 px-5 py-3.5">
+        <div className="flex items-center justify-end gap-2 border-t border-tf-chrome-border bg-tf-chrome-header/80 px-5 py-3.5">
           <button
             ref={cancelButtonRef}
             type="button"
             onClick={onClose}
-            className="rounded border border-neutral-700 bg-neutral-800 px-3.5 py-1.5 text-xs font-medium text-neutral-300 hover:bg-neutral-700 hover:text-white transition"
+            className="rounded border border-tf-chrome-border bg-tf-chrome-card px-3.5 py-1.5 text-xs font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink transition"
           >
             Cancel
           </button>
@@ -644,7 +652,7 @@ export const CleanupUnusedDialog: React.FC<CleanupUnusedDialogProps> = ({
             type="button"
             disabled={selectedCount === 0 || assetUsageStale}
             onClick={handleConfirm}
-            className="rounded bg-red-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed transition"
+            className="rounded bg-tf-danger px-3.5 py-1.5 text-xs font-semibold text-tf-danger-on hover:bg-tf-danger-fg disabled:opacity-50 disabled:cursor-not-allowed transition"
           >
             {deleteLabel}
           </button>

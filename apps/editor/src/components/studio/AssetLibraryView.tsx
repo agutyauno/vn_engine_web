@@ -65,12 +65,12 @@ const SECTION_ORDER: ReadonlyArray<{
   label: string;
   dotClass: string;
 }> = [
-  { category: 'background', label: 'Background', dotClass: 'bg-sky-400' },
-  { category: 'sprite', label: 'Sprite', dotClass: 'bg-violet-400' },
-  { category: 'bgm', label: 'BGM', dotClass: 'bg-emerald-400' },
-  { category: 'sfx', label: 'SFX', dotClass: 'bg-emerald-400' },
-  { category: 'voice', label: 'Voice', dotClass: 'bg-emerald-400' },
-  { category: 'ui', label: 'UI', dotClass: 'bg-amber-400' },
+  { category: 'background', label: 'Background', dotClass: 'bg-tf-asset-bg-dot' },
+  { category: 'sprite', label: 'Sprite', dotClass: 'bg-tf-asset-sprite-dot' },
+  { category: 'bgm', label: 'BGM', dotClass: 'bg-tf-asset-audio-dot' },
+  { category: 'sfx', label: 'SFX', dotClass: 'bg-tf-asset-audio-dot' },
+  { category: 'voice', label: 'Voice', dotClass: 'bg-tf-asset-audio-dot' },
+  { category: 'ui', label: 'UI', dotClass: 'bg-tf-asset-ui-dot' },
 ];
 
 const AUDIO_BADGE_LABELS: Record<'bgm' | 'sfx' | 'voice', string> = {
@@ -304,7 +304,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
 
   if (assets.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center p-6 text-center text-xs text-neutral-500">
+      <div className="flex flex-col items-center justify-center p-6 text-center text-xs text-tf-chrome-muted">
         <span>No assets found</span>
       </div>
     );
@@ -320,7 +320,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
 
   if (totalVisible === 0) {
     return (
-      <div className="flex flex-col items-center justify-center p-6 text-center text-xs text-neutral-500">
+      <div className="flex flex-col items-center justify-center p-6 text-center text-xs text-tf-chrome-muted">
         <span>No assets match current filters.</span>
       </div>
     );
@@ -343,10 +343,10 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
               title="Copy DSL snippet"
               draggable={false}
               onClick={e => onCopySnippet(asset, e)}
-              className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white transition"
+              className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
             >
               {isCopied ? (
-                <CheckIcon size={12} className="text-emerald-400" aria-hidden="true" />
+                <CheckIcon size={12} className="text-tf-asset-bg-dot" aria-hidden="true" />
               ) : (
                 <CopyIcon size={12} aria-hidden="true" />
               )}
@@ -357,7 +357,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
               title="Insert at cursor"
               draggable={false}
               onClick={e => onInsertSnippet?.(asset, e)}
-              className="rounded border border-neutral-800 bg-neutral-900 px-1.5 py-0.5 text-[11px] font-medium text-neutral-300 hover:bg-neutral-800 hover:text-white transition"
+              className="rounded border border-tf-chrome-border bg-tf-chrome-bg px-1.5 py-0.5 text-[11px] font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
             >
               + Insert
             </button>
@@ -380,7 +380,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                   onEditAsset?.(asset);
                 }
               }}
-              className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white transition"
+              className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
             >
               <EditIcon size={12} aria-hidden="true" />
             </button>
@@ -393,7 +393,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                 e.stopPropagation();
                 onDeleteAsset(asset);
               }}
-              className="rounded p-1 text-neutral-400 hover:bg-red-950/60 hover:text-red-400 transition"
+              className="rounded p-1 text-tf-chrome-muted hover:bg-tf-danger/30 hover:text-tf-danger-bg transition"
             >
               <TrashIcon size={12} aria-hidden="true" />
             </button>
@@ -405,7 +405,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
 
   const renderUnusedBadge = (id: string) =>
     isAssetUnused(id) ? (
-      <span title={UNUSED_TITLE} aria-label="Unused asset" className="shrink-0 text-amber-400">
+      <span title={UNUSED_TITLE} aria-label="Unused asset" className="shrink-0 text-tf-warning-bg">
         <AlertTriangleIcon size={11} aria-hidden="true" />
       </span>
     ) : null;
@@ -420,9 +420,9 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         onDragStart={e => {
           if (snippet) e.dataTransfer.setData('text/plain', `${snippet}\n`);
         }}
-        className="group flex flex-col rounded-lg border border-neutral-800/90 bg-neutral-950/60 overflow-hidden hover:border-neutral-700 transition"
+        className="group flex flex-col rounded-lg border border-tf-chrome-border/90 bg-tf-chrome-header/60 overflow-hidden hover:border-tf-chrome-border-strong transition"
       >
-        <div className="relative aspect-video w-full bg-neutral-900 border-b border-neutral-800 overflow-hidden">
+        <div className="relative aspect-video w-full bg-tf-chrome-bg border-b border-tf-chrome-border overflow-hidden">
           {selection && (
             <input
               type="checkbox"
@@ -430,7 +430,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
               checked={selection.selectedIds.has(asset.id)}
               onClick={e => e.stopPropagation()}
               onChange={e => selection.onToggle([asset.id], e.target.checked)}
-              className="absolute left-1.5 top-1.5 z-10 h-3.5 w-3.5 rounded border-neutral-600 bg-neutral-950/90 accent-sky-500 cursor-pointer"
+              className="absolute left-1.5 top-1.5 z-10 h-3.5 w-3.5 rounded border-tf-chrome-border-strong bg-tf-chrome-header/90 accent-tf-apricot cursor-pointer"
             />
           )}
           <button
@@ -449,14 +449,14 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                 className="h-full w-full object-cover"
               />
             ) : (
-              <ImageIcon size={20} className="text-neutral-500" aria-hidden="true" />
+              <ImageIcon size={20} className="text-tf-chrome-muted" aria-hidden="true" />
             )}
           </button>
         </div>
         <div className="flex flex-col gap-1.5 p-2">
           <div className="flex items-center justify-between gap-1 min-w-0">
             <span
-              className="truncate font-mono text-[11px] font-medium text-neutral-200"
+              className="truncate font-mono text-[11px] font-medium text-tf-chrome-ink-2"
               title={asset.id}
             >
               {asset.id}
@@ -522,8 +522,8 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         }}
         className={`relative flex gap-2.5 rounded-lg border p-2.5 transition ${
           isDropTarget
-            ? 'border-sky-500 bg-sky-950/30'
-            : 'border-neutral-800/90 bg-neutral-950/60 hover:border-neutral-700'
+            ? 'border-tf-chrome-active-bd bg-tf-chrome-active-bg/30'
+            : 'border-tf-chrome-border/90 bg-tf-chrome-header/60 hover:border-tf-chrome-border-strong'
         }`}
       >
         <button
@@ -532,7 +532,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           aria-label={`Inspect ${activeVariant.asset.id}`}
           title={`Inspect ${activeVariant.asset.id}`}
           onClick={() => onZoomAsset(activeVariant.asset)}
-          className="flex h-20 w-16 shrink-0 items-center justify-center rounded border border-neutral-800 bg-neutral-900 overflow-hidden cursor-pointer"
+          className="flex h-20 w-16 shrink-0 items-center justify-center rounded border border-tf-chrome-border bg-tf-chrome-bg overflow-hidden cursor-pointer"
         >
           {activeVariant.asset.storageUrl ? (
             <img
@@ -544,7 +544,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           ) : (
             <ImageIcon
               size={20}
-              className="text-neutral-500"
+              className="text-tf-chrome-muted"
               role="img"
               aria-label={activeVariant.asset.id}
             />
@@ -567,10 +567,10 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                   }}
                   onClick={e => e.stopPropagation()}
                   onChange={() => selection.onToggle(variantIds, !allSelected)}
-                  className="h-3.5 w-3.5 shrink-0 rounded border-neutral-600 bg-neutral-950 accent-sky-500 cursor-pointer"
+                  className="h-3.5 w-3.5 shrink-0 rounded border-tf-chrome-border-strong bg-tf-chrome-header accent-tf-apricot cursor-pointer"
                 />
               )}
-              <span className="truncate font-mono text-xs font-semibold text-neutral-100">
+              <span className="truncate font-mono text-xs font-semibold text-tf-chrome-ink">
                 {`${group.spriteName} (${group.variants.length})`}
               </span>
             </div>
@@ -597,7 +597,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                   e.stopPropagation();
                   setOpenMenuSprite(curr => (curr === group.spriteName ? null : group.spriteName));
                 }}
-                className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white transition"
+                className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
               >
                 <MoreHorizontalIcon size={13} aria-hidden="true" />
               </button>
@@ -605,7 +605,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
               {isMenuOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 top-full z-30 mt-1 min-w-[160px] rounded-md border border-neutral-700 bg-neutral-900 py-1 shadow-xl"
+                  className="absolute right-0 top-full z-30 mt-1 min-w-[160px] rounded-md border border-tf-chrome-border bg-tf-chrome-bg py-1 shadow-xl"
                 >
                   <button
                     type="button"
@@ -615,7 +615,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                       setOpenMenuSprite(null);
                       onEditSprite?.(group.spriteName, activeVariant.asset.id);
                     }}
-                    className="block w-full px-3 py-1.5 text-left text-xs text-neutral-200 hover:bg-neutral-800 hover:text-white transition"
+                    className="block w-full px-3 py-1.5 text-left text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
                   >
                     Edit sprite…
                   </button>
@@ -627,7 +627,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                       setOpenMenuSprite(null);
                       onRenameSprite?.(group.spriteName);
                     }}
-                    className="block w-full px-3 py-1.5 text-left text-xs text-neutral-200 hover:bg-neutral-800 hover:text-white transition"
+                    className="block w-full px-3 py-1.5 text-left text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
                   >
                     Rename sprite…
                   </button>
@@ -639,12 +639,12 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                       setOpenMenuSprite(null);
                       onDeleteSprite?.(group.spriteName);
                     }}
-                    className="block w-full px-3 py-1.5 text-left text-xs text-red-300 hover:bg-neutral-800 transition"
+                    className="block w-full px-3 py-1.5 text-left text-xs text-tf-danger-bg hover:bg-tf-chrome-card transition"
                   >
                     Delete Sprite…
                   </button>
-                  <div role="separator" className="my-1 border-t border-neutral-800" />
-                  <div className="px-3 py-1 text-[11px] font-medium text-neutral-400">
+                  <div role="separator" className="my-1 border-t border-tf-chrome-border" />
+                  <div className="px-3 py-1 text-[11px] font-medium text-tf-chrome-muted">
                     {`Selected: ${activeVariant.label}`}
                   </div>
                   <button
@@ -655,7 +655,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                       setOpenMenuSprite(null);
                       onRenameVariant?.(activeVariant.asset);
                     }}
-                    className="block w-full px-3 py-1.5 text-left text-xs text-neutral-200 hover:bg-neutral-800 hover:text-white transition"
+                    className="block w-full px-3 py-1.5 text-left text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
                   >
                     Rename variant…
                   </button>
@@ -667,7 +667,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                       setOpenMenuSprite(null);
                       onDeleteAsset(activeVariant.asset);
                     }}
-                    className="block w-full px-3 py-1.5 text-left text-xs text-red-300 hover:bg-neutral-800 transition"
+                    className="block w-full px-3 py-1.5 text-left text-xs text-tf-danger-bg hover:bg-tf-chrome-card transition"
                   >
                     Delete variant…
                   </button>
@@ -706,18 +706,18 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                   }}
                   className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] transition ${
                     isSelected
-                      ? 'border-neutral-400 bg-neutral-800 text-white'
+                      ? 'border-tf-chrome-input-border bg-tf-chrome-card text-tf-chrome-ink'
                       : v.isShadowed
-                        ? 'border-amber-700/70 bg-amber-950/40 text-amber-200 hover:border-amber-600'
+                        ? 'border-tf-warning-bd/70 bg-tf-warning/20 text-tf-warning-bg hover:border-tf-warning-bd'
                         : isSearchMatch
-                          ? 'border-sky-500/80 bg-sky-950/50 text-sky-200'
-                          : 'border-neutral-800 bg-neutral-900 text-neutral-300 hover:border-neutral-700 hover:text-white'
+                          ? 'border-tf-chrome-active-bd/80 bg-tf-chrome-active-bg/50 text-tf-chrome-active-fg'
+                          : 'border-tf-chrome-border bg-tf-chrome-bg text-tf-chrome-ink-2 hover:border-tf-chrome-border-strong hover:text-tf-chrome-ink'
                   }`}
                 >
                   {(v.isShadowed || v.isUnused) && (
                     <AlertTriangleIcon
                       size={11}
-                      className="shrink-0 text-amber-400"
+                      className="shrink-0 text-tf-warning-bg"
                       aria-hidden="true"
                     />
                   )}
@@ -733,7 +733,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                     checked={selection.selectedIds.has(v.asset.id)}
                     onClick={e => e.stopPropagation()}
                     onChange={e => selection.onToggle([v.asset.id], e.target.checked)}
-                    className="h-3.5 w-3.5 shrink-0 rounded border-neutral-600 bg-neutral-950 accent-sky-500 cursor-pointer"
+                    className="h-3.5 w-3.5 shrink-0 rounded border-tf-chrome-border-strong bg-tf-chrome-header accent-tf-apricot cursor-pointer"
                   />
                   {variantButton}
                 </div>
@@ -761,7 +761,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         onDragStart={e => {
           if (snippet) e.dataTransfer.setData('text/plain', `${snippet}\n`);
         }}
-        className="flex items-center gap-2 rounded-lg border border-neutral-800/90 bg-neutral-950/60 px-2.5 py-2 hover:border-neutral-700 transition"
+        className="flex items-center gap-2 rounded-lg border border-tf-chrome-border/90 bg-tf-chrome-header/60 px-2.5 py-2 hover:border-tf-chrome-border-strong transition"
       >
         {selection && (
           <input
@@ -770,7 +770,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
             checked={selection.selectedIds.has(asset.id)}
             onClick={e => e.stopPropagation()}
             onChange={e => selection.onToggle([asset.id], e.target.checked)}
-            className="h-3.5 w-3.5 shrink-0 rounded border-neutral-600 bg-neutral-950 accent-sky-500 cursor-pointer"
+            className="h-3.5 w-3.5 shrink-0 rounded border-tf-chrome-border-strong bg-tf-chrome-header accent-tf-apricot cursor-pointer"
           />
         )}
         <button
@@ -785,8 +785,8 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           }}
           className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition ${
             isAuditioning
-              ? 'border-sky-600 bg-sky-950 text-sky-300'
-              : 'border-neutral-700 bg-neutral-900 text-neutral-300 hover:border-neutral-500 hover:text-white'
+              ? 'border-tf-chrome-active-bd bg-tf-chrome-active-bg text-tf-chrome-active-fg'
+              : 'border-tf-chrome-border bg-tf-chrome-bg text-tf-chrome-ink-2 hover:border-tf-chrome-border-strong hover:text-tf-chrome-ink'
           }`}
         >
           {isAuditioning ? (
@@ -799,7 +799,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex items-center gap-1.5 min-w-0">
             <span
-              className="truncate font-mono text-[11px] font-medium text-neutral-200"
+              className="truncate font-mono text-[11px] font-medium text-tf-chrome-ink-2"
               title={asset.id}
             >
               {asset.id}
@@ -807,7 +807,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
             {renderUnusedBadge(asset.id)}
           </div>
           <div>
-            <span className="inline-block rounded bg-neutral-900 border border-neutral-800 px-1.5 py-0.2 text-[10px] text-neutral-400">
+            <span className="inline-block rounded bg-tf-chrome-bg border border-tf-chrome-border px-1.5 py-0.2 text-[10px] text-tf-chrome-muted">
               {AUDIO_BADGE_LABELS[category]}
             </span>
           </div>
@@ -826,7 +826,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           const variantCount = filteredSprites.reduce((sum, g) => sum + g.variants.length, 0);
           return (
             <section key={category} className="space-y-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-tf-chrome-muted">
                 <span className={`h-2 w-2 rounded-full ${dotClass}`} aria-hidden="true" />
                 <span>{`${label} · ${variantCount}`}</span>
               </div>
@@ -851,7 +851,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
 
         return (
           <section key={category} className="space-y-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-tf-chrome-muted">
               <span className={`h-2 w-2 rounded-full ${dotClass}`} aria-hidden="true" />
               <span>{`${label} · ${list.length}`}</span>
             </div>

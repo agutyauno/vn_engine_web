@@ -19,6 +19,8 @@ export interface HotReloadPayload {
   /** Chơi lại từ đầu (Play/F5). */
   restart?: boolean;
   title?: string;
+  author?: string;
+  gameVersion?: string;
   titleSettings?: ProjectTitleSettings;
   startMode?: 'title' | 'scene';
   /** Tên scene bắt đầu New Game (đã phân giải từ project.entryScene). */

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useCallback } from 'react';
 import type { Instruction, Project } from '@vn-engine/shared-types';
 import { useProjectStore } from '../core/stores/projectStore';
+import { useSceneIndexStore } from '../core/stores/sceneIndexStore';
 import { buildHotReloadPayload } from '../core/services/hotReloadPayload';
 import { commitCompileOutput } from '../core/services/compileOutput';
 import type { PreviewBridge } from '../core/services/previewBridge';
@@ -53,11 +54,29 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
 
   useEffect(() => {
     if (!project) {
+      if (compileTimerRef.current) {
+        clearTimeout(compileTimerRef.current);
+        compileTimerRef.current = null;
+      }
+      if (prevProjectRef.current) {
+        prevProjectRef.current = null;
+        prevFilesRef.current = null;
+        prevAssetsRef.current = null;
+        prevTitleSettingsRef.current = undefined;
+        useSceneIndexStore.getState().reset();
+      }
       return;
     }
 
-    // Initial Mount Compilation
-    if (!prevProjectRef.current) {
+    // Biên dịch ngay khi mới mount hoặc vừa chuyển sang project khác
+    if (!prevProjectRef.current || prevProjectRef.current.id !== project.id) {
+      if (compileTimerRef.current) {
+        clearTimeout(compileTimerRef.current);
+        compileTimerRef.current = null;
+      }
+      if (prevProjectRef.current && prevProjectRef.current.id !== project.id) {
+        useSceneIndexStore.getState().reset();
+      }
       prevProjectRef.current = project;
       prevFilesRef.current = project.files;
       prevAssetsRef.current = project.assets;
@@ -77,6 +96,7 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
     prevTitleSettingsRef.current = project.titleSettings;
 
     if (filesChanged) {
+      useSceneIndexStore.getState().markStale();
       if (compileTimerRef.current) {
         clearTimeout(compileTimerRef.current);
       }

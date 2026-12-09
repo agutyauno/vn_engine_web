@@ -12,12 +12,13 @@ import type {
   DraftSnapshotRepository,
   ProjectRepository,
 } from '../../core/contracts/repository';
-import { ActivityBar, type StudioTab } from './ActivityBar';
-import { FileExplorerPane, generateDefaultScriptName } from './FileExplorerPane';
+import { StudioSidetab } from './StudioSidetab';
+import { FileExplorerPane } from './FileExplorerPane';
+import { SceneOutline } from './SceneOutline';
 import { StudioHeader } from './StudioHeader';
 import { AssetLibraryPane } from './AssetLibraryPane';
 import { calculateVariableInsertion } from '../../core/services/quickFixService';
-import { EditorTabBar } from './EditorTabBar';
+import { EditorTabBar, EditorBreadcrumb } from './EditorTabBar';
 import { MonacoEditorContainer, type MonacoEditorHandle } from './MonacoEditorContainer';
 import { DockDrawer, type DrawerTab } from './DockDrawer';
 import { DockProblemsTable, type DiagnosticItem } from './DockProblemsTable';
@@ -31,12 +32,15 @@ import {
 } from './ExportWizardModal';
 import { ColumnSplitter } from './ColumnSplitter';
 import { UnsavedChangesModal } from './UnsavedChangesModal';
+import { SafeDeleteScriptModal } from './SafeDeleteScriptModal';
 import { DraftRecoveryModal } from './DraftRecoveryModal';
 import { ShortcutsHelpModal } from './ShortcutsHelpModal';
 import { useProjectStore } from '../../core/stores/projectStore';
 import { useEditorUIStore } from '../../core/stores/uiStore';
 import { useDiagnosticsStore } from '../../core/stores/diagnosticsStore';
 import { usePreviewStore } from '../../core/stores/livePreviewStore';
+import { useSceneIndexStore } from '../../core/stores/sceneIndexStore';
+import { useToastStore } from '../../core/stores/toastStore';
 import { useCompilerPipeline } from '../../hooks/useCompilerPipeline';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
@@ -56,6 +60,7 @@ import { buildProjectBackup } from '../../core/services/projectBackup';
 import { requestPersistentStorage } from '../../core/services/storagePersistence';
 import { shouldOfferDraft } from '../../core/services/draftSnapshot';
 import { backupFileName, fileSlug, triggerFileDownload } from '../../core/utils/download';
+import { resolveEntryFileId } from '../../core/utils/entryFile';
 
 const ASSET_CATEGORIES: ReadonlyArray<AssetCategory> = [
   'background',
@@ -109,10 +114,12 @@ interface StudioWatchPanelProps {
 const StudioWatchPanel: React.FC<StudioWatchPanelProps> = ({ onInjectVariable }) => {
   const watchedVariables = usePreviewStore(s => s.watchedVariables);
   const watchedLocalVariables = usePreviewStore(s => s.watchedLocalVariables);
+  const connectionStatus = usePreviewStore(s => s.connectionStatus);
   return (
     <RuntimeCheatInjector
       variables={watchedVariables}
       localVariables={watchedLocalVariables}
+      connectionStatus={connectionStatus}
       onInjectVariable={onInjectVariable}
     />
   );
@@ -123,8 +130,6 @@ const StudioConsolePanel: React.FC = () => {
   const clearConsoleLogs = usePreviewStore(s => s.clearConsoleLogs);
   return <ConsoleLogStream logs={consoleLogs} onClearLogs={clearConsoleLogs} />;
 };
-
-let lastLoadedProjectId: string | null = null;
 
 export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   projectId,
@@ -139,6 +144,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
 }) => {
   // --- Project Store Hook Injection ---
   const project = useProjectStore(s => s.project);
+  const lastSavedProject = useProjectStore(s => s.lastSavedProject);
   const assetUsage = useProjectStore(s => s.assetUsage);
   const assetUsageStale = useProjectStore(s => s.assetUsageStale);
   const isDirty = useProjectStore(s => s.isDirty);
@@ -150,6 +156,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const createFile = useProjectStore(s => s.createFile);
   const renameFile = useProjectStore(s => s.renameFile);
   const deleteFile = useProjectStore(s => s.deleteFile);
+  const revertFile = useProjectStore(s => s.revertFile);
   const saveAsset = useProjectStore(s => s.saveAsset);
   const deleteAsset = useProjectStore(s => s.deleteAsset);
   const renameAsset = useProjectStore(s => s.renameAsset);
@@ -166,6 +173,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
 
   const activeTab = useEditorUIStore(s => s.activeTab);
   const setActiveTab = useEditorUIStore(s => s.setActiveTab);
+  const toggleSidebar = useEditorUIStore(s => s.toggleSidebar);
   const activeFileId = useEditorUIStore(s => s.activeFileId);
   const openFileIds = useEditorUIStore(s => s.openFileIds);
   const selectTab = useEditorUIStore(s => s.selectTab);
@@ -179,6 +187,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const isShortcutsOpen = useEditorUIStore(s => s.isShortcutsOpen);
   const setShortcutsOpen = useEditorUIStore(s => s.setShortcutsOpen);
   const isUnsavedModalOpen = useEditorUIStore(s => s.isUnsavedModalOpen);
+  const pendingNavigationTarget = useEditorUIStore(s => s.pendingNavigationTarget);
   const triggerUnsavedGuard = useEditorUIStore(s => s.triggerUnsavedGuard);
   const resolveUnsavedGuard = useEditorUIStore(s => s.resolveUnsavedGuard);
   const previewStartMode = useEditorUIStore(s => s.previewStartMode);
@@ -193,6 +202,13 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
 
   // --- Live Preview Store Hook Injection ---
   const setIsPlaying = usePreviewStore(s => s.setIsPlaying);
+  const connectionStatus = usePreviewStore(s => s.connectionStatus);
+  const watchCount = usePreviewStore(
+    s => Object.keys(s.watchedVariables).length + Object.keys(s.watchedLocalVariables).length,
+  );
+  const logCount = usePreviewStore(s => s.consoleLogs.length);
+  const sceneIndex = useSceneIndexStore(s => s.index);
+  const sceneIndexStatus = useSceneIndexStore(s => s.status);
 
   const currentProject = project ?? initialProject ?? null;
 
@@ -200,6 +216,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const [loading, setLoading] = useState<boolean>(!initialProject && !project);
   const [error, setError] = useState<string | null>(null);
   const [currentCursorLine, setCurrentCursorLine] = useState<number>(1);
+  const [createScriptRequest, setCreateScriptRequest] = useState<number>(0);
   const [isExportOpen, setIsExportOpen] = useState<boolean>(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [exportErrorMessage, setExportErrorMessage] = useState<string | undefined>(undefined);
@@ -217,6 +234,8 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   } | null>(null);
   const quickFixRequestIdRef = useRef(0);
   const [pendingDraft, setPendingDraft] = useState<DraftSnapshot | null>(null);
+  const [pendingDeleteFileId, setPendingDeleteFileId] = useState<string | null>(null);
+  const [isSavingUnsavedGuard, setIsSavingUnsavedGuard] = useState<boolean>(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('problems');
 
   // Pop-out Window Reference
@@ -296,8 +315,8 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     }
   }, [saveProject, repository]);
 
-  // Close tab handler with active tab fallback
-  const handleCloseTab = useCallback((fileId: string) => {
+  // Close tab immediately with active tab fallback
+  const closeTabImmediate = useCallback((fileId: string) => {
     const open = useEditorUIStore.getState().openFileIds;
     const index = open.indexOf(fileId);
     const nextOpen = open.filter(id => id !== fileId);
@@ -311,23 +330,34 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     });
   }, []);
 
-  const previousTabRef = useRef<StudioTab>('scripts');
+  // Close tab handler with unsaved changes guard
+  const handleCloseTab = useCallback(
+    (fileId: string) => {
+      const currentDirtyIds = useProjectStore.getState().dirtyFileIds;
+      if (currentDirtyIds.includes(fileId)) {
+        triggerUnsavedGuard({ type: 'close-tab', fileId });
+        return;
+      }
+      closeTabImmediate(fileId);
+    },
+    [triggerUnsavedGuard, closeTabImmediate],
+  );
 
-  useEffect(() => {
-    if (activeTab !== null) {
-      previousTabRef.current = activeTab;
-    }
-  }, [activeTab]);
-
-  const handleToggleSidebar = useCallback(() => {
-    const currentTab = useEditorUIStore.getState().activeTab;
-    if (currentTab !== null) {
-      previousTabRef.current = currentTab;
-      setActiveTab(null);
-    } else {
-      setActiveTab(previousTabRef.current || 'scripts');
-    }
-  }, [setActiveTab]);
+  const notifyPlayBlocked = useCallback(() => {
+    usePreviewStore.getState().appendConsoleLog('error', 'Fix compile errors before playing');
+    setDrawerTab('problems');
+    useToastStore.getState().show({
+      variant: 'error',
+      message: 'Fix compile errors before playing',
+      action: {
+        label: 'Open Problems',
+        run: () => {
+          useEditorUIStore.getState().setDrawerOpen(true);
+          setDrawerTab('problems');
+        },
+      },
+    });
+  }, []);
 
   // Pop-out Preview Launcher & Hot Reload Handlers
   const openOrFocusPopout = useCallback(
@@ -364,16 +394,14 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         });
       } catch (err) {
         console.error('[openOrFocusPopout] On-demand compilation error:', err);
-        usePreviewStore.getState().appendConsoleLog('error', 'Fix compile errors before playing');
-        setDrawerTab('problems');
+        notifyPlayBlocked();
         return;
       }
 
       commitCompileOutput(currentProject, compileResult);
 
       if (!compileResult.success || !compileResult.bytecode) {
-        usePreviewStore.getState().appendConsoleLog('error', 'Fix compile errors before playing');
-        setDrawerTab('problems');
+        notifyPlayBlocked();
         return;
       }
 
@@ -408,6 +436,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       setIsPlaying,
       previewStartMode,
       activeFileId,
+      notifyPlayBlocked,
     ],
   );
 
@@ -431,7 +460,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     onTogglePlay: handleQuickPlayAction,
     onRunFromCursor: handleRunFromCursorAction,
     onToggleDrawer: toggleDrawer,
-    onToggleSidebar: handleToggleSidebar,
+    onToggleSidebar: toggleSidebar,
     onOpenSettings: () => setSettingsOpen(true),
     onCloseTab: () => {
       if (activeFileId) {
@@ -460,13 +489,8 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   // Mount & Load Project
   useEffect(() => {
     setPendingDraft(null);
-
-    if (lastLoadedProjectId !== projectId) {
-      lastLoadedProjectId = projectId;
-      if (useEditorUIStore.getState().activeTab !== null) {
-        useEditorUIStore.setState({ activeTab: 'scripts' });
-      }
-    }
+    setPendingDeleteFileId(null);
+    setIsSavingUnsavedGuard(false);
 
     if (initialProject) {
       useProjectStore.getState().initProject(initialProject, repository);
@@ -563,29 +587,52 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   }, [onBackToHub, triggerUnsavedGuard]);
 
   const handleSaveAndContinue = useCallback(async () => {
+    if (isSavingUnsavedGuard) return;
+    const target = useEditorUIStore.getState().pendingNavigationTarget;
+    setIsSavingUnsavedGuard(true);
     try {
-      await saveProject(repository);
-    } catch (err) {
-      console.error('Failed to save project:', err);
+      const saved = await saveProject(repository);
+      if (!saved) {
+        return;
+      }
+      if (useEditorUIStore.getState().pendingNavigationTarget !== target) {
+        return;
+      }
+      const nav = pendingNavRef.current;
+      pendingNavRef.current = null;
+      resolveUnsavedGuard(true);
+      if (target?.type === 'close-tab') {
+        closeTabImmediate(target.fileId);
+      } else {
+        nav?.();
+      }
+    } finally {
+      setIsSavingUnsavedGuard(false);
     }
-    const nav = pendingNavRef.current;
-    pendingNavRef.current = null;
-    resolveUnsavedGuard(true);
-    nav?.();
-  }, [saveProject, repository, resolveUnsavedGuard]);
+  }, [isSavingUnsavedGuard, saveProject, repository, resolveUnsavedGuard, closeTabImmediate]);
 
   const handleDiscardAndContinue = useCallback(() => {
+    if (isSavingUnsavedGuard) return;
+    const target = useEditorUIStore.getState().pendingNavigationTarget;
+    if (target?.type === 'close-tab') {
+      revertFile(target.fileId);
+      pendingNavRef.current = null;
+      resolveUnsavedGuard(true);
+      closeTabImmediate(target.fileId);
+      return;
+    }
     useProjectStore.setState({ isDirty: false, dirtyFileIds: [] });
     const nav = pendingNavRef.current;
     pendingNavRef.current = null;
     resolveUnsavedGuard(true);
     nav?.();
-  }, [resolveUnsavedGuard]);
+  }, [isSavingUnsavedGuard, revertFile, resolveUnsavedGuard, closeTabImmediate]);
 
   const handleCancelUnsaved = useCallback(() => {
+    if (isSavingUnsavedGuard) return;
     pendingNavRef.current = null;
     resolveUnsavedGuard(false);
-  }, [resolveUnsavedGuard]);
+  }, [isSavingUnsavedGuard, resolveUnsavedGuard]);
 
   // Header Title Change
   const handleTitleChange = useCallback(
@@ -604,10 +651,38 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   // Tab Selection
   const handleSelectTab = useCallback(
     (fileId: string) => {
+      if (fileId !== useEditorUIStore.getState().activeFileId) {
+        setCurrentCursorLine(1);
+      }
       selectTab(fileId);
     },
     [selectTab],
   );
+
+  const handleOutlineJumpToScene = useCallback(
+    (fileId: string, line: number) => {
+      selectTab(fileId);
+      setCurrentCursorLine(line);
+      setCursorJumpTarget({ line, col: 1 });
+    },
+    [selectTab, setCursorJumpTarget],
+  );
+
+  const handleOutlineRunScene = useCallback(
+    (sceneName: string) => {
+      void openOrFocusPopout({ scene: sceneName });
+    },
+    [openOrFocusPopout],
+  );
+
+  const handleNewScriptRequest = useCallback(() => {
+    setActiveTab('scripts');
+    setCreateScriptRequest(prev => prev + 1);
+  }, [setActiveTab]);
+
+  const handleCreateRequestHandled = useCallback(() => {
+    setCreateScriptRequest(0);
+  }, []);
 
   const handleJumpToReference = useCallback(
     (ref: { fileId: string; line: number; column: number }) => {
@@ -630,10 +705,12 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
           selectTab(createdFile.id);
         }
       }
-      try {
-        await saveProject(repository);
-      } catch (err) {
-        console.error('Failed to create script file:', err);
+      const saved = await saveProject(repository);
+      if (saved) {
+        useToastStore.getState().show({
+          variant: 'success',
+          message: `Created script '${normalizedName}'`,
+        });
       }
     },
     [createFile, selectTab, saveProject, repository],
@@ -643,28 +720,49 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const handleRenameFile = useCallback(
     async (fileId: string, newName: string) => {
       renameFile(fileId, newName);
-      try {
-        await saveProject(repository);
-      } catch (err) {
-        console.error('Failed to rename script file:', err);
+      const saved = await saveProject(repository);
+      if (saved) {
+        const finalName =
+          useProjectStore.getState().project?.files.find(f => f.id === fileId)?.name ?? newName;
+        useToastStore.getState().show({
+          variant: 'success',
+          message: `Renamed script to '${finalName}'`,
+        });
       }
     },
     [renameFile, saveProject, repository],
   );
 
-  // File Deletion
-  const handleDeleteFile = useCallback(
-    async (fileId: string) => {
-      deleteFile(fileId);
-      handleCloseTab(fileId);
-      try {
-        await saveProject(repository);
-      } catch (err) {
-        console.error('Failed to delete script file:', err);
-      }
-    },
-    [deleteFile, handleCloseTab, saveProject, repository],
+  // File Deletion (opens SafeDeleteScriptModal)
+  const pendingDeleteFile = useMemo(
+    () => currentProject?.files.find(f => f.id === pendingDeleteFileId) ?? null,
+    [currentProject, pendingDeleteFileId],
   );
+
+  const handleDeleteFile = useCallback((fileId: string) => {
+    setPendingDeleteFileId(fileId);
+  }, []);
+
+  const handleCancelDeleteFile = useCallback(() => {
+    setPendingDeleteFileId(null);
+  }, []);
+
+  const handleConfirmDeleteFile = useCallback(async () => {
+    const file = pendingDeleteFile;
+    if (!file) return;
+    setPendingDeleteFileId(null);
+    deleteFile(file.id);
+    const stillExists = useProjectStore.getState().project?.files.some(f => f.id === file.id);
+    if (stillExists) return;
+    closeTabImmediate(file.id);
+    const saved = await saveProject(repository);
+    if (saved) {
+      useToastStore.getState().show({
+        variant: 'success',
+        message: `Deleted script '${file.name}'`,
+      });
+    }
+  }, [pendingDeleteFile, deleteFile, closeTabImmediate, saveProject, repository]);
 
   // Set Entry Scene
   const handleSetEntryScene = useCallback(
@@ -840,7 +938,13 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     async (updated: Project) => {
       setSettingsOpen(false);
       useProjectStore.setState({ project: updated, isDirty: true });
-      await saveProject(repository);
+      const saved = await saveProject(repository);
+      if (saved) {
+        useToastStore.getState().show({
+          variant: 'success',
+          message: 'Project settings saved',
+        });
+      }
     },
     [setSettingsOpen, saveProject, repository],
   );
@@ -1010,11 +1114,18 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     setPendingMissingWebExport(null);
   }, []);
 
+  const entryFileId = useMemo(
+    () => (currentProject ? resolveEntryFileId(currentProject, sceneIndex) : null),
+    [currentProject, sceneIndex],
+  );
+
+  const memoizedDirtyFileIds = useMemo(() => new Set(dirtyFileIds), [dirtyFileIds]);
+
   if (loading) {
     return (
       <div
         data-testid="studio-loading-state"
-        className="flex h-screen w-screen items-center justify-center bg-neutral-950 text-sm text-neutral-400 font-mono"
+        className="flex h-screen w-screen items-center justify-center bg-tf-tray text-tf-sm text-tf-muted font-tf-mono"
       >
         Loading project workspace...
       </div>
@@ -1025,7 +1136,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     return (
       <div
         data-testid="studio-error-state"
-        className="flex h-screen w-screen flex-col items-center justify-center bg-neutral-950 text-sm text-red-400 font-mono gap-4"
+        className="flex h-screen w-screen flex-col items-center justify-center bg-tf-tray text-tf-sm text-tf-danger font-tf-mono gap-4"
       >
         <span>{error ?? 'Project not found.'}</span>
         {onBackToHub && (
@@ -1033,7 +1144,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
             type="button"
             data-testid="btn-error-back-hub"
             onClick={onBackToHub}
-            className="rounded bg-neutral-800 px-4 py-2 text-xs text-neutral-200 hover:bg-neutral-700 hover:text-white transition"
+            className="rounded-[7px] border border-tf-border-strong bg-tf-card px-4 py-2 text-tf-xs font-semibold text-tf-ink hover:bg-tf-hover transition"
           >
             Back to Hub
           </button>
@@ -1042,20 +1153,15 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     );
   }
 
-  const currentActiveFileId =
-    activeFileId ||
-    useEditorUIStore.getState().activeFileId ||
-    (currentProject?.files && currentProject.files[0]?.id) ||
-    null;
+  const currentActiveFileId = activeFileId;
   const activeFile = (currentProject?.files || []).find(f => f.id === currentActiveFileId) ?? null;
   const canvasWidth = currentProject?.displaySettings?.width ?? 1920;
   const canvasHeight = currentProject?.displaySettings?.height ?? 1080;
-  const memoizedDirtyFileIds = new Set(dirtyFileIds);
 
   return (
     <div
       data-testid="studio-workspace-page"
-      className="flex h-screen w-screen flex-col bg-neutral-950 text-neutral-100 font-sans overflow-hidden select-none"
+      className="flex h-screen w-screen flex-col bg-tf-tray text-tf-ink font-sans overflow-hidden select-none"
     >
       {/* Top Header */}
       {currentProject && (
@@ -1068,6 +1174,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
           height={canvasHeight}
           isDirty={isDirty}
           isSaving={isSaving}
+          connectionStatus={connectionStatus}
           previewStartMode={previewStartMode}
           onTogglePreviewStartMode={handleTogglePreviewStartMode}
           onTitleChange={handleTitleChange}
@@ -1075,6 +1182,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
           onBack={handleBackToHub}
           onBackToHub={handleBackToHub}
           onOpenSettings={handleOpenSettingsModal}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
           onExport={handleOpenExportModal}
           onQuickPlay={handleQuickPlayAction}
           onRunFromCursor={handleRunFromCursorAction}
@@ -1084,88 +1192,118 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       {/* 3-Column Director Workspace */}
       {currentProject && (
         <main className="flex flex-1 min-h-0 overflow-hidden">
-          {/* Column 1: Static Navigator (Activity Bar + FileExplorer / CharacterManager / AssetLibrary) */}
-          <div
-            data-testid="col-navigation"
-            className="flex shrink-0 h-full border-r border-neutral-800 bg-neutral-900/40"
-            style={{ width: `${activeTab === null ? 48 : navWidth}px` }}
-          >
-            <ActivityBar
-              activeTab={activeTab}
-              onSelectTab={setActiveTab}
-              onOpenSettings={handleOpenSettingsModal}
-              onOpenShortcuts={() => setShortcutsOpen(true)}
-            />
+          {/* Column 1: Collapsible Resource Sidetab (or Icon Rail when collapsed) */}
+          {activeTab !== null ? (
+            <>
+              <div
+                data-testid="col-navigation"
+                className="flex shrink-0 h-full border-r border-tf-chrome-border bg-tf-chrome-bg"
+                style={{ width: `${navWidth}px` }}
+              >
+                <StudioSidetab
+                  activeTab={activeTab}
+                  scriptCount={currentProject.files.length}
+                  assetCount={currentProject.assets.length}
+                  onSelectTab={setActiveTab}
+                  onToggleCollapsed={toggleSidebar}
+                >
+                  {activeTab === 'scripts' && (
+                    <>
+                      <FileExplorerPane
+                        files={currentProject.files}
+                        activeFileId={currentActiveFileId}
+                        entryFileId={entryFileId}
+                        dirtyFileIds={memoizedDirtyFileIds}
+                        sceneIndex={sceneIndex}
+                        createRequest={createScriptRequest}
+                        onCreateRequestHandled={handleCreateRequestHandled}
+                        onSelectFile={handleSelectTab}
+                        onCreateFile={handleCreateFile}
+                        onRenameFile={handleRenameFile}
+                        onDeleteFile={handleDeleteFile}
+                        onSetEntryScene={handleSetEntryScene}
+                      />
+                      <SceneOutline
+                        file={activeFile}
+                        sceneIndex={sceneIndex}
+                        onJumpToScene={handleOutlineJumpToScene}
+                        onRunScene={handleOutlineRunScene}
+                      />
+                    </>
+                  )}
 
-            {activeTab === 'scripts' && (
-              <FileExplorerPane
-                files={currentProject.files}
-                activeFileId={currentActiveFileId}
-                entrySceneName={currentProject.entryScene || 'main.vns'}
-                onSelectFile={handleSelectTab}
-                onCreateFile={handleCreateFile}
-                onRenameFile={handleRenameFile}
-                onDeleteFile={handleDeleteFile}
-                onSetEntryScene={handleSetEntryScene}
-              />
-            )}
-
-            {activeTab === 'assets' && (
-              <div data-testid="pane-assets-placeholder" className="flex-1 min-w-0 w-auto h-full">
-                <AssetLibraryPane
-                  project={currentProject}
-                  assetUsage={assetUsage}
-                  assetUsageStale={assetUsageStale}
-                  quickFixAsset={pendingQuickFixAsset}
-                  onQuickFixPickerOpened={requestId =>
-                    setPendingQuickFixAsset(curr =>
-                      curr && curr.requestId === requestId ? { ...curr, pickerOpened: true } : curr,
-                    )
-                  }
-                  onClearQuickFix={() => setPendingQuickFixAsset(null)}
-                  onAddAsset={handleAddAsset}
-                  onDeleteAsset={handleDeleteAsset}
-                  onDeleteSprite={handleDeleteSprite}
-                  onDeleteAssets={handleDeleteAssets}
-                  onChangeAssetsCategory={handleChangeAssetsCategory}
-                  onRenameAsset={renameAsset}
-                  onRenameSprite={renameSprite}
-                  onJumpToReference={handleJumpToReference}
-                  onInsertSnippet={handleInsertSnippet}
-                />
+                  {activeTab === 'assets' && (
+                    <div
+                      data-testid="pane-assets-placeholder"
+                      className="flex-1 min-w-0 w-auto h-full"
+                    >
+                      <AssetLibraryPane
+                        project={currentProject}
+                        assetUsage={assetUsage}
+                        assetUsageStale={assetUsageStale}
+                        quickFixAsset={pendingQuickFixAsset}
+                        onQuickFixPickerOpened={requestId =>
+                          setPendingQuickFixAsset(curr =>
+                            curr && curr.requestId === requestId
+                              ? { ...curr, pickerOpened: true }
+                              : curr,
+                          )
+                        }
+                        onClearQuickFix={() => setPendingQuickFixAsset(null)}
+                        onAddAsset={handleAddAsset}
+                        onDeleteAsset={handleDeleteAsset}
+                        onDeleteSprite={handleDeleteSprite}
+                        onDeleteAssets={handleDeleteAssets}
+                        onChangeAssetsCategory={handleChangeAssetsCategory}
+                        onRenameAsset={renameAsset}
+                        onRenameSprite={renameSprite}
+                        onJumpToReference={handleJumpToReference}
+                        onInsertSnippet={handleInsertSnippet}
+                      />
+                    </div>
+                  )}
+                </StudioSidetab>
               </div>
-            )}
-          </div>
 
-          {/* Resizable Nav Splitter */}
-          {activeTab !== null && (
-            <ColumnSplitter
-              type="nav"
-              onResize={delta => setNavWidth(navWidth + delta)}
-              onReset={() => setNavWidth(260)}
+              {/* Resizable Nav Splitter */}
+              <ColumnSplitter
+                type="nav"
+                onResize={delta => setNavWidth(navWidth + delta)}
+                onReset={() => setNavWidth(260)}
+              />
+            </>
+          ) : (
+            <StudioSidetab
+              activeTab={null}
+              scriptCount={currentProject.files.length}
+              assetCount={currentProject.assets.length}
+              onSelectTab={setActiveTab}
+              onToggleCollapsed={toggleSidebar}
             />
           )}
 
           {/* Column 2: Center Workspace (Editor Tab Bar + Monaco Script Workspace + Bottom Drawer) */}
           <div
             data-testid="col-workspace"
-            className="flex flex-1 flex-col min-w-0 h-full bg-neutral-950"
+            className="flex flex-1 flex-col min-w-0 h-full bg-tf-canvas"
           >
             {/* Header Tab Bar */}
             <EditorTabBar
               files={currentProject.files || []}
-              openFileIds={
-                openFileIds.length > 0 ? openFileIds : (currentProject.files || []).map(f => f.id)
-              }
-              activeFileId={currentActiveFileId || ''}
+              openFileIds={openFileIds}
+              activeFileId={currentActiveFileId}
               dirtyFileIds={memoizedDirtyFileIds}
               onSelectTab={handleSelectTab}
               onCloseTab={handleCloseTab}
-              onNewFile={() =>
-                handleCreateFile(
-                  generateDefaultScriptName((currentProject.files || []).map(f => f.name)),
-                )
-              }
+              onNewFile={handleNewScriptRequest}
+            />
+
+            {/* Script & Scene Breadcrumb */}
+            <EditorBreadcrumb
+              file={activeFile}
+              sceneIndex={sceneIndex}
+              cursorLine={currentCursorLine}
+              onJumpToScene={handleOutlineJumpToScene}
             />
 
             {/* Center Monaco Script Editor */}
@@ -1191,6 +1329,8 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
               activeTab={drawerTab}
               errorCount={errorCount}
               warningCount={warningCount}
+              watchCount={watchCount}
+              logCount={logCount}
               height={drawerHeight}
               onToggleDrawer={toggleDrawer}
               onSelectTab={setDrawerTab}
@@ -1241,15 +1381,32 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       {/* Unsaved Changes Navigation Guard Modal */}
       <UnsavedChangesModal
         isOpen={isUnsavedModalOpen}
+        showCloseTabHint={pendingNavigationTarget?.type === 'close-tab'}
+        isSaving={isSavingUnsavedGuard}
         onSaveAndContinue={handleSaveAndContinue}
         onDiscardAndContinue={handleDiscardAndContinue}
         onCancel={handleCancelUnsaved}
+      />
+
+      {/* Safe Delete Script Confirmation Modal */}
+      <SafeDeleteScriptModal
+        isOpen={pendingDeleteFile !== null}
+        file={pendingDeleteFile}
+        files={currentProject?.files ?? []}
+        sceneIndex={sceneIndex}
+        status={sceneIndexStatus}
+        onCancel={handleCancelDeleteFile}
+        onConfirm={() => {
+          void handleConfirmDeleteFile();
+        }}
       />
 
       {/* Emergency Draft Recovery Modal */}
       <DraftRecoveryModal
         isOpen={pendingDraft !== null}
         capturedAt={pendingDraft?.capturedAt ?? 0}
+        draftFiles={pendingDraft?.files}
+        savedFiles={lastSavedProject?.files ?? currentProject?.files}
         onRestore={handleRestoreDraft}
         onDiscard={handleDiscardDraft}
       />

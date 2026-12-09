@@ -202,7 +202,10 @@ describe('Data loss guard: Studio integration', () => {
 });
 
 describe('Data loss guard: Hub persistence status', () => {
-  it('TC-16: shows "Persistent storage: on" inside the quota badge when persisted', async () => {
+  // TC-28 (AC-18): the quota badge became a storage meter (role="progressbar") + pill in the
+  // summary strip, and the persistence status is a separate line below the strip (no longer
+  // inside the badge).
+  it('TC-16: shows "Persistent storage: on" below the storage summary when persisted', async () => {
     const storage: StorageStub = {
       persisted: vi.fn().mockResolvedValue(true),
       persist: vi.fn().mockResolvedValue(true),
@@ -213,11 +216,11 @@ describe('Data loss guard: Hub persistence status', () => {
 
     render(<ProjectHubView repository={repo} onOpenProject={vi.fn()} />);
 
-    // Sanity: the Hub and its quota badge rendered.
-    const badge = await screen.findByTestId('hub-quota-badge');
+    // Sanity: the Hub and its storage meter rendered.
+    const meter = await screen.findByRole('progressbar');
 
     const status = await screen.findByTestId('hub-persistence-status');
-    expect(badge).toContainElement(status);
+    expect(meter).not.toContainElement(status);
     expect(status).toHaveAttribute('data-persistence', 'persisted');
     expect(status).toHaveTextContent('Persistent storage: on');
     expect(status.getAttribute('title')).toBeTruthy();
@@ -236,10 +239,10 @@ describe('Data loss guard: Hub persistence status', () => {
 
     render(<ProjectHubView repository={repo} onOpenProject={vi.fn()} />);
 
-    const badge = await screen.findByTestId('hub-quota-badge');
+    const meter = await screen.findByRole('progressbar');
 
     const status = await screen.findByTestId('hub-persistence-status');
-    expect(badge).toContainElement(status);
+    expect(meter).not.toContainElement(status);
     expect(status).toHaveAttribute('data-persistence', 'denied');
     expect(status).toHaveTextContent('Persistent storage: off');
     const title = status.getAttribute('title') ?? '';
@@ -256,8 +259,8 @@ describe('Data loss guard: Hub persistence status', () => {
 
     render(<ProjectHubView repository={repo} onOpenProject={vi.fn()} />);
 
-    // The badge itself still renders.
-    expect(await screen.findByTestId('hub-quota-badge')).toBeInTheDocument();
+    // The storage meter itself still renders.
+    expect(await screen.findByRole('progressbar')).toBeInTheDocument();
     await flushAsync();
     expect(screen.queryByTestId('hub-persistence-status')).not.toBeInTheDocument();
   });

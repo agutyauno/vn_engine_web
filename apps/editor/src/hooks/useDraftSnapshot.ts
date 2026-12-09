@@ -57,7 +57,10 @@ export function useDraftSnapshot(repository: DraftSnapshotRepository | undefined
         prev.isDirty &&
         !state.isDirty &&
         state.project !== null &&
-        state.project === prev.project
+        (state.project === prev.project ||
+          (prev.project !== null &&
+            state.project.id === prev.project.id &&
+            state.lastSavedProject === prev.lastSavedProject))
       ) {
         clearPendingTimer();
         void repository.deleteSnapshot(state.project.id).catch(() => {});

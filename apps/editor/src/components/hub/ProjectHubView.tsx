@@ -1,11 +1,12 @@
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
+import type { Project } from '@vn-engine/shared-types';
 import {
   ProjectRepository,
   DraftSnapshotRepository,
   ProjectSummary,
   CreateProjectParams,
 } from '../../core/contracts/repository';
-import { PlusIcon, SearchIcon, FolderIcon, UploadIcon } from '../common/Icons';
+import { AlertCircleIcon, FileTextIcon, FolderIcon, InfoIcon, SearchIcon } from '../common/Icons';
 import {
   BACKUP_LIMITS,
   buildProjectBackup,
@@ -16,6 +17,8 @@ import {
   getPersistentStorageStatus,
   type PersistenceStatus,
 } from '../../core/services/storagePersistence';
+import { useToastStore } from '../../core/stores/toastStore';
+import { ProjectSettingsModal } from '../studio/ProjectSettingsModal';
 import { ProjectCard } from './ProjectCard';
 import { NewProjectModal } from './NewProjectModal';
 import { DeleteConfirmModal } from './DeleteConfirmModal';
@@ -41,7 +44,7 @@ export const getQuotaBadgeInfo = (usedBytes: number, quotaBytes?: number): Quota
       status: 'normal',
       color: 'green',
       text: 'Storage OK',
-      badgeClass: 'border-emerald-800 bg-emerald-950/40 text-emerald-400',
+      badgeClass: 'border-tf-neutral-bd bg-tf-neutral-bg text-tf-neutral-fg',
     };
   }
   const percentage = (usedBytes / quotaBytes) * 100;
@@ -51,7 +54,7 @@ export const getQuotaBadgeInfo = (usedBytes: number, quotaBytes?: number): Quota
       status: 'critical',
       color: 'red',
       text: 'Storage Almost Full',
-      badgeClass: 'border-rose-800 bg-rose-950/40 text-rose-400',
+      badgeClass: 'border-tf-danger-bd bg-tf-danger-bg text-tf-danger-fg',
     };
   }
   if (percentage >= 70) {
@@ -60,7 +63,7 @@ export const getQuotaBadgeInfo = (usedBytes: number, quotaBytes?: number): Quota
       status: 'warning',
       color: 'yellow',
       text: 'Storage High',
-      badgeClass: 'border-amber-800 bg-amber-950/40 text-amber-400',
+      badgeClass: 'border-tf-warning-bd bg-tf-warning-bg text-tf-warning-fg',
     };
   }
   return {
@@ -68,9 +71,26 @@ export const getQuotaBadgeInfo = (usedBytes: number, quotaBytes?: number): Quota
     status: 'normal',
     color: 'green',
     text: 'Storage OK',
-    badgeClass: 'border-emerald-800 bg-emerald-950/40 text-emerald-400',
+    badgeClass: 'border-tf-neutral-bd bg-tf-neutral-bg text-tf-neutral-fg',
   };
 };
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function revokeProjectBlobUrls(project: Project | null): void {
+  if (!project?.assets || typeof URL === 'undefined' || typeof URL.revokeObjectURL !== 'function') {
+    return;
+  }
+  for (const asset of project.assets) {
+    if (asset.storageUrl && asset.storageUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(asset.storageUrl);
+    }
+  }
+}
 
 export const ProjectHubView: React.FC<ProjectHubViewProps> = ({
   repository,
@@ -89,6 +109,10 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({
   // Modals state
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [projectToDelete, setProjectToDelete] = useState<ProjectSummary | null>(null);
+  const [settingsProject, setSettingsProject] = useState<Project | null>(null);
+  const settingsProjectRef = useRef<Project | null>(null);
+  const isMountedRef = useRef(true);
+  const settingsRequestSeqRef = useRef(0);
 
   const [isImporting, setIsImporting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
@@ -112,9 +136,88 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({
     }
   }, [repository]);
 
-  useEffect(() => {
-    loadProjects();
+  const refreshProjectsSafely = useCallback(async () => {
+    try {
+      await loadProjects();
+    } catch {
+      // Giữ danh sách cũ khi làm mới thất bại; AC-T02 không có toast cho đường này.
+    }
   }, [loadProjects]);
+
+  useEffect(() => {
+    void loadProjects();
+  }, [loadProjects]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      revokeProjectBlobUrls(settingsProjectRef.current);
+      settingsProjectRef.current = null;
+    };
+  }, []);
+
+  const closeSettingsModal = useCallback(() => {
+    const current = settingsProjectRef.current;
+    settingsProjectRef.current = null;
+    setSettingsProject(null);
+    revokeProjectBlobUrls(current);
+  }, []);
+
+  const handleOpenProjectSettings = useCallback(
+    async (id: string) => {
+      const requestId = ++settingsRequestSeqRef.current;
+      try {
+        const loaded = await repository.getProject(id);
+        if (!isMountedRef.current || requestId !== settingsRequestSeqRef.current) {
+          revokeProjectBlobUrls(loaded);
+          return;
+        }
+        if (!loaded) {
+          useToastStore.getState().show({
+            variant: 'error',
+            message: 'Failed to load project settings.',
+          });
+          return;
+        }
+        if (settingsProjectRef.current) {
+          revokeProjectBlobUrls(settingsProjectRef.current);
+        }
+        settingsProjectRef.current = loaded;
+        setSettingsProject(loaded);
+      } catch {
+        if (!isMountedRef.current || requestId !== settingsRequestSeqRef.current) {
+          return;
+        }
+        useToastStore.getState().show({
+          variant: 'error',
+          message: 'Failed to load project settings.',
+        });
+      }
+    },
+    [repository],
+  );
+
+  const handleSaveProjectSettings = useCallback(
+    async (updated: Project) => {
+      try {
+        await repository.updateProject(updated);
+      } catch {
+        useToastStore.getState().show({
+          variant: 'error',
+          message: 'Failed to save project settings.',
+        });
+        return;
+      }
+      closeSettingsModal();
+      useToastStore.getState().show({
+        variant: 'success',
+        message: 'Project settings saved',
+      });
+      await refreshProjectsSafely();
+    },
+    [repository, closeSettingsModal, refreshProjectsSafely],
+  );
 
   const handleCreateProject = async (params: CreateProjectParams) => {
     const created = await repository.createProject(params);
@@ -124,15 +227,38 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({
 
   const handleDuplicateProject = async (id: string) => {
     const original = projects.find(p => p.id === id);
+    const originalTitle = original?.title ?? 'Project';
     const newTitle = original ? `Copy of ${original.title}` : 'Copy of Project';
-    await repository.duplicateProject(id, newTitle);
-    await loadProjects();
+    try {
+      await repository.duplicateProject(id, newTitle);
+    } catch {
+      useToastStore.getState().show({
+        variant: 'error',
+        message: 'Failed to duplicate project.',
+      });
+      return;
+    }
+    useToastStore.getState().show({
+      variant: 'success',
+      message: `Duplicated '${originalTitle}'`,
+    });
+    await refreshProjectsSafely();
   };
 
   const handleDeleteConfirm = async () => {
     if (!projectToDelete) return;
     const deletedId = projectToDelete.id;
-    await repository.deleteProject(deletedId);
+    const deletedTitle = projectToDelete.title;
+    try {
+      await repository.deleteProject(deletedId);
+    } catch {
+      setProjectToDelete(null);
+      useToastStore.getState().show({
+        variant: 'error',
+        message: 'Failed to delete project.',
+      });
+      return;
+    }
     if (draftSnapshotRepository) {
       try {
         await draftSnapshotRepository.deleteSnapshot(deletedId);
@@ -141,7 +267,11 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({
       }
     }
     setProjectToDelete(null);
-    await loadProjects();
+    useToastStore.getState().show({
+      variant: 'success',
+      message: `Deleted project '${deletedTitle}'`,
+    });
+    await refreshProjectsSafely();
   };
 
   const clearMessages = () => {
@@ -203,144 +333,57 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({
     }
   };
 
+  const handleGetAssetBlob = useCallback(
+    (projectId: string, assetId: string) => repository.getAssetBlob(projectId, assetId),
+    [repository],
+  );
+
+  const sortedProjects = useMemo(
+    () => [...projects].sort((a, b) => b.updatedAt - a.updatedAt),
+    [projects],
+  );
+
+  const isSearching = Boolean(searchQuery.trim());
+
   const filteredProjects = useMemo(() => {
-    if (!searchQuery.trim()) return projects;
-    const query = searchQuery.toLowerCase();
-    return projects.filter(
+    const trimmed = searchQuery.trim();
+    if (!trimmed) return sortedProjects;
+    const query = trimmed.toLowerCase();
+    return sortedProjects.filter(
       p =>
         p.title.toLowerCase().includes(query) ||
         (p.description && p.description.toLowerCase().includes(query)),
     );
-  }, [projects, searchQuery]);
+  }, [sortedProjects, searchQuery]);
 
-  const formatBytes = (bytes: number) => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  };
+  const rawStoragePercent =
+    storageUsage?.quotaBytes && storageUsage.quotaBytes > 0
+      ? (storageUsage.usedBytes / storageUsage.quotaBytes) * 100
+      : 0;
+  const clampedStoragePercent = Math.max(0, Math.min(100, rawStoragePercent));
+  const roundedStoragePercent = Math.round(clampedStoragePercent * 10) / 10;
 
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-100 flex flex-col">
+    <div className="flex h-full min-h-0 flex-1 flex-col bg-tf-tray text-tf-ink">
       {/* Top Navigation Bar */}
       <header
         id="hub-header"
-        className="border-b border-neutral-800 bg-neutral-900/90 px-8 py-4 backdrop-blur"
+        data-tf-surface="header"
+        className="flex min-h-[58px] shrink-0 items-center justify-between gap-4 border-b border-tf-header-border bg-tf-header px-6 py-2 text-tf-header-ink"
       >
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded border border-neutral-700 bg-neutral-800 text-white font-bold">
-              TF
-            </div>
-            <div>
-              <h1 className="text-base font-bold tracking-tight text-white">TaleForge Studio</h1>
-              <p className="text-xs text-neutral-400">Project Management & Workspace Hub</p>
-            </div>
+        <div className="flex items-center gap-2.5">
+          <div className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[9px] bg-tf-apricot-header text-tf-apricot-header-ink">
+            <FileTextIcon size={18} aria-hidden="true" />
           </div>
-
-          <div className="flex items-center gap-4">
-            {storageUsage &&
-              (() => {
-                const quota = getQuotaBadgeInfo(storageUsage.usedBytes, storageUsage.quotaBytes);
-                return (
-                  <div
-                    id="hub-quota-badge"
-                    data-testid="hub-quota-badge"
-                    data-status={quota.status}
-                    data-color={quota.color}
-                    className={`hidden sm:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${quota.badgeClass}`}
-                  >
-                    <span className="font-semibold">{quota.text}</span>
-                    <span className="font-mono text-neutral-300">
-                      {formatBytes(storageUsage.usedBytes)}
-                      {storageUsage.quotaBytes && storageUsage.quotaBytes > 0
-                        ? ` / ${formatBytes(storageUsage.quotaBytes)} (${Math.round(quota.percentage)}%)`
-                        : ''}
-                    </span>
-                    {persistenceStatus !== 'unsupported' && (
-                      <span
-                        data-testid="hub-persistence-status"
-                        data-persistence={persistenceStatus}
-                        title={
-                          persistenceStatus === 'persisted'
-                            ? 'The browser will not clear project data automatically.'
-                            : 'The browser may clear project data when storage runs low. Back up projects as ZIP regularly.'
-                        }
-                        className={`border-l border-current/30 pl-1.5 ${
-                          persistenceStatus === 'persisted' ? 'text-neutral-300' : 'text-amber-400'
-                        }`}
-                      >
-                        {persistenceStatus === 'persisted'
-                          ? 'Persistent storage: on'
-                          : 'Persistent storage: off'}
-                      </span>
-                    )}
-                  </div>
-                );
-              })()}
-            <input
-              ref={importInputRef}
-              type="file"
-              accept=".zip,application/zip"
-              data-testid="input-import-project"
-              className="hidden"
-              aria-hidden="true"
-              tabIndex={-1}
-              onChange={e => {
-                const file = e.target.files?.[0];
-                // Cho phép chọn lại đúng file đó ở lần sau
-                e.target.value = '';
-                if (file) void handleImportFile(file);
-              }}
-            />
-            <button
-              type="button"
-              data-testid="btn-import-project"
-              onClick={() => importInputRef.current?.click()}
-              disabled={isImporting}
-              className="flex items-center gap-2 rounded border border-neutral-700 bg-neutral-900 px-4 py-2 text-sm font-semibold text-neutral-200 transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <UploadIcon size={16} />
-              {isImporting ? 'Importing...' : 'Import'}
-            </button>
-            <button
-              type="button"
-              id="btn-new-project"
-              data-testid="btn-new-project"
-              onClick={() => setIsNewModalOpen(true)}
-              className="flex items-center gap-2 rounded bg-white px-4 py-2 text-sm font-semibold text-neutral-950 transition hover:bg-neutral-200"
-            >
-              <PlusIcon size={16} />
-              New Project
-            </button>
-          </div>
+          <span className="text-tf-xl font-bold tracking-tight">TaleForge</span>
         </div>
-      </header>
 
-      {/* Main Content Area */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-8 py-8">
-        {errorMessage && (
-          <div
-            role="alert"
-            className="mb-4 whitespace-pre-line rounded border border-red-800/60 bg-red-950/40 p-3 text-xs text-red-300"
-          >
-            {errorMessage}
-          </div>
-        )}
-        {noticeMessage && (
-          <div
-            role="status"
-            className="mb-4 whitespace-pre-line rounded border border-amber-800/60 bg-amber-950/30 p-3 text-xs text-amber-200"
-          >
-            {noticeMessage}
-          </div>
-        )}
-
-        {/* Controls: Search and Counter */}
-        <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div className="relative w-full max-w-md">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative flex w-[240px] items-center">
             <SearchIcon
-              size={16}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500"
+              size={14}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-[9px] text-tf-header-muted"
             />
             <input
               type="text"
@@ -348,66 +391,216 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({
               data-testid="input-project-search"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Search projects by name or description..."
-              className="w-full rounded border border-neutral-800 bg-neutral-900 py-2 pl-9 pr-4 text-sm text-neutral-200 placeholder-neutral-500 focus:border-neutral-500 focus:outline-none"
+              placeholder="Search projects..."
+              aria-label="Search projects"
+              className="h-[30px] w-full rounded-[7px] border border-tf-header-border bg-tf-header-surface pl-7 pr-[9px] text-tf-sm text-tf-header-ink placeholder:text-tf-header-muted focus:outline-none"
             />
           </div>
 
-          <div className="text-xs text-neutral-400">
-            Showing{' '}
-            <span className="font-semibold text-neutral-200">{filteredProjects.length}</span> of{' '}
-            <span className="font-semibold text-neutral-200">{projects.length}</span> projects
-          </div>
-        </div>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".zip,application/zip"
+            data-testid="input-import-project"
+            className="hidden"
+            aria-hidden="true"
+            tabIndex={-1}
+            onChange={e => {
+              const file = e.target.files?.[0];
+              // Cho phép chọn lại đúng file đó ở lần sau
+              e.target.value = '';
+              if (file) void handleImportFile(file);
+            }}
+          />
 
-        {/* Projects Grid or Empty State */}
-        {loading ? (
-          <div className="py-20 text-center text-sm text-neutral-500">Loading projects...</div>
-        ) : filteredProjects.length === 0 ? (
-          <div
-            data-testid="empty-projects-state"
-            className="flex flex-col items-center justify-center rounded-lg border border-dashed border-neutral-800 py-16 text-center"
+          <button
+            type="button"
+            data-testid="btn-import-project"
+            onClick={() => importInputRef.current?.click()}
+            disabled={isImporting}
+            className="inline-flex h-[30px] items-center justify-center gap-1.5 rounded-[7px] border border-tf-header-border bg-tf-header-surface px-[11px] text-tf-sm font-semibold text-tf-header-ink hover:border-tf-header-ink hover:bg-tf-header-hover disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer transition-colors whitespace-nowrap"
           >
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-neutral-900 text-neutral-400">
-              <FolderIcon size={24} />
-            </div>
-            <h3 className="mt-4 text-sm font-medium text-white">No projects found</h3>
-            <p className="mt-1 text-xs text-neutral-400 max-w-sm">
-              {searchQuery
-                ? 'No projects match your current search query. Try typing something else.'
-                : 'Get started by creating your very first visual novel project.'}
-            </p>
-            {!searchQuery && (
+            {isImporting ? 'Importing...' : 'Import (.zip)'}
+          </button>
+
+          <button
+            type="button"
+            id="btn-new-project"
+            data-testid="btn-new-project"
+            onClick={() => setIsNewModalOpen(true)}
+            className="inline-flex h-[30px] items-center justify-center gap-1.5 rounded-[7px] border border-tf-apricot-header bg-tf-apricot-header px-[11px] text-tf-sm font-bold text-tf-apricot-header-ink hover:border-tf-apricot-header-hover hover:bg-tf-apricot-header-hover cursor-pointer transition-colors whitespace-nowrap"
+          >
+            + New Project
+          </button>
+        </div>
+      </header>
+
+      {/* Main Content Area */}
+      <main className="flex-1 min-h-0 overflow-y-auto bg-tf-tray p-6">
+        <div className="mx-auto flex max-w-[1180px] flex-col gap-[18px]">
+          {errorMessage && (
+            <div
+              role="alert"
+              className="flex items-start justify-between gap-2.5 rounded-[9px] border border-tf-danger-bd bg-tf-danger-bg px-3 py-2.5 text-tf-sm leading-snug text-tf-danger-fg"
+            >
+              <div className="flex min-w-0 items-start gap-[9px]">
+                <AlertCircleIcon size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
+                <span className="whitespace-pre-line">{errorMessage}</span>
+              </div>
               <button
                 type="button"
-                onClick={() => setIsNewModalOpen(true)}
-                className="mt-4 inline-flex items-center gap-1.5 rounded border border-neutral-700 bg-neutral-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-700"
+                onClick={() => setErrorMessage(undefined)}
+                aria-label="Dismiss message"
+                className="inline-flex h-6 shrink-0 items-center justify-center rounded-[6px] border border-tf-border-strong bg-tf-card px-2 text-tf-xs font-semibold text-tf-ink hover:border-tf-ink-2 hover:bg-tf-hover cursor-pointer transition-colors"
               >
-                <PlusIcon size={14} />
-                Create First Project
+                Dismiss
               </button>
+            </div>
+          )}
+
+          {noticeMessage && (
+            <div
+              role="status"
+              className="flex items-start justify-between gap-2.5 rounded-[9px] border border-tf-warning-bd bg-tf-warning-bg px-3 py-2.5 text-tf-sm leading-snug text-tf-warning-fg"
+            >
+              <div className="flex min-w-0 items-start gap-[9px]">
+                <InfoIcon size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
+                <span className="whitespace-pre-line">{noticeMessage}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNoticeMessage(undefined)}
+                aria-label="Dismiss message"
+                className="inline-flex h-6 shrink-0 items-center justify-center rounded-[6px] border border-tf-border-strong bg-tf-card px-2 text-tf-xs font-semibold text-tf-ink hover:border-tf-ink-2 hover:bg-tf-hover cursor-pointer transition-colors"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {/* Summary Strip + Persistent Storage Line */}
+          <div className="flex flex-col gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-3.5 rounded-[12px] border border-tf-border-strong bg-tf-sidetab px-4 py-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <strong className="text-tf-lg text-tf-ink">Projects</strong>
+                <span className="text-tf-xs text-tf-muted tabular-nums">
+                  {loading
+                    ? 'Loading...'
+                    : `Showing ${filteredProjects.length} of ${projects.length} projects`}
+                </span>
+              </div>
+
+              {storageUsage && (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div
+                    role="progressbar"
+                    aria-label="Local storage usage"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={roundedStoragePercent}
+                    title={`IndexedDB usage (${roundedStoragePercent}%)`}
+                    className="h-[7px] w-[120px] overflow-hidden rounded-full border border-tf-border-strong bg-tf-canvas"
+                  >
+                    <div
+                      className="h-full min-w-[4px] bg-tf-ink-2"
+                      style={{ width: `${clampedStoragePercent}%` }}
+                    />
+                  </div>
+                  <span className="inline-flex items-center rounded-full border border-tf-neutral-bd bg-tf-neutral-bg px-[7px] py-[2px] font-tf-mono text-tf-xs font-bold leading-tight text-tf-neutral-fg tabular-nums whitespace-nowrap">
+                    {formatBytes(storageUsage.usedBytes)}
+                    {storageUsage.quotaBytes && storageUsage.quotaBytes > 0
+                      ? ` / ${formatBytes(storageUsage.quotaBytes)}`
+                      : ''}{' '}
+                    · Local
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {persistenceStatus !== 'unsupported' && (
+              <div className="px-1">
+                <span
+                  data-testid="hub-persistence-status"
+                  data-persistence={persistenceStatus}
+                  title={
+                    persistenceStatus === 'persisted'
+                      ? 'The browser will not clear project data automatically.'
+                      : 'The browser may clear project data when storage runs low. Back up projects as ZIP regularly.'
+                  }
+                  className={`text-tf-xs ${
+                    persistenceStatus === 'persisted'
+                      ? 'text-tf-muted'
+                      : 'font-semibold text-tf-warning-fg'
+                  }`}
+                >
+                  {persistenceStatus === 'persisted'
+                    ? 'Persistent storage: on'
+                    : 'Persistent storage: off'}
+                </span>
+              </div>
             )}
           </div>
-        ) : (
-          <div
-            data-testid="projects-grid"
-            className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3"
-          >
-            {filteredProjects.map(p => (
-              <ProjectCard
-                key={p.id}
-                project={p}
-                onOpen={onOpenProject}
-                onDuplicate={handleDuplicateProject}
-                onExportZip={projectId => void handleBackupProject(projectId)}
-                onDelete={id => {
-                  const target = projects.find(item => item.id === id);
-                  if (target) setProjectToDelete(target);
-                }}
-              />
-            ))}
-          </div>
-        )}
+
+          {/* Projects Grid or Empty / Loading State */}
+          {loading ? (
+            <div className="px-5 py-12 text-center text-tf-base font-semibold text-tf-muted">
+              Loading projects...
+            </div>
+          ) : filteredProjects.length === 0 ? (
+            <div
+              data-testid="empty-projects-state"
+              className="flex flex-col items-center justify-center gap-2.5 rounded-[12px] border-[1.5px] border-dashed border-tf-border-strong bg-tf-card px-5 py-10 text-center"
+            >
+              <div className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-tf-border-strong bg-tf-sidetab text-tf-ink-2">
+                <FolderIcon size={22} aria-hidden="true" />
+              </div>
+              <h3 className="m-0 text-tf-lg font-bold text-tf-ink">No projects found</h3>
+              <p className="m-0 max-w-[340px] text-tf-sm text-tf-muted">
+                {isSearching
+                  ? 'No projects match your current search query. Try typing something else.'
+                  : 'Get started by creating your very first visual novel project.'}
+              </p>
+              {isSearching ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="inline-flex h-6 items-center justify-center rounded-[6px] border border-tf-border-strong bg-tf-card px-2 text-tf-xs font-semibold text-tf-ink hover:border-tf-ink-2 hover:bg-tf-hover cursor-pointer transition-colors"
+                >
+                  Clear search
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsNewModalOpen(true)}
+                  className="inline-flex h-6 items-center justify-center rounded-[6px] border border-tf-apricot bg-tf-apricot px-2 text-tf-xs font-semibold text-tf-apricot-on hover:border-tf-apricot-hover hover:bg-tf-apricot-hover cursor-pointer transition-colors"
+                >
+                  + Create First Project
+                </button>
+              )}
+            </div>
+          ) : (
+            <div
+              data-testid="projects-grid"
+              className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4"
+            >
+              {filteredProjects.map(p => (
+                <ProjectCard
+                  key={p.id}
+                  project={p}
+                  onOpen={onOpenProject}
+                  onSettings={id => void handleOpenProjectSettings(id)}
+                  onDuplicate={id => void handleDuplicateProject(id)}
+                  onExportZip={projectId => void handleBackupProject(projectId)}
+                  onDelete={id => {
+                    const target = projects.find(item => item.id === id);
+                    if (target) setProjectToDelete(target);
+                  }}
+                  getAssetBlob={handleGetAssetBlob}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       </main>
 
       {/* Modals */}
@@ -424,6 +617,15 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({
         onClose={() => setProjectToDelete(null)}
         onConfirm={handleDeleteConfirm}
       />
+
+      {settingsProject && (
+        <ProjectSettingsModal
+          isOpen={true}
+          project={settingsProject}
+          onClose={closeSettingsModal}
+          onSave={updated => void handleSaveProjectSettings(updated)}
+        />
+      )}
     </div>
   );
 };

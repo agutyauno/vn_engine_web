@@ -371,15 +371,15 @@ export const RenameAssetDialog: React.FC<RenameAssetDialogProps> = ({
           onClose();
         }
       }}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 select-none"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-tf-backdrop backdrop-blur-xs p-4 select-none"
     >
       <div
         onClick={e => e.stopPropagation()}
-        className="flex w-full max-w-md max-h-[90vh] flex-col rounded-lg border border-neutral-800 bg-neutral-900 shadow-2xl overflow-hidden font-sans"
+        className="flex w-full max-w-md max-h-[90vh] flex-col rounded-lg border border-tf-chrome-border bg-tf-chrome-bg shadow-2xl overflow-hidden font-sans"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-neutral-800 bg-neutral-950 px-5 py-3.5 shrink-0">
-          <h2 id="modal-asset-rename-title" className="text-sm font-semibold text-neutral-100">
+        <div className="flex items-center justify-between border-b border-tf-chrome-border bg-tf-chrome-header px-5 py-3.5 shrink-0">
+          <h2 id="modal-asset-rename-title" className="text-sm font-semibold text-tf-chrome-ink">
             {title}
           </h2>
           <button
@@ -387,7 +387,7 @@ export const RenameAssetDialog: React.FC<RenameAssetDialogProps> = ({
             onClick={onClose}
             aria-label="Close rename dialog"
             title="Close"
-            className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white transition"
+            className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
           >
             <CloseIcon size={16} aria-hidden="true" />
           </button>
@@ -398,11 +398,11 @@ export const RenameAssetDialog: React.FC<RenameAssetDialogProps> = ({
             {isIndexStale && (
               <div
                 role="alert"
-                className="flex items-center gap-2 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
+                className="flex items-center gap-2 rounded border border-tf-warning-bd bg-tf-warning/20 px-3 py-2 text-xs text-tf-warning-bg"
               >
                 <AlertTriangleIcon
                   size={14}
-                  className="shrink-0 text-amber-400"
+                  className="shrink-0 text-tf-warning-bg"
                   aria-hidden="true"
                 />
                 <span>Fix syntax errors before renaming.</span>
@@ -410,7 +410,7 @@ export const RenameAssetDialog: React.FC<RenameAssetDialogProps> = ({
             )}
 
             <div className="space-y-1.5">
-              <label htmlFor={inputId} className="block text-xs font-medium text-neutral-300">
+              <label htmlFor={inputId} className="block text-xs font-medium text-tf-chrome-ink-2">
                 {inputLabel}
               </label>
               <input
@@ -422,16 +422,16 @@ export const RenameAssetDialog: React.FC<RenameAssetDialogProps> = ({
                   setValue(e.target.value);
                   if (submitError !== null) setSubmitError(null);
                 }}
-                className="w-full rounded border border-neutral-800 bg-neutral-950 px-3 py-2 font-mono text-xs text-neutral-100 placeholder-neutral-500 focus:border-neutral-500 focus:outline-hidden"
+                className="w-full rounded border border-tf-chrome-border bg-tf-chrome-header px-3 py-2 font-mono text-xs text-tf-chrome-ink placeholder-tf-chrome-muted focus:border-tf-chrome-border-strong focus:outline-hidden"
               />
               {validationError && (
-                <p role="alert" className="flex items-center gap-1.5 text-xs text-red-400">
+                <p role="alert" className="flex items-center gap-1.5 text-xs text-tf-danger-bg">
                   <AlertCircleIcon size={12} className="shrink-0" aria-hidden="true" />
                   <span>{validationError}</span>
                 </p>
               )}
               {submitError && (
-                <p role="alert" className="flex items-center gap-1.5 text-xs text-red-400">
+                <p role="alert" className="flex items-center gap-1.5 text-xs text-tf-danger-bg">
                   <AlertCircleIcon size={12} className="shrink-0" aria-hidden="true" />
                   <span>{submitError}</span>
                 </p>
@@ -441,11 +441,11 @@ export const RenameAssetDialog: React.FC<RenameAssetDialogProps> = ({
             {ac33Warnings.map(msg => (
               <div
                 key={msg}
-                className="flex items-start gap-2 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+                className="flex items-start gap-2 rounded border border-tf-warning-bd bg-tf-warning/20 px-3 py-2 text-xs text-tf-warning-bg"
               >
                 <AlertTriangleIcon
                   size={13}
-                  className="mt-0.5 shrink-0 text-amber-400"
+                  className="mt-0.5 shrink-0 text-tf-warning-bg"
                   aria-hidden="true"
                 />
                 <span>{msg}</span>
@@ -453,8 +453,8 @@ export const RenameAssetDialog: React.FC<RenameAssetDialogProps> = ({
             ))}
 
             {titleRoles.length > 0 && (
-              <div className="flex items-center gap-2 rounded border border-neutral-800 bg-neutral-950 px-3 py-2 text-xs text-neutral-300">
-                <InfoIcon size={13} className="shrink-0 text-neutral-400" aria-hidden="true" />
+              <div className="flex items-center gap-2 rounded border border-tf-chrome-border bg-tf-chrome-header px-3 py-2 text-xs text-tf-chrome-ink-2">
+                <InfoIcon size={13} className="shrink-0 text-tf-chrome-muted" aria-hidden="true" />
                 <span>{`Title screen: ${formatTitleAssetRoles(titleRoles)}`}</span>
               </div>
             )}
@@ -462,14 +462,14 @@ export const RenameAssetDialog: React.FC<RenameAssetDialogProps> = ({
             <div className="space-y-1.5">
               {exactRefs.length > 0 ? (
                 <>
-                  <p className="text-xs text-neutral-300">
+                  <p className="text-xs text-tf-chrome-ink-2">
                     {`Will update ${exactRefs.length} ${exactRefs.length === 1 ? 'line' : 'lines'} in ${uniqueFileCount} ${uniqueFileCount === 1 ? 'file' : 'files'}`}
                   </p>
-                  <div className="max-h-28 overflow-y-auto rounded border border-neutral-800 bg-neutral-950 p-1.5 space-y-1">
+                  <div className="max-h-28 overflow-y-auto rounded border border-tf-chrome-border bg-tf-chrome-header p-1.5 space-y-1">
                     {exactRefs.map((ref, idx) => (
                       <div
                         key={`${ref.loc?.fileId ?? 'f'}-${ref.loc?.line ?? 0}-${ref.loc?.col ?? 0}-${idx}`}
-                        className="rounded bg-neutral-900/60 px-2 py-1 font-mono text-xs text-neutral-300"
+                        className="rounded bg-tf-chrome-bg/60 px-2 py-1 font-mono text-xs text-tf-chrome-ink-2"
                       >
                         {formatRefLine(project, ref)}
                       </div>
@@ -477,20 +477,22 @@ export const RenameAssetDialog: React.FC<RenameAssetDialogProps> = ({
                   </div>
                 </>
               ) : (
-                <p className="text-xs text-neutral-400">No script lines reference this asset.</p>
+                <p className="text-xs text-tf-chrome-muted">
+                  No script lines reference this asset.
+                </p>
               )}
             </div>
 
             {differentlyResolvedRefs.length > 0 && (
               <div className="space-y-1.5">
-                <p className="text-xs font-medium text-amber-300">
+                <p className="text-xs font-medium text-tf-warning-bg">
                   {`Will resolve differently (${differentlyResolvedRefs.length})`}
                 </p>
-                <div className="max-h-24 overflow-y-auto rounded border border-neutral-800 bg-neutral-950 p-1.5 space-y-1">
+                <div className="max-h-24 overflow-y-auto rounded border border-tf-chrome-border bg-tf-chrome-header p-1.5 space-y-1">
                   {differentlyResolvedRefs.map((ref, idx) => (
                     <div
                       key={`${ref.loc?.fileId ?? 'f'}-${ref.loc?.line ?? 0}-${ref.loc?.col ?? 0}-${idx}`}
-                      className="rounded bg-neutral-900/60 px-2 py-1 font-mono text-xs text-neutral-400"
+                      className="rounded bg-tf-chrome-bg/60 px-2 py-1 font-mono text-xs text-tf-chrome-muted"
                     >
                       {formatRefLine(project, ref)}
                     </div>
@@ -501,19 +503,19 @@ export const RenameAssetDialog: React.FC<RenameAssetDialogProps> = ({
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-end gap-2 border-t border-neutral-800 bg-neutral-950/80 px-5 py-3.5 shrink-0">
+          <div className="flex items-center justify-end gap-2 border-t border-tf-chrome-border bg-tf-chrome-header/80 px-5 py-3.5 shrink-0">
             <button
               ref={cancelButtonRef}
               type="button"
               onClick={onClose}
-              className="rounded border border-neutral-700 bg-neutral-800 px-3.5 py-1.5 text-xs font-medium text-neutral-300 hover:bg-neutral-700 hover:text-white transition"
+              className="rounded border border-tf-chrome-border bg-tf-chrome-card px-3.5 py-1.5 text-xs font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink transition"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={!canApply}
-              className="rounded bg-neutral-100 px-4 py-1.5 text-xs font-semibold text-neutral-950 hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed transition"
+              className="rounded bg-tf-apricot px-4 py-1.5 text-xs font-semibold text-tf-apricot-on hover:bg-tf-apricot-hover disabled:opacity-50 disabled:cursor-not-allowed transition"
             >
               Apply
             </button>

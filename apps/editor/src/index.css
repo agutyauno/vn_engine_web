@@ -1,14 +1,153 @@
-@import "tailwindcss";
+@import 'tailwindcss';
+@import '@fontsource/be-vietnam-pro/400.css';
+@import '@fontsource/be-vietnam-pro/500.css';
+@import '@fontsource/be-vietnam-pro/600.css';
+@import '@fontsource/be-vietnam-pro/700.css';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/500.css';
+@import '@fontsource/jetbrains-mono/600.css';
 
 @layer base {
   :root {
-    --vn-font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-    --vn-font-mono: 'JetBrains Mono', 'Fira Code', Menlo, Monaco, Consolas, monospace;
-    --vn-color-bg-base: #020617;
-    --vn-color-surface: #0f172a;
-    --vn-color-border: #1e293b;
-    --vn-color-text: #f8fafc;
-    --vn-color-text-muted: #94a3b8;
+    /* Typography Scale — Strictly 5 sizes */
+    --tf-text-xs: 11px;
+    --tf-text-sm: 12px;
+    --tf-text-base: 13px;
+    --tf-text-lg: 15px;
+    --tf-text-xl: 18px;
+
+    /* Header Shell */
+    --tf-header: #2e241f;
+    --tf-header-ink: #fff9f2;
+    --tf-header-muted: #ddd0c5;
+    --tf-header-surface: #40322b;
+    --tf-header-hover: #524037;
+    --tf-header-border: #948173;
+
+    /* Dark Espresso Chrome Tokens (Tray + Sidetab + Rail) */
+    --tf-tray-dark: #211a16;
+    --tf-chrome-bg: #342923;
+    --tf-chrome-header: #2a201b;
+    --tf-chrome-card: #40332c;
+    --tf-chrome-hover: #4f3f36;
+    --tf-chrome-ink: #faf3ec;
+    --tf-chrome-ink-2: #e3d5c8;
+    --tf-chrome-muted: #c8b6a6;
+    --tf-chrome-border: #59483e;
+    --tf-chrome-border-strong: #756154;
+    --tf-chrome-input-border: #a38f7e;
+    --tf-chrome-active-bg: #563222;
+    --tf-chrome-active-bd: #f08f67;
+    --tf-chrome-active-fg: #ffd8c4;
+
+    /* Layered Warm Ivory Paper Surfaces (Stage, Code Canvas, Hub & Modals) */
+    --tf-tray: #e8e0d6;
+    --tf-dock-header: #efe8df;
+    --tf-sidetab: #f7f3ed;
+    --tf-canvas: #fffdf9;
+    --tf-card: #fffdf9;
+    --tf-hover: #ebe2d7;
+    --tf-border: #d4c6b6;
+    --tf-border-strong: #a89684;
+    --tf-input-border: #6e645b;
+
+    /* Ink & Focus */
+    --tf-ink: #1f1814;
+    --tf-ink-2: #443831;
+    --tf-muted: #5c4f47;
+    --tf-focus-ring: #c94414;
+    --tf-focus-ring-header: #fff9f2;
+    --tf-backdrop: rgba(35, 26, 22, 0.48);
+    --tf-shadow-float:
+      0 18px 40px -12px rgba(35, 26, 22, 0.34), 0 4px 12px -2px rgba(35, 26, 22, 0.14);
+
+    /* Primary Action, Focus & Active Selection (Vivid Apricot Hue ~16 deg) */
+    --tf-apricot: #c94414;
+    --tf-apricot-hover: #a8360e;
+    --tf-apricot-on: #ffffff;
+    --tf-apricot-bg: #fde8dc;
+    --tf-apricot-bd: #d47448;
+    --tf-apricot-fg: #a8330a;
+    --tf-apricot-header: #f08f67;
+    --tf-apricot-header-hover: #f5a380;
+    --tf-apricot-header-ink: #231a16;
+
+    /* Error / Danger (Deep Carmine Crimson — Hue 335 deg, >= 35 deg from Apricot) */
+    --tf-danger: #a3144f;
+    --tf-danger-on: #ffffff;
+    --tf-danger-bg: #fce2ec;
+    --tf-danger-bd: #b8547c;
+    --tf-danger-fg: #7f0d3c;
+
+    /* Warning ONLY (Amber Ochre — Hue 39 deg) */
+    --tf-warning: #945e00;
+    --tf-warning-bg: #fae6b4;
+    --tf-warning-bd: #ad791c;
+    --tf-warning-fg: #5e3900;
+
+    /* Neutral Paper Badges & Metadata */
+    --tf-neutral-bg: #ebe3d9;
+    --tf-neutral-bd: #a89684;
+    --tf-neutral-fg: #3b2f28;
+
+    /* Asset-ONLY Category Colors (strictly inside Assets tab & Expanded Gallery) */
+    --tf-asset-bg: #1f6649;
+    --tf-asset-bg-hover: #175039;
+    --tf-asset-bg-on: #fffdf9;
+    --tf-asset-bg-tint: #d8ece1;
+    --tf-asset-bg-bd: #5d9b7e;
+    --tf-asset-bg-fg: #154a34;
+
+    --tf-asset-sprite: #753363;
+    --tf-asset-sprite-hover: #5c254d;
+    --tf-asset-sprite-on: #fffdf9;
+    --tf-asset-sprite-tint: #f0dced;
+    --tf-asset-sprite-bd: #a86d97;
+    --tf-asset-sprite-fg: #542046;
+
+    --tf-asset-audio: #15616d;
+    --tf-asset-audio-hover: #0f4b54;
+    --tf-asset-audio-on: #fffdf9;
+    --tf-asset-audio-tint: #d6ebee;
+    --tf-asset-audio-bd: #5496a1;
+    --tf-asset-audio-fg: #0e4650;
+    --tf-audio-deck: #5b3a29;
+    --tf-audio-ink: #fff4ec;
+    --tf-audio-accent: #f08f67;
+
+    --tf-asset-ui: #564782;
+    --tf-asset-ui-hover: #423568;
+    --tf-asset-ui-on: #fffdf9;
+    --tf-asset-ui-tint: #e6e1f4;
+    --tf-asset-ui-bd: #8c7eb5;
+    --tf-asset-ui-fg: #3b2f61;
+
+    /* Asset category dots (Option A: the only place category color appears in the sidetab) */
+    --tf-asset-bg-dot: #52b788;
+    --tf-asset-sprite-dot: #c988b8;
+    --tf-asset-audio-dot: #5cc2d1;
+    --tf-asset-ui-dot: #a396d6;
+    --tf-asset-other-dot: #a38f7e;
+
+    /* Checkerboard for Asset Thumbnails */
+    --tf-checker-a: #f5efe7;
+    --tf-checker-b: #e6dcd0;
+
+    /* Code Syntax (shared tone, no error/warning/asset overlap) */
+    --tf-syn-kw: #35488a;
+    --tf-syn-scene: #535916;
+    --tf-syn-interp: #693b85;
+    --tf-syn-str: #24632a;
+    --tf-syn-num: #734b24;
+    --tf-syn-comment: #66584f;
+    --tf-syn-line-hl: #fdf5ef;
+    --tf-syn-flash: #e3ecd9;
+    --tf-syn-path-tint: #e8ecf5;
+    --tf-error-wave: #a3144f;
+
+    /* Fonts */
+    --tf-font-sans: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --tf-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
 
   * {
@@ -22,9 +161,11 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
-    background-color: var(--vn-color-bg-base);
-    color: var(--vn-color-text);
-    font-family: var(--vn-font-sans);
+    background-color: var(--tf-tray);
+    color: var(--tf-ink);
+    font-family: var(--tf-font-sans);
+    font-size: var(--tf-text-base);
+    line-height: 1.5;
   }
 
   #root {
@@ -32,5 +173,144 @@
     height: 100%;
     overflow: hidden;
   }
+
+  :focus-visible {
+    outline: 2px solid var(--tf-focus-ring);
+    outline-offset: 2px;
+  }
+
+  [data-tf-surface='header'] :focus-visible {
+    outline-color: var(--tf-focus-ring-header);
+  }
 }
 
+@theme inline {
+  --text-tf-xs: var(--tf-text-xs);
+  --text-tf-sm: var(--tf-text-sm);
+  --text-tf-base: var(--tf-text-base);
+  --text-tf-lg: var(--tf-text-lg);
+  --text-tf-xl: var(--tf-text-xl);
+
+  --color-tf-header: var(--tf-header);
+  --color-tf-header-ink: var(--tf-header-ink);
+  --color-tf-header-muted: var(--tf-header-muted);
+  --color-tf-header-surface: var(--tf-header-surface);
+  --color-tf-header-hover: var(--tf-header-hover);
+  --color-tf-header-border: var(--tf-header-border);
+
+  --color-tf-tray-dark: var(--tf-tray-dark);
+  --color-tf-chrome-bg: var(--tf-chrome-bg);
+  --color-tf-chrome-header: var(--tf-chrome-header);
+  --color-tf-chrome-card: var(--tf-chrome-card);
+  --color-tf-chrome-hover: var(--tf-chrome-hover);
+  --color-tf-chrome-ink: var(--tf-chrome-ink);
+  --color-tf-chrome-ink-2: var(--tf-chrome-ink-2);
+  --color-tf-chrome-muted: var(--tf-chrome-muted);
+  --color-tf-chrome-border: var(--tf-chrome-border);
+  --color-tf-chrome-border-strong: var(--tf-chrome-border-strong);
+  --color-tf-chrome-input-border: var(--tf-chrome-input-border);
+  --color-tf-chrome-active-bg: var(--tf-chrome-active-bg);
+  --color-tf-chrome-active-bd: var(--tf-chrome-active-bd);
+  --color-tf-chrome-active-fg: var(--tf-chrome-active-fg);
+
+  --color-tf-tray: var(--tf-tray);
+  --color-tf-dock-header: var(--tf-dock-header);
+  --color-tf-sidetab: var(--tf-sidetab);
+  --color-tf-canvas: var(--tf-canvas);
+  --color-tf-card: var(--tf-card);
+  --color-tf-hover: var(--tf-hover);
+  --color-tf-border: var(--tf-border);
+  --color-tf-border-strong: var(--tf-border-strong);
+  --color-tf-input-border: var(--tf-input-border);
+
+  --color-tf-ink: var(--tf-ink);
+  --color-tf-ink-2: var(--tf-ink-2);
+  --color-tf-muted: var(--tf-muted);
+  --color-tf-focus-ring: var(--tf-focus-ring);
+  --color-tf-focus-ring-header: var(--tf-focus-ring-header);
+  --color-tf-backdrop: var(--tf-backdrop);
+
+  --color-tf-apricot: var(--tf-apricot);
+  --color-tf-apricot-hover: var(--tf-apricot-hover);
+  --color-tf-apricot-on: var(--tf-apricot-on);
+  --color-tf-apricot-bg: var(--tf-apricot-bg);
+  --color-tf-apricot-bd: var(--tf-apricot-bd);
+  --color-tf-apricot-fg: var(--tf-apricot-fg);
+  --color-tf-apricot-header: var(--tf-apricot-header);
+  --color-tf-apricot-header-hover: var(--tf-apricot-header-hover);
+  --color-tf-apricot-header-ink: var(--tf-apricot-header-ink);
+
+  --color-tf-danger: var(--tf-danger);
+  --color-tf-danger-on: var(--tf-danger-on);
+  --color-tf-danger-bg: var(--tf-danger-bg);
+  --color-tf-danger-bd: var(--tf-danger-bd);
+  --color-tf-danger-fg: var(--tf-danger-fg);
+
+  --color-tf-warning: var(--tf-warning);
+  --color-tf-warning-bg: var(--tf-warning-bg);
+  --color-tf-warning-bd: var(--tf-warning-bd);
+  --color-tf-warning-fg: var(--tf-warning-fg);
+
+  --color-tf-neutral-bg: var(--tf-neutral-bg);
+  --color-tf-neutral-bd: var(--tf-neutral-bd);
+  --color-tf-neutral-fg: var(--tf-neutral-fg);
+
+  --color-tf-asset-bg: var(--tf-asset-bg);
+  --color-tf-asset-bg-hover: var(--tf-asset-bg-hover);
+  --color-tf-asset-bg-on: var(--tf-asset-bg-on);
+  --color-tf-asset-bg-tint: var(--tf-asset-bg-tint);
+  --color-tf-asset-bg-bd: var(--tf-asset-bg-bd);
+  --color-tf-asset-bg-fg: var(--tf-asset-bg-fg);
+
+  --color-tf-asset-sprite: var(--tf-asset-sprite);
+  --color-tf-asset-sprite-hover: var(--tf-asset-sprite-hover);
+  --color-tf-asset-sprite-on: var(--tf-asset-sprite-on);
+  --color-tf-asset-sprite-tint: var(--tf-asset-sprite-tint);
+  --color-tf-asset-sprite-bd: var(--tf-asset-sprite-bd);
+  --color-tf-asset-sprite-fg: var(--tf-asset-sprite-fg);
+
+  --color-tf-asset-audio: var(--tf-asset-audio);
+  --color-tf-asset-audio-hover: var(--tf-asset-audio-hover);
+  --color-tf-asset-audio-on: var(--tf-asset-audio-on);
+  --color-tf-asset-audio-tint: var(--tf-asset-audio-tint);
+  --color-tf-asset-audio-bd: var(--tf-asset-audio-bd);
+  --color-tf-asset-audio-fg: var(--tf-asset-audio-fg);
+  --color-tf-audio-deck: var(--tf-audio-deck);
+  --color-tf-audio-ink: var(--tf-audio-ink);
+  --color-tf-audio-accent: var(--tf-audio-accent);
+
+  --color-tf-asset-ui: var(--tf-asset-ui);
+  --color-tf-asset-ui-hover: var(--tf-asset-ui-hover);
+  --color-tf-asset-ui-on: var(--tf-asset-ui-on);
+  --color-tf-asset-ui-tint: var(--tf-asset-ui-tint);
+  --color-tf-asset-ui-bd: var(--tf-asset-ui-bd);
+  --color-tf-asset-ui-fg: var(--tf-asset-ui-fg);
+
+  --color-tf-asset-bg-dot: var(--tf-asset-bg-dot);
+  --color-tf-asset-sprite-dot: var(--tf-asset-sprite-dot);
+  --color-tf-asset-audio-dot: var(--tf-asset-audio-dot);
+  --color-tf-asset-ui-dot: var(--tf-asset-ui-dot);
+  --color-tf-asset-other-dot: var(--tf-asset-other-dot);
+
+  --color-tf-checker-a: var(--tf-checker-a);
+  --color-tf-checker-b: var(--tf-checker-b);
+
+  --color-tf-syn-kw: var(--tf-syn-kw);
+  --color-tf-syn-scene: var(--tf-syn-scene);
+  --color-tf-syn-interp: var(--tf-syn-interp);
+  --color-tf-syn-str: var(--tf-syn-str);
+  --color-tf-syn-num: var(--tf-syn-num);
+  --color-tf-syn-comment: var(--tf-syn-comment);
+  --color-tf-syn-line-hl: var(--tf-syn-line-hl);
+  --color-tf-syn-flash: var(--tf-syn-flash);
+  --color-tf-syn-path-tint: var(--tf-syn-path-tint);
+  --color-tf-error-wave: var(--tf-error-wave);
+
+  --font-tf-sans: var(--tf-font-sans);
+  --font-tf-mono: var(--tf-font-mono);
+  /* Tailwind font-sans / font-mono dùng font token (AC-03) */
+  --font-sans: var(--tf-font-sans);
+  --font-mono: var(--tf-font-mono);
+
+  --shadow-tf-float: var(--tf-shadow-float);
+}

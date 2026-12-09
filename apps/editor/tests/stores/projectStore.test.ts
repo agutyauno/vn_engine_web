@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import type { Project, ProjectRepository } from '../../src/core/contracts/repository';
 import { useProjectStore } from '../../src/core/stores/projectStore';
 import { useDiagnosticsStore } from '../../src/core/stores/diagnosticsStore';
+import { useSceneIndexStore, initialSceneIndexState } from '../../src/core/stores/sceneIndexStore';
 import { setupTestStore } from '../testStoreHelpers';
 
 function createMockProject(): Project {
@@ -90,6 +91,7 @@ describe('projectStore', () => {
     vi.useFakeTimers();
     mockRepo = createMockRepository();
     setupTestStore();
+    useSceneIndexStore.setState({ ...initialSceneIndexState });
   });
 
   afterEach(() => {
@@ -182,11 +184,23 @@ describe('projectStore', () => {
     expect(state.duplicateFile).toBeUndefined();
   });
 
-  it('deletes file but strictly protects main.vns from deletion', () => {
+  it('deletes file but protects the entry file (main.vns declares entry scene start) from deletion', () => {
     const project = createMockProject();
     useProjectStore.getState().initProject(project, mockRepo);
+    // TASK-editor-ui-redesign AC-08 (TC-28, Pha 6a): deleteFile blocks the entry file resolved by
+    // resolveEntryFileId instead of the hard-coded name 'main.vns'. entryScene 'start' has no
+    // start.vns, so the entry is the file declaring scene start in the scene index.
+    useSceneIndexStore.setState({
+      index: {
+        scenes: [
+          { name: 'start', displayName: 'start', isLocal: false, fileId: 'file-main', line: 1 },
+        ],
+        references: [],
+      },
+      status: 'ready',
+    });
 
-    // Attempt to delete main.vns
+    // Attempt to delete the entry file (main.vns)
     useProjectStore.getState().deleteFile('file-main');
     let state = useProjectStore.getState();
     expect(state.project?.files.some(f => f.id === 'file-main')).toBe(true);

@@ -195,6 +195,14 @@ export async function buildPublishedGameZip({
     gameplaySettings: normalizeGameplaySettings(project.gameplaySettings),
   };
 
+  if (project.author) {
+    bundle.author = project.author;
+  }
+
+  if (project.gameVersion) {
+    bundle.gameVersion = project.gameVersion;
+  }
+
   if (project.titleSettings) {
     bundle.titleSettings = project.titleSettings;
   }

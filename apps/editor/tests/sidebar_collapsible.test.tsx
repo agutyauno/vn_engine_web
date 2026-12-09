@@ -3,7 +3,6 @@
 import '@testing-library/jest-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { ActivityBar } from '../src/components/studio/ActivityBar';
 import { StudioWorkspacePage } from '../src/components/studio/StudioWorkspacePage';
 import { FileExplorerPane } from '../src/components/studio/FileExplorerPane';
 import { useEditorUIStore } from '../src/core/stores/uiStore';
@@ -60,20 +59,13 @@ describe('Collapsible & Fluid Resizable Navigation Sidebar', () => {
     });
   });
 
-  // TC-SIDEBAR-01: Nhấp vào tab đang active trên ActivityBar sẽ đóng sidebar
-  it('TC-SIDEBAR-01: should collapse navigation sidebar when clicking the currently active ActivityBar tab', () => {
-    const handleSelectTab = vi.fn();
+  // TC-28 (Pha 3): the unit test "clicking the active ActivityBar tab calls onSelectTab(null)" was
+  // removed: ActivityBar is deleted and AC-06 says clicking a sidetab tab only switches content.
+  // Collapsing now goes through the "Collapse sidebar" button and Ctrl+B (covered by TC-05).
 
-    render(<ActivityBar activeTab="scripts" onSelectTab={handleSelectTab} />);
-
-    const scriptsButton = screen.getByTestId('tab-scripts');
-    fireEvent.click(scriptsButton);
-
-    // Expect onSelectTab to be called with null (toggle off)
-    expect(handleSelectTab).toHaveBeenCalledWith(null);
-  });
-
-  it('TC-SIDEBAR-01 (Integration): clicking active tab in workspace collapses nav column to 48px', () => {
+  // TC-28 (Pha 3): was "clicking active tab collapses nav column to 48px"; collapse is now the
+  // sidetab "Collapse sidebar" button, which swaps the nav column for the rail.
+  it('TC-SIDEBAR-01 (Integration): Collapse sidebar button collapses the navigation sidebar to the rail', () => {
     const repo = createMockRepo(mockProject);
     render(
       <StudioWorkspacePage
@@ -83,20 +75,18 @@ describe('Collapsible & Fluid Resizable Navigation Sidebar', () => {
       />,
     );
 
-    const navColumn = screen.getByTestId('col-navigation');
-    expect(navColumn).toHaveStyle({ width: '260px' });
+    expect(screen.getByTestId('col-navigation')).toHaveStyle({ width: '260px' });
 
-    // Click active 'scripts' tab
-    const scriptsTabBtn = screen.getByTestId('tab-scripts');
-    fireEvent.click(scriptsTabBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
 
-    // Sidebar should be collapsed to 48px
-    expect(navColumn).toHaveStyle({ width: '48px' });
+    expect(screen.getByTestId('studio-sidetab-rail')).toBeInTheDocument();
+    expect(screen.queryByTestId('pane-file-explorer')).toBeNull();
     expect(useEditorUIStore.getState().activeTab).toBeNull();
   });
 
   // TC-SIDEBAR-02: Nhấp vào tab bất kỳ khi sidebar đang đóng sẽ mở lại sidebar với navWidth đã lưu
-  it('TC-SIDEBAR-02: should expand sidebar back to stored navWidth when clicking a tab while collapsed', () => {
+  // TC-28 (Pha 3): the collapsed sidebar is the rail; its "Open Scripts sidebar" button expands it.
+  it('TC-SIDEBAR-02: should expand sidebar back to stored navWidth when clicking a rail tab while collapsed', () => {
     useEditorUIStore.setState({ activeTab: null, navWidth: 320 });
     const repo = createMockRepo(mockProject);
 
@@ -108,18 +98,17 @@ describe('Collapsible & Fluid Resizable Navigation Sidebar', () => {
       />,
     );
 
-    const navColumn = screen.getByTestId('col-navigation');
-    expect(navColumn).toHaveStyle({ width: '48px' });
+    expect(screen.getByTestId('studio-sidetab-rail')).toBeInTheDocument();
 
-    // Click 'scripts' tab to expand
-    const scriptsTabBtn = screen.getByTestId('tab-scripts');
-    fireEvent.click(scriptsTabBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Open Scripts sidebar' }));
 
-    expect(navColumn).toHaveStyle({ width: '320px' });
+    expect(screen.getByTestId('col-navigation')).toHaveStyle({ width: '320px' });
+    expect(screen.queryByTestId('studio-sidetab-rail')).toBeNull();
     expect(useEditorUIStore.getState().activeTab).toBe('scripts');
   });
 
   // TC-SIDEBAR-03: Nhấn phím tắt Ctrl+B toggle đóng/mở sidebar navigation
+  // TC-28 (Pha 3): collapsed state is checked through the rail instead of a 48px nav column.
   it('TC-SIDEBAR-03: should toggle sidebar collapse and expand when pressing Ctrl+B or Cmd+B', () => {
     const repo = createMockRepo(mockProject);
     render(
@@ -130,17 +119,17 @@ describe('Collapsible & Fluid Resizable Navigation Sidebar', () => {
       />,
     );
 
-    const navColumn = screen.getByTestId('col-navigation');
-    expect(navColumn).toHaveStyle({ width: '260px' });
+    expect(screen.getByTestId('col-navigation')).toHaveStyle({ width: '260px' });
 
     // 1st Ctrl+B: Collapses sidebar
     fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
-    expect(navColumn).toHaveStyle({ width: '48px' });
+    expect(screen.getByTestId('studio-sidetab-rail')).toBeInTheDocument();
     expect(useEditorUIStore.getState().activeTab).toBeNull();
 
     // 2nd Ctrl+B: Re-expands sidebar
     fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
-    expect(navColumn).toHaveStyle({ width: '260px' });
+    expect(screen.queryByTestId('studio-sidetab-rail')).toBeNull();
+    expect(screen.getByTestId('col-navigation')).toHaveStyle({ width: '260px' });
     expect(useEditorUIStore.getState().activeTab).toBe('scripts');
   });
 

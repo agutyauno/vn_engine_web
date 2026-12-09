@@ -30,6 +30,8 @@ Core utility functions for asset validation, slugification, and file extension c
 - `normalizeProjectTitleSettings(project: Project, titleSettings?: ProjectTitleSettings): Project`: Normalizes project title settings, omitting undefined keys and dropping empty `titleSettings` property via destructuring
 - `removeAssetFromTitleSettings(project: Project, assetId: string): Project`: Pure immutability helper removing an asset ID from all title settings roles and dropping the property if empty
 
+- `resolveEntryFileId(project: Project, sceneIndex: SceneIndex | null): string | null` (`entryFile.ts`): entry script id; empty `entryScene` → `main.vns`, else the file whose name matches `entryScene` (with or without `.vns`, case-insensitive), else the file declaring that scene in `sceneIndex`, else `null`
+
 ## Invariants
 
 - Generated asset IDs must begin with a letter or underscore and contain only lowercase alphanumeric characters and underscores (`/^[a-zA-Z_][a-zA-Z0-9_]*$/`).

@@ -9,6 +9,7 @@ Custom React hooks encapsulating the reactive compilation pipeline and global ke
 - `useCompilerPipeline(options: UseCompilerPipelineOptions): void`: Hook coordinating debounced DSL compilation, `commitCompileOutput` (diagnostics and asset usage index), and hot-reload dispatch
 - `UseCompilerPipelineOptions`: Hook options interface (`compilerService`, `previewBridge`, `debounceMs`)
 - `useKeyboardShortcuts(options?: KeyboardShortcutOptions): void`: Hook binding global keyboard shortcuts (`Ctrl+S`, `Ctrl+Enter`, `F5`, `Ctrl+\``, `Ctrl+B`, `Ctrl+,`, `Ctrl+F4`, `?`, `Ctrl+/`)
+- `useModalDialog<T>(options: UseModalDialogOptions): RefObject<T | null>`: Attach the ref to the `role="dialog"` element (with `tabIndex={-1}`). Options: `isOpen`, `onClose?`, `canClose?` (default true), `initialFocus?: 'first' | 'dialog' | RefObject`. Traps `Tab`/`Shift+Tab`, closes on Escape only for the top-most open dialog and only when `canClose` is true, restores focus to the element focused before opening
 - `isAnyModalOpen(doc?: Document): boolean`: Returns `true` when the document contains an `[aria-modal="true"]` element
 - `KeyboardShortcutOptions`: Hook callback handlers interface
 - `useUnsavedChangesGuard(): void`: Shows the browser's native "Leave site?" prompt on close/reload while the project has unsaved changes or a save is in flight

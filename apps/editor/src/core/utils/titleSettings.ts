@@ -57,6 +57,9 @@ export function normalizeProjectTitleSettings(
   if (titleSettings.bgmAssetId !== undefined) {
     cleaned.bgmAssetId = titleSettings.bgmAssetId;
   }
+  if (titleSettings.credits !== undefined) {
+    cleaned.credits = titleSettings.credits;
+  }
 
   if (Object.keys(cleaned).length === 0) {
     return rest;
@@ -83,6 +86,9 @@ export function removeAssetFromTitleSettings(project: Project, assetId: string):
   }
   if (current.bgmAssetId !== undefined && current.bgmAssetId !== assetId) {
     next.bgmAssetId = current.bgmAssetId;
+  }
+  if (current.credits !== undefined) {
+    next.credits = current.credits;
   }
 
   return normalizeProjectTitleSettings(project, next);
