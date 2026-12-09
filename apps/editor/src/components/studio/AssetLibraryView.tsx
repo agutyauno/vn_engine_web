@@ -420,7 +420,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         onDragStart={e => {
           if (snippet) e.dataTransfer.setData('text/plain', `${snippet}\n`);
         }}
-        className="group flex flex-col rounded-lg border border-tf-chrome-border/90 bg-tf-chrome-header/60 overflow-hidden hover:border-tf-chrome-border transition"
+        className="group flex flex-col rounded-lg border border-tf-chrome-border/90 bg-tf-chrome-header/60 overflow-hidden hover:border-tf-chrome-border-strong transition"
       >
         <div className="relative aspect-video w-full bg-tf-chrome-bg border-b border-tf-chrome-border overflow-hidden">
           {selection && (
@@ -523,7 +523,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         className={`relative flex gap-2.5 rounded-lg border p-2.5 transition ${
           isDropTarget
             ? 'border-tf-chrome-active-bd bg-tf-chrome-active-bg/30'
-            : 'border-tf-chrome-border/90 bg-tf-chrome-header/60 hover:border-tf-chrome-border'
+            : 'border-tf-chrome-border/90 bg-tf-chrome-header/60 hover:border-tf-chrome-border-strong'
         }`}
       >
         <button
@@ -761,7 +761,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         onDragStart={e => {
           if (snippet) e.dataTransfer.setData('text/plain', `${snippet}\n`);
         }}
-        className="flex items-center gap-2 rounded-lg border border-tf-chrome-border/90 bg-tf-chrome-header/60 px-2.5 py-2 hover:border-tf-chrome-border transition"
+        className="flex items-center gap-2 rounded-lg border border-tf-chrome-border/90 bg-tf-chrome-header/60 px-2.5 py-2 hover:border-tf-chrome-border-strong transition"
       >
         {selection && (
           <input

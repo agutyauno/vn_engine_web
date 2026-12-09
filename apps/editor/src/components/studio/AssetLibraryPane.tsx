@@ -446,8 +446,10 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`relative flex h-full flex-1 min-w-0 w-full flex-col bg-tf-chrome-bg border-r border-tf-chrome-border text-tf-chrome-ink-2 select-none transition-colors ${
-        isDragging ? 'border-tf-chrome-active-bd bg-tf-chrome-active-bg/20' : ''
+      className={`relative flex h-full flex-1 min-w-0 w-full flex-col border-r text-tf-chrome-ink-2 select-none transition-colors ${
+        isDragging
+          ? 'border-tf-chrome-active-bd bg-tf-chrome-active-bg/20'
+          : 'border-tf-chrome-border bg-tf-chrome-bg'
       }`}
     >
       <input
