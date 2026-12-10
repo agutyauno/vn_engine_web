@@ -857,14 +857,17 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
           role="dialog"
           aria-modal="true"
           onClick={() => setLightboxAsset(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-tf-backdrop backdrop-blur-xs p-6 select-none"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-tf-backdrop backdrop-blur-[3px] p-6 select-none"
         >
           <div
             onClick={e => e.stopPropagation()}
-            className="relative flex flex-col items-center max-w-4xl max-h-[90vh] rounded-lg border border-tf-chrome-border bg-tf-chrome-header p-2 shadow-2xl overflow-hidden"
+            className="relative flex flex-col items-center max-w-4xl max-h-[90vh] rounded-[14px] border border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float overflow-hidden"
           >
-            <div className="flex w-full items-center justify-between px-3 py-2 border-b border-tf-chrome-border text-xs text-tf-chrome-ink-2">
-              <span className="font-mono font-medium truncate">{lightboxAsset.id}</span>
+            <div
+              data-tf-surface="header"
+              className="flex w-full items-center justify-between gap-3 px-[18px] py-[13px] bg-tf-header text-tf-header-ink border-b border-tf-header-border"
+            >
+              <span className="font-mono text-tf-sm font-bold truncate">{lightboxAsset.id}</span>
               <button
                 type="button"
                 data-testid="btn-close-lightbox"
@@ -872,16 +875,16 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
                 title="Close"
                 draggable={false}
                 onClick={() => setLightboxAsset(null)}
-                className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+                className="rounded-[7px] p-1 text-tf-header-muted hover:bg-tf-header-hover hover:text-tf-header-ink transition cursor-pointer"
               >
                 <XIcon size={16} aria-hidden="true" />
               </button>
             </div>
-            <div className="flex items-center justify-center p-4 max-h-[80vh] overflow-auto">
+            <div className="flex w-full items-center justify-center bg-tf-sidetab p-4 max-h-[80vh] overflow-auto">
               <img
                 src={lightboxAsset.storageUrl}
                 alt={lightboxAsset.id}
-                className="max-h-[75vh] max-w-full object-contain rounded"
+                className="max-h-[75vh] max-w-full object-contain rounded-[8px]"
               />
             </div>
           </div>
