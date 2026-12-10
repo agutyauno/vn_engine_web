@@ -525,24 +525,42 @@ describe('AssetImportDialog (TASK-asset-identity Pha C1)', () => {
           />,
         );
 
-        // Dialog uses wide max-w-6xl container, header has Preview column, and rows have h-14 w-24 preview frames.
+        // Dialog matches Expanded Asset Studio width (max-w-[1040px]), header has Preview column, and rows have h-20 w-36 preview frames.
         const dialog = screen.getByRole('dialog', { name: 'Import Assets' });
-        expect(dialog.firstElementChild?.className).toContain('max-w-6xl');
+        expect(dialog.firstElementChild?.className).toContain('max-w-[1040px]');
         expect(screen.getByRole('columnheader', { name: 'Preview' })).toBeInTheDocument();
 
-        const bgImg = within(rowOf('bg_room.png')).getByRole('img', {
+        const bgRow = rowOf('bg_room.png');
+        const bgImg = within(bgRow).getByRole('img', {
           name: 'Preview bg_room.png',
         });
         expect(bgImg).toHaveAttribute('src', 'blob:import-1');
         expect(bgImg.className).toContain('object-cover');
-        expect(bgImg.parentElement?.className).toContain('h-14');
-        expect(bgImg.parentElement?.className).toContain('w-24');
+        const previewFrame = bgImg.closest('div');
+        expect(previewFrame?.className).toContain('h-20');
+        expect(previewFrame?.className).toContain('w-36');
 
         const spriteImg = within(rowOf('alice_happy.png')).getByRole('img', {
           name: 'Preview alice_happy.png',
         });
         expect(spriteImg).toHaveAttribute('src', 'blob:import-2');
         expect(spriteImg.className).toContain('object-top');
+
+        // Clicking image preview opens full preview lightbox; Escape closes lightbox before import modal.
+        fireEvent.click(within(bgRow).getByRole('button', { name: 'Inspect bg_room.png' }));
+        const lightbox = screen.getByTestId('modal-import-preview-lightbox');
+        expect(within(lightbox).getByRole('img', { name: 'bg_room.png' })).toHaveAttribute(
+          'src',
+          'blob:import-1',
+        );
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByTestId('modal-import-preview-lightbox')).toBeNull();
+        expect(screen.getByRole('dialog', { name: 'Import Assets' })).toBeInTheDocument();
+
+        // Clicking preview again and closing via close button
+        fireEvent.click(within(bgRow).getByRole('button', { name: 'Inspect bg_room.png' }));
+        fireEvent.click(screen.getByTestId('btn-close-import-preview'));
+        expect(screen.queryByTestId('modal-import-preview-lightbox')).toBeNull();
 
         // Audio preview toggle
         const audioRow = rowOf('theme.mp3');

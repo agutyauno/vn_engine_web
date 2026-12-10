@@ -70,6 +70,13 @@ interface EvaluatedRow {
 
 type MediaGroup = 'image' | 'audio';
 
+interface ImportPreviewLightboxState {
+  fileName: string;
+  previewUrl: string;
+  isSprite: boolean;
+  sizeText: string;
+}
+
 function categoryMediaGroup(category: AssetCategory): MediaGroup {
   return category === 'bgm' || category === 'sfx' || category === 'voice' ? 'audio' : 'image';
 }
@@ -372,6 +379,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
   const [brokenPreviewKeys, setBrokenPreviewKeys] = useState<Set<string>>(() => new Set());
   const [auditioningKey, setAuditioningKey] = useState<string | null>(null);
+  const [zoomPreview, setZoomPreview] = useState<ImportPreviewLightboxState | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -393,6 +401,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
     if (!isOpen || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
       setPreviewUrls({});
       setBrokenPreviewKeys(new Set());
+      setZoomPreview(null);
       stopAudioPreview();
       return;
     }
@@ -409,6 +418,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
 
     setPreviewUrls(nextUrls);
     setBrokenPreviewKeys(new Set());
+    setZoomPreview(null);
     stopAudioPreview();
 
     return () => {
@@ -481,7 +491,9 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
-      if (confirmingDiscard) {
+      if (zoomPreview) {
+        setZoomPreview(null);
+      } else if (confirmingDiscard) {
         setConfirmingDiscard(false);
       } else {
         handleRequestCloseRef.current();
@@ -492,7 +504,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
     return () => {
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [isOpen, confirmingDiscard]);
+  }, [isOpen, confirmingDiscard, zoomPreview]);
 
   if (!isOpen) return null;
 
@@ -581,7 +593,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
       aria-labelledby="asset-import-dialog-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-tf-backdrop backdrop-blur-[3px] p-4 select-none"
     >
-      <div className="relative flex w-full max-w-6xl max-h-[90vh] flex-col rounded-[14px] border border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float overflow-hidden font-sans">
+      <div className="relative flex w-full max-w-[1040px] max-h-[85vh] flex-col rounded-[14px] border border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float overflow-hidden font-sans">
         {/* Header */}
         <div
           data-tf-surface="header"
@@ -648,14 +660,14 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                       checked={allSelected}
                       onChange={e => handleToggleAll(e.target.checked)}
                       aria-label="Select all import rows"
-                      className="accent-tf-apricot cursor-pointer"
+                      className="h-4 w-4 accent-tf-apricot cursor-pointer"
                     />
                   </th>
-                  <th className="w-28 px-3 py-2.5">Preview</th>
-                  <th className="min-w-[220px] px-3 py-2.5">Source file</th>
-                  <th className="w-40 px-3 py-2.5">Category</th>
-                  <th className="min-w-[280px] px-3 py-2.5">ID / Sprite · Variant</th>
-                  <th className="min-w-[220px] px-3 py-2.5">Status</th>
+                  <th className="w-40 px-3 py-2.5">Preview</th>
+                  <th className="min-w-[170px] px-3 py-2.5">Source file</th>
+                  <th className="w-36 px-3 py-2.5">Category</th>
+                  <th className="min-w-[230px] px-3 py-2.5">ID / Sprite · Variant</th>
+                  <th className="min-w-[180px] px-3 py-2.5">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-tf-border">
@@ -665,6 +677,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                   const previewUrl = previewUrls[row.key];
                   const isBrokenPreview = brokenPreviewKeys.has(row.key);
                   const isAuditioning = auditioningKey === row.key;
+                  const sizeText = formatFileSize(row.file.size);
                   const rowBg =
                     status === 'error'
                       ? 'bg-tf-danger-bg/40'
@@ -676,7 +689,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
 
                   return (
                     <tr key={row.key} className={rowBg}>
-                      <td className="px-2.5 py-3 text-center align-middle">
+                      <td className="px-2.5 py-3.5 text-center align-middle">
                         <input
                           type="checkbox"
                           checked={row.selected}
@@ -684,78 +697,95 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                             updateRow(idx, r => ({ ...r, selected: e.target.checked }))
                           }
                           aria-label={`Select ${fileName}`}
-                          className="accent-tf-apricot cursor-pointer"
+                          className="h-4 w-4 accent-tf-apricot cursor-pointer"
                         />
                       </td>
 
-                      <td className="px-3 py-3 align-middle text-tf-muted">
-                        <div className="flex h-14 w-24 items-center justify-center overflow-hidden rounded-[7px] border border-tf-border-strong bg-tf-sidetab shrink-0">
+                      <td className="px-3 py-3.5 align-middle text-tf-muted">
+                        <div className="flex h-20 w-36 items-center justify-center overflow-hidden rounded-[8px] border border-tf-border-strong bg-tf-sidetab shrink-0">
                           {!row.supported ? (
-                            <FileTextIcon size={20} aria-hidden="true" />
+                            <FileTextIcon size={24} aria-hidden="true" />
                           ) : row.isAudio ? (
-                            <div className="flex flex-col items-center justify-center gap-1">
-                              <button
-                                type="button"
-                                aria-label={
-                                  isAuditioning
-                                    ? `Pause preview for ${fileName}`
-                                    : `Play preview for ${fileName}`
-                                }
-                                aria-pressed={isAuditioning}
-                                title={isAuditioning ? 'Pause preview' : 'Play preview'}
-                                onClick={() => toggleAudioPreview(row.key, previewUrl)}
-                                className={`flex h-7 w-7 items-center justify-center rounded-full border transition cursor-pointer ${
+                            <button
+                              type="button"
+                              aria-label={
+                                isAuditioning
+                                  ? `Pause preview for ${fileName}`
+                                  : `Play preview for ${fileName}`
+                              }
+                              aria-pressed={isAuditioning}
+                              title={isAuditioning ? 'Pause preview' : 'Play preview'}
+                              onClick={() => toggleAudioPreview(row.key, previewUrl)}
+                              className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-transparent hover:bg-tf-hover/60 transition cursor-pointer focus:outline-hidden"
+                            >
+                              <span
+                                className={`flex h-9 w-9 items-center justify-center rounded-full border transition ${
                                   isAuditioning
                                     ? 'border-tf-apricot-bd bg-tf-apricot-bg text-tf-apricot-fg'
-                                    : 'border-tf-header bg-tf-header text-tf-header-ink hover:bg-tf-header-hover'
+                                    : 'border-tf-header bg-tf-header text-tf-header-ink'
                                 }`}
                               >
                                 {isAuditioning ? (
-                                  <PauseIcon size={11} aria-hidden="true" />
+                                  <PauseIcon size={13} aria-hidden="true" />
                                 ) : (
-                                  <PlayIcon size={11} aria-hidden="true" />
+                                  <PlayIcon size={13} aria-hidden="true" />
                                 )}
-                              </button>
+                              </span>
                               <span className="font-tf-mono text-tf-xs font-semibold uppercase leading-none text-tf-muted">
                                 {row.ext || 'AUD'}
                               </span>
-                            </div>
+                            </button>
                           ) : previewUrl && !isBrokenPreview ? (
-                            <img
-                              src={previewUrl}
-                              alt={`Preview ${fileName}`}
-                              onError={() =>
-                                setBrokenPreviewKeys(prev => {
-                                  const next = new Set(prev);
-                                  next.add(row.key);
-                                  return next;
+                            <button
+                              type="button"
+                              aria-label={`Inspect ${fileName}`}
+                              title={`Click to view ${fileName}`}
+                              onClick={() =>
+                                setZoomPreview({
+                                  fileName,
+                                  previewUrl,
+                                  isSprite: row.category === 'sprite',
+                                  sizeText,
                                 })
                               }
-                              className={`h-full w-full object-cover ${
-                                row.category === 'sprite' ? 'object-top' : ''
-                              }`}
-                            />
+                              className="group relative h-full w-full cursor-pointer overflow-hidden border-none bg-transparent p-0 focus:outline-hidden"
+                            >
+                              <img
+                                src={previewUrl}
+                                alt={`Preview ${fileName}`}
+                                onError={() =>
+                                  setBrokenPreviewKeys(prev => {
+                                    const next = new Set(prev);
+                                    next.add(row.key);
+                                    return next;
+                                  })
+                                }
+                                className={`h-full w-full object-cover transition-transform duration-150 group-hover:scale-[1.03] ${
+                                  row.category === 'sprite' ? 'object-top' : ''
+                                }`}
+                              />
+                            </button>
                           ) : (
-                            <ImageIcon size={20} aria-hidden="true" />
+                            <ImageIcon size={24} aria-hidden="true" />
                           )}
                         </div>
                       </td>
 
-                      <td className="px-3 py-3 align-middle">
-                        <div className="flex flex-col gap-0.5">
+                      <td className="px-3 py-3.5 align-middle">
+                        <div className="flex flex-col gap-1">
                           <span
-                            className="block max-w-[260px] truncate font-tf-mono text-tf-sm font-semibold text-tf-ink-2"
+                            className="block max-w-[200px] truncate font-tf-mono text-tf-sm font-semibold text-tf-ink-2"
                             title={row.file.webkitRelativePath || fileName}
                           >
                             {fileName}
                           </span>
                           <span className="font-tf-mono text-tf-xs text-tf-muted tabular-nums">
-                            {formatFileSize(row.file.size)}
+                            {sizeText}
                           </span>
                         </div>
                       </td>
 
-                      <td className="px-3 py-3 align-middle">
+                      <td className="px-3 py-3.5 align-middle">
                         <select
                           aria-label={`Category for ${fileName}`}
                           value={row.category}
@@ -765,7 +795,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                             updateRow(idx, r => withRowCategory(r, nextCat));
                             setHasEdits(true);
                           }}
-                          className="h-8 w-full rounded-[6px] border border-tf-input-border bg-tf-canvas px-2 text-tf-sm text-tf-ink focus:border-tf-focus-ring focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                          className="h-9 w-full rounded-[6px] border border-tf-input-border bg-tf-canvas px-2.5 text-tf-sm text-tf-ink focus:border-tf-focus-ring focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                         >
                           {CATEGORY_OPTIONS.map(opt => (
                             <option key={opt.value} value={opt.value}>
@@ -775,7 +805,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                         </select>
                       </td>
 
-                      <td className="px-3 py-3 align-middle">
+                      <td className="px-3 py-3.5 align-middle">
                         {row.category === 'sprite' ? (
                           <div className="flex items-center gap-2">
                             <input
@@ -793,7 +823,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                                 }));
                                 setHasEdits(true);
                               }}
-                              className="h-8 w-full min-w-[120px] rounded-[6px] border border-tf-input-border bg-tf-canvas px-2 font-tf-mono text-tf-sm text-tf-ink placeholder-tf-muted focus:border-tf-focus-ring focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
+                              className="h-9 w-full min-w-[95px] rounded-[6px] border border-tf-input-border bg-tf-canvas px-2.5 font-tf-mono text-tf-sm text-tf-ink placeholder-tf-muted focus:border-tf-focus-ring focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
                             />
                             <input
                               type="text"
@@ -810,7 +840,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                                 }));
                                 setHasEdits(true);
                               }}
-                              className="h-8 w-full min-w-[110px] rounded-[6px] border border-tf-input-border bg-tf-canvas px-2 font-tf-mono text-tf-sm text-tf-ink placeholder-tf-muted focus:border-tf-focus-ring focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
+                              className="h-9 w-full min-w-[95px] rounded-[6px] border border-tf-input-border bg-tf-canvas px-2.5 font-tf-mono text-tf-sm text-tf-ink placeholder-tf-muted focus:border-tf-focus-ring focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
                             />
                           </div>
                         ) : (
@@ -829,12 +859,12 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                               }));
                               setHasEdits(true);
                             }}
-                            className="h-8 w-full rounded-[6px] border border-tf-input-border bg-tf-canvas px-2 font-tf-mono text-tf-sm text-tf-ink placeholder-tf-muted focus:border-tf-focus-ring focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="h-9 w-full rounded-[6px] border border-tf-input-border bg-tf-canvas px-2.5 font-tf-mono text-tf-sm text-tf-ink placeholder-tf-muted focus:border-tf-focus-ring focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
                           />
                         )}
                       </td>
 
-                      <td className="px-2.5 py-3 align-middle">
+                      <td className="px-3 py-3.5 align-middle">
                         {status === 'ready' && (
                           <span className="inline-flex items-center gap-1 rounded-[5px] border border-tf-asset-bg-bd bg-tf-asset-bg-tint px-1.5 py-0.5 text-[11px] font-semibold text-tf-asset-bg-fg">
                             <CheckIcon size={11} />
@@ -951,6 +981,56 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
           </div>
         </div>
       </div>
+
+      {zoomPreview && (
+        <div
+          data-testid="modal-import-preview-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Preview ${zoomPreview.fileName}`}
+          onClick={e => {
+            e.stopPropagation();
+            setZoomPreview(null);
+          }}
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-tf-backdrop backdrop-blur-[3px] p-6 select-none"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="relative flex flex-col items-center max-w-4xl max-h-[90vh] rounded-[14px] border border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float overflow-hidden"
+          >
+            <div
+              data-tf-surface="header"
+              className="flex w-full items-center justify-between gap-3 px-[18px] py-[13px] bg-tf-header text-tf-header-ink border-b border-tf-header-border"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-tf-mono text-tf-sm font-bold truncate">
+                  {zoomPreview.fileName}
+                </span>
+                <span className="font-tf-mono text-tf-xs text-tf-header-muted shrink-0 tabular-nums">
+                  {zoomPreview.sizeText}
+                </span>
+              </div>
+              <button
+                type="button"
+                data-testid="btn-close-import-preview"
+                aria-label="Close import image preview"
+                title="Close"
+                onClick={() => setZoomPreview(null)}
+                className="rounded-[7px] p-1 text-tf-header-muted hover:bg-tf-header-hover hover:text-tf-header-ink transition cursor-pointer"
+              >
+                <CloseIcon size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex w-full items-center justify-center bg-tf-sidetab p-4 max-h-[80vh] overflow-auto">
+              <img
+                src={zoomPreview.previewUrl}
+                alt={zoomPreview.fileName}
+                className="max-h-[75vh] max-w-full object-contain rounded-[8px]"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
