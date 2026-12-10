@@ -239,7 +239,9 @@ describe('TC-20: project card menu and cover image (AC-19)', () => {
     await waitFor(() => expect(repo.getAssetBlob).toHaveBeenCalledWith('proj-alpha', 'bg_title'));
     await new Promise(r => setTimeout(r, 20));
     expect(card.querySelector('img')).toBeNull();
-    expect(card.querySelector('[class*="tf-checker"]')).not.toBeNull();
+    const placeholder = within(card).getByTestId('project-cover-placeholder');
+    expect(placeholder.className).toContain('bg-tf-sidetab');
+    expect(placeholder.getAttribute('style')).toBeNull();
     expect(urls.createObjectURL).not.toHaveBeenCalled();
   });
 
@@ -250,7 +252,9 @@ describe('TC-20: project card menu and cover image (AC-19)', () => {
 
     await new Promise(r => setTimeout(r, 20));
     expect(card.querySelector('img')).toBeNull();
-    expect(card.querySelector('[class*="tf-checker"]')).not.toBeNull();
+    const placeholder = within(card).getByTestId('project-cover-placeholder');
+    expect(placeholder.className).toContain('bg-tf-sidetab');
+    expect(placeholder.getAttribute('style')).toBeNull();
     expect(repo.getAssetBlob).not.toHaveBeenCalled();
   });
 

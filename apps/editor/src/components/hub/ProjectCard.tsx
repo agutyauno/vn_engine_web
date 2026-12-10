@@ -19,13 +19,6 @@ export interface ProjectCardProps {
   getAssetBlob?: (projectId: string, assetId: string) => Promise<Blob | null>;
 }
 
-const CHECKER_PATTERN_STYLE: React.CSSProperties = {
-  backgroundImage:
-    'linear-gradient(45deg, var(--tf-checker-b) 25%, transparent 25%), linear-gradient(-45deg, var(--tf-checker-b) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, var(--tf-checker-b) 75%), linear-gradient(-45deg, transparent 75%, var(--tf-checker-b) 75%)',
-  backgroundSize: '14px 14px',
-  backgroundPosition: '0 0, 0 7px, 7px -7px, -7px 0',
-};
-
 function useCoverImageUrl(
   projectId: string,
   coverAssetId: string | undefined,
@@ -144,8 +137,8 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
           />
         ) : (
           <div
-            style={CHECKER_PATTERN_STYLE}
-            className="flex h-full w-full items-center justify-center bg-tf-checker-a text-tf-muted"
+            data-testid="project-cover-placeholder"
+            className="flex h-full w-full items-center justify-center bg-tf-sidetab text-tf-muted"
           >
             <ImageIcon size={28} aria-hidden="true" />
           </div>

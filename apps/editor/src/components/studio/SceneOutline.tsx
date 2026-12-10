@@ -127,10 +127,17 @@ export const SceneOutline: React.FC<SceneOutlineProps> = ({
         title="Drag up/down to resize Scene Outline"
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
-        className={`h-[5px] shrink-0 cursor-row-resize border-y border-tf-chrome-border-strong transition-colors select-none ${
-          isDragging ? 'bg-tf-apricot' : 'bg-tf-chrome-border hover:bg-tf-apricot'
-        }`}
-      />
+        className="group flex h-2.5 shrink-0 cursor-row-resize items-center justify-center border-y border-tf-chrome-border bg-tf-chrome-header/60 transition-colors select-none"
+      >
+        <span
+          aria-hidden="true"
+          className={`h-[3px] rounded-full transition-all ${
+            isDragging
+              ? 'w-[84px] bg-tf-chrome-active-bd'
+              : 'w-11 bg-tf-chrome-border-strong group-hover:w-[84px] group-hover:bg-tf-chrome-active-bd group-focus-visible:w-[84px] group-focus-visible:bg-tf-chrome-active-bd'
+          }`}
+        />
+      </div>
 
       <section
         ref={sectionRef}
@@ -193,7 +200,7 @@ export const SceneOutline: React.FC<SceneOutlineProps> = ({
                     type="button"
                     title={`Run to ${scene.displayName}`}
                     onClick={() => onRunScene(scene.name)}
-                    className="min-h-6 min-w-9 shrink-0 rounded-[5px] border border-tf-chrome-border-strong bg-tf-chrome-card px-[7px] font-tf-sans text-tf-xs font-bold text-tf-chrome-ink opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-tf-chrome-hover cursor-pointer"
+                    className="min-h-6 min-w-9 shrink-0 rounded-[6px] border border-tf-chrome-border-strong bg-tf-chrome-card px-[7px] font-tf-sans text-tf-xs font-bold text-tf-chrome-ink opacity-0 transition-all group-hover:opacity-100 group-focus-within:opacity-100 hover:border-tf-chrome-active-bd hover:bg-tf-chrome-active-bg hover:text-tf-chrome-active-fg cursor-pointer"
                   >
                     Run
                   </button>
