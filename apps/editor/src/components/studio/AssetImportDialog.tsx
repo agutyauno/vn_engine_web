@@ -3,6 +3,7 @@ import type { AssetCategory, AssetRef } from '@vn-engine/shared-types';
 import { findShadowedSpriteIds, parseAssetId, validateAssetId } from '@vn-engine/dsl-compiler';
 import {
   AUDIO_EXTENSIONS,
+  IMAGE_EXTENSIONS,
   suggestAssetFromFileName,
   type AssetImportContext,
 } from '../../core/utils/assetImport';
@@ -14,7 +15,8 @@ import {
   CloseIcon,
   FileTextIcon,
   ImageIcon,
-  MusicIcon,
+  PauseIcon,
+  PlayIcon,
   UploadIcon,
 } from '../common/Icons';
 
@@ -82,11 +84,18 @@ const CATEGORY_OPTIONS: ReadonlyArray<{ value: AssetCategory; label: string }> =
 ];
 
 const AUDIO_EXT_SET: ReadonlySet<string> = new Set(AUDIO_EXTENSIONS);
+const SUPPORTED_EXT_SET: ReadonlySet<string> = new Set([...IMAGE_EXTENSIONS, ...AUDIO_EXTENSIONS]);
 
 function extractLowerExt(fileName: string): string {
   const lastDot = fileName.lastIndexOf('.');
   if (lastDot < 0 || lastDot === fileName.length - 1) return '';
   return fileName.slice(lastDot + 1).toLowerCase();
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function buildInitialRows(
@@ -360,7 +369,57 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
   );
   const [hasEdits, setHasEdits] = useState<boolean>(false);
   const [confirmingDiscard, setConfirmingDiscard] = useState<boolean>(false);
+  const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
+  const [brokenPreviewKeys, setBrokenPreviewKeys] = useState<Set<string>>(() => new Set());
+  const [auditioningKey, setAuditioningKey] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
+
+  const stopAudioPreview = () => {
+    const audio = audioRef.current;
+    if (audio) {
+      try {
+        audio.pause();
+        audio.src = '';
+      } catch {
+        // Ignore media cleanup errors in constrained environments
+      }
+      audioRef.current = null;
+    }
+    setAuditioningKey(null);
+  };
+
+  useEffect(() => {
+    if (!isOpen || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      setPreviewUrls({});
+      setBrokenPreviewKeys(new Set());
+      stopAudioPreview();
+      return;
+    }
+
+    const nextUrls: Record<string, string> = {};
+    const created: string[] = [];
+    files.forEach((file, idx) => {
+      const ext = extractLowerExt(file.name);
+      if (!SUPPORTED_EXT_SET.has(ext)) return;
+      const url = URL.createObjectURL(file);
+      nextUrls[`${idx}-${file.name}`] = url;
+      created.push(url);
+    });
+
+    setPreviewUrls(nextUrls);
+    setBrokenPreviewKeys(new Set());
+    stopAudioPreview();
+
+    return () => {
+      stopAudioPreview();
+      if (typeof URL.revokeObjectURL === 'function') {
+        for (const url of created) {
+          URL.revokeObjectURL(url);
+        }
+      }
+    };
+  }, [isOpen, files]);
 
   const contextSprite = context?.sprite;
   const contextRelativePath = context?.relativePath;
@@ -448,6 +507,38 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
   const handleBulkCategoryChange = (nextCategory: AssetCategory) => {
     setRows(prev => prev.map(row => (row.selected ? withRowCategory(row, nextCategory) : row)));
     setHasEdits(true);
+  };
+
+  const toggleAudioPreview = (rowKey: string, previewUrl: string | undefined) => {
+    if (!previewUrl || typeof Audio === 'undefined') return;
+    if (auditioningKey === rowKey) {
+      stopAudioPreview();
+      return;
+    }
+    stopAudioPreview();
+    const audio = new Audio(previewUrl);
+    audioRef.current = audio;
+    audio.addEventListener('ended', () => {
+      if (audioRef.current === audio) {
+        audioRef.current = null;
+        setAuditioningKey(null);
+      }
+    });
+    setAuditioningKey(rowKey);
+    try {
+      const playPromise = audio.play();
+      if (playPromise !== undefined) {
+        void playPromise.catch(() => {
+          if (audioRef.current === audio) {
+            audioRef.current = null;
+            setAuditioningKey(null);
+          }
+        });
+      }
+    } catch {
+      audioRef.current = null;
+      setAuditioningKey(null);
+    }
   };
 
   const handleCommitImport = () => {
@@ -548,10 +639,10 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
           )}
 
           <div className="overflow-x-auto rounded-[10px] border border-tf-border-strong bg-tf-canvas">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead className="border-b border-tf-border-strong bg-tf-sidetab text-[11px] font-bold uppercase tracking-wider text-tf-ink-2">
+            <table className="w-full border-collapse text-left text-tf-sm">
+              <thead className="border-b border-tf-border-strong bg-tf-sidetab text-tf-xs font-bold uppercase tracking-wider text-tf-ink-2">
                 <tr>
-                  <th className="w-8 px-2.5 py-2 text-center">
+                  <th className="w-8 px-2.5 py-2.5 text-center">
                     <input
                       type="checkbox"
                       checked={allSelected}
@@ -560,17 +651,20 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                       className="accent-tf-apricot cursor-pointer"
                     />
                   </th>
-                  <th className="w-10 px-2 py-2">Type</th>
-                  <th className="px-2.5 py-2">Source file</th>
-                  <th className="w-36 px-2.5 py-2">Category</th>
-                  <th className="min-w-[210px] px-2.5 py-2">ID / Sprite · Variant</th>
-                  <th className="min-w-[200px] px-2.5 py-2">Status</th>
+                  <th className="w-24 px-2.5 py-2.5">Preview</th>
+                  <th className="px-2.5 py-2.5">Source file</th>
+                  <th className="w-36 px-2.5 py-2.5">Category</th>
+                  <th className="min-w-[210px] px-2.5 py-2.5">ID / Sprite · Variant</th>
+                  <th className="min-w-[200px] px-2.5 py-2.5">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-tf-border">
                 {evaluated.map((item, idx) => {
                   const { row, id, status, message } = item;
                   const fileName = row.file.name;
+                  const previewUrl = previewUrls[row.key];
+                  const isBrokenPreview = brokenPreviewKeys.has(row.key);
+                  const isAuditioning = auditioningKey === row.key;
                   const rowBg =
                     status === 'error'
                       ? 'bg-tf-danger-bg/40'
@@ -582,7 +676,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
 
                   return (
                     <tr key={row.key} className={rowBg}>
-                      <td className="px-2.5 py-2 text-center align-top">
+                      <td className="px-2.5 py-3 text-center align-middle">
                         <input
                           type="checkbox"
                           checked={row.selected}
@@ -590,32 +684,78 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                             updateRow(idx, r => ({ ...r, selected: e.target.checked }))
                           }
                           aria-label={`Select ${fileName}`}
-                          className="mt-1 accent-tf-apricot cursor-pointer"
+                          className="accent-tf-apricot cursor-pointer"
                         />
                       </td>
 
-                      <td className="px-2 py-2 align-top text-tf-muted">
-                        <div className="flex h-7 w-7 items-center justify-center rounded-[6px] border border-tf-border bg-tf-sidetab">
+                      <td className="px-2.5 py-3 align-middle text-tf-muted">
+                        <div className="flex h-14 w-20 items-center justify-center overflow-hidden rounded-[7px] border border-tf-border-strong bg-tf-sidetab shrink-0">
                           {!row.supported ? (
-                            <FileTextIcon size={14} />
+                            <FileTextIcon size={20} aria-hidden="true" />
                           ) : row.isAudio ? (
-                            <MusicIcon size={14} />
+                            <div className="flex flex-col items-center justify-center gap-1">
+                              <button
+                                type="button"
+                                aria-label={
+                                  isAuditioning
+                                    ? `Pause preview for ${fileName}`
+                                    : `Play preview for ${fileName}`
+                                }
+                                aria-pressed={isAuditioning}
+                                title={isAuditioning ? 'Pause preview' : 'Play preview'}
+                                onClick={() => toggleAudioPreview(row.key, previewUrl)}
+                                className={`flex h-7 w-7 items-center justify-center rounded-full border transition cursor-pointer ${
+                                  isAuditioning
+                                    ? 'border-tf-apricot-bd bg-tf-apricot-bg text-tf-apricot-fg'
+                                    : 'border-tf-header bg-tf-header text-tf-header-ink hover:bg-tf-header-hover'
+                                }`}
+                              >
+                                {isAuditioning ? (
+                                  <PauseIcon size={11} aria-hidden="true" />
+                                ) : (
+                                  <PlayIcon size={11} aria-hidden="true" />
+                                )}
+                              </button>
+                              <span className="font-tf-mono text-tf-xs font-semibold uppercase leading-none text-tf-muted">
+                                {row.ext || 'AUD'}
+                              </span>
+                            </div>
+                          ) : previewUrl && !isBrokenPreview ? (
+                            <img
+                              src={previewUrl}
+                              alt={`Preview ${fileName}`}
+                              onError={() =>
+                                setBrokenPreviewKeys(prev => {
+                                  const next = new Set(prev);
+                                  next.add(row.key);
+                                  return next;
+                                })
+                              }
+                              className={`h-full w-full object-cover ${
+                                row.category === 'sprite' ? 'object-top' : ''
+                              }`}
+                            />
                           ) : (
-                            <ImageIcon size={14} />
+                            <ImageIcon size={20} aria-hidden="true" />
                           )}
                         </div>
                       </td>
 
-                      <td className="px-2.5 py-2 align-top">
-                        <span
-                          className="block max-w-[180px] truncate pt-1 font-mono text-tf-ink-2"
-                          title={row.file.webkitRelativePath || fileName}
-                        >
-                          {fileName}
-                        </span>
+                      <td className="px-2.5 py-3 align-middle">
+                        <div className="flex flex-col gap-0.5">
+                          <span
+                            className="block max-w-[180px] truncate font-tf-mono text-tf-sm font-semibold text-tf-ink-2"
+                            title={row.file.webkitRelativePath || fileName}
+                          >
+                            {fileName}
+                          </span>
+                          <span className="font-tf-mono text-tf-xs text-tf-muted tabular-nums">
+                            {formatFileSize(row.file.size)}
+                          </span>
+                        </div>
                       </td>
 
-                      <td className="px-2.5 py-2 align-top">
+                      <td className="px-2.5 py-3 align-middle">
                         <select
                           aria-label={`Category for ${fileName}`}
                           value={row.category}
@@ -625,7 +765,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                             updateRow(idx, r => withRowCategory(r, nextCat));
                             setHasEdits(true);
                           }}
-                          className="w-full rounded-[6px] border border-tf-input-border bg-tf-canvas px-2 py-1 text-xs text-tf-ink focus:border-tf-focus-ring focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                          className="h-8 w-full rounded-[6px] border border-tf-input-border bg-tf-canvas px-2 text-tf-sm text-tf-ink focus:border-tf-focus-ring focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                         >
                           {CATEGORY_OPTIONS.map(opt => (
                             <option key={opt.value} value={opt.value}>
@@ -635,7 +775,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                         </select>
                       </td>
 
-                      <td className="px-2.5 py-2 align-top">
+                      <td className="px-2.5 py-3 align-middle">
                         {row.category === 'sprite' ? (
                           <div className="flex items-center gap-1.5">
                             <input
@@ -653,7 +793,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                                 }));
                                 setHasEdits(true);
                               }}
-                              className="w-full min-w-[80px] rounded-[6px] border border-tf-input-border bg-tf-canvas px-2 py-1 font-mono text-xs text-tf-ink placeholder-tf-muted focus:border-tf-focus-ring focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
+                              className="h-8 w-full min-w-[80px] rounded-[6px] border border-tf-input-border bg-tf-canvas px-2 font-tf-mono text-tf-sm text-tf-ink placeholder-tf-muted focus:border-tf-focus-ring focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
                             />
                             <input
                               type="text"
@@ -670,7 +810,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                                 }));
                                 setHasEdits(true);
                               }}
-                              className="w-full min-w-[80px] rounded-[6px] border border-tf-input-border bg-tf-canvas px-2 py-1 font-mono text-xs text-tf-ink placeholder-tf-muted focus:border-tf-focus-ring focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
+                              className="h-8 w-full min-w-[80px] rounded-[6px] border border-tf-input-border bg-tf-canvas px-2 font-tf-mono text-tf-sm text-tf-ink placeholder-tf-muted focus:border-tf-focus-ring focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
                             />
                           </div>
                         ) : (
@@ -689,12 +829,12 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                               }));
                               setHasEdits(true);
                             }}
-                            className="w-full rounded-[6px] border border-tf-input-border bg-tf-canvas px-2 py-1 font-mono text-xs text-tf-ink placeholder-tf-muted focus:border-tf-focus-ring focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="h-8 w-full rounded-[6px] border border-tf-input-border bg-tf-canvas px-2 font-tf-mono text-tf-sm text-tf-ink placeholder-tf-muted focus:border-tf-focus-ring focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
                           />
                         )}
                       </td>
 
-                      <td className="px-2.5 py-2 align-top">
+                      <td className="px-2.5 py-3 align-middle">
                         {status === 'ready' && (
                           <span className="inline-flex items-center gap-1 rounded-[5px] border border-tf-asset-bg-bd bg-tf-asset-bg-tint px-1.5 py-0.5 text-[11px] font-semibold text-tf-asset-bg-fg">
                             <CheckIcon size={11} />

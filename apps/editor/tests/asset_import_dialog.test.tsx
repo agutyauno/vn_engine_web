@@ -476,4 +476,102 @@ describe('AssetImportDialog (TASK-asset-identity Pha C1)', () => {
       expect(items.map(i => i.asset.id).sort()).toEqual(['alice', 'alice.default']);
     });
   });
+
+  describe('TC-23: per-row asset previews and taller rows', () => {
+    it('renders image thumbnail preview, audio play preview, and revokes object URLs on unmount', () => {
+      let urlIndex = 0;
+      const origCreate = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+      const origRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+      const createMock = vi.fn(() => `blob:import-${++urlIndex}`);
+      const revokeMock = vi.fn();
+      Object.defineProperty(URL, 'createObjectURL', {
+        configurable: true,
+        writable: true,
+        value: createMock,
+      });
+      Object.defineProperty(URL, 'revokeObjectURL', {
+        configurable: true,
+        writable: true,
+        value: revokeMock,
+      });
+
+      const playMock = vi.fn(() => Promise.resolve());
+      const pauseMock = vi.fn();
+      const audioSpy = vi.spyOn(globalThis, 'Audio').mockImplementation(
+        () =>
+          ({
+            play: playMock,
+            pause: pauseMock,
+            src: '',
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+          }) as unknown as HTMLAudioElement,
+      );
+
+      try {
+        const files = [
+          makeFile('bg_room.png'),
+          makeFile('alice_happy.png'),
+          makeFile('theme.mp3', 'audio-bytes', 'audio/mpeg'),
+          makeFile('notes.txt', 'hello', 'text/plain'),
+        ];
+        const { unmount } = render(
+          <AssetImportDialog
+            isOpen={true}
+            files={files}
+            existingAssets={[]}
+            onImport={vi.fn()}
+            onClose={vi.fn()}
+          />,
+        );
+
+        // Header has Preview column and taller rows have h-14 preview containers.
+        expect(screen.getByRole('columnheader', { name: 'Preview' })).toBeInTheDocument();
+
+        const bgImg = within(rowOf('bg_room.png')).getByRole('img', {
+          name: 'Preview bg_room.png',
+        });
+        expect(bgImg).toHaveAttribute('src', 'blob:import-1');
+        expect(bgImg.className).toContain('object-cover');
+        expect(bgImg.parentElement?.className).toContain('h-14');
+
+        const spriteImg = within(rowOf('alice_happy.png')).getByRole('img', {
+          name: 'Preview alice_happy.png',
+        });
+        expect(spriteImg).toHaveAttribute('src', 'blob:import-2');
+        expect(spriteImg.className).toContain('object-top');
+
+        // Audio preview toggle
+        const audioRow = rowOf('theme.mp3');
+        const playBtn = within(audioRow).getByRole('button', {
+          name: 'Play preview for theme.mp3',
+        });
+        fireEvent.click(playBtn);
+        expect(audioSpy).toHaveBeenCalledWith('blob:import-3');
+        expect(playMock).toHaveBeenCalled();
+
+        const pauseBtn = within(audioRow).getByRole('button', {
+          name: 'Pause preview for theme.mp3',
+        });
+        fireEvent.click(pauseBtn);
+        expect(pauseMock).toHaveBeenCalled();
+
+        // Unsupported row has no image or play preview button.
+        const txtRow = rowOf('notes.txt');
+        expect(within(txtRow).queryByRole('img')).toBeNull();
+        expect(within(txtRow).queryByRole('button')).toBeNull();
+
+        unmount();
+        expect(revokeMock).toHaveBeenCalledWith('blob:import-1');
+        expect(revokeMock).toHaveBeenCalledWith('blob:import-2');
+        expect(revokeMock).toHaveBeenCalledWith('blob:import-3');
+      } finally {
+        audioSpy.mockRestore();
+        if (origCreate) Object.defineProperty(URL, 'createObjectURL', origCreate);
+        else delete (URL as unknown as Record<string, unknown>).createObjectURL;
+        if (origRevoke) Object.defineProperty(URL, 'revokeObjectURL', origRevoke);
+        else delete (URL as unknown as Record<string, unknown>).revokeObjectURL;
+      }
+    });
+  });
 });
