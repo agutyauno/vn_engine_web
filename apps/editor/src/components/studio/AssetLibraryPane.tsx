@@ -524,7 +524,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             {isAddMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-full z-40 mt-1 flex min-w-[144px] flex-col gap-0.5 rounded-[8px] border border-tf-border-strong bg-tf-canvas p-1 text-tf-ink shadow-tf-float"
+                className="absolute right-0 top-full z-40 mt-1 flex min-w-[144px] flex-col gap-0.5 rounded-[7px] border border-tf-chrome-input-border bg-tf-chrome-card p-1 text-tf-chrome-ink shadow-tf-float"
               >
                 <button
                   type="button"
@@ -534,9 +534,13 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
                     setIsAddMenuOpen(false);
                     triggerFilePicker();
                   }}
-                  className="flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover cursor-pointer"
+                  className="flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-xs font-semibold text-tf-chrome-ink hover:bg-tf-chrome-hover cursor-pointer transition-colors"
                 >
-                  <UploadIcon size={12} aria-hidden="true" className="shrink-0 text-tf-muted" />
+                  <UploadIcon
+                    size={12}
+                    aria-hidden="true"
+                    className="shrink-0 text-tf-chrome-muted"
+                  />
                   <span>Files…</span>
                 </button>
                 <button
@@ -547,9 +551,13 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
                     setIsAddMenuOpen(false);
                     folderInputRef.current?.click();
                   }}
-                  className="flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover cursor-pointer"
+                  className="flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-xs font-semibold text-tf-chrome-ink hover:bg-tf-chrome-hover cursor-pointer transition-colors"
                 >
-                  <FolderIcon size={12} aria-hidden="true" className="shrink-0 text-tf-muted" />
+                  <FolderIcon
+                    size={12}
+                    aria-hidden="true"
+                    className="shrink-0 text-tf-chrome-muted"
+                  />
                   <span>Folder…</span>
                 </button>
               </div>
@@ -586,7 +594,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
                 setIsAddMenuOpen(false);
                 setIsSortMenuOpen(open => !open);
               }}
-              className="flex h-7 w-7 items-center justify-center rounded-[7px] border border-tf-chrome-border-strong bg-tf-chrome-card text-tf-chrome-ink hover:bg-tf-chrome-hover cursor-pointer transition"
+              className="flex h-7 w-7 items-center justify-center rounded-[7px] border border-tf-chrome-input-border bg-tf-chrome-card text-tf-chrome-ink hover:bg-tf-chrome-hover cursor-pointer transition"
             >
               <ArrowUpDownIcon size={12} aria-hidden="true" />
             </button>
@@ -594,7 +602,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             {isSortMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-full z-40 mt-1 flex min-w-[144px] flex-col gap-0.5 rounded-[8px] border border-tf-border-strong bg-tf-canvas p-1 text-tf-ink shadow-tf-float"
+                className="absolute right-0 top-full z-40 mt-1 flex min-w-[144px] flex-col gap-0.5 rounded-[7px] border border-tf-chrome-input-border bg-tf-chrome-card p-1 text-tf-chrome-ink shadow-tf-float"
               >
                 {SORT_OPTIONS.map(opt => {
                   const selected = filter.sort === opt.value;
@@ -608,16 +616,18 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
                         setAssetLibraryFilter({ sort: opt.value });
                         setIsSortMenuOpen(false);
                       }}
-                      className={`flex w-full items-center gap-2 rounded-[5px] border-none px-2.5 py-1.5 text-left text-tf-sm font-semibold cursor-pointer ${
+                      className={`flex w-full items-center gap-2 rounded-[5px] border-none px-2.5 py-1.5 text-left text-tf-xs font-semibold cursor-pointer transition-colors ${
                         selected
-                          ? 'bg-tf-apricot-bg text-tf-apricot-fg'
-                          : 'bg-transparent text-tf-ink hover:bg-tf-hover'
+                          ? 'bg-tf-chrome-active-bg text-tf-chrome-active-fg'
+                          : 'bg-transparent text-tf-chrome-ink hover:bg-tf-chrome-hover'
                       }`}
                     >
                       <CheckIcon
                         size={12}
                         aria-hidden="true"
-                        className={selected ? 'shrink-0 text-tf-apricot-fg' : 'shrink-0 opacity-0'}
+                        className={
+                          selected ? 'shrink-0 text-tf-chrome-active-fg' : 'shrink-0 opacity-0'
+                        }
                       />
                       <span>{opt.label}</span>
                     </button>

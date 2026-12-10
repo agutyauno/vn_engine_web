@@ -331,9 +331,9 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
           e.stopPropagation();
           startRename(file);
         }}
-        className="flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover cursor-pointer"
+        className="flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-xs font-semibold text-tf-chrome-ink hover:bg-tf-chrome-hover cursor-pointer transition-colors"
       >
-        <EditIcon size={12} aria-hidden="true" className="shrink-0 text-tf-muted" />
+        <EditIcon size={12} aria-hidden="true" className="shrink-0 text-tf-chrome-muted" />
         <span>Rename Script</span>
       </button>
 
@@ -345,13 +345,13 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
           setOpenMenu(null);
           onSetEntryScene?.(file.name);
         }}
-        className="flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover cursor-pointer"
+        className="flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-xs font-semibold text-tf-chrome-ink hover:bg-tf-chrome-hover cursor-pointer transition-colors"
       >
-        <FlagIcon size={12} aria-hidden="true" className="shrink-0 text-tf-muted" />
+        <FlagIcon size={12} aria-hidden="true" className="shrink-0 text-tf-chrome-muted" />
         <span>Set as Entry Scene</span>
       </button>
 
-      <div role="separator" className="my-0.5 h-px bg-tf-border" />
+      <div role="separator" className="my-0.5 h-px bg-tf-chrome-border" />
 
       <button
         type="button"
@@ -365,10 +365,10 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
           setOpenMenu(null);
           onDeleteFile(file.id);
         }}
-        className={`flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-sm font-semibold ${
+        className={`flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-xs font-semibold transition-colors ${
           isDeleteDisabled
-            ? 'cursor-not-allowed text-tf-muted opacity-50'
-            : 'cursor-pointer text-tf-danger-fg hover:bg-tf-danger-bg'
+            ? 'cursor-not-allowed text-tf-chrome-muted opacity-50'
+            : 'cursor-pointer text-tf-danger-bg hover:bg-tf-danger/35'
         }`}
       >
         <TrashIcon size={12} aria-hidden="true" className="shrink-0" />
@@ -622,7 +622,7 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
                         <div
                           role="menu"
                           onClick={e => e.stopPropagation()}
-                          className="absolute right-0 top-full z-40 mt-1 flex min-w-[168px] flex-col gap-0.5 rounded-[8px] border border-tf-border-strong bg-tf-canvas p-1 text-tf-ink shadow-tf-float"
+                          className="absolute right-0 top-full z-40 mt-1 flex min-w-[168px] flex-col gap-0.5 rounded-[7px] border border-tf-chrome-input-border bg-tf-chrome-card p-1 text-tf-chrome-ink shadow-tf-float"
                         >
                           {renderScriptMenuItems(file, isDeleteDisabled, deleteTitle)}
                         </div>
@@ -653,7 +653,7 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
             left: `${contextMenuCoords.left}px`,
             top: `${contextMenuCoords.top}px`,
           }}
-          className="z-50 flex min-w-[168px] flex-col gap-0.5 rounded-[8px] border border-tf-border-strong bg-tf-canvas p-1 text-tf-ink shadow-tf-float"
+          className="z-50 flex min-w-[168px] flex-col gap-0.5 rounded-[7px] border border-tf-chrome-input-border bg-tf-chrome-card p-1 text-tf-chrome-ink shadow-tf-float"
         >
           {renderScriptMenuItems(
             activeContextFile,

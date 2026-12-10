@@ -418,12 +418,22 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
     });
   };
 
-  const menuSurfaceClass =
-    'flex min-w-[168px] flex-col gap-0.5 rounded-[8px] border border-tf-border-strong bg-tf-canvas p-1 text-tf-ink shadow-tf-float';
-  const menuItemClass =
-    'flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover cursor-pointer';
-  const menuDangerItemClass =
-    'flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-sm font-semibold cursor-pointer text-tf-danger-fg hover:bg-tf-danger-bg';
+  const menuSurfaceClass = inGallery
+    ? 'flex min-w-[168px] flex-col gap-0.5 rounded-[7px] border border-tf-border-strong bg-tf-canvas p-1 text-tf-ink shadow-tf-float'
+    : 'flex min-w-[168px] flex-col gap-0.5 rounded-[7px] border border-tf-chrome-input-border bg-tf-chrome-card p-1 text-tf-chrome-ink shadow-tf-float';
+  const menuItemClass = inGallery
+    ? 'flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-xs font-semibold text-tf-ink hover:bg-tf-hover cursor-pointer transition-colors'
+    : 'flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-xs font-semibold text-tf-chrome-ink hover:bg-tf-chrome-hover cursor-pointer transition-colors';
+  const menuDangerItemClass = inGallery
+    ? 'flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-xs font-semibold cursor-pointer text-tf-danger-fg hover:bg-tf-danger-bg transition-colors'
+    : 'flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-xs font-semibold cursor-pointer text-tf-danger-bg hover:bg-tf-danger/35 transition-colors';
+  const menuIconClass = inGallery ? 'shrink-0 text-tf-muted' : 'shrink-0 text-tf-chrome-muted';
+  const menuDividerClass = inGallery
+    ? 'my-0.5 h-px bg-tf-border'
+    : 'my-0.5 h-px bg-tf-chrome-border';
+  const menuMetaLabelClass = inGallery
+    ? 'px-2.5 py-1 text-tf-xs font-medium text-tf-muted'
+    : 'px-2.5 py-1 text-tf-xs font-medium text-tf-chrome-muted';
 
   const renderAssetMenuItems = (asset: AssetRef) => (
     <>
@@ -437,7 +447,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         }}
         className={menuItemClass}
       >
-        <SlidersIcon size={12} aria-hidden="true" className="shrink-0 text-tf-muted" />
+        <SlidersIcon size={12} aria-hidden="true" className={menuIconClass} />
         <span>Edit asset…</span>
       </button>
       <button
@@ -450,10 +460,10 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         }}
         className={menuItemClass}
       >
-        <EditIcon size={12} aria-hidden="true" className="shrink-0 text-tf-muted" />
+        <EditIcon size={12} aria-hidden="true" className={menuIconClass} />
         <span>Rename…</span>
       </button>
-      <div role="separator" className="my-0.5 h-px bg-tf-border" />
+      <div role="separator" className={menuDividerClass} />
       <button
         type="button"
         role="menuitem"
@@ -482,7 +492,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         }}
         className={menuItemClass}
       >
-        <SlidersIcon size={12} aria-hidden="true" className="shrink-0 text-tf-muted" />
+        <SlidersIcon size={12} aria-hidden="true" className={menuIconClass} />
         <span>Edit sprite…</span>
       </button>
       <button
@@ -495,7 +505,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         }}
         className={menuItemClass}
       >
-        <EditIcon size={12} aria-hidden="true" className="shrink-0 text-tf-muted" />
+        <EditIcon size={12} aria-hidden="true" className={menuIconClass} />
         <span>Rename sprite…</span>
       </button>
       <button
@@ -511,10 +521,8 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         <TrashIcon size={12} aria-hidden="true" className="shrink-0" />
         <span>Delete Sprite…</span>
       </button>
-      <div role="separator" className="my-0.5 h-px bg-tf-border" />
-      <div className="px-2.5 py-1 text-tf-xs font-medium text-tf-muted">
-        {`Selected: ${activeVariant.label}`}
-      </div>
+      <div role="separator" className={menuDividerClass} />
+      <div className={menuMetaLabelClass}>{`Selected: ${activeVariant.label}`}</div>
       <button
         type="button"
         role="menuitem"
@@ -525,7 +533,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         }}
         className={menuItemClass}
       >
-        <EditIcon size={12} aria-hidden="true" className="shrink-0 text-tf-muted" />
+        <EditIcon size={12} aria-hidden="true" className={menuIconClass} />
         <span>Rename variant…</span>
       </button>
       <button

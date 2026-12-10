@@ -1582,9 +1582,9 @@ describe('Asset actions menu and right-click context menu', () => {
     expect(menu.style.position).toBe('fixed');
     expect(menu.style.left).toBe('140px');
     expect(menu.style.top).toBe('220px');
-    expect(menu.className).toContain('bg-tf-canvas');
-    expect(menu.className).toContain('border-tf-border-strong');
-    expect(menu.className).toContain('rounded-[8px]');
+    expect(menu.className).toContain('bg-tf-chrome-card');
+    expect(menu.className).toContain('border-tf-chrome-input-border');
+    expect(menu.className).toContain('rounded-[7px]');
     expect(menu.className).toContain('shadow-tf-float');
     expect(
       within(menu)
@@ -1614,7 +1614,7 @@ describe('Asset actions menu and right-click context menu', () => {
     const menu = screen.getByRole('menu');
     expect(menu.style.left).toBe('180px');
     expect(menu.style.top).toBe('260px');
-    expect(menu.className).toContain('bg-tf-canvas');
+    expect(menu.className).toContain('bg-tf-chrome-card');
     expect(menu.className).toContain('shadow-tf-float');
     expect(within(menu).getByText('Selected: happy')).toBeInTheDocument();
     expect(within(aliceCard).getByRole('button', { name: 'happy' })).toHaveAttribute(
@@ -1747,26 +1747,26 @@ describe('Asset actions menu and right-click context menu', () => {
     expect(bulkBar.className).toContain('bg-tf-apricot-bg');
   });
 
-  it('uses unified paper popover menus for Add and Sort toolbar controls', () => {
+  it('uses unified chrome filter-style dropdown menus for Add and Sort toolbar controls', () => {
     renderLibraryWithActions();
 
     fireEvent.click(screen.getByTestId('btn-add-asset'));
     const addMenu = screen.getByRole('menu');
-    expect(addMenu.className).toContain('bg-tf-canvas');
-    expect(addMenu.className).toContain('border-tf-border-strong');
-    expect(addMenu.className).toContain('rounded-[8px]');
+    expect(addMenu.className).toContain('bg-tf-chrome-card');
+    expect(addMenu.className).toContain('border-tf-chrome-input-border');
+    expect(addMenu.className).toContain('rounded-[7px]');
     expect(addMenu.className).toContain('shadow-tf-float');
     expect(within(addMenu).getByRole('menuitem', { name: 'Files…' })).toBeInTheDocument();
     expect(within(addMenu).getByRole('menuitem', { name: 'Folder…' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /^Sort assets: / }));
     const sortMenu = screen.getByRole('menu');
-    expect(sortMenu.className).toContain('bg-tf-canvas');
-    expect(sortMenu.className).toContain('border-tf-border-strong');
-    expect(sortMenu.className).toContain('rounded-[8px]');
+    expect(sortMenu.className).toContain('bg-tf-chrome-card');
+    expect(sortMenu.className).toContain('border-tf-chrome-input-border');
+    expect(sortMenu.className).toContain('rounded-[7px]');
     expect(sortMenu.className).toContain('shadow-tf-float');
     const selectedOption = within(sortMenu).getByRole('menuitemradio', { checked: true });
-    expect(selectedOption.className).toContain('bg-tf-apricot-bg');
-    expect(selectedOption.className).toContain('text-tf-apricot-fg');
+    expect(selectedOption.className).toContain('bg-tf-chrome-active-bg');
+    expect(selectedOption.className).toContain('text-tf-chrome-active-fg');
   });
 });

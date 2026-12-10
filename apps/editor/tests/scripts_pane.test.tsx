@@ -665,6 +665,10 @@ describe('TC-07: script right-click context menu', () => {
 
     const menu = screen.getByRole('menu', { name: 'Script actions for chapter1.vns' });
     expect(menu.style.position).toBe('fixed');
+    expect(menu.className).toContain('bg-tf-chrome-card');
+    expect(menu.className).toContain('border-tf-chrome-input-border');
+    expect(menu.className).toContain('rounded-[7px]');
+    expect(menu.className).toContain('shadow-tf-float');
     expect(parseFloat(menu.style.left)).toBeLessThanOrEqual(1200 - 176 - 8);
     expect(parseFloat(menu.style.top)).toBeLessThanOrEqual(800 - 130 - 8);
 
