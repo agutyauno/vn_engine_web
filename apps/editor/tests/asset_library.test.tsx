@@ -1693,4 +1693,51 @@ describe('Asset actions menu and right-click context menu', () => {
     fireEvent.click(within(usedBgCard).getByRole('checkbox', { name: 'Select bg_used' }));
     expect(usedBgCard.className).toContain('border-tf-chrome-active-bd');
   });
+
+  it('renders light-paper theme in Expanded Asset Studio Gallery including paper bulk bar while keeping dark chrome in sidetab', () => {
+    render(
+      <AssetLibraryPane
+        project={makeLibraryProject([
+          lib('bg_used', 'background', 100_000),
+          lib('alice.default', 'sprite', 50_000),
+          lib('bgm_theme', 'bgm', 80_000),
+        ])}
+        assetUsage={makeUsage([])}
+        onAddAsset={vi.fn()}
+        onDeleteAsset={vi.fn()}
+      />,
+    );
+
+    // Sidetab uses dark chrome surfaces.
+    expect(screen.getByTestId('asset-item-bg_used').className).toContain('bg-tf-chrome-card');
+
+    // Open Expanded Gallery Modal.
+    fireEvent.click(screen.getByRole('button', { name: 'Expand asset gallery' }));
+    const gallery = screen.getByRole('dialog', { name: 'Expanded Asset Studio' });
+    const modalPanel = gallery.firstElementChild as HTMLElement;
+    expect(modalPanel.className).toContain('bg-tf-canvas');
+    expect(modalPanel.className).toContain('max-w-[1040px]');
+
+    const categoryNav = within(gallery).getByRole('navigation', { name: 'Filter by Category' });
+    expect(categoryNav.className).toContain('bg-tf-sidetab');
+    const allFilterBtn = within(categoryNav).getByRole('button', { name: 'All' });
+    expect(allFilterBtn.className).toContain('bg-tf-apricot-bg');
+
+    const galleryBgCard = within(gallery).getByTestId('asset-item-bg_used');
+    expect(galleryBgCard.className).toContain('bg-tf-card');
+    expect(galleryBgCard.className).not.toContain('bg-tf-chrome-card');
+
+    const galleryAudioCard = within(gallery).getByTestId('asset-item-bgm_theme');
+    expect(galleryAudioCard.className).toContain('bg-tf-card');
+
+    const galleryAliceCard = within(gallery).getByRole('group', { name: 'Sprite alice' });
+    const defaultVariant = within(galleryAliceCard).getByRole('button', { name: 'default' });
+    expect(defaultVariant.className).toContain('bg-tf-apricot-bg');
+
+    // Select mode in Gallery renders light-paper bulk action bar.
+    fireEvent.click(within(gallery).getByTestId('btn-select-assets'));
+    const bulkBar = within(gallery).getByTestId('asset-bulk-bar');
+    expect(bulkBar).toHaveAttribute('data-tone', 'paper');
+    expect(bulkBar.className).toContain('bg-tf-apricot-bg');
+  });
 });

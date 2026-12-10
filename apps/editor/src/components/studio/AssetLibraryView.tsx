@@ -354,7 +354,11 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
 
   if (assets.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center p-6 text-center text-xs text-tf-chrome-muted">
+      <div
+        className={`flex flex-col items-center justify-center p-6 text-center text-xs ${
+          inGallery ? 'text-tf-muted' : 'text-tf-chrome-muted'
+        }`}
+      >
         <span>No assets found</span>
       </div>
     );
@@ -370,7 +374,11 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
 
   if (totalVisible === 0) {
     return (
-      <div className="flex flex-col items-center justify-center p-6 text-center text-xs text-tf-chrome-muted">
+      <div
+        className={`flex flex-col items-center justify-center p-6 text-center text-xs ${
+          inGallery ? 'text-tf-muted' : 'text-tf-chrome-muted'
+        }`}
+      >
         <span>No assets match current filters.</span>
       </div>
     );
@@ -409,6 +417,16 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
     });
   };
 
+  const menuContainerClass = inGallery
+    ? 'border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float'
+    : 'border-tf-chrome-border bg-tf-chrome-bg shadow-xl';
+  const menuItemClass = inGallery
+    ? 'block w-full px-3 py-1.5 text-left text-xs text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition'
+    : 'block w-full px-3 py-1.5 text-left text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition';
+  const menuDangerItemClass = inGallery
+    ? 'block w-full px-3 py-1.5 text-left text-xs text-tf-danger-fg hover:bg-tf-danger-bg transition'
+    : 'block w-full px-3 py-1.5 text-left text-xs text-tf-danger-bg hover:bg-tf-chrome-card transition';
+
   const renderAssetMenuItems = (asset: AssetRef) => (
     <>
       <button
@@ -419,7 +437,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           setOpenMenu(null);
           onEditAsset?.(asset);
         }}
-        className="block w-full px-3 py-1.5 text-left text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+        className={menuItemClass}
       >
         Edit asset…
       </button>
@@ -431,7 +449,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           setOpenMenu(null);
           onRenameAsset?.(asset);
         }}
-        className="block w-full px-3 py-1.5 text-left text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+        className={menuItemClass}
       >
         Rename…
       </button>
@@ -443,7 +461,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           setOpenMenu(null);
           onDeleteAsset(asset);
         }}
-        className="block w-full px-3 py-1.5 text-left text-xs text-tf-danger-bg hover:bg-tf-chrome-card transition"
+        className={menuDangerItemClass}
       >
         Delete…
       </button>
@@ -460,7 +478,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           setOpenMenu(null);
           onEditSprite?.(group.spriteName, activeVariant.asset.id);
         }}
-        className="block w-full px-3 py-1.5 text-left text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+        className={menuItemClass}
       >
         Edit sprite…
       </button>
@@ -472,7 +490,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           setOpenMenu(null);
           onRenameSprite?.(group.spriteName);
         }}
-        className="block w-full px-3 py-1.5 text-left text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+        className={menuItemClass}
       >
         Rename sprite…
       </button>
@@ -484,12 +502,19 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           setOpenMenu(null);
           onDeleteSprite?.(group.spriteName);
         }}
-        className="block w-full px-3 py-1.5 text-left text-xs text-tf-danger-bg hover:bg-tf-chrome-card transition"
+        className={menuDangerItemClass}
       >
         Delete Sprite…
       </button>
-      <div role="separator" className="my-1 border-t border-tf-chrome-border" />
-      <div className="px-3 py-1 text-[11px] font-medium text-tf-chrome-muted">
+      <div
+        role="separator"
+        className={`my-1 border-t ${inGallery ? 'border-tf-border' : 'border-tf-chrome-border'}`}
+      />
+      <div
+        className={`px-3 py-1 text-[11px] font-medium ${
+          inGallery ? 'text-tf-muted' : 'text-tf-chrome-muted'
+        }`}
+      >
         {`Selected: ${activeVariant.label}`}
       </div>
       <button
@@ -500,7 +525,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           setOpenMenu(null);
           onRenameVariant?.(activeVariant.asset);
         }}
-        className="block w-full px-3 py-1.5 text-left text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+        className={menuItemClass}
       >
         Rename variant…
       </button>
@@ -512,7 +537,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           setOpenMenu(null);
           onDeleteAsset(activeVariant.asset);
         }}
-        className="block w-full px-3 py-1.5 text-left text-xs text-tf-danger-bg hover:bg-tf-chrome-card transition"
+        className={menuDangerItemClass}
       >
         Delete variant…
       </button>
@@ -528,6 +553,9 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
       openMenu?.kind === 'asset' &&
       openMenu.assetId === asset.id &&
       openMenu.anchor === 'button';
+    const actionIconBtnClass = inGallery
+      ? 'rounded p-1 text-tf-muted hover:bg-tf-hover hover:text-tf-ink transition'
+      : 'rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition';
 
     return (
       <div className="flex items-center justify-between gap-1 pt-0.5">
@@ -541,10 +569,14 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
               title="Copy DSL snippet"
               draggable={false}
               onClick={e => onCopySnippet(asset, e)}
-              className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+              className={actionIconBtnClass}
             >
               {isCopied ? (
-                <CheckIcon size={12} className="text-tf-asset-bg-dot" aria-hidden="true" />
+                <CheckIcon
+                  size={12}
+                  className={inGallery ? 'text-tf-asset-bg-fg' : 'text-tf-asset-bg-dot'}
+                  aria-hidden="true"
+                />
               ) : (
                 <CopyIcon size={12} aria-hidden="true" />
               )}
@@ -555,7 +587,11 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
               title="Insert at cursor"
               draggable={false}
               onClick={e => onInsertSnippet?.(asset, e)}
-              className="rounded border border-tf-chrome-border bg-tf-chrome-bg px-1.5 py-0.5 text-[11px] font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+              className={`rounded border px-1.5 py-0.5 text-[11px] font-medium transition ${
+                inGallery
+                  ? 'border-tf-border-strong bg-tf-sidetab text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink'
+                  : 'border-tf-chrome-border bg-tf-chrome-bg text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink'
+              }`}
             >
               + Insert
             </button>
@@ -579,7 +615,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                     onEditAsset?.(asset);
                   }
                 }}
-                className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+                className={actionIconBtnClass}
               >
                 <EditIcon size={12} aria-hidden="true" />
               </button>
@@ -592,7 +628,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                   e.stopPropagation();
                   onDeleteAsset(asset);
                 }}
-                className="rounded p-1 text-tf-chrome-muted hover:bg-tf-danger/30 hover:text-tf-danger-bg transition"
+                className="rounded p-1 text-tf-muted hover:bg-tf-danger-bg hover:text-tf-danger-fg transition"
               >
                 <TrashIcon size={12} aria-hidden="true" />
               </button>
@@ -615,7 +651,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                     : { kind: 'asset', assetId: asset.id, anchor: 'button' },
                 );
               }}
-              className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+              className={actionIconBtnClass}
             >
               <MoreHorizontalIcon size={13} aria-hidden="true" />
             </button>
@@ -624,7 +660,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
               <div
                 role="menu"
                 onClick={e => e.stopPropagation()}
-                className="absolute right-0 top-full z-30 mt-1 min-w-[152px] rounded-md border border-tf-chrome-border bg-tf-chrome-bg py-1 shadow-xl"
+                className={`absolute right-0 top-full z-30 mt-1 min-w-[152px] rounded-md border py-1 ${menuContainerClass}`}
               >
                 {renderAssetMenuItems(asset)}
               </div>
@@ -637,7 +673,11 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
 
   const renderUnusedBadge = (id: string) =>
     isAssetUnused(id) ? (
-      <span title={UNUSED_TITLE} aria-label="Unused asset" className="shrink-0 text-tf-warning-bg">
+      <span
+        title={UNUSED_TITLE}
+        aria-label="Unused asset"
+        className={`shrink-0 ${inGallery ? 'text-tf-warning-fg' : 'text-tf-warning-bg'}`}
+      >
         <AlertTriangleIcon size={11} aria-hidden="true" />
       </span>
     ) : null;
@@ -647,10 +687,14 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
     const isUnused = isAssetUnused(asset.id);
     const isSelected = selection?.selectedIds.has(asset.id) ?? false;
     const cardBorderClass = isSelected
-      ? 'border-tf-chrome-active-bd ring-1 ring-tf-chrome-active-bd'
+      ? inGallery
+        ? 'border-tf-apricot-bd ring-1 ring-tf-apricot-bd'
+        : 'border-tf-chrome-active-bd ring-1 ring-tf-chrome-active-bd'
       : isUnused
         ? 'border-dashed border-tf-warning-bd hover:border-tf-warning-bd'
-        : 'border-tf-chrome-border-strong hover:border-tf-chrome-input-border';
+        : inGallery
+          ? 'border-tf-border-strong hover:border-tf-input-border'
+          : 'border-tf-chrome-border-strong hover:border-tf-chrome-input-border';
 
     return (
       <div
@@ -661,9 +705,15 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           if (snippet) e.dataTransfer.setData('text/plain', `${snippet}\n`);
         }}
         onContextMenu={e => openAssetContextMenu(asset.id, e)}
-        className={`tf-bg-card group relative flex flex-col rounded-[10px] border bg-tf-chrome-card transition ${cardBorderClass}`}
+        className={`tf-bg-card group relative flex flex-col rounded-[10px] border transition ${
+          inGallery ? 'bg-tf-card' : 'bg-tf-chrome-card'
+        } ${cardBorderClass}`}
       >
-        <div className="tf-bg-thumb-wrap relative aspect-video w-full rounded-t-[9px] border-b border-tf-chrome-border overflow-hidden">
+        <div
+          className={`tf-bg-thumb-wrap relative aspect-video w-full rounded-t-[9px] border-b overflow-hidden ${
+            inGallery ? 'border-tf-border' : 'border-tf-chrome-border'
+          }`}
+        >
           {selection && (
             <div className="absolute left-1.5 top-1.5 z-10 inline-flex h-[22px] w-[22px] items-center justify-center rounded-[6px] border border-tf-border-strong bg-tf-canvas">
               <input
@@ -682,7 +732,9 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
             aria-label={`Zoom ${asset.id}`}
             title={`Inspect ${asset.id}`}
             onClick={() => onZoomAsset(asset)}
-            className="tf-bg-thumb flex h-full w-full items-center justify-center bg-tf-chrome-bg cursor-pointer focus:outline-hidden"
+            className={`tf-bg-thumb flex h-full w-full items-center justify-center cursor-pointer focus:outline-hidden ${
+              inGallery ? 'bg-tf-sidetab' : 'bg-tf-chrome-bg'
+            }`}
           >
             {asset.storageUrl ? (
               <img
@@ -692,14 +744,20 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                 className="h-full w-full object-cover"
               />
             ) : (
-              <ImageIcon size={20} className="text-tf-chrome-muted" aria-hidden="true" />
+              <ImageIcon
+                size={20}
+                className={inGallery ? 'text-tf-muted' : 'text-tf-chrome-muted'}
+                aria-hidden="true"
+              />
             )}
           </button>
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-2">
           <div className="flex items-center justify-between gap-1 min-w-0">
             <span
-              className="truncate font-mono text-[11px] font-medium text-tf-chrome-ink-2"
+              className={`truncate font-mono text-[11px] font-medium ${
+                inGallery ? 'text-tf-ink-2' : 'text-tf-chrome-ink-2'
+              }`}
               title={asset.id}
             >
               {asset.id}
@@ -735,12 +793,20 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
       selection !== undefined && selectedCount > 0 && selectedCount < variantIds.length;
     const deckAllUnused = group.variants.length > 0 && group.variants.every(v => v.isUnused);
     const spriteBorderClass = isDropTarget
-      ? 'border-2 border-dashed border-tf-chrome-active-bd bg-tf-chrome-active-bg/30'
+      ? inGallery
+        ? 'border-2 border-dashed border-tf-apricot-bd bg-tf-apricot-bg'
+        : 'border-2 border-dashed border-tf-chrome-active-bd bg-tf-chrome-active-bg/30'
       : selectedCount > 0
-        ? 'border-tf-chrome-active-bd ring-1 ring-tf-chrome-active-bd bg-tf-chrome-card'
+        ? inGallery
+          ? 'border-tf-apricot-bd ring-1 ring-tf-apricot-bd bg-tf-card'
+          : 'border-tf-chrome-active-bd ring-1 ring-tf-chrome-active-bd bg-tf-chrome-card'
         : deckAllUnused
-          ? 'border-dashed border-tf-warning-bd bg-tf-chrome-card'
-          : 'border-tf-chrome-border-strong bg-tf-chrome-card hover:border-tf-chrome-input-border';
+          ? inGallery
+            ? 'border-dashed border-tf-warning-bd bg-tf-card'
+            : 'border-dashed border-tf-warning-bd bg-tf-chrome-card'
+          : inGallery
+            ? 'border-tf-border-strong bg-tf-card hover:border-tf-input-border'
+            : 'border-tf-chrome-border-strong bg-tf-chrome-card hover:border-tf-chrome-input-border';
 
     return (
       <div
@@ -779,7 +845,9 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           aria-label={`Inspect ${activeVariant.asset.id}`}
           title={`Inspect ${activeVariant.asset.id}`}
           onClick={() => onZoomAsset(activeVariant.asset)}
-          className="tf-sprite-portrait flex min-h-[74px] w-[68px] shrink-0 items-center justify-center rounded-[8px] border border-tf-chrome-border bg-tf-chrome-bg overflow-hidden cursor-pointer"
+          className={`tf-sprite-portrait flex min-h-[74px] w-[68px] shrink-0 items-center justify-center rounded-[8px] border overflow-hidden cursor-pointer ${
+            inGallery ? 'border-tf-border bg-tf-sidetab' : 'border-tf-chrome-border bg-tf-chrome-bg'
+          }`}
         >
           {activeVariant.asset.storageUrl ? (
             <img
@@ -791,7 +859,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           ) : (
             <ImageIcon
               size={20}
-              className="text-tf-chrome-muted"
+              className={inGallery ? 'text-tf-muted' : 'text-tf-chrome-muted'}
               role="img"
               aria-label={activeVariant.asset.id}
             />
@@ -814,10 +882,18 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                   }}
                   onClick={e => e.stopPropagation()}
                   onChange={() => selection.onToggle(variantIds, !allSelected)}
-                  className="h-3.5 w-3.5 shrink-0 rounded border-tf-chrome-border-strong bg-tf-chrome-header accent-tf-apricot cursor-pointer"
+                  className={`h-3.5 w-3.5 shrink-0 rounded accent-tf-apricot cursor-pointer ${
+                    inGallery
+                      ? 'border-tf-border-strong bg-tf-canvas'
+                      : 'border-tf-chrome-border-strong bg-tf-chrome-header'
+                  }`}
                 />
               )}
-              <span className="truncate font-mono text-xs font-semibold text-tf-chrome-ink">
+              <span
+                className={`truncate font-mono text-xs font-semibold ${
+                  inGallery ? 'text-tf-ink' : 'text-tf-chrome-ink'
+                }`}
+              >
                 {`${group.spriteName} (${group.variants.length})`}
               </span>
             </div>
@@ -840,7 +916,11 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                       : { kind: 'sprite', spriteName: group.spriteName, anchor: 'button' },
                   );
                 }}
-                className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+                className={
+                  inGallery
+                    ? 'rounded p-1 text-tf-muted hover:bg-tf-hover hover:text-tf-ink transition'
+                    : 'rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition'
+                }
               >
                 <MoreHorizontalIcon size={13} aria-hidden="true" />
               </button>
@@ -849,7 +929,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                 <div
                   role="menu"
                   onClick={e => e.stopPropagation()}
-                  className="absolute right-0 top-full z-30 mt-1 min-w-[160px] rounded-md border border-tf-chrome-border bg-tf-chrome-bg py-1 shadow-xl"
+                  className={`absolute right-0 top-full z-30 mt-1 min-w-[160px] rounded-md border py-1 ${menuContainerClass}`}
                 >
                   {renderSpriteMenuItems(group, activeVariant)}
                 </div>
@@ -869,6 +949,30 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                 : v.isUnused
                   ? UNUSED_TITLE
                   : undefined;
+
+              const pillStateClass = inGallery
+                ? isSelected
+                  ? v.isUnused && !deckAllUnused
+                    ? 'border-dashed border-tf-apricot-bd bg-tf-apricot-bg font-semibold text-tf-apricot-fg'
+                    : 'border-tf-apricot-bd bg-tf-apricot-bg font-semibold text-tf-apricot-fg'
+                  : v.isShadowed
+                    ? 'border-tf-warning-bd bg-tf-warning-bg text-tf-warning-fg hover:border-tf-warning'
+                    : isSearchMatch
+                      ? 'border-tf-apricot-bd bg-tf-apricot-bg text-tf-apricot-fg'
+                      : v.isUnused && !deckAllUnused
+                        ? 'border-dashed border-tf-warning-bd bg-tf-sidetab text-tf-muted hover:text-tf-ink'
+                        : 'border-tf-border bg-tf-sidetab text-tf-ink-2 hover:border-tf-border-strong hover:text-tf-ink'
+                : isSelected
+                  ? v.isUnused && !deckAllUnused
+                    ? 'border-dashed border-tf-chrome-active-bd bg-tf-chrome-card text-tf-chrome-ink'
+                    : 'border-tf-chrome-input-border bg-tf-chrome-card text-tf-chrome-ink'
+                  : v.isShadowed
+                    ? 'border-tf-warning-bd/70 bg-tf-warning/20 text-tf-warning-bg hover:border-tf-warning-bd'
+                    : isSearchMatch
+                      ? 'border-tf-chrome-active-bd/80 bg-tf-chrome-active-bg/50 text-tf-chrome-active-fg'
+                      : v.isUnused && !deckAllUnused
+                        ? 'border-dashed border-tf-warning-bd bg-tf-chrome-bg text-tf-chrome-muted hover:text-tf-chrome-ink'
+                        : 'border-tf-chrome-border bg-tf-chrome-bg text-tf-chrome-ink-2 hover:border-tf-chrome-border-strong hover:text-tf-chrome-ink';
 
               const variantButton = (
                 <button
@@ -900,24 +1004,12 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                       y: e.clientY,
                     });
                   }}
-                  className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] transition ${
-                    isSelected
-                      ? v.isUnused && !deckAllUnused
-                        ? 'border-dashed border-tf-chrome-active-bd bg-tf-chrome-card text-tf-chrome-ink'
-                        : 'border-tf-chrome-input-border bg-tf-chrome-card text-tf-chrome-ink'
-                      : v.isShadowed
-                        ? 'border-tf-warning-bd/70 bg-tf-warning/20 text-tf-warning-bg hover:border-tf-warning-bd'
-                        : isSearchMatch
-                          ? 'border-tf-chrome-active-bd/80 bg-tf-chrome-active-bg/50 text-tf-chrome-active-fg'
-                          : v.isUnused && !deckAllUnused
-                            ? 'border-dashed border-tf-warning-bd bg-tf-chrome-bg text-tf-chrome-muted hover:text-tf-chrome-ink'
-                            : 'border-tf-chrome-border bg-tf-chrome-bg text-tf-chrome-ink-2 hover:border-tf-chrome-border-strong hover:text-tf-chrome-ink'
-                  }`}
+                  className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] transition ${pillStateClass}`}
                 >
                   {(v.isShadowed || v.isUnused) && (
                     <AlertTriangleIcon
                       size={11}
-                      className="shrink-0 text-tf-warning-bg"
+                      className={`shrink-0 ${inGallery ? 'text-tf-warning-fg' : 'text-tf-warning-bg'}`}
                       aria-hidden="true"
                     />
                   )}
@@ -933,7 +1025,11 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                     checked={selection.selectedIds.has(v.asset.id)}
                     onClick={e => e.stopPropagation()}
                     onChange={e => selection.onToggle([v.asset.id], e.target.checked)}
-                    className="h-3.5 w-3.5 shrink-0 rounded border-tf-chrome-border-strong bg-tf-chrome-header accent-tf-apricot cursor-pointer"
+                    className={`h-3.5 w-3.5 shrink-0 rounded accent-tf-apricot cursor-pointer ${
+                      inGallery
+                        ? 'border-tf-border-strong bg-tf-canvas'
+                        : 'border-tf-chrome-border-strong bg-tf-chrome-header'
+                    }`}
                   />
                   {variantButton}
                 </div>
@@ -955,10 +1051,14 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
     const isUnused = isAssetUnused(asset.id);
     const isSelected = selection?.selectedIds.has(asset.id) ?? false;
     const stripBorderClass = isSelected
-      ? 'border-tf-chrome-active-bd ring-1 ring-tf-chrome-active-bd'
+      ? inGallery
+        ? 'border-tf-apricot-bd ring-1 ring-tf-apricot-bd'
+        : 'border-tf-chrome-active-bd ring-1 ring-tf-chrome-active-bd'
       : isUnused
         ? 'border-dashed border-tf-warning-bd hover:border-tf-warning-bd'
-        : 'border-tf-chrome-border-strong hover:border-tf-chrome-input-border';
+        : inGallery
+          ? 'border-tf-border-strong hover:border-tf-input-border'
+          : 'border-tf-chrome-border-strong hover:border-tf-chrome-input-border';
 
     return (
       <div
@@ -969,7 +1069,9 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           if (snippet) e.dataTransfer.setData('text/plain', `${snippet}\n`);
         }}
         onContextMenu={e => openAssetContextMenu(asset.id, e)}
-        className={`flex items-center gap-2 rounded-[10px] border bg-tf-chrome-card px-[9px] py-[7px] transition ${stripBorderClass}`}
+        className={`flex items-center gap-2 rounded-[10px] border px-[9px] py-[7px] transition ${
+          inGallery ? 'bg-tf-card' : 'bg-tf-chrome-card'
+        } ${stripBorderClass}`}
       >
         {selection && (
           <input
@@ -992,9 +1094,13 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
             onToggleAudition(asset);
           }}
           className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition cursor-pointer ${
-            isAuditioning
-              ? 'border-tf-chrome-active-bd bg-tf-chrome-active-bg text-tf-chrome-active-fg'
-              : 'border-tf-chrome-ink bg-tf-chrome-ink text-tf-chrome-bg hover:bg-tf-chrome-ink-2 hover:border-tf-chrome-ink-2'
+            inGallery
+              ? isAuditioning
+                ? 'border-tf-apricot-bd bg-tf-apricot-bg text-tf-apricot-fg'
+                : 'border-tf-header bg-tf-header text-tf-header-ink hover:bg-tf-header-hover hover:border-tf-header-hover'
+              : isAuditioning
+                ? 'border-tf-chrome-active-bd bg-tf-chrome-active-bg text-tf-chrome-active-fg'
+                : 'border-tf-chrome-ink bg-tf-chrome-ink text-tf-chrome-bg hover:bg-tf-chrome-ink-2 hover:border-tf-chrome-ink-2'
           }`}
         >
           {isAuditioning ? (
@@ -1007,7 +1113,9 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex items-center gap-1.5 min-w-0">
             <span
-              className="truncate font-mono text-[11px] font-medium text-tf-chrome-ink-2"
+              className={`truncate font-mono text-[11px] font-medium ${
+                inGallery ? 'text-tf-ink-2' : 'text-tf-chrome-ink-2'
+              }`}
               title={asset.id}
             >
               {asset.id}
@@ -1015,7 +1123,13 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
             {renderUnusedBadge(asset.id)}
           </div>
           <div>
-            <span className="inline-block rounded bg-tf-chrome-bg border border-tf-chrome-border px-1.5 py-0.2 text-[10px] text-tf-chrome-muted">
+            <span
+              className={`inline-block rounded border px-1.5 py-0.2 text-[10px] ${
+                inGallery
+                  ? 'bg-tf-neutral-bg border-tf-neutral-bd text-tf-neutral-fg'
+                  : 'bg-tf-chrome-bg border-tf-chrome-border text-tf-chrome-muted'
+              }`}
+            >
               {AUDIO_BADGE_LABELS[category]}
             </span>
           </div>
@@ -1062,12 +1176,17 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           e.preventDefault();
           e.stopPropagation();
         }}
-        className="z-50 min-w-[160px] rounded-md border border-tf-chrome-border bg-tf-chrome-bg py-1 shadow-xl"
+        className={`z-50 min-w-[160px] rounded-md border py-1 ${menuContainerClass}`}
       >
         {content}
       </div>
     );
   };
+
+  const sectionHeadClass = inGallery
+    ? 'flex items-center gap-1.5 border-b border-tf-border pb-1.5 text-[11px] font-bold uppercase tracking-wider text-tf-muted'
+    : 'flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-tf-chrome-muted';
+  const sectionDotBorderClass = inGallery ? 'border border-tf-border-strong ' : '';
 
   return (
     <div
@@ -1085,12 +1204,21 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           if (filteredSprites.length === 0) return null;
           const variantCount = filteredSprites.reduce((sum, g) => sum + g.variants.length, 0);
           return (
-            <section key={category} className="space-y-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-tf-chrome-muted">
-                <span className={`h-2 w-2 rounded-full ${dotClass}`} aria-hidden="true" />
+            <section key={category} className="space-y-2.5">
+              <div className={sectionHeadClass}>
+                <span
+                  className={`h-2 w-2 rounded-full ${sectionDotBorderClass}${dotClass}`}
+                  aria-hidden="true"
+                />
                 <span>{`${label} · ${variantCount}`}</span>
               </div>
-              <div className={inGallery ? 'grid grid-cols-1 md:grid-cols-2 gap-3' : 'space-y-2'}>
+              <div
+                className={
+                  inGallery
+                    ? 'grid grid-cols-[repeat(auto-fill,minmax(310px,1fr))] gap-3 items-start'
+                    : 'space-y-2'
+                }
+              >
                 {filteredSprites.map(renderSpriteCard)}
               </div>
             </section>
@@ -1103,16 +1231,19 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         const isImageSection = category === 'background' || category === 'ui';
         const gridClass = isImageSection
           ? inGallery
-            ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3'
+            ? 'grid grid-cols-[repeat(auto-fill,minmax(215px,1fr))] gap-3 items-start'
             : 'tf-bg-grid grid grid-cols-2 gap-2'
           : inGallery
-            ? 'grid grid-cols-1 md:grid-cols-2 gap-2.5'
+            ? 'grid grid-cols-[repeat(auto-fill,minmax(310px,1fr))] gap-3 items-start'
             : 'space-y-2';
 
         return (
-          <section key={category} className="space-y-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-tf-chrome-muted">
-              <span className={`h-2 w-2 rounded-full ${dotClass}`} aria-hidden="true" />
+          <section key={category} className="space-y-2.5">
+            <div className={sectionHeadClass}>
+              <span
+                className={`h-2 w-2 rounded-full ${sectionDotBorderClass}${dotClass}`}
+                aria-hidden="true"
+              />
               <span>{`${label} · ${list.length}`}</span>
             </div>
             <div className={gridClass}>

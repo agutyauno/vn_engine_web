@@ -1,7 +1,38 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ScriptFile } from '@vn-engine/shared-types';
 import type { SceneIndex } from '../../core/services/sceneIndex';
-import { FileTextIcon, MoreHorizontalIcon, PlusIcon } from '../common/Icons';
+import {
+  EditIcon,
+  FileTextIcon,
+  FlagIcon,
+  MoreHorizontalIcon,
+  PlusIcon,
+  TrashIcon,
+} from '../common/Icons';
+
+const MENU_VIEWPORT_MARGIN = 8;
+const DEFAULT_SCRIPT_MENU_SIZE = { width: 176, height: 130 };
+
+type ScriptMenuState =
+  | { fileId: string; anchor: 'button' }
+  | { fileId: string; anchor: 'context'; x: number; y: number };
+
+function clampScriptMenuPosition(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): { left: number; top: number } {
+  if (typeof window === 'undefined') {
+    return { left: x, top: y };
+  }
+  const maxLeft = Math.max(MENU_VIEWPORT_MARGIN, window.innerWidth - width - MENU_VIEWPORT_MARGIN);
+  const maxTop = Math.max(MENU_VIEWPORT_MARGIN, window.innerHeight - height - MENU_VIEWPORT_MARGIN);
+  return {
+    left: Math.min(Math.max(MENU_VIEWPORT_MARGIN, x), maxLeft),
+    top: Math.min(Math.max(MENU_VIEWPORT_MARGIN, y), maxTop),
+  };
+}
 
 export interface FileExplorerPaneProps {
   files: ScriptFile[];
@@ -119,18 +150,23 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
   const [renameValue, setRenameValue] = useState('');
   const [renameError, setRenameError] = useState<string | null>(null);
 
-  const [openMenuFileId, setOpenMenuFileId] = useState<string | null>(null);
+  const [openMenu, setOpenMenu] = useState<ScriptMenuState | null>(null);
+  const [contextMenuCoords, setContextMenuCoords] = useState<{ left: number; top: number }>({
+    left: MENU_VIEWPORT_MARGIN,
+    top: MENU_VIEWPORT_MARGIN,
+  });
 
   const newInputRef = useRef<HTMLInputElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const openMenuWrapperRef = useRef<HTMLDivElement>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (createRequest !== undefined && createRequest > 0) {
       setIsCreating(true);
       setNewFileName('');
       setValidationError(null);
-      setOpenMenuFileId(null);
+      setOpenMenu(null);
       newInputRef.current?.focus();
       requestAnimationFrame(() => {
         newInputRef.current?.focus();
@@ -153,35 +189,55 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
   }, [renamingId]);
 
   useEffect(() => {
-    if (!openMenuFileId) return;
+    if (!openMenu) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setOpenMenuFileId(null);
+        setOpenMenu(null);
       }
     };
 
     const handleOutsidePointer = (e: Event) => {
       const target = e.target;
-      if (
-        openMenuWrapperRef.current &&
-        target instanceof Node &&
-        !openMenuWrapperRef.current.contains(target)
-      ) {
-        setOpenMenuFileId(null);
+      if (target instanceof Node) {
+        if (openMenuWrapperRef.current?.contains(target)) return;
+        if (contextMenuRef.current?.contains(target)) return;
       }
+      setOpenMenu(null);
+    };
+
+    const handleScroll = () => {
+      setOpenMenu(null);
     };
 
     window.addEventListener('keydown', handleKeyDown);
     document.addEventListener('pointerdown', handleOutsidePointer);
     document.addEventListener('mousedown', handleOutsidePointer);
+    if (openMenu.anchor === 'context') {
+      window.addEventListener('scroll', handleScroll, true);
+    }
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('pointerdown', handleOutsidePointer);
       document.removeEventListener('mousedown', handleOutsidePointer);
+      if (openMenu.anchor === 'context') {
+        window.removeEventListener('scroll', handleScroll, true);
+      }
     };
-  }, [openMenuFileId]);
+  }, [openMenu]);
+
+  useLayoutEffect(() => {
+    if (!openMenu || openMenu.anchor !== 'context') return;
+    const menuEl = contextMenuRef.current;
+    if (!menuEl) return;
+
+    const rect = menuEl.getBoundingClientRect();
+    const width = rect.width > 0 ? rect.width : DEFAULT_SCRIPT_MENU_SIZE.width;
+    const height = rect.height > 0 ? rect.height : DEFAULT_SCRIPT_MENU_SIZE.height;
+    const next = clampScriptMenuPosition(openMenu.x, openMenu.y, width, height);
+    setContextMenuCoords(prev => (prev.left === next.left && prev.top === next.top ? prev : next));
+  }, [openMenu]);
 
   const handleCreateSubmit = () => {
     const existingNames = files.map(f => f.name);
@@ -227,20 +283,118 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
   };
 
   const startRename = (file: ScriptFile) => {
-    setOpenMenuFileId(null);
+    setOpenMenu(null);
     setRenamingId(file.id);
     setRenameValue(cleanChapterName(file.name));
     setRenameError(null);
   };
 
   const handleSelectRow = (fileId: string) => {
-    setOpenMenuFileId(null);
+    setOpenMenu(null);
     onSelectFile(fileId);
   };
+
+  const handleRowContextMenu = (e: React.MouseEvent, fileId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setContextMenuCoords(
+      clampScriptMenuPosition(
+        e.clientX,
+        e.clientY,
+        DEFAULT_SCRIPT_MENU_SIZE.width,
+        DEFAULT_SCRIPT_MENU_SIZE.height,
+      ),
+    );
+    setOpenMenu({ fileId, anchor: 'context', x: e.clientX, y: e.clientY });
+  };
+
+  const getDeleteMeta = (isEntry: boolean) => {
+    const isDeleteDisabled = isEntry || files.length <= 1;
+    const deleteTitle = isEntry
+      ? 'Entry scene cannot be deleted'
+      : files.length <= 1
+        ? 'Cannot delete the only script file'
+        : 'Delete Script';
+    return { isDeleteDisabled, deleteTitle };
+  };
+
+  const renderScriptMenuItems = (
+    file: ScriptFile,
+    isDeleteDisabled: boolean,
+    deleteTitle: string,
+  ) => (
+    <>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={e => {
+          e.stopPropagation();
+          startRename(file);
+        }}
+        className="flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover cursor-pointer"
+      >
+        <EditIcon size={12} aria-hidden="true" className="shrink-0 text-tf-muted" />
+        <span>Rename Script</span>
+      </button>
+
+      <button
+        type="button"
+        role="menuitem"
+        onClick={e => {
+          e.stopPropagation();
+          setOpenMenu(null);
+          onSetEntryScene?.(file.name);
+        }}
+        className="flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover cursor-pointer"
+      >
+        <FlagIcon size={12} aria-hidden="true" className="shrink-0 text-tf-muted" />
+        <span>Set as Entry Scene</span>
+      </button>
+
+      <div role="separator" className="my-0.5 h-px bg-tf-border" />
+
+      <button
+        type="button"
+        role="menuitem"
+        disabled={isDeleteDisabled}
+        aria-disabled={isDeleteDisabled ? 'true' : undefined}
+        title={deleteTitle}
+        onClick={e => {
+          e.stopPropagation();
+          if (isDeleteDisabled) return;
+          setOpenMenu(null);
+          onDeleteFile(file.id);
+        }}
+        className={`flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-sm font-semibold ${
+          isDeleteDisabled
+            ? 'cursor-not-allowed text-tf-muted opacity-50'
+            : 'cursor-pointer text-tf-danger-fg hover:bg-tf-danger-bg'
+        }`}
+      >
+        <TrashIcon size={12} aria-hidden="true" className="shrink-0" />
+        <span>Delete Script</span>
+      </button>
+    </>
+  );
+
+  const activeContextFile =
+    openMenu?.anchor === 'context' ? (files.find(f => f.id === openMenu.fileId) ?? null) : null;
+  const activeContextIsEntry = activeContextFile
+    ? entryFileId
+      ? activeContextFile.id === entryFileId
+      : activeContextFile.name === 'main.vns'
+    : false;
+  const activeContextDeleteMeta = activeContextFile ? getDeleteMeta(activeContextIsEntry) : null;
 
   return (
     <div
       data-testid="pane-file-explorer"
+      onKeyDown={e => {
+        if (openMenu && e.key === 'Escape') {
+          e.stopPropagation();
+          setOpenMenu(null);
+        }
+      }}
       className="flex flex-1 min-w-0 min-h-[110px] flex-col gap-[3px] overflow-y-auto overflow-x-hidden bg-tf-chrome-bg p-2 text-tf-chrome-ink select-none"
     >
       <button
@@ -250,7 +404,7 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
           setIsCreating(true);
           setNewFileName('');
           setValidationError(null);
-          setOpenMenuFileId(null);
+          setOpenMenu(null);
         }}
         className="mb-1 flex h-[30px] w-full min-w-0 shrink-0 items-center justify-center gap-1.5 rounded-[7px] border border-dashed border-tf-chrome-border-strong bg-tf-chrome-card px-2 text-tf-sm font-bold text-tf-chrome-ink hover:border-tf-chrome-active-bd hover:bg-tf-chrome-active-bg hover:text-tf-chrome-active-fg cursor-pointer transition-colors"
       >
@@ -312,27 +466,23 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
       {files.map(file => {
         const isEntry =
           entryFileId !== null && entryFileId !== undefined && file.id === entryFileId;
-        const isDeleteDisabled = isEntry || files.length <= 1;
+        const { isDeleteDisabled, deleteTitle } = getDeleteMeta(isEntry);
         const isActive = file.id === activeFileId;
         const isDirty = dirtyFileIds?.has(file.id) ?? false;
         const isEditing = file.id === renamingId;
-        const isMenuOpen = openMenuFileId === file.id;
+        const isMenuOpen = openMenu?.fileId === file.id && openMenu.anchor === 'button';
         const displayName = cleanChapterName(file.name);
         const sceneCount =
           sceneIndex !== null && sceneIndex !== undefined
             ? sceneIndex.scenes.filter(s => s.fileId === file.id).length
             : null;
-        const deleteTitle = isEntry
-          ? 'Entry scene cannot be deleted'
-          : files.length <= 1
-            ? 'Cannot delete the only script file'
-            : 'Delete Script';
 
         return (
           <div
             key={file.id}
             data-testid={`file-item-${file.id}`}
             onClick={!isEditing ? () => handleSelectRow(file.id) : undefined}
+            onContextMenu={!isEditing ? e => handleRowContextMenu(e, file.id) : undefined}
             className={`group relative flex min-h-[34px] w-full min-w-0 shrink-0 flex-col justify-center gap-0.5 rounded-[6px] border px-1.5 py-1 transition-colors ${
               !isEditing ? 'cursor-pointer ' : ''
             }${
@@ -453,7 +603,11 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
                         aria-expanded={isMenuOpen}
                         onClick={e => {
                           e.stopPropagation();
-                          setOpenMenuFileId(prev => (prev === file.id ? null : file.id));
+                          setOpenMenu(prev =>
+                            prev?.fileId === file.id && prev.anchor === 'button'
+                              ? null
+                              : { fileId: file.id, anchor: 'button' },
+                          );
                         }}
                         className={`inline-flex h-[22px] w-[22px] items-center justify-center rounded-[5px] border border-transparent bg-transparent p-0 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink cursor-pointer transition-opacity ${
                           isMenuOpen
@@ -470,51 +624,7 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
                           onClick={e => e.stopPropagation()}
                           className="absolute right-0 top-full z-40 mt-1 flex min-w-[168px] flex-col gap-0.5 rounded-[8px] border border-tf-border-strong bg-tf-canvas p-1 text-tf-ink shadow-tf-float"
                         >
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={e => {
-                              e.stopPropagation();
-                              startRename(file);
-                            }}
-                            className="flex w-full items-center rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover cursor-pointer"
-                          >
-                            Rename Script
-                          </button>
-
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={e => {
-                              e.stopPropagation();
-                              setOpenMenuFileId(null);
-                              onSetEntryScene?.(file.name);
-                            }}
-                            className="flex w-full items-center rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover cursor-pointer"
-                          >
-                            Set as Entry Scene
-                          </button>
-
-                          <button
-                            type="button"
-                            role="menuitem"
-                            disabled={isDeleteDisabled}
-                            aria-disabled={isDeleteDisabled ? 'true' : undefined}
-                            title={deleteTitle}
-                            onClick={e => {
-                              e.stopPropagation();
-                              if (isDeleteDisabled) return;
-                              setOpenMenuFileId(null);
-                              onDeleteFile(file.id);
-                            }}
-                            className={`flex w-full items-center rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-sm font-semibold ${
-                              isDeleteDisabled
-                                ? 'cursor-not-allowed text-tf-muted opacity-50'
-                                : 'cursor-pointer text-tf-danger-fg hover:bg-tf-danger-bg'
-                            }`}
-                          >
-                            Delete Script
-                          </button>
+                          {renderScriptMenuItems(file, isDeleteDisabled, deleteTitle)}
                         </div>
                       )}
                     </div>
@@ -531,6 +641,27 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
           </div>
         );
       })}
+
+      {activeContextFile && activeContextDeleteMeta && (
+        <div
+          ref={contextMenuRef}
+          role="menu"
+          aria-label={`Script actions for ${activeContextFile.name}`}
+          onClick={e => e.stopPropagation()}
+          style={{
+            position: 'fixed',
+            left: `${contextMenuCoords.left}px`,
+            top: `${contextMenuCoords.top}px`,
+          }}
+          className="z-50 flex min-w-[168px] flex-col gap-0.5 rounded-[8px] border border-tf-border-strong bg-tf-canvas p-1 text-tf-ink shadow-tf-float"
+        >
+          {renderScriptMenuItems(
+            activeContextFile,
+            activeContextDeleteMeta.isDeleteDisabled,
+            activeContextDeleteMeta.deleteTitle,
+          )}
+        </div>
+      )}
     </div>
   );
 };

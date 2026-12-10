@@ -12,6 +12,7 @@ export interface AssetBulkActionBarProps {
   onRequestDelete: () => void;
   onRequestChangeCategory: () => void;
   onDone: () => void;
+  tone?: 'chrome' | 'paper';
 }
 
 /**
@@ -22,25 +23,40 @@ export const AssetBulkActionBar: React.FC<AssetBulkActionBarProps> = ({
   onRequestDelete,
   onRequestChangeCategory,
   onDone,
+  tone = 'chrome',
 }) => {
   const count = selectedAssets.length;
   const hasImage = selectedAssets.some(a => getMediaGroup(a.category) === 'image');
   const hasAudio = selectedAssets.some(a => getMediaGroup(a.category) === 'audio');
   const isMixedGroup = hasImage && hasAudio;
+  const isPaper = tone === 'paper';
 
   return (
     <div
       data-testid="asset-bulk-bar"
-      className="flex flex-wrap items-center justify-between gap-2 border-t border-tf-chrome-border bg-tf-chrome-header/95 px-3 py-2 text-xs shrink-0"
+      data-tone={tone}
+      className={`flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2 text-xs shrink-0 ${
+        isPaper
+          ? 'border-tf-apricot-bd bg-tf-apricot-bg text-tf-apricot-fg'
+          : 'border-tf-chrome-border bg-tf-chrome-header/95'
+      }`}
     >
-      <span className="font-medium text-tf-chrome-ink-2 tabular-nums">{`${count} selected`}</span>
+      <span
+        className={`font-medium tabular-nums ${
+          isPaper ? 'font-semibold text-tf-apricot-fg' : 'text-tf-chrome-ink-2'
+        }`}
+      >{`${count} selected`}</span>
       <div className="flex flex-wrap items-center gap-1.5">
         <button
           type="button"
           data-testid="btn-bulk-delete"
           disabled={count === 0}
           onClick={onRequestDelete}
-          className="rounded border border-tf-danger-bd bg-tf-danger/30 px-2.5 py-1 text-[11px] font-medium text-tf-danger-bg hover:bg-tf-danger/40 hover:text-tf-chrome-ink disabled:opacity-40 disabled:cursor-not-allowed transition"
+          className={`rounded-[7px] border px-2.5 py-1 text-[11px] font-medium disabled:opacity-40 disabled:cursor-not-allowed transition ${
+            isPaper
+              ? 'border-tf-danger-bd bg-tf-danger-bg font-semibold text-tf-danger-fg hover:bg-tf-danger hover:text-tf-danger-on'
+              : 'border-tf-danger-bd bg-tf-danger/30 text-tf-danger-bg hover:bg-tf-danger/40 hover:text-tf-chrome-ink'
+          }`}
         >
           Delete selected
         </button>
@@ -50,7 +66,11 @@ export const AssetBulkActionBar: React.FC<AssetBulkActionBarProps> = ({
           disabled={count === 0 || isMixedGroup}
           title={isMixedGroup ? 'Selected assets mix images and audio' : undefined}
           onClick={onRequestChangeCategory}
-          className="rounded border border-tf-chrome-border bg-tf-chrome-card px-2.5 py-1 text-[11px] font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink disabled:opacity-40 disabled:cursor-not-allowed transition"
+          className={`rounded-[7px] border px-2.5 py-1 text-[11px] font-medium disabled:opacity-40 disabled:cursor-not-allowed transition ${
+            isPaper
+              ? 'border-tf-border-strong bg-tf-card font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink'
+              : 'border-tf-chrome-border bg-tf-chrome-card text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink'
+          }`}
         >
           Change category
         </button>
@@ -58,7 +78,7 @@ export const AssetBulkActionBar: React.FC<AssetBulkActionBarProps> = ({
           type="button"
           data-testid="btn-bulk-done"
           onClick={onDone}
-          className="rounded bg-tf-apricot px-2.5 py-1 text-[11px] font-semibold text-tf-apricot-on hover:bg-tf-apricot-hover transition"
+          className="rounded-[7px] bg-tf-apricot px-2.5 py-1 text-[11px] font-semibold text-tf-apricot-on hover:bg-tf-apricot-hover transition"
         >
           Done
         </button>

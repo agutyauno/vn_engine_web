@@ -167,13 +167,16 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
             onDropFiles(e.dataTransfer.files);
           }
         }}
-        className={`flex h-[85vh] w-full max-w-5xl flex-col rounded-lg border bg-tf-chrome-bg shadow-2xl overflow-hidden transition-colors ${
-          isDragging ? 'border-tf-chrome-active-bd' : 'border-tf-chrome-border'
+        className={`flex h-[82vh] w-full max-w-[1040px] flex-col rounded-[14px] border bg-tf-canvas text-tf-ink shadow-tf-float overflow-hidden transition-colors ${
+          isDragging ? 'border-tf-apricot-bd' : 'border-tf-border-strong'
         }`}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-tf-chrome-border bg-tf-chrome-header px-5 py-3 shrink-0">
-          <h2 id="asset-gallery-modal-title" className="text-sm font-semibold text-tf-chrome-ink">
+        <div
+          data-tf-surface="header"
+          className="flex items-center justify-between border-b border-tf-header-border bg-tf-header px-[18px] py-[13px] text-tf-header-ink shrink-0"
+        >
+          <h2 id="asset-gallery-modal-title" className="text-tf-lg font-bold text-tf-header-ink">
             Expanded Asset Studio
           </h2>
 
@@ -184,10 +187,10 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
                 data-testid="btn-select-assets"
                 aria-pressed={isSelecting}
                 onClick={onToggleSelectMode}
-                className={`flex items-center gap-1 rounded border px-2.5 py-1 text-xs font-medium transition ${
+                className={`flex items-center gap-1 rounded-[7px] border px-2.5 py-1 text-tf-sm font-semibold transition ${
                   isSelecting
-                    ? 'border-tf-chrome-active-bd/70 bg-tf-chrome-active-bg/50 text-tf-chrome-active-fg'
-                    : 'border-tf-chrome-border bg-tf-chrome-bg text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink'
+                    ? 'border-tf-apricot-header bg-tf-apricot-bg text-tf-apricot-fg'
+                    : 'border-tf-header-border bg-tf-header-surface text-tf-header-ink hover:bg-tf-header-hover'
                 }`}
               >
                 <CheckIcon size={12} aria-hidden="true" />
@@ -197,7 +200,7 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
             <button
               type="button"
               onClick={onTriggerAdd}
-              className="flex items-center gap-1 rounded bg-tf-apricot px-3 py-1 text-xs font-semibold text-tf-apricot-on hover:bg-tf-apricot-hover transition"
+              className="flex items-center gap-1 rounded-[7px] bg-tf-apricot-header px-3 py-1 text-tf-sm font-bold text-tf-apricot-header-ink hover:bg-tf-apricot-header-hover transition"
             >
               <PlusIcon size={13} aria-hidden="true" />
               <span>Add</span>
@@ -207,7 +210,7 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
               onClick={onClose}
               aria-label="Close expanded gallery"
               title="Close"
-              className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+              className="rounded-[7px] border border-tf-header-border bg-tf-header-surface p-1 text-tf-header-ink hover:bg-tf-header-hover transition"
             >
               <CloseIcon size={16} aria-hidden="true" />
             </button>
@@ -218,9 +221,9 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
         <div className="flex flex-1 min-h-0 overflow-hidden">
           <nav
             aria-label="Filter by Category"
-            className="flex w-48 shrink-0 flex-col gap-1 border-r border-tf-chrome-border bg-tf-chrome-header/60 p-3 overflow-y-auto"
+            className="flex w-[220px] shrink-0 flex-col gap-1 border-r border-tf-border-strong bg-tf-sidetab p-3.5 min-h-0 overflow-y-auto"
           >
-            <div className="px-2 pb-1 text-xs font-semibold text-tf-chrome-muted">Category</div>
+            <div className="px-2 pb-1 text-tf-xs font-semibold text-tf-muted">Category</div>
             {GALLERY_CATEGORIES.map(cat => {
               const isActive = filter.category === cat.value;
               return (
@@ -229,32 +232,35 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
                   type="button"
                   aria-pressed={isActive}
                   onClick={() => onFilterChange({ category: cat.value })}
-                  className={`flex items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs transition ${
+                  className={`flex h-[32px] w-full items-center gap-2 rounded-[7px] border px-2.5 text-left text-tf-sm transition ${
                     isActive
-                      ? 'bg-tf-chrome-card font-medium text-tf-chrome-ink'
-                      : 'text-tf-chrome-ink-2 hover:bg-tf-chrome-card/50 hover:text-tf-chrome-ink'
+                      ? 'border-tf-apricot-bd bg-tf-apricot-bg font-bold text-tf-apricot-fg'
+                      : 'border-transparent bg-transparent font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink'
                   }`}
                 >
                   {cat.dotClass && (
-                    <span className={`h-2 w-2 rounded-full ${cat.dotClass}`} aria-hidden="true" />
+                    <span
+                      className={`h-2 w-2 rounded-full shrink-0 border border-tf-border-strong ${cat.dotClass}`}
+                      aria-hidden="true"
+                    />
                   )}
                   <span>{cat.label}</span>
                 </button>
               );
             })}
 
-            <div className="mt-auto rounded-md border border-dashed border-tf-chrome-border bg-tf-chrome-bg/40 px-2.5 py-4 text-center text-[11px] text-tf-chrome-muted">
+            <div className="mt-auto rounded-[8px] border border-dashed border-tf-border-strong bg-tf-canvas px-2.5 py-4 text-center text-tf-xs text-tf-muted">
               Drop PNG, WebP, OGG, MP3 files here to import
             </div>
           </nav>
 
-          <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
+          <div className="flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden bg-tf-canvas">
             {hasFilterChips && (
-              <div className="flex items-center justify-between gap-2 border-b border-tf-chrome-border bg-tf-chrome-header/40 px-4 py-2 text-xs shrink-0">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-tf-border bg-tf-sidetab px-4 py-2 text-tf-sm shrink-0">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {unusedActive && (
                     <>
-                      <span className="rounded border border-tf-warning-bd bg-tf-warning/30 px-2 py-0.5 text-[11px] text-tf-warning-bg">
+                      <span className="rounded-[5px] border border-tf-warning-bd bg-tf-warning-bg px-2 py-0.5 text-tf-xs font-semibold text-tf-warning-fg">
                         Unused only
                       </span>
                       {onRequestCleanupUnused && (
@@ -264,7 +270,7 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
                           disabled={cleanupButtonState.disabled}
                           title={cleanupButtonState.title}
                           onClick={onRequestCleanupUnused}
-                          className="rounded border border-tf-warning-bd bg-tf-warning/20 px-2 py-0.5 text-[11px] font-medium text-tf-warning-bg hover:bg-tf-warning/30 hover:text-tf-chrome-ink disabled:opacity-50 disabled:cursor-not-allowed transition"
+                          className="rounded-[5px] border border-tf-warning-bd bg-tf-warning-bg px-2 py-0.5 text-tf-xs font-semibold text-tf-warning-fg hover:bg-tf-warning hover:text-tf-apricot-on disabled:opacity-50 disabled:cursor-not-allowed transition"
                         >
                           Clean up unused…
                         </button>
@@ -272,7 +278,7 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
                     </>
                   )}
                   {trimmedQuery.length > 0 && (
-                    <span className="rounded border border-tf-chrome-border bg-tf-chrome-card px-2 py-0.5 text-[11px] text-tf-chrome-ink-2">
+                    <span className="rounded-[5px] border border-tf-border-strong bg-tf-canvas px-2 py-0.5 text-tf-xs font-semibold text-tf-ink-2">
                       {`Search: "${trimmedQuery}"`}
                     </span>
                   )}
@@ -281,14 +287,14 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onFilterChange({ query: '', unusedOnly: false })}
-                  className="rounded border border-tf-chrome-border bg-tf-chrome-card px-2 py-0.5 text-[11px] text-tf-chrome-ink-2 hover:bg-tf-chrome-hover transition shrink-0"
+                  className="rounded-[5px] border border-tf-border-strong bg-tf-canvas px-2 py-0.5 text-tf-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition shrink-0"
                 >
                   Reset filters
                 </button>
               </div>
             )}
 
-            <div className="flex-1 overflow-y-auto p-4">
+            <div className="flex-1 min-h-0 overflow-y-auto bg-tf-canvas px-[18px] pt-4 pb-5">
               <AssetLibraryView
                 assets={assets}
                 filter={filter}
@@ -324,6 +330,7 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
             onRequestDelete={onRequestBulkDelete}
             onRequestChangeCategory={onRequestBulkCategory}
             onDone={onDoneSelecting}
+            tone="paper"
           />
         )}
       </div>

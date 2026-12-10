@@ -16,7 +16,15 @@ import '@testing-library/jest-dom/vitest';
 import 'fake-indexeddb/auto';
 import type { ComponentProps } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, within, waitFor } from '@testing-library/react';
+import {
+  render,
+  screen,
+  fireEvent,
+  createEvent,
+  cleanup,
+  within,
+  waitFor,
+} from '@testing-library/react';
 import type { Project, ScriptFile } from '@vn-engine/shared-types';
 import type { ProjectRepository } from '../src/core/contracts/repository';
 import { FileExplorerPane, validateFileName } from '../src/components/studio/FileExplorerPane';
@@ -639,5 +647,81 @@ describe('TC-07(entry): entry file inside StudioWorkspacePage uses resolveEntryF
       ]),
     );
     expectEntry('e-main', ['e-ch1']);
+  });
+});
+
+describe('TC-07: script right-click context menu', () => {
+  it('TC-07(context): right-clicking a file card prevents default, clamps to viewport, and does not select file', () => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1200);
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(800);
+    const { props } = renderPane();
+
+    const ch1Row = row('f-ch1');
+    const event = createEvent.contextMenu(ch1Row, { clientX: 1190, clientY: 790 });
+    fireEvent(ch1Row, event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(props.onSelectFile).not.toHaveBeenCalled();
+
+    const menu = screen.getByRole('menu', { name: 'Script actions for chapter1.vns' });
+    expect(menu.style.position).toBe('fixed');
+    expect(parseFloat(menu.style.left)).toBeLessThanOrEqual(1200 - 176 - 8);
+    expect(parseFloat(menu.style.top)).toBeLessThanOrEqual(800 - 130 - 8);
+
+    const items = within(menu).getAllByRole('menuitem');
+    expect(items.map(i => i.textContent?.trim())).toEqual([
+      'Rename Script',
+      'Set as Entry Scene',
+      'Delete Script',
+    ]);
+  });
+
+  it('TC-07(context): dismisses on Escape (stopPropagation), outside click, and scroll', () => {
+    const parentEscape = vi.fn();
+    render(
+      <div onKeyDown={parentEscape}>
+        <FileExplorerPane
+          files={FILES}
+          activeFileId="f-main"
+          onSelectFile={vi.fn()}
+          onCreateFile={vi.fn()}
+          onRenameFile={vi.fn()}
+          onDeleteFile={vi.fn()}
+        />
+      </div>,
+    );
+
+    const pane = screen.getByTestId('pane-file-explorer');
+    fireEvent.contextMenu(row('f-ch1'), { clientX: 100, clientY: 120 });
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+
+    fireEvent.keyDown(pane, { key: 'Escape', code: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(parentEscape).not.toHaveBeenCalled();
+
+    fireEvent.contextMenu(row('f-ch1'), { clientX: 100, clientY: 120 });
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('menu')).toBeNull();
+
+    fireEvent.contextMenu(row('f-ch1'), { clientX: 100, clientY: 120 });
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    fireEvent.scroll(window);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('TC-07(context): clicking Rename Script starts inline rename and Delete Script is disabled for Entry scene', () => {
+    renderPane({ entryFileId: 'f-main' });
+
+    fireEvent.contextMenu(row('f-main'), { clientX: 60, clientY: 60 });
+    const entryMenu = screen.getByRole('menu');
+    const delItem = within(entryMenu).getByRole('menuitem', { name: 'Delete Script' });
+    expect(isDisabled(delItem)).toBe(true);
+
+    fireEvent.contextMenu(row('f-ch1'), { clientX: 80, clientY: 100 });
+    const ch1Menu = screen.getByRole('menu');
+    fireEvent.click(within(ch1Menu).getByRole('menuitem', { name: 'Rename Script' }));
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.getByTestId('input-rename-file-f-ch1')).toBeInTheDocument();
   });
 });
