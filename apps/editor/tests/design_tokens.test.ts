@@ -206,6 +206,7 @@ describe('TC-01: design tokens in apps/editor/src/index.css', () => {
     ['jetbrains-mono', '400'],
     ['jetbrains-mono', '500'],
     ['jetbrains-mono', '600'],
+    ['jetbrains-mono', '700'],
   ])('TC-01: imports @fontsource/%s weight %s', (pkg, weight) => {
     const re = new RegExp(`@import\\s+(?:url\\()?['"]@fontsource/${pkg}/${weight}\\.css['"]`);
     expect(css).toMatch(re);

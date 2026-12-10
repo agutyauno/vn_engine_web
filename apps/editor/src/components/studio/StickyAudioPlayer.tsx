@@ -110,14 +110,14 @@ export const StickyAudioPlayer: React.FC<StickyAudioPlayerProps> = ({ asset, onC
         <div className="flex min-w-0 flex-1 flex-col">
           <span
             data-testid="sticky-player-track-name"
-            className="truncate text-tf-xs font-bold text-tf-audio-ink"
+            className="truncate font-tf-mono text-tf-sm font-semibold text-tf-audio-ink"
             title={asset.id}
           >
             {asset.id}
           </span>
           <span
             data-testid="sticky-player-duration"
-            className="text-tf-xs text-tf-audio-ink/90 font-tf-mono tabular-nums"
+            className="font-tf-mono text-tf-xs text-tf-audio-ink/90 tabular-nums"
           >
             {categoryLabel ? `${categoryLabel} · ${timeText}` : timeText}
           </span>

@@ -356,7 +356,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
   if (assets.length === 0) {
     return (
       <div
-        className={`flex flex-col items-center justify-center p-6 text-center text-xs ${
+        className={`flex flex-col items-center justify-center p-6 text-center text-tf-sm ${
           inGallery ? 'text-tf-muted' : 'text-tf-chrome-muted'
         }`}
       >
@@ -376,7 +376,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
   if (totalVisible === 0) {
     return (
       <div
-        className={`flex flex-col items-center justify-center p-6 text-center text-xs ${
+        className={`flex flex-col items-center justify-center p-6 text-center text-tf-sm ${
           inGallery ? 'text-tf-muted' : 'text-tf-chrome-muted'
         }`}
       >
@@ -587,7 +587,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
               title="Insert at cursor"
               draggable={false}
               onClick={e => onInsertSnippet?.(asset, e)}
-              className={`rounded border px-1.5 py-0.5 text-[11px] font-medium transition ${
+              className={`rounded-[5px] border px-1.5 py-0.5 text-tf-xs font-semibold transition cursor-pointer ${
                 inGallery
                   ? 'border-tf-border-strong bg-tf-sidetab text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink'
                   : 'border-tf-chrome-border bg-tf-chrome-bg text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink'
@@ -755,7 +755,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-2">
           <div className="flex items-center justify-between gap-1 min-w-0">
             <span
-              className={`truncate font-mono text-[11px] font-medium ${
+              className={`truncate font-tf-mono text-tf-sm font-semibold ${
                 inGallery ? 'text-tf-ink-2' : 'text-tf-chrome-ink-2'
               }`}
               title={asset.id}
@@ -890,7 +890,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                 />
               )}
               <span
-                className={`truncate font-mono text-xs font-semibold ${
+                className={`truncate font-tf-mono text-tf-sm font-semibold ${
                   inGallery ? 'text-tf-ink' : 'text-tf-chrome-ink'
                 }`}
               >
@@ -1004,7 +1004,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                       y: e.clientY,
                     });
                   }}
-                  className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] transition ${pillStateClass}`}
+                  className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-tf-mono text-tf-xs font-semibold transition cursor-pointer ${pillStateClass}`}
                 >
                   {(v.isShadowed || v.isUnused) && (
                     <AlertTriangleIcon
@@ -1113,7 +1113,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex items-center gap-1.5 min-w-0">
             <span
-              className={`truncate font-mono text-[11px] font-medium ${
+              className={`truncate font-tf-mono text-tf-sm font-semibold ${
                 inGallery ? 'text-tf-ink-2' : 'text-tf-chrome-ink-2'
               }`}
               title={asset.id}
@@ -1124,7 +1124,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           </div>
           <div>
             <span
-              className={`inline-block rounded border px-1.5 py-0.2 text-[10px] ${
+              className={`inline-block rounded border px-1.5 py-0.5 text-tf-xs font-semibold leading-none ${
                 inGallery
                   ? 'bg-tf-neutral-bg border-tf-neutral-bd text-tf-neutral-fg'
                   : 'bg-tf-chrome-bg border-tf-chrome-border text-tf-chrome-muted'
@@ -1184,8 +1184,8 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
   };
 
   const sectionHeadClass = inGallery
-    ? 'flex items-center gap-1.5 border-b border-tf-border pb-1.5 text-[11px] font-bold uppercase tracking-wider text-tf-muted'
-    : 'flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-tf-chrome-muted';
+    ? 'flex items-center gap-1.5 border-b border-tf-border pb-1.5 text-tf-xs font-bold uppercase tracking-wider text-tf-muted'
+    : 'flex items-center gap-1.5 text-tf-xs font-bold uppercase tracking-wider text-tf-chrome-muted';
   const sectionDotBorderClass = inGallery ? 'border border-tf-border-strong ' : '';
 
   return (

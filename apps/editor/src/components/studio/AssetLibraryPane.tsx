@@ -638,12 +638,12 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
                 : 'Show unused assets only'
             }
             onClick={() => setAssetLibraryFilter({ unusedOnly: !filter.unusedOnly })}
-            className={`flex h-7 shrink-0 items-center gap-1 rounded border px-2 text-xs transition ${
+            className={`flex h-7 shrink-0 items-center gap-1 rounded-[7px] border px-2 text-tf-xs font-semibold transition ${
               normalizedUsage === null
                 ? 'border-tf-chrome-border bg-tf-chrome-header text-tf-chrome-muted cursor-not-allowed opacity-60'
                 : unusedActive
                   ? 'border-tf-warning-bd bg-tf-warning/30 text-tf-warning-bg'
-                  : 'border-tf-chrome-border bg-tf-chrome-header text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink'
+                  : 'border-tf-chrome-border bg-tf-chrome-header text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink cursor-pointer'
             }`}
           >
             <BanIcon size={12} aria-hidden="true" />
@@ -657,7 +657,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             aria-pressed={isSelecting}
             title={isSelecting ? 'Exit select mode' : 'Select multiple assets'}
             onClick={handleToggleSelectMode}
-            className={`flex h-6 shrink-0 items-center gap-1 rounded-[6px] border px-2 text-tf-xs font-semibold transition ${
+            className={`flex h-6 shrink-0 items-center gap-1 rounded-[6px] border px-2 text-tf-xs font-semibold cursor-pointer transition ${
               isSelecting
                 ? 'border-tf-chrome-active-bd/70 bg-tf-chrome-active-bg/50 text-tf-chrome-active-fg'
                 : 'border-tf-chrome-border-strong bg-tf-chrome-card text-tf-chrome-ink hover:bg-tf-chrome-hover'
@@ -673,16 +673,16 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
       {unusedActive && (
         <div
           data-testid="unused-cleanup-row"
-          className="flex items-center justify-between gap-2 border-b border-tf-chrome-border bg-tf-chrome-header/60 px-3 py-1.5 text-xs shrink-0"
+          className="flex items-center justify-between gap-2 border-b border-tf-chrome-border bg-tf-chrome-header/60 px-3 py-1.5 text-tf-xs shrink-0"
         >
-          <span className="text-tf-chrome-ink-2 tabular-nums">{`${unusedAssets.length} unused`}</span>
+          <span className="font-semibold text-tf-chrome-ink-2 tabular-nums">{`${unusedAssets.length} unused`}</span>
           <button
             type="button"
             data-testid="btn-cleanup-unused"
             disabled={cleanupButtonState.disabled}
             title={cleanupButtonState.title}
             onClick={handleOpenCleanupUnused}
-            className="rounded border border-tf-warning-bd bg-tf-warning/20 px-2 py-0.5 text-[11px] font-medium text-tf-warning-bg hover:bg-tf-warning/30 hover:text-tf-chrome-ink disabled:opacity-50 disabled:cursor-not-allowed transition"
+            className="rounded-[6px] border border-tf-warning-bd bg-tf-warning/20 px-2 py-0.5 text-tf-xs font-semibold text-tf-warning-bg hover:bg-tf-warning/30 hover:text-tf-chrome-ink disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition"
           >
             Clean up unused…
           </button>
@@ -693,7 +693,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
       {quickFixAsset && (
         <div
           data-testid="quickfix-pending-badge"
-          className="mx-3 mt-3 flex items-center justify-between rounded border border-tf-warning-bd bg-tf-warning/20 p-2 text-xs text-tf-warning-bg shrink-0"
+          className="mx-3 mt-3 flex items-center justify-between gap-2 rounded-[7px] border border-tf-warning-bd bg-tf-warning/20 p-2 text-tf-xs text-tf-warning-bg shrink-0"
         >
           <div className="flex items-center gap-1.5 overflow-hidden">
             <AlertTriangleIcon
@@ -701,7 +701,9 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
               className="shrink-0 text-tf-warning-bg"
               aria-hidden="true"
             />
-            <span className="truncate">Uncreated: {quickFixAsset.id}</span>
+            <span className="truncate font-tf-mono font-semibold">
+              {`Uncreated: ${quickFixAsset.id}`}
+            </span>
           </div>
           <button
             type="button"
@@ -715,7 +717,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
                   : {}),
               })
             }
-            className="shrink-0 rounded bg-tf-warning/20 px-2 py-0.5 text-[11px] font-medium text-tf-warning-bg hover:bg-tf-warning/30 transition"
+            className="shrink-0 rounded-[6px] bg-tf-warning/20 px-2 py-0.5 text-tf-xs font-semibold text-tf-warning-bg hover:bg-tf-warning/30 cursor-pointer transition"
           >
             Import…
           </button>
@@ -758,7 +760,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
           }
         />
 
-        <div className="rounded-md border border-dashed border-tf-chrome-border bg-tf-chrome-header/40 px-3 py-3 text-center text-[11px] text-tf-chrome-muted">
+        <div className="rounded-[8px] border border-dashed border-tf-chrome-border bg-tf-chrome-header/40 px-3 py-3 text-center text-tf-xs text-tf-chrome-muted">
           Drop PNG, WebP, OGG, MP3 here to import
         </div>
       </div>
