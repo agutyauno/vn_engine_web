@@ -845,9 +845,9 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           }
         }}
         onContextMenu={e => openSpriteContextMenu(group.spriteName, e)}
-        className={`tf-sprite-card relative flex ${
-          inGallery ? 'gap-[9px]' : 'flex-col gap-2'
-        } rounded-[10px] border p-2 transition ${spriteBorderClass}`}
+        className={`tf-sprite-card relative flex gap-[9px] rounded-[10px] border p-2 transition ${
+          inGallery ? '' : 'tf-sprite-sidetab-card'
+        } ${spriteBorderClass}`}
       >
         <button
           type="button"
@@ -858,7 +858,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           className={`tf-sprite-portrait flex shrink-0 items-center justify-center rounded-[8px] border overflow-hidden cursor-pointer ${
             inGallery
               ? 'min-h-[74px] w-[68px] border-tf-border bg-tf-sidetab'
-              : 'h-[160px] w-full border-tf-chrome-border bg-tf-chrome-bg'
+              : 'tf-sprite-sidetab-portrait h-[128px] w-[96px] border-tf-chrome-border bg-tf-chrome-bg'
           }`}
         >
           {activeVariant.asset.storageUrl ? (
