@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AssetCategory, AssetRef } from '@vn-engine/shared-types';
 import {
   findShadowedSpriteIds,
@@ -39,6 +39,7 @@ export interface AssetLibraryViewProps {
   onInsertSnippet?: (asset: AssetRef, e: React.MouseEvent) => void;
   onEditAsset?: (asset: AssetRef) => void;
   onEditSprite?: (spriteName: string, initialVariantId?: string) => void;
+  onRenameAsset?: (asset: AssetRef) => void;
   onDeleteAsset: (asset: AssetRef) => void;
   onRenameSprite?: (spriteName: string) => void;
   onRenameVariant?: (asset: AssetRef) => void;
@@ -80,6 +81,29 @@ const AUDIO_BADGE_LABELS: Record<'bgm' | 'sfx' | 'voice', string> = {
 };
 
 const UNUSED_TITLE = 'Unused — not referenced in scripts or title screen';
+const MENU_VIEWPORT_MARGIN = 8;
+const MENU_FALLBACK_WIDTH = 176;
+const MENU_FALLBACK_HEIGHT = 180;
+
+type OpenMenuState =
+  | { kind: 'sprite'; spriteName: string; anchor: 'button' }
+  | { kind: 'sprite'; spriteName: string; anchor: 'context'; x: number; y: number }
+  | { kind: 'asset'; assetId: string; anchor: 'button' }
+  | { kind: 'asset'; assetId: string; anchor: 'context'; x: number; y: number };
+
+function clampMenuPosition(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): { left: number; top: number } {
+  const maxLeft = Math.max(MENU_VIEWPORT_MARGIN, window.innerWidth - width - MENU_VIEWPORT_MARGIN);
+  const maxTop = Math.max(MENU_VIEWPORT_MARGIN, window.innerHeight - height - MENU_VIEWPORT_MARGIN);
+  return {
+    left: Math.min(Math.max(MENU_VIEWPORT_MARGIN, x), maxLeft),
+    top: Math.min(Math.max(MENU_VIEWPORT_MARGIN, y), maxTop),
+  };
+}
 
 function sortByOption<T>(
   items: ReadonlyArray<T>,
@@ -183,6 +207,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
   onInsertSnippet,
   onEditAsset,
   onEditSprite,
+  onRenameAsset,
   onDeleteAsset,
   onRenameSprite,
   onRenameVariant,
@@ -192,36 +217,61 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
   const [selectedVariantBySprite, setSelectedVariantBySprite] = useState<Record<string, string>>(
     {},
   );
-  const [openMenuSprite, setOpenMenuSprite] = useState<string | null>(null);
+  const [openMenu, setOpenMenu] = useState<OpenMenuState | null>(null);
+  const [contextMenuSize, setContextMenuSize] = useState<{ width: number; height: number } | null>(
+    null,
+  );
   const [dragOverSprite, setDragOverSprite] = useState<string | null>(null);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!openMenuSprite) return;
+    if (!openMenu) return;
 
     const handleDocMouseDown = (e: MouseEvent) => {
-      if (
-        menuContainerRef.current &&
-        e.target instanceof Node &&
-        !menuContainerRef.current.contains(e.target)
-      ) {
-        setOpenMenuSprite(null);
-      }
+      const target = e.target;
+      if (!(target instanceof Node)) return;
+      if (menuContainerRef.current?.contains(target)) return;
+      if (contextMenuRef.current?.contains(target)) return;
+      setOpenMenu(null);
     };
 
     const handleDocKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setOpenMenuSprite(null);
+        setOpenMenu(null);
       }
     };
 
     document.addEventListener('mousedown', handleDocMouseDown);
     document.addEventListener('keydown', handleDocKeyDown);
+    if (openMenu.anchor === 'context') {
+      const handleScroll = () => setOpenMenu(null);
+      window.addEventListener('scroll', handleScroll, true);
+      return () => {
+        document.removeEventListener('mousedown', handleDocMouseDown);
+        document.removeEventListener('keydown', handleDocKeyDown);
+        window.removeEventListener('scroll', handleScroll, true);
+      };
+    }
+
     return () => {
       document.removeEventListener('mousedown', handleDocMouseDown);
       document.removeEventListener('keydown', handleDocKeyDown);
     };
-  }, [openMenuSprite]);
+  }, [openMenu]);
+
+  useLayoutEffect(() => {
+    if (openMenu?.anchor !== 'context' || !contextMenuRef.current) {
+      setContextMenuSize(null);
+      return;
+    }
+    const rect = contextMenuRef.current.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      setContextMenuSize({ width: rect.width, height: rect.height });
+    } else {
+      setContextMenuSize(null);
+    }
+  }, [openMenu]);
 
   const queryLower = filter.query.trim().toLowerCase();
   const unusedActive = filter.unusedOnly && assetUsage !== null;
@@ -326,10 +376,158 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
     );
   }
 
-  const renderCardActions = (asset: AssetRef) => {
+  const resolveActiveVariant = (group: SpriteGroupView): SpriteVariantView | undefined => {
+    const selectedId = selectedVariantBySprite[group.spriteName];
+    return (
+      group.variants.find(v => v.asset.id === selectedId) ??
+      group.variants.find(v => v.asset.id === group.defaultVariantId) ??
+      group.variants[0]
+    );
+  };
+
+  const openAssetContextMenu = (assetId: string, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setOpenMenu({
+      kind: 'asset',
+      assetId,
+      anchor: 'context',
+      x: e.clientX,
+      y: e.clientY,
+    });
+  };
+
+  const openSpriteContextMenu = (spriteName: string, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setOpenMenu({
+      kind: 'sprite',
+      spriteName,
+      anchor: 'context',
+      x: e.clientX,
+      y: e.clientY,
+    });
+  };
+
+  const renderAssetMenuItems = (asset: AssetRef) => (
+    <>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={e => {
+          e.stopPropagation();
+          setOpenMenu(null);
+          onEditAsset?.(asset);
+        }}
+        className="block w-full px-3 py-1.5 text-left text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+      >
+        Edit asset…
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={e => {
+          e.stopPropagation();
+          setOpenMenu(null);
+          onRenameAsset?.(asset);
+        }}
+        className="block w-full px-3 py-1.5 text-left text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+      >
+        Rename…
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={e => {
+          e.stopPropagation();
+          setOpenMenu(null);
+          onDeleteAsset(asset);
+        }}
+        className="block w-full px-3 py-1.5 text-left text-xs text-tf-danger-bg hover:bg-tf-chrome-card transition"
+      >
+        Delete…
+      </button>
+    </>
+  );
+
+  const renderSpriteMenuItems = (group: SpriteGroupView, activeVariant: SpriteVariantView) => (
+    <>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={e => {
+          e.stopPropagation();
+          setOpenMenu(null);
+          onEditSprite?.(group.spriteName, activeVariant.asset.id);
+        }}
+        className="block w-full px-3 py-1.5 text-left text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+      >
+        Edit sprite…
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={e => {
+          e.stopPropagation();
+          setOpenMenu(null);
+          onRenameSprite?.(group.spriteName);
+        }}
+        className="block w-full px-3 py-1.5 text-left text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+      >
+        Rename sprite…
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={e => {
+          e.stopPropagation();
+          setOpenMenu(null);
+          onDeleteSprite?.(group.spriteName);
+        }}
+        className="block w-full px-3 py-1.5 text-left text-xs text-tf-danger-bg hover:bg-tf-chrome-card transition"
+      >
+        Delete Sprite…
+      </button>
+      <div role="separator" className="my-1 border-t border-tf-chrome-border" />
+      <div className="px-3 py-1 text-[11px] font-medium text-tf-chrome-muted">
+        {`Selected: ${activeVariant.label}`}
+      </div>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={e => {
+          e.stopPropagation();
+          setOpenMenu(null);
+          onRenameVariant?.(activeVariant.asset);
+        }}
+        className="block w-full px-3 py-1.5 text-left text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+      >
+        Rename variant…
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={e => {
+          e.stopPropagation();
+          setOpenMenu(null);
+          onDeleteAsset(activeVariant.asset);
+        }}
+        className="block w-full px-3 py-1.5 text-left text-xs text-tf-danger-bg hover:bg-tf-chrome-card transition"
+      >
+        Delete variant…
+      </button>
+    </>
+  );
+
+  const renderCardActions = (asset: AssetRef, isSprite = false) => {
     const snippet = generateDslSnippet({ id: asset.id, category: asset.category });
-    if (snippet === null && !inGallery) return null;
+    if (isSprite && snippet === null && !inGallery) return null;
     const isCopied = copiedAssetId === asset.id;
+    const isMenuOpen =
+      !isSprite &&
+      openMenu?.kind === 'asset' &&
+      openMenu.assetId === asset.id &&
+      openMenu.anchor === 'button';
 
     return (
       <div className="flex items-center justify-between gap-1 pt-0.5">
@@ -365,38 +563,72 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         ) : (
           <span />
         )}
-        {inGallery && (
-          <div className="flex items-center gap-1">
+        {isSprite ? (
+          inGallery && (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label={`Edit ${asset.id}`}
+                title={`Edit ${asset.id}`}
+                draggable={false}
+                onClick={e => {
+                  e.stopPropagation();
+                  if (onEditSprite) {
+                    onEditSprite(parseAssetId(asset.id).sprite, asset.id);
+                  } else {
+                    onEditAsset?.(asset);
+                  }
+                }}
+                className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+              >
+                <EditIcon size={12} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label={`Delete ${asset.id}`}
+                title={`Delete ${asset.id}`}
+                draggable={false}
+                onClick={e => {
+                  e.stopPropagation();
+                  onDeleteAsset(asset);
+                }}
+                className="rounded p-1 text-tf-chrome-muted hover:bg-tf-danger/30 hover:text-tf-danger-bg transition"
+              >
+                <TrashIcon size={12} aria-hidden="true" />
+              </button>
+            </div>
+          )
+        ) : (
+          <div ref={isMenuOpen ? menuContainerRef : undefined} className="relative shrink-0">
             <button
               type="button"
-              aria-label={`Edit ${asset.id}`}
-              title={`Edit ${asset.id}`}
               draggable={false}
+              aria-label={`Asset actions for ${asset.id}`}
+              title="Asset actions"
+              aria-haspopup="menu"
+              aria-expanded={isMenuOpen}
               onClick={e => {
                 e.stopPropagation();
-                if (asset.category === 'sprite' && onEditSprite) {
-                  onEditSprite(parseAssetId(asset.id).sprite, asset.id);
-                } else {
-                  onEditAsset?.(asset);
-                }
+                setOpenMenu(curr =>
+                  curr?.kind === 'asset' && curr.assetId === asset.id && curr.anchor === 'button'
+                    ? null
+                    : { kind: 'asset', assetId: asset.id, anchor: 'button' },
+                );
               }}
               className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
             >
-              <EditIcon size={12} aria-hidden="true" />
+              <MoreHorizontalIcon size={13} aria-hidden="true" />
             </button>
-            <button
-              type="button"
-              aria-label={`Delete ${asset.id}`}
-              title={`Delete ${asset.id}`}
-              draggable={false}
-              onClick={e => {
-                e.stopPropagation();
-                onDeleteAsset(asset);
-              }}
-              className="rounded p-1 text-tf-chrome-muted hover:bg-tf-danger/30 hover:text-tf-danger-bg transition"
-            >
-              <TrashIcon size={12} aria-hidden="true" />
-            </button>
+
+            {isMenuOpen && (
+              <div
+                role="menu"
+                onClick={e => e.stopPropagation()}
+                className="absolute right-0 top-full z-30 mt-1 min-w-[152px] rounded-md border border-tf-chrome-border bg-tf-chrome-bg py-1 shadow-xl"
+              >
+                {renderAssetMenuItems(asset)}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -420,9 +652,10 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         onDragStart={e => {
           if (snippet) e.dataTransfer.setData('text/plain', `${snippet}\n`);
         }}
-        className="group flex flex-col rounded-lg border border-tf-chrome-border/90 bg-tf-chrome-header/60 overflow-hidden hover:border-tf-chrome-border-strong transition"
+        onContextMenu={e => openAssetContextMenu(asset.id, e)}
+        className="group relative flex flex-col rounded-lg border border-tf-chrome-border/90 bg-tf-chrome-header/60 hover:border-tf-chrome-border-strong transition"
       >
-        <div className="relative aspect-video w-full bg-tf-chrome-bg border-b border-tf-chrome-border overflow-hidden">
+        <div className="relative aspect-video w-full rounded-t-[7px] bg-tf-chrome-bg border-b border-tf-chrome-border overflow-hidden">
           {selection && (
             <input
               type="checkbox"
@@ -470,18 +703,17 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
   };
 
   const renderSpriteCard = (group: SpriteGroupView) => {
-    const selectedId = selectedVariantBySprite[group.spriteName];
-    const activeVariant =
-      group.variants.find(v => v.asset.id === selectedId) ??
-      group.variants.find(v => v.asset.id === group.defaultVariantId) ??
-      group.variants[0];
+    const activeVariant = resolveActiveVariant(group);
     if (!activeVariant) return null;
 
     const snippet = generateDslSnippet({
       id: activeVariant.asset.id,
       category: activeVariant.asset.category,
     });
-    const isMenuOpen = openMenuSprite === group.spriteName;
+    const isMenuOpen =
+      openMenu?.kind === 'sprite' &&
+      openMenu.spriteName === group.spriteName &&
+      openMenu.anchor === 'button';
     const isDropTarget = dragOverSprite === group.spriteName;
     const variantIds = group.variants.map(v => v.asset.id);
     const selectedCount = selection
@@ -520,6 +752,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
             onDropFilesOnSprite(group.spriteName, e.dataTransfer.files);
           }
         }}
+        onContextMenu={e => openSpriteContextMenu(group.spriteName, e)}
         className={`relative flex gap-2.5 rounded-lg border p-2.5 transition ${
           isDropTarget
             ? 'border-tf-chrome-active-bd bg-tf-chrome-active-bg/30'
@@ -575,17 +808,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
               </span>
             </div>
 
-            <div
-              ref={isMenuOpen ? menuContainerRef : undefined}
-              onKeyDown={e => {
-                if (isMenuOpen && e.key === 'Escape') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setOpenMenuSprite(null);
-                }
-              }}
-              className="relative shrink-0"
-            >
+            <div ref={isMenuOpen ? menuContainerRef : undefined} className="relative shrink-0">
               <button
                 type="button"
                 draggable={false}
@@ -595,7 +818,13 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                 aria-expanded={isMenuOpen}
                 onClick={e => {
                   e.stopPropagation();
-                  setOpenMenuSprite(curr => (curr === group.spriteName ? null : group.spriteName));
+                  setOpenMenu(curr =>
+                    curr?.kind === 'sprite' &&
+                    curr.spriteName === group.spriteName &&
+                    curr.anchor === 'button'
+                      ? null
+                      : { kind: 'sprite', spriteName: group.spriteName, anchor: 'button' },
+                  );
                 }}
                 className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
               >
@@ -605,72 +834,10 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
               {isMenuOpen && (
                 <div
                   role="menu"
+                  onClick={e => e.stopPropagation()}
                   className="absolute right-0 top-full z-30 mt-1 min-w-[160px] rounded-md border border-tf-chrome-border bg-tf-chrome-bg py-1 shadow-xl"
                 >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={e => {
-                      e.stopPropagation();
-                      setOpenMenuSprite(null);
-                      onEditSprite?.(group.spriteName, activeVariant.asset.id);
-                    }}
-                    className="block w-full px-3 py-1.5 text-left text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
-                  >
-                    Edit sprite…
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={e => {
-                      e.stopPropagation();
-                      setOpenMenuSprite(null);
-                      onRenameSprite?.(group.spriteName);
-                    }}
-                    className="block w-full px-3 py-1.5 text-left text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
-                  >
-                    Rename sprite…
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={e => {
-                      e.stopPropagation();
-                      setOpenMenuSprite(null);
-                      onDeleteSprite?.(group.spriteName);
-                    }}
-                    className="block w-full px-3 py-1.5 text-left text-xs text-tf-danger-bg hover:bg-tf-chrome-card transition"
-                  >
-                    Delete Sprite…
-                  </button>
-                  <div role="separator" className="my-1 border-t border-tf-chrome-border" />
-                  <div className="px-3 py-1 text-[11px] font-medium text-tf-chrome-muted">
-                    {`Selected: ${activeVariant.label}`}
-                  </div>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={e => {
-                      e.stopPropagation();
-                      setOpenMenuSprite(null);
-                      onRenameVariant?.(activeVariant.asset);
-                    }}
-                    className="block w-full px-3 py-1.5 text-left text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
-                  >
-                    Rename variant…
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={e => {
-                      e.stopPropagation();
-                      setOpenMenuSprite(null);
-                      onDeleteAsset(activeVariant.asset);
-                    }}
-                    className="block w-full px-3 py-1.5 text-left text-xs text-tf-danger-bg hover:bg-tf-chrome-card transition"
-                  >
-                    Delete variant…
-                  </button>
+                  {renderSpriteMenuItems(group, activeVariant)}
                 </div>
               )}
             </div>
@@ -703,6 +870,21 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                       ...prev,
                       [group.spriteName]: v.asset.id,
                     }));
+                  }}
+                  onContextMenu={e => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setSelectedVariantBySprite(prev => ({
+                      ...prev,
+                      [group.spriteName]: v.asset.id,
+                    }));
+                    setOpenMenu({
+                      kind: 'sprite',
+                      spriteName: group.spriteName,
+                      anchor: 'context',
+                      x: e.clientX,
+                      y: e.clientY,
+                    });
                   }}
                   className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] transition ${
                     isSelected
@@ -743,7 +925,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
             })}
           </div>
 
-          <div className="mt-auto">{renderCardActions(activeVariant.asset)}</div>
+          <div className="mt-auto">{renderCardActions(activeVariant.asset, true)}</div>
         </div>
       </div>
     );
@@ -761,6 +943,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         onDragStart={e => {
           if (snippet) e.dataTransfer.setData('text/plain', `${snippet}\n`);
         }}
+        onContextMenu={e => openAssetContextMenu(asset.id, e)}
         className="flex items-center gap-2 rounded-lg border border-tf-chrome-border/90 bg-tf-chrome-header/60 px-2.5 py-2 hover:border-tf-chrome-border-strong transition"
       >
         {selection && (
@@ -818,8 +1001,60 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
     );
   };
 
+  const renderContextMenu = () => {
+    if (openMenu?.anchor !== 'context') return null;
+
+    let content: React.ReactNode = null;
+    if (openMenu.kind === 'asset') {
+      const targetAsset = assets.find(a => a.id === openMenu.assetId);
+      if (targetAsset) {
+        content = renderAssetMenuItems(targetAsset);
+      }
+    } else {
+      const targetGroup = spriteGroups.find(g => g.spriteName === openMenu.spriteName);
+      const activeVariant = targetGroup ? resolveActiveVariant(targetGroup) : undefined;
+      if (targetGroup && activeVariant) {
+        content = renderSpriteMenuItems(targetGroup, activeVariant);
+      }
+    }
+
+    if (!content) return null;
+
+    const pos = clampMenuPosition(
+      openMenu.x,
+      openMenu.y,
+      contextMenuSize?.width ?? MENU_FALLBACK_WIDTH,
+      contextMenuSize?.height ?? MENU_FALLBACK_HEIGHT,
+    );
+
+    return (
+      <div
+        ref={contextMenuRef}
+        role="menu"
+        style={{ position: 'fixed', left: `${pos.left}px`, top: `${pos.top}px` }}
+        onClick={e => e.stopPropagation()}
+        onContextMenu={e => {
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        className="z-50 min-w-[160px] rounded-md border border-tf-chrome-border bg-tf-chrome-bg py-1 shadow-xl"
+      >
+        {content}
+      </div>
+    );
+  };
+
   return (
-    <div className="space-y-4">
+    <div
+      className="space-y-4"
+      onKeyDown={e => {
+        if (openMenu && e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          setOpenMenu(null);
+        }
+      }}
+    >
       {SECTION_ORDER.map(({ category, label, dotClass }) => {
         if (category === 'sprite') {
           if (filteredSprites.length === 0) return null;
@@ -863,6 +1098,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           </section>
         );
       })}
+      {renderContextMenu()}
     </div>
   );
 };

@@ -754,6 +754,13 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
 // AC-23; contract ở mục "Pha C2b › Làm rõ khi vào pha (2026-12-07)".
 // ==========================================================================
 
+function openAssetActions(id: string, container?: HTMLElement): HTMLElement {
+  const scope = container ? within(container) : screen;
+  const card = scope.getByTestId(`asset-item-${id}`);
+  fireEvent.click(within(card).getByRole('button', { name: `Asset actions for ${id}` }));
+  return screen.getByRole('menu');
+}
+
 describe('TC-27: gallery Edit opens the edit modal (AC-23)', () => {
   beforeEach(() => {
     useEditorUIStore.setState({ assetLibraryFilter: { ...DEFAULT_FILTER } });
@@ -765,7 +772,8 @@ describe('TC-27: gallery Edit opens the edit modal (AC-23)', () => {
     renderLibrary({ onAddAsset, onUpdateAsset });
 
     const gallery = openGallery();
-    fireEvent.click(within(gallery).getByRole('button', { name: 'Edit bg_school' }));
+    const menu = openAssetActions('bg_school', gallery);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Edit asset…' }));
 
     const edit = screen.getByRole('dialog', { name: 'Edit Asset · bg_school' });
     const select = within(edit).getByRole('combobox', { name: 'Category' }) as HTMLSelectElement;
@@ -791,7 +799,8 @@ describe('TC-27: gallery Edit opens the edit modal (AC-23)', () => {
     renderLibrary();
 
     const gallery = openGallery();
-    fireEvent.click(within(gallery).getByRole('button', { name: 'Edit bg_school' }));
+    const menu = openAssetActions('bg_school', gallery);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Edit asset…' }));
     const edit = screen.getByRole('dialog', { name: 'Edit Asset · bg_school' });
 
     fireEvent.click(within(edit).getByRole('button', { name: 'Delete Asset…' }));
@@ -910,11 +919,12 @@ describe('TC-28, TC-29: rename and delete entry points in the asset library (AC-
     expect(onDeleteAsset).not.toHaveBeenCalled();
   });
 
-  it('TC-29: gallery "Delete bg_school" opens "Delete Asset" and confirming calls onDeleteAsset("bg_school")', () => {
+  it('TC-29: gallery "Delete…" opens "Delete Asset" and confirming calls onDeleteAsset("bg_school")', () => {
     const { onDeleteAsset, onDeleteSprite } = renderLibraryWithActions();
 
     const gallery = openGallery();
-    fireEvent.click(within(gallery).getByRole('button', { name: 'Delete bg_school' }));
+    const menu = openAssetActions('bg_school', gallery);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Delete…' }));
 
     const dialog = screen.getByRole('dialog', { name: 'Delete Asset' });
     expect(
@@ -932,7 +942,8 @@ describe('TC-28, TC-29: rename and delete entry points in the asset library (AC-
     renderLibraryWithActions({ onRenameAsset });
 
     const gallery = openGallery();
-    fireEvent.click(within(gallery).getByRole('button', { name: 'Edit bg_school' }));
+    const menu = openAssetActions('bg_school', gallery);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Edit asset…' }));
     const edit = screen.getByRole('dialog', { name: 'Edit Asset · bg_school' });
 
     fireEvent.click(within(edit).getByRole('button', { name: 'Rename…' }));
@@ -976,7 +987,8 @@ describe('TC-29 (goldfish F1): jumping to a reference from the gallery', () => {
     );
 
     const gallery = openGallery();
-    fireEvent.click(within(gallery).getByRole('button', { name: 'Delete bg_school' }));
+    const menu = openAssetActions('bg_school', gallery);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Delete…' }));
     const del = screen.getByRole('dialog', { name: 'Delete Asset' });
     fireEvent.click(within(del).getByRole('button', { name: 'main.vns · L1' }));
 
@@ -1477,5 +1489,156 @@ describe('TC-30 pane quick-fix', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+// ==========================================================================
+// Asset actions menu (`...`) & right-click context menu (sidetab + Gallery)
+// ==========================================================================
+
+describe('Asset actions menu and right-click context menu', () => {
+  beforeEach(() => {
+    useEditorUIStore.setState({ assetLibraryFilter: { ...DEFAULT_FILTER } });
+  });
+
+  it('shows "..." Asset actions menu with Edit asset…, Rename…, Delete… for background, UI, and audio in sidetab and Gallery', () => {
+    renderLibraryWithActions();
+
+    for (const id of ['bg_school', 'btn_start', 'theme_opening', 'click', 'voice_01']) {
+      const card = screen.getByTestId(`asset-item-${id}`);
+      expect(
+        within(card).getByRole('button', { name: `Asset actions for ${id}` }),
+      ).toBeInTheDocument();
+    }
+
+    const menu = openAssetActions('btn_start');
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map(el => el.textContent?.trim()),
+    ).toEqual(['Edit asset…', 'Rename…', 'Delete…']);
+
+    // Gallery replaces loose Edit/Delete buttons on non-sprite assets, while Sprite cards keep theirs.
+    const gallery = openGallery();
+    expect(
+      within(gallery).queryByRole('button', { name: 'Edit bg_school' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(gallery).queryByRole('button', { name: 'Delete bg_school' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(gallery).getByRole('button', { name: 'Asset actions for bg_school' }),
+    ).toBeInTheDocument();
+    expect(within(gallery).getByRole('button', { name: 'Edit alice' })).toBeInTheDocument();
+    expect(within(gallery).getByRole('button', { name: 'Delete alice' })).toBeInTheDocument();
+  });
+
+  it('runs Edit asset…, Rename…, and Delete… directly from the sidetab Asset actions menu', async () => {
+    const onRenameAsset = vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true }));
+    const { onDeleteAsset } = renderLibraryWithActions({ onRenameAsset });
+
+    // Edit asset…
+    fireEvent.click(
+      within(openAssetActions('bg_school')).getByRole('menuitem', { name: 'Edit asset…' }),
+    );
+    const edit = screen.getByRole('dialog', { name: 'Edit Asset · bg_school' });
+    fireEvent.click(within(edit).getByRole('button', { name: 'Cancel' }));
+    expect(
+      screen.queryByRole('dialog', { name: 'Edit Asset · bg_school' }),
+    ).not.toBeInTheDocument();
+
+    // Rename…
+    fireEvent.click(
+      within(openAssetActions('theme_opening')).getByRole('menuitem', { name: 'Rename…' }),
+    );
+    const rename = screen.getByRole('dialog', { name: 'Rename asset' });
+    fireEvent.change(within(rename).getByLabelText('New ID'), { target: { value: 'bgm_main' } });
+    fireEvent.click(within(rename).getByRole('button', { name: 'Apply' }));
+    expect(onRenameAsset).toHaveBeenCalledWith('theme_opening', 'bgm_main');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Rename asset' })).not.toBeInTheDocument();
+    });
+
+    // Delete…
+    fireEvent.click(
+      within(openAssetActions('btn_start')).getByRole('menuitem', { name: 'Delete…' }),
+    );
+    const del = screen.getByRole('dialog', { name: 'Delete Asset' });
+    fireEvent.click(within(del).getByTestId('btn-confirm-delete-asset'));
+    expect(onDeleteAsset).toHaveBeenCalledWith('btn_start');
+  });
+
+  it('right-clicking a non-sprite asset opens the context menu at cursor coordinates (clamped to viewport)', () => {
+    renderLibraryWithActions();
+
+    const card = screen.getByTestId('asset-item-theme_opening');
+    const notCancelled = fireEvent.contextMenu(card, {
+      clientX: 140,
+      clientY: 220,
+    });
+    expect(notCancelled).toBe(false);
+
+    const menu = screen.getByRole('menu');
+    expect(menu.style.position).toBe('fixed');
+    expect(menu.style.left).toBe('140px');
+    expect(menu.style.top).toBe('220px');
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map(el => el.textContent?.trim()),
+    ).toEqual(['Edit asset…', 'Rename…', 'Delete…']);
+
+    // Near bottom-right viewport edge: menu stays clamped inside viewport.
+    fireEvent.contextMenu(screen.getByTestId('asset-item-bg_school'), {
+      clientX: window.innerWidth - 10,
+      clientY: window.innerHeight - 10,
+    });
+    const clampedMenu = screen.getByRole('menu');
+    expect(parseInt(clampedMenu.style.left, 10)).toBeLessThanOrEqual(window.innerWidth - 160);
+    expect(parseInt(clampedMenu.style.top, 10)).toBeLessThanOrEqual(window.innerHeight - 100);
+  });
+
+  it('right-clicking a Sprite variant pill selects that variant and opens Sprite actions at cursor; right-clicking elsewhere keeps current variant', () => {
+    renderLibraryWithActions();
+
+    const aliceCard = spriteCard('alice');
+    fireEvent.contextMenu(within(aliceCard).getByRole('button', { name: 'happy' }), {
+      clientX: 180,
+      clientY: 260,
+    });
+
+    const menu = screen.getByRole('menu');
+    expect(menu.style.left).toBe('180px');
+    expect(menu.style.top).toBe('260px');
+    expect(within(menu).getByText('Selected: happy')).toBeInTheDocument();
+    expect(within(aliceCard).getByRole('button', { name: 'happy' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    // Clicking variant sad, then right-clicking card container keeps sad selected.
+    fireEvent.click(within(aliceCard).getByRole('button', { name: 'sad' }));
+    fireEvent.contextMenu(aliceCard, { clientX: 90, clientY: 110 });
+    const cardMenu = screen.getByRole('menu');
+    expect(within(cardMenu).getByText('Selected: sad')).toBeInTheDocument();
+  });
+
+  it('Escape closes an open asset context menu first before closing the Gallery, and scroll dismisses context menus', () => {
+    renderLibraryWithActions();
+
+    const gallery = openGallery();
+    const bgCard = within(gallery).getByTestId('asset-item-bg_school');
+    fireEvent.contextMenu(bgCard, { clientX: 200, clientY: 150 });
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+
+    fireEvent.keyDown(bgCard, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Expanded Asset Studio' })).toBeInTheDocument();
+
+    // Scroll closes fixed context menu.
+    fireEvent.contextMenu(bgCard, { clientX: 200, clientY: 150 });
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    fireEvent.scroll(window);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 });

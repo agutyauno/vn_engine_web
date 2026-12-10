@@ -725,7 +725,15 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
           onToggleAudition={handleToggleAudition}
           onCopySnippet={handleCopySnippet}
           onInsertSnippet={handleInsert}
+          onEditAsset={asset => {
+            if (asset.category === 'sprite') {
+              openEditSprite(parseAssetId(asset.id).sprite, asset.id);
+            } else {
+              setEditingAsset(asset);
+            }
+          }}
           onEditSprite={openEditSprite}
+          onRenameAsset={asset => setRenameTarget({ mode: 'asset', id: asset.id })}
           onDeleteAsset={asset => setDeleteTarget({ mode: 'asset', id: asset.id })}
           onRenameSprite={spriteName => setRenameTarget({ mode: 'sprite', sprite: spriteName })}
           onRenameVariant={asset => setRenameTarget({ mode: 'variant', id: asset.id })}
@@ -796,6 +804,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
           }
         }}
         onEditSprite={openEditSprite}
+        onRenameAsset={asset => setRenameTarget({ mode: 'asset', id: asset.id })}
         onDeleteAsset={asset => setDeleteTarget({ mode: 'asset', id: asset.id })}
         onRenameSprite={spriteName => setRenameTarget({ mode: 'sprite', sprite: spriteName })}
         onRenameVariant={asset => setRenameTarget({ mode: 'variant', id: asset.id })}
