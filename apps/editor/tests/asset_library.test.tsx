@@ -1746,4 +1746,27 @@ describe('Asset actions menu and right-click context menu', () => {
     expect(bulkBar).toHaveAttribute('data-tone', 'paper');
     expect(bulkBar.className).toContain('bg-tf-apricot-bg');
   });
+
+  it('uses unified paper popover menus for Add and Sort toolbar controls', () => {
+    renderLibraryWithActions();
+
+    fireEvent.click(screen.getByTestId('btn-add-asset'));
+    const addMenu = screen.getByRole('menu');
+    expect(addMenu.className).toContain('bg-tf-canvas');
+    expect(addMenu.className).toContain('border-tf-border-strong');
+    expect(addMenu.className).toContain('rounded-[8px]');
+    expect(addMenu.className).toContain('shadow-tf-float');
+    expect(within(addMenu).getByRole('menuitem', { name: 'Files…' })).toBeInTheDocument();
+    expect(within(addMenu).getByRole('menuitem', { name: 'Folder…' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Sort assets: / }));
+    const sortMenu = screen.getByRole('menu');
+    expect(sortMenu.className).toContain('bg-tf-canvas');
+    expect(sortMenu.className).toContain('border-tf-border-strong');
+    expect(sortMenu.className).toContain('rounded-[8px]');
+    expect(sortMenu.className).toContain('shadow-tf-float');
+    const selectedOption = within(sortMenu).getByRole('menuitemradio', { checked: true });
+    expect(selectedOption.className).toContain('bg-tf-apricot-bg');
+    expect(selectedOption.className).toContain('text-tf-apricot-fg');
+  });
 });
