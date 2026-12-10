@@ -148,6 +148,30 @@ describe('TC-07: FileExplorerPane rows (AC-08)', () => {
     expect(pane.querySelectorAll('[aria-current="true"]')).toHaveLength(0);
   });
 
+  it('TC-07: clicking anywhere on the file card selects the file once', () => {
+    const { props } = renderPane({
+      activeFileId: 'f-ch1',
+      entryFileId: 'f-main',
+      sceneIndex: INDEX,
+    });
+
+    fireEvent.click(row('f-end'));
+    expect(props.onSelectFile).toHaveBeenCalledTimes(1);
+    expect(props.onSelectFile).toHaveBeenLastCalledWith('f-end');
+
+    fireEvent.click(within(row('f-main')).getByText('3 scenes'));
+    expect(props.onSelectFile).toHaveBeenCalledTimes(2);
+    expect(props.onSelectFile).toHaveBeenLastCalledWith('f-main');
+
+    fireEvent.click(screen.getByTestId('badge-entry-f-main'));
+    expect(props.onSelectFile).toHaveBeenCalledTimes(3);
+    expect(props.onSelectFile).toHaveBeenLastCalledWith('f-main');
+
+    fireEvent.click(within(row('f-ch1')).getByText('chapter1'));
+    expect(props.onSelectFile).toHaveBeenCalledTimes(4);
+    expect(props.onSelectFile).toHaveBeenLastCalledWith('f-ch1');
+  });
+
   it('TC-07: "New Script File" button comes before the first file row', () => {
     renderPane();
     const newBtn = screen.getByRole('button', { name: 'New Script File' });
@@ -214,7 +238,8 @@ describe('TC-07: "Script actions" menu (AC-08)', () => {
 
   it('TC-07: opening the menu does not select the file', () => {
     const { props } = renderPane();
-    openActions('f-ch1');
+    const menu = openActions('f-ch1');
+    fireEvent.click(menu);
     expect(props.onSelectFile).not.toHaveBeenCalled();
   });
 });
@@ -350,6 +375,32 @@ describe('TC-07: inline rename (AC-08)', () => {
     fireEvent.change(input, { target: { value: 'chapter_two' } });
     fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' });
     expect(props.onRenameFile).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('input-rename-file-f-ch1')).toBeNull();
+  });
+
+  it('TC-07: double-clicking the file name opens inline rename prefilled with clean name', () => {
+    const { props } = renderPane();
+    const nameEl = within(row('f-ch1')).getByText('chapter1');
+    fireEvent.doubleClick(nameEl);
+
+    const input = screen.getByTestId('input-rename-file-f-ch1') as HTMLInputElement;
+    expect(input).toHaveValue('chapter1');
+
+    // Clicking inside the card while renaming must not trigger file selection.
+    fireEvent.click(row('f-ch1'));
+    expect(props.onSelectFile).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: 'chapter_renamed' } });
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+    expect(props.onRenameFile).toHaveBeenCalledWith('f-ch1', 'chapter_renamed.vns');
+  });
+
+  it('TC-07: double-clicking the card outside the file name does not open inline rename', () => {
+    renderPane({ sceneIndex: INDEX });
+    fireEvent.doubleClick(row('f-ch1'));
+    expect(screen.queryByTestId('input-rename-file-f-ch1')).toBeNull();
+
+    fireEvent.doubleClick(within(row('f-ch1')).getByText('1 scene'));
     expect(screen.queryByTestId('input-rename-file-f-ch1')).toBeNull();
   });
 });

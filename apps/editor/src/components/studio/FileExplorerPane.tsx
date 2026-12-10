@@ -226,6 +226,18 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
     setRenameError(null);
   };
 
+  const startRename = (file: ScriptFile) => {
+    setOpenMenuFileId(null);
+    setRenamingId(file.id);
+    setRenameValue(cleanChapterName(file.name));
+    setRenameError(null);
+  };
+
+  const handleSelectRow = (fileId: string) => {
+    setOpenMenuFileId(null);
+    onSelectFile(fileId);
+  };
+
   return (
     <div
       data-testid="pane-file-explorer"
@@ -320,7 +332,10 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
           <div
             key={file.id}
             data-testid={`file-item-${file.id}`}
+            onClick={!isEditing ? () => handleSelectRow(file.id) : undefined}
             className={`group relative flex min-h-[34px] w-full min-w-0 shrink-0 flex-col justify-center gap-0.5 rounded-[6px] border px-1.5 py-1 transition-colors ${
+              !isEditing ? 'cursor-pointer ' : ''
+            }${
               isActive
                 ? 'border-tf-chrome-active-bd bg-tf-chrome-active-bg text-tf-chrome-active-fg'
                 : 'border-transparent bg-transparent text-tf-chrome-ink hover:bg-tf-chrome-hover'
@@ -388,10 +403,6 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
                     type="button"
                     aria-current={isActive ? 'true' : undefined}
                     title={displayName}
-                    onClick={() => {
-                      setOpenMenuFileId(null);
-                      onSelectFile(file.id);
-                    }}
                     className="flex flex-1 min-w-0 items-center gap-1.5 border-none bg-transparent p-0 text-left font-inherit text-inherit cursor-pointer"
                   >
                     <FileTextIcon
@@ -402,6 +413,10 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
                       }`}
                     />
                     <span
+                      onDoubleClick={e => {
+                        e.stopPropagation();
+                        startRename(file);
+                      }}
                       className={`truncate font-tf-mono text-tf-base font-bold ${
                         isActive ? 'text-tf-chrome-active-fg' : 'text-tf-chrome-ink'
                       }`}
@@ -452,6 +467,7 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
                       {isMenuOpen && (
                         <div
                           role="menu"
+                          onClick={e => e.stopPropagation()}
                           className="absolute right-0 top-full z-40 mt-1 flex min-w-[168px] flex-col gap-0.5 rounded-[8px] border border-tf-border-strong bg-tf-canvas p-1 text-tf-ink shadow-tf-float"
                         >
                           <button
@@ -459,10 +475,7 @@ export const FileExplorerPane: React.FC<FileExplorerPaneProps> = ({
                             role="menuitem"
                             onClick={e => {
                               e.stopPropagation();
-                              setOpenMenuFileId(null);
-                              setRenamingId(file.id);
-                              setRenameValue(displayName);
-                              setRenameError(null);
+                              startRename(file);
                             }}
                             className="flex w-full items-center rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover cursor-pointer"
                           >
