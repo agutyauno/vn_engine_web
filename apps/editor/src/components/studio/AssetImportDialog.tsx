@@ -581,7 +581,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
       aria-labelledby="asset-import-dialog-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-tf-backdrop backdrop-blur-[3px] p-4 select-none"
     >
-      <div className="relative flex w-full max-w-4xl max-h-[90vh] flex-col rounded-[14px] border border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float overflow-hidden font-sans">
+      <div className="relative flex w-full max-w-6xl max-h-[90vh] flex-col rounded-[14px] border border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float overflow-hidden font-sans">
         {/* Header */}
         <div
           data-tf-surface="header"
@@ -651,11 +651,11 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                       className="accent-tf-apricot cursor-pointer"
                     />
                   </th>
-                  <th className="w-24 px-2.5 py-2.5">Preview</th>
-                  <th className="px-2.5 py-2.5">Source file</th>
-                  <th className="w-36 px-2.5 py-2.5">Category</th>
-                  <th className="min-w-[210px] px-2.5 py-2.5">ID / Sprite · Variant</th>
-                  <th className="min-w-[200px] px-2.5 py-2.5">Status</th>
+                  <th className="w-28 px-3 py-2.5">Preview</th>
+                  <th className="min-w-[220px] px-3 py-2.5">Source file</th>
+                  <th className="w-40 px-3 py-2.5">Category</th>
+                  <th className="min-w-[280px] px-3 py-2.5">ID / Sprite · Variant</th>
+                  <th className="min-w-[220px] px-3 py-2.5">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-tf-border">
@@ -688,8 +688,8 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                         />
                       </td>
 
-                      <td className="px-2.5 py-3 align-middle text-tf-muted">
-                        <div className="flex h-14 w-20 items-center justify-center overflow-hidden rounded-[7px] border border-tf-border-strong bg-tf-sidetab shrink-0">
+                      <td className="px-3 py-3 align-middle text-tf-muted">
+                        <div className="flex h-14 w-24 items-center justify-center overflow-hidden rounded-[7px] border border-tf-border-strong bg-tf-sidetab shrink-0">
                           {!row.supported ? (
                             <FileTextIcon size={20} aria-hidden="true" />
                           ) : row.isAudio ? (
@@ -741,10 +741,10 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                         </div>
                       </td>
 
-                      <td className="px-2.5 py-3 align-middle">
+                      <td className="px-3 py-3 align-middle">
                         <div className="flex flex-col gap-0.5">
                           <span
-                            className="block max-w-[180px] truncate font-tf-mono text-tf-sm font-semibold text-tf-ink-2"
+                            className="block max-w-[260px] truncate font-tf-mono text-tf-sm font-semibold text-tf-ink-2"
                             title={row.file.webkitRelativePath || fileName}
                           >
                             {fileName}
@@ -755,7 +755,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                         </div>
                       </td>
 
-                      <td className="px-2.5 py-3 align-middle">
+                      <td className="px-3 py-3 align-middle">
                         <select
                           aria-label={`Category for ${fileName}`}
                           value={row.category}
@@ -775,9 +775,9 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                         </select>
                       </td>
 
-                      <td className="px-2.5 py-3 align-middle">
+                      <td className="px-3 py-3 align-middle">
                         {row.category === 'sprite' ? (
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-2">
                             <input
                               type="text"
                               aria-label={`Sprite name for ${fileName}`}
@@ -793,7 +793,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                                 }));
                                 setHasEdits(true);
                               }}
-                              className="h-8 w-full min-w-[80px] rounded-[6px] border border-tf-input-border bg-tf-canvas px-2 font-tf-mono text-tf-sm text-tf-ink placeholder-tf-muted focus:border-tf-focus-ring focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
+                              className="h-8 w-full min-w-[120px] rounded-[6px] border border-tf-input-border bg-tf-canvas px-2 font-tf-mono text-tf-sm text-tf-ink placeholder-tf-muted focus:border-tf-focus-ring focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
                             />
                             <input
                               type="text"
@@ -810,7 +810,7 @@ export const AssetImportDialog: React.FC<AssetImportDialogProps> = ({
                                 }));
                                 setHasEdits(true);
                               }}
-                              className="h-8 w-full min-w-[80px] rounded-[6px] border border-tf-input-border bg-tf-canvas px-2 font-tf-mono text-tf-sm text-tf-ink placeholder-tf-muted focus:border-tf-focus-ring focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
+                              className="h-8 w-full min-w-[110px] rounded-[6px] border border-tf-input-border bg-tf-canvas px-2 font-tf-mono text-tf-sm text-tf-ink placeholder-tf-muted focus:border-tf-focus-ring focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed"
                             />
                           </div>
                         ) : (

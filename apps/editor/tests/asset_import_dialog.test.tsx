@@ -525,7 +525,9 @@ describe('AssetImportDialog (TASK-asset-identity Pha C1)', () => {
           />,
         );
 
-        // Header has Preview column and taller rows have h-14 preview containers.
+        // Dialog uses wide max-w-6xl container, header has Preview column, and rows have h-14 w-24 preview frames.
+        const dialog = screen.getByRole('dialog', { name: 'Import Assets' });
+        expect(dialog.firstElementChild?.className).toContain('max-w-6xl');
         expect(screen.getByRole('columnheader', { name: 'Preview' })).toBeInTheDocument();
 
         const bgImg = within(rowOf('bg_room.png')).getByRole('img', {
@@ -534,6 +536,7 @@ describe('AssetImportDialog (TASK-asset-identity Pha C1)', () => {
         expect(bgImg).toHaveAttribute('src', 'blob:import-1');
         expect(bgImg.className).toContain('object-cover');
         expect(bgImg.parentElement?.className).toContain('h-14');
+        expect(bgImg.parentElement?.className).toContain('w-24');
 
         const spriteImg = within(rowOf('alice_happy.png')).getByRole('img', {
           name: 'Preview alice_happy.png',
