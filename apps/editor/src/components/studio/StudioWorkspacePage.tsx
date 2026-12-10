@@ -1191,13 +1191,13 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
 
       {/* 3-Column Director Workspace */}
       {currentProject && (
-        <main className="flex flex-1 min-h-0 overflow-hidden">
+        <main className="flex flex-1 min-h-0 overflow-hidden bg-tf-tray-dark p-2.5">
           {/* Column 1: Collapsible Resource Sidetab (or Icon Rail when collapsed) */}
           {activeTab !== null ? (
             <>
               <div
                 data-testid="col-navigation"
-                className="flex shrink-0 h-full border-r border-tf-chrome-border bg-tf-chrome-bg"
+                className="flex shrink-0 h-full rounded-[10px] border border-tf-chrome-border-strong bg-tf-chrome-bg overflow-hidden"
                 style={{ width: `${navWidth}px` }}
               >
                 <StudioSidetab
@@ -1273,48 +1273,50 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
               />
             </>
           ) : (
-            <StudioSidetab
-              activeTab={null}
-              scriptCount={currentProject.files.length}
-              assetCount={currentProject.assets.length}
-              onSelectTab={setActiveTab}
-              onToggleCollapsed={toggleSidebar}
-            />
+            <div className="mr-2.5 flex h-full shrink-0">
+              <StudioSidetab
+                activeTab={null}
+                scriptCount={currentProject.files.length}
+                assetCount={currentProject.assets.length}
+                onSelectTab={setActiveTab}
+                onToggleCollapsed={toggleSidebar}
+              />
+            </div>
           )}
 
           {/* Column 2: Center Workspace (Editor Tab Bar + Monaco Script Workspace + Bottom Drawer) */}
-          <div
-            data-testid="col-workspace"
-            className="flex flex-1 flex-col min-w-0 h-full bg-tf-canvas"
-          >
-            {/* Header Tab Bar */}
-            <EditorTabBar
-              files={currentProject.files || []}
-              openFileIds={openFileIds}
-              activeFileId={currentActiveFileId}
-              dirtyFileIds={memoizedDirtyFileIds}
-              onSelectTab={handleSelectTab}
-              onCloseTab={handleCloseTab}
-              onNewFile={handleNewScriptRequest}
-            />
+          <div data-testid="col-workspace" className="flex flex-1 flex-col min-w-0 h-full">
+            {/* Main Stage Card */}
+            <div className="flex flex-1 flex-col min-h-0 rounded-[10px] border border-tf-border-strong bg-tf-canvas overflow-hidden">
+              {/* Header Tab Bar */}
+              <EditorTabBar
+                files={currentProject.files || []}
+                openFileIds={openFileIds}
+                activeFileId={currentActiveFileId}
+                dirtyFileIds={memoizedDirtyFileIds}
+                onSelectTab={handleSelectTab}
+                onCloseTab={handleCloseTab}
+                onNewFile={handleNewScriptRequest}
+              />
 
-            {/* Script & Scene Breadcrumb */}
-            <EditorBreadcrumb
-              file={activeFile}
-              sceneIndex={sceneIndex}
-              cursorLine={currentCursorLine}
-              onJumpToScene={handleOutlineJumpToScene}
-            />
+              {/* Script & Scene Breadcrumb */}
+              <EditorBreadcrumb
+                file={activeFile}
+                sceneIndex={sceneIndex}
+                cursorLine={currentCursorLine}
+                onJumpToScene={handleOutlineJumpToScene}
+              />
 
-            {/* Center Monaco Script Editor */}
-            <MonacoEditorContainer
-              ref={editorContainerRef}
-              file={activeFile}
-              project={currentProject}
-              cursorJumpTarget={cursorJumpTarget}
-              onCursorChange={line => setCurrentCursorLine(line)}
-              onRequestCreateAsset={handleRequestCreateAsset}
-            />
+              {/* Center Monaco Script Editor */}
+              <MonacoEditorContainer
+                ref={editorContainerRef}
+                file={activeFile}
+                project={currentProject}
+                cursorJumpTarget={cursorJumpTarget}
+                onCursorChange={line => setCurrentCursorLine(line)}
+                onRequestCreateAsset={handleRequestCreateAsset}
+              />
+            </div>
 
             {/* Resizable Drawer Splitter */}
             <ColumnSplitter

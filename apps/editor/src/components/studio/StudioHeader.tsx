@@ -129,11 +129,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             >
               {resolvedTitle}
             </span>
-            <EditIcon
-              size={13}
-              aria-hidden="true"
-              className="shrink-0 opacity-0 group-hover:opacity-100 text-tf-header-muted transition-opacity"
-            />
+            <EditIcon size={13} aria-hidden="true" className="shrink-0 text-tf-header-muted" />
             {isDirty && (
               <span
                 data-testid="header-dirty-dot"
@@ -189,7 +185,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 data-testid="btn-header-play"
                 title="Play (F5)"
                 onClick={onQuickPlay}
-                className="inline-flex items-center justify-center gap-1.5 h-[30px] px-[11px] rounded-[7px] border border-tf-apricot bg-tf-apricot text-tf-apricot-on hover:bg-tf-apricot-hover hover:border-tf-apricot-hover text-tf-sm font-bold cursor-pointer transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 h-[30px] px-[11px] rounded-[7px] border border-tf-apricot-header bg-tf-apricot-header text-tf-apricot-header-ink hover:bg-tf-apricot-header-hover hover:border-tf-apricot-header-hover text-tf-sm font-bold cursor-pointer transition-colors whitespace-nowrap"
               >
                 <PlayIcon size={13} aria-hidden="true" />
                 <span>Play</span>
@@ -221,11 +217,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             data-testid="btn-manual-save"
             onClick={onSave}
             title={isDirty ? 'Save project (Ctrl+S)' : 'All changes saved'}
-            className={`inline-flex items-center justify-center gap-1.5 h-[30px] px-[11px] rounded-[7px] border text-tf-sm font-semibold cursor-pointer transition-colors whitespace-nowrap ${
-              isDirty
-                ? 'border-tf-warning-bd bg-tf-header-surface text-tf-header-ink hover:bg-tf-header-hover hover:border-tf-header-ink'
-                : 'border-tf-header-border bg-tf-header-surface text-tf-header-ink hover:bg-tf-header-hover hover:border-tf-header-ink'
-            }`}
+            className="inline-flex items-center justify-center gap-1.5 h-[30px] px-[11px] rounded-[7px] border border-tf-header-border bg-tf-header-surface text-tf-header-ink hover:bg-tf-header-hover hover:border-tf-header-ink text-tf-sm font-semibold cursor-pointer transition-colors whitespace-nowrap"
           >
             <SaveIcon size={13} aria-hidden="true" />
             <span>Save</span>

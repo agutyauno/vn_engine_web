@@ -71,7 +71,7 @@ export const DockDrawer: React.FC<DockDrawerProps> = ({
     <section
       data-testid="dock-drawer"
       aria-label="Diagnostics and Debugger"
-      className="flex flex-col border-t border-tf-border-strong bg-tf-canvas text-tf-ink text-tf-sm shrink-0 select-none"
+      className="flex flex-col rounded-[10px] border border-tf-border-strong bg-tf-canvas text-tf-ink text-tf-sm shrink-0 overflow-hidden select-none"
       style={{ height: effectiveHeight }}
     >
       {/* Drawer Header Bar */}

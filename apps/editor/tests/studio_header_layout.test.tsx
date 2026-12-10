@@ -61,11 +61,11 @@ function precedes(a: Element, b: Element): boolean {
   return (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 }
 
-/** A class token counts as the apricot CTA fill when its last variant segment is `bg-tf-apricot`. */
+/** A class token counts as the apricot CTA fill when its last variant segment is `bg-tf-apricot-header`. */
 function hasApricotFill(el: Element): boolean {
   return (el.getAttribute('class') ?? '')
     .split(/\s+/)
-    .some(token => token.split(':').pop() === 'bg-tf-apricot');
+    .some(token => token.split(':').pop() === 'bg-tf-apricot-header');
 }
 
 afterEach(() => {
@@ -157,7 +157,7 @@ describe('TC-04: StudioHeader layout (AC-05)', () => {
     expect(screen.queryByTestId('header-dirty-dot')).toBeNull();
   });
 
-  it('TC-04: Play is the only control with the apricot CTA fill (bg-tf-apricot)', () => {
+  it('TC-04: Play is the only control with the apricot CTA fill (bg-tf-apricot-header)', () => {
     const { container } = renderHeader({ isDirty: true });
 
     const play = screen.getByTestId('btn-header-play');
@@ -168,8 +168,13 @@ describe('TC-04: StudioHeader layout (AC-05)', () => {
     );
     expect(others.length).toBeGreaterThan(0);
     for (const el of others) {
-      expect(hasApricotFill(el), `unexpected bg-tf-apricot on: ${el.outerHTML}`).toBe(false);
+      expect(hasApricotFill(el), `unexpected bg-tf-apricot-header on: ${el.outerHTML}`).toBe(false);
     }
+
+    const titleBtn = screen.getByTitle('Click to rename project');
+    const editSvg = titleBtn.querySelector('svg');
+    expect(editSvg).not.toBeNull();
+    expect(editSvg?.getAttribute('class') ?? '').not.toContain('opacity-0');
   });
 
   it('TC-04: Keyboard Shortcuts and Project Settings call their own callbacks', () => {

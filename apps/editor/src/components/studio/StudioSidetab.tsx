@@ -57,7 +57,7 @@ export const StudioSidetab: React.FC<StudioSidetabProps> = ({
       <aside
         data-testid="studio-sidetab-rail"
         aria-label="Collapsed sidebar icon rail"
-        className="flex w-11 shrink-0 h-full flex-col items-center py-2 px-1.5 gap-1.5 bg-tf-chrome-bg border-r border-tf-chrome-border text-tf-chrome-ink select-none"
+        className="flex w-11 shrink-0 h-full flex-col items-center py-2 px-1.5 gap-1.5 rounded-[10px] border border-tf-chrome-border-strong bg-tf-chrome-bg text-tf-chrome-ink select-none"
       >
         <button
           ref={expandBtnRef}

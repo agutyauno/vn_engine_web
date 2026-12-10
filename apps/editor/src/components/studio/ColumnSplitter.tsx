@@ -89,8 +89,12 @@ export const ColumnSplitter: React.FC<ColumnSplitterProps> = ({
   const orientation = isVertical ? 'vertical' : 'horizontal';
 
   const defaultClasses = isVertical
-    ? 'w-1 hover:w-1.5 cursor-col-resize bg-tf-chrome-card hover:bg-tf-chrome-hover transition-all select-none shrink-0'
-    : 'h-1 hover:h-1.5 cursor-row-resize bg-tf-chrome-card hover:bg-tf-chrome-hover transition-all select-none shrink-0';
+    ? 'group flex w-2.5 shrink-0 cursor-col-resize items-center justify-center bg-transparent select-none'
+    : 'group flex h-2.5 shrink-0 cursor-row-resize items-center justify-center bg-transparent select-none';
+
+  const handleBarClasses = isVertical
+    ? 'h-11 w-[3px] rounded-full bg-tf-header-border transition-all group-hover:h-[84px] group-hover:bg-tf-apricot-header'
+    : 'h-[3px] w-11 rounded-full bg-tf-header-border transition-all group-hover:w-[84px] group-hover:bg-tf-apricot-header';
 
   return (
     <div
@@ -103,6 +107,8 @@ export const ColumnSplitter: React.FC<ColumnSplitterProps> = ({
       onPointerUp={handlePointerUp}
       onDoubleClick={onReset}
       className={`${defaultClasses} ${className}`.trim()}
-    />
+    >
+      <span aria-hidden="true" className={handleBarClasses} />
+    </div>
   );
 };
