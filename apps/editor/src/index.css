@@ -408,13 +408,4 @@
     border: 1px solid var(--tf-chrome-border);
     border-radius: 6px;
   }
-
-  .tf-sprite-card {
-    flex-direction: column;
-  }
-
-  .tf-sprite-portrait {
-    width: 100%;
-    min-height: 58px;
-  }
 }

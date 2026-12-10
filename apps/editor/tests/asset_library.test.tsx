@@ -1680,10 +1680,13 @@ describe('Asset actions menu and right-click context menu', () => {
     expect(screen.getByTestId('asset-item-sfx_unused').className).toContain('border-dashed');
 
     const aliceCard = spriteCard('alice');
+    expect(aliceCard.className).toContain('flex-col');
     const spriteThumbBtn = within(aliceCard).getByRole('button', {
       name: 'Inspect alice.default',
     });
     expect(spriteThumbBtn.className).toContain('bg-tf-chrome-bg');
+    expect(spriteThumbBtn.className).toContain('h-[160px]');
+    expect(spriteThumbBtn.className).toContain('w-full');
     expect(spriteThumbBtn.className).not.toContain('tf-checker-portrait');
     expect(within(aliceCard).getByRole('img', { name: 'alice.default' }).className).toContain(
       'object-cover',
@@ -1737,6 +1740,12 @@ describe('Asset actions menu and right-click context menu', () => {
     expect(galleryAudioCard.className).toContain('bg-tf-card');
 
     const galleryAliceCard = within(gallery).getByRole('group', { name: 'Sprite alice' });
+    expect(galleryAliceCard.className).not.toContain('flex-col');
+    const gallerySpriteThumbBtn = within(galleryAliceCard).getByRole('button', {
+      name: 'Inspect alice.default',
+    });
+    expect(gallerySpriteThumbBtn.className).toContain('w-[68px]');
+    expect(gallerySpriteThumbBtn.className).toContain('min-h-[74px]');
     const defaultVariant = within(galleryAliceCard).getByRole('button', { name: 'default' });
     expect(defaultVariant.className).toContain('bg-tf-apricot-bg');
 
