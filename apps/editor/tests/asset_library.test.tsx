@@ -1642,7 +1642,7 @@ describe('Asset actions menu and right-click context menu', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
-  it('uses checkerboard thumbnails, dashed borders for unused cards/variants, and highlights selected cards', () => {
+  it('uses solid preview frames without checkerboard, dashed borders for unused cards/variants, and highlights selected cards', () => {
     render(
       <AssetLibraryPane
         project={makeLibraryProject([
@@ -1661,8 +1661,11 @@ describe('Asset actions menu and right-click context menu', () => {
 
     const usedBgCard = screen.getByTestId('asset-item-bg_used');
     const unusedBgCard = screen.getByTestId('asset-item-bg_unused');
-    expect(within(usedBgCard).getByRole('button', { name: 'Zoom bg_used' }).className).toContain(
-      'tf-checker-thumb',
+    const bgZoomBtn = within(usedBgCard).getByRole('button', { name: 'Zoom bg_used' });
+    expect(bgZoomBtn.className).toContain('bg-tf-chrome-bg');
+    expect(bgZoomBtn.className).not.toContain('tf-checker-thumb');
+    expect(within(usedBgCard).getByRole('img', { name: 'bg_used' }).className).toContain(
+      'object-cover',
     );
     expect(usedBgCard.className).not.toContain('border-dashed');
     expect(unusedBgCard.className).toContain('border-dashed');
@@ -1671,9 +1674,14 @@ describe('Asset actions menu and right-click context menu', () => {
     expect(screen.getByTestId('asset-item-sfx_unused').className).toContain('border-dashed');
 
     const aliceCard = spriteCard('alice');
-    expect(
-      within(aliceCard).getByRole('button', { name: 'Inspect alice.default' }).className,
-    ).toContain('tf-checker-portrait');
+    const spriteThumbBtn = within(aliceCard).getByRole('button', {
+      name: 'Inspect alice.default',
+    });
+    expect(spriteThumbBtn.className).toContain('bg-tf-chrome-bg');
+    expect(spriteThumbBtn.className).not.toContain('tf-checker-portrait');
+    expect(within(aliceCard).getByRole('img', { name: 'alice.default' }).className).toContain(
+      'object-cover',
+    );
     expect(aliceCard.className).not.toContain('border-dashed');
     expect(within(aliceCard).getByRole('button', { name: 'sad' }).className).toContain(
       'border-dashed',

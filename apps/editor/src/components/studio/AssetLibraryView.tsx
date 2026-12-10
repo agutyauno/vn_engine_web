@@ -682,17 +682,17 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
             aria-label={`Zoom ${asset.id}`}
             title={`Inspect ${asset.id}`}
             onClick={() => onZoomAsset(asset)}
-            className="tf-bg-thumb tf-checker-thumb flex h-full w-full items-center justify-center p-1.5 cursor-pointer focus:outline-hidden"
+            className="tf-bg-thumb flex h-full w-full items-center justify-center bg-tf-chrome-bg cursor-pointer focus:outline-hidden"
           >
             {asset.storageUrl ? (
               <img
                 src={asset.storageUrl}
                 alt={asset.id}
                 loading="lazy"
-                className="h-full w-full object-contain"
+                className="h-full w-full object-cover"
               />
             ) : (
-              <ImageIcon size={20} className="text-tf-muted" aria-hidden="true" />
+              <ImageIcon size={20} className="text-tf-chrome-muted" aria-hidden="true" />
             )}
           </button>
         </div>
@@ -779,19 +779,19 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           aria-label={`Inspect ${activeVariant.asset.id}`}
           title={`Inspect ${activeVariant.asset.id}`}
           onClick={() => onZoomAsset(activeVariant.asset)}
-          className="tf-sprite-portrait tf-checker-portrait flex min-h-[74px] w-[68px] shrink-0 items-center justify-center rounded-[8px] border border-tf-chrome-border p-1 overflow-hidden cursor-pointer"
+          className="tf-sprite-portrait flex min-h-[74px] w-[68px] shrink-0 items-center justify-center rounded-[8px] border border-tf-chrome-border bg-tf-chrome-bg overflow-hidden cursor-pointer"
         >
           {activeVariant.asset.storageUrl ? (
             <img
               src={activeVariant.asset.storageUrl}
               alt={activeVariant.asset.id}
               loading="lazy"
-              className="h-full w-full object-contain"
+              className="h-full w-full object-cover object-top"
             />
           ) : (
             <ImageIcon
               size={20}
-              className="text-tf-muted"
+              className="text-tf-chrome-muted"
               role="img"
               aria-label={activeVariant.asset.id}
             />
