@@ -86,19 +86,22 @@ export const SafeDeleteModal: React.FC<SafeDeleteModalProps> = ({
             onClose();
           }
         }}
-        className="fixed inset-0 z-[60] flex items-center justify-center bg-tf-backdrop backdrop-blur-xs p-4 select-none"
+        className="fixed inset-0 z-[60] flex items-center justify-center bg-tf-backdrop backdrop-blur-[3px] p-4 select-none"
       >
         <div
           onClick={e => e.stopPropagation()}
-          className="flex w-full max-w-md flex-col rounded-lg border border-tf-chrome-border bg-tf-chrome-bg shadow-2xl overflow-hidden font-sans"
+          className="flex w-full max-w-md flex-col rounded-[14px] border border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float overflow-hidden font-sans"
         >
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-tf-chrome-border bg-tf-chrome-header px-5 py-3.5">
+          <div
+            data-tf-surface="header"
+            className="flex items-center justify-between border-b border-tf-header-border bg-tf-header px-[18px] py-[13px] text-tf-header-ink"
+          >
             <div className="flex items-center gap-2 min-w-0">
               <TrashIcon size={16} className="shrink-0 text-tf-danger-bg" aria-hidden="true" />
               <h2
                 id="safe-delete-modal-title"
-                className="truncate text-sm font-semibold text-tf-chrome-ink"
+                className="truncate text-tf-lg font-bold leading-snug text-tf-header-ink"
               >
                 {`Delete sprite ${target.sprite}`}
               </h2>
@@ -109,33 +112,33 @@ export const SafeDeleteModal: React.FC<SafeDeleteModalProps> = ({
               onClick={onClose}
               aria-label="Close delete confirmation"
               title="Close"
-              className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition shrink-0"
+              className="rounded-[7px] p-1 text-tf-header-muted hover:bg-tf-header-hover hover:text-tf-header-ink transition shrink-0 cursor-pointer"
             >
               <CloseIcon size={16} aria-hidden="true" />
             </button>
           </div>
 
           {/* Content */}
-          <div className="p-5 space-y-4">
-            <p className="text-xs text-tf-chrome-ink-2">
+          <div className="bg-tf-canvas p-5 space-y-4">
+            <p className="text-xs text-tf-ink-2">
               {`Remove sprite ${target.sprite} and all variants (${variants.length}) from this project?`}
             </p>
 
             <div className="space-y-1.5">
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-tf-chrome-muted">
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-tf-muted">
                 {`Variants to delete (${variants.length})`}
               </span>
-              <div className="max-h-44 overflow-y-auto rounded border border-tf-chrome-border bg-tf-chrome-header p-1.5 space-y-1">
+              <div className="max-h-44 overflow-y-auto rounded-[8px] border border-tf-border bg-tf-sidetab p-1.5 space-y-1">
                 {variants.map(v => {
                   const refCount = assetUsage?.resolvedById.get(v.id)?.length ?? 0;
                   const refLabel = refCount === 1 ? '1 reference' : `${refCount} references`;
                   return (
                     <div
                       key={v.id}
-                      className="flex items-center justify-between rounded bg-tf-chrome-bg/60 px-2.5 py-1.5 text-xs text-tf-chrome-ink-2"
+                      className="flex items-center justify-between rounded border border-tf-border bg-tf-canvas px-2.5 py-1.5 text-xs text-tf-ink-2"
                     >
                       <span className="font-mono truncate pr-2">{v.id}</span>
-                      <span className="font-mono text-[11px] text-tf-chrome-muted shrink-0">
+                      <span className="font-mono text-[11px] text-tf-muted shrink-0">
                         {refLabel}
                       </span>
                     </div>
@@ -146,13 +149,13 @@ export const SafeDeleteModal: React.FC<SafeDeleteModalProps> = ({
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-end gap-2 border-t border-tf-chrome-border bg-tf-chrome-header/80 px-5 py-3.5">
+          <div className="flex items-center justify-end gap-2 border-t border-tf-border-strong bg-tf-sidetab px-[18px] py-3">
             <button
               ref={cancelButtonRef}
               type="button"
               data-testid="btn-cancel-delete-asset"
               onClick={onClose}
-              className="rounded border border-tf-chrome-border bg-tf-chrome-card px-3.5 py-1.5 text-xs font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink transition"
+              className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-1.5 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition cursor-pointer"
             >
               Cancel
             </button>
@@ -160,7 +163,7 @@ export const SafeDeleteModal: React.FC<SafeDeleteModalProps> = ({
               type="button"
               data-testid="btn-confirm-delete-asset"
               onClick={() => onConfirmDelete(target)}
-              className="rounded bg-tf-danger px-3.5 py-1.5 text-xs font-semibold text-tf-danger-on hover:bg-tf-danger-fg transition"
+              className="rounded-[7px] bg-tf-danger px-3.5 py-1.5 text-xs font-semibold text-tf-danger-on hover:bg-tf-danger-fg transition cursor-pointer"
             >
               Delete Sprite
             </button>
@@ -190,21 +193,27 @@ export const SafeDeleteModal: React.FC<SafeDeleteModalProps> = ({
           onClose();
         }
       }}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-tf-backdrop backdrop-blur-xs p-4 select-none"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-tf-backdrop backdrop-blur-[3px] p-4 select-none"
     >
       <div
         onClick={e => e.stopPropagation()}
-        className="flex w-full max-w-md flex-col rounded-lg border border-tf-chrome-border bg-tf-chrome-bg shadow-2xl overflow-hidden font-sans"
+        className="flex w-full max-w-md flex-col rounded-[14px] border border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float overflow-hidden font-sans"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-tf-chrome-border bg-tf-chrome-header px-5 py-3.5">
+        <div
+          data-tf-surface="header"
+          className="flex items-center justify-between border-b border-tf-header-border bg-tf-header px-[18px] py-[13px] text-tf-header-ink"
+        >
           <div className="flex items-center gap-2">
             {isDanger ? (
-              <AlertTriangleIcon size={16} className="text-tf-warning-bg" aria-hidden="true" />
+              <AlertTriangleIcon size={16} className="text-tf-apricot-header" aria-hidden="true" />
             ) : (
               <TrashIcon size={16} className="text-tf-danger-bg" aria-hidden="true" />
             )}
-            <h2 id="safe-delete-modal-title" className="text-sm font-semibold text-tf-chrome-ink">
+            <h2
+              id="safe-delete-modal-title"
+              className="text-tf-lg font-bold leading-snug text-tf-header-ink"
+            >
               Delete Asset
             </h2>
           </div>
@@ -214,26 +223,26 @@ export const SafeDeleteModal: React.FC<SafeDeleteModalProps> = ({
             onClick={onClose}
             aria-label="Close delete confirmation"
             title="Close"
-            className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+            className="rounded-[7px] p-1 text-tf-header-muted hover:bg-tf-header-hover hover:text-tf-header-ink transition cursor-pointer"
           >
             <CloseIcon size={16} aria-hidden="true" />
           </button>
         </div>
 
         {/* Content */}
-        <div className="p-5 space-y-3.5">
-          <p className="text-xs text-tf-chrome-ink-2">
+        <div className="bg-tf-canvas p-5 space-y-3.5">
+          <p className="text-xs text-tf-ink-2">
             {`Remove ${target.id} (${categoryLabel}) from this project?`}
           </p>
 
           {titleRoles.length > 0 && (
             <div
               data-testid="safe-delete-title-warning"
-              className="flex items-start gap-2 rounded border border-tf-warning-bd bg-tf-warning/20 p-3 text-xs text-tf-warning-bg"
+              className="flex items-start gap-2 rounded-[8px] border border-tf-warning-bd bg-tf-warning-bg p-3 text-xs text-tf-warning-fg"
             >
               <AlertTriangleIcon
                 size={14}
-                className="mt-0.5 shrink-0 text-tf-warning-bg"
+                className="mt-0.5 shrink-0 text-tf-warning-fg"
                 aria-hidden="true"
               />
               <span>
@@ -243,13 +252,15 @@ export const SafeDeleteModal: React.FC<SafeDeleteModalProps> = ({
           )}
 
           {assetUsage === null ? (
-            <p className="text-xs text-tf-warning-bg">Waiting for the script check to finish.</p>
+            <p className="text-xs font-medium text-tf-warning-fg">
+              Waiting for the script check to finish.
+            </p>
           ) : refs.length > 0 ? (
             <div className="space-y-1.5">
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-tf-chrome-muted">
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-tf-muted">
                 {`Script references (${refs.length})`}
               </span>
-              <div className="max-h-36 overflow-y-auto rounded border border-tf-chrome-border bg-tf-chrome-header p-1.5 space-y-1">
+              <div className="max-h-36 overflow-y-auto rounded-[8px] border border-tf-border bg-tf-sidetab p-1.5 space-y-1">
                 {refs.map((ref, idx) => {
                   const fileId = ref.loc?.fileId ?? '';
                   const fileName =
@@ -264,7 +275,7 @@ export const SafeDeleteModal: React.FC<SafeDeleteModalProps> = ({
                         onJumpToReference?.({ fileId, line, column });
                         onClose();
                       }}
-                      className="flex w-full items-center justify-between rounded bg-tf-chrome-bg/60 px-2.5 py-1.5 text-left font-mono text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+                      className="flex w-full items-center justify-between rounded border border-tf-border bg-tf-canvas px-2.5 py-1.5 text-left font-mono text-xs text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition cursor-pointer"
                     >
                       <span>{`${fileName} · L${line}`}</span>
                     </button>
@@ -273,20 +284,20 @@ export const SafeDeleteModal: React.FC<SafeDeleteModalProps> = ({
               </div>
             </div>
           ) : titleRoles.length === 0 ? (
-            <p className="text-xs text-tf-chrome-muted">
+            <p className="text-xs text-tf-muted">
               This asset is not referenced in any scripts and can be safely removed.
             </p>
           ) : null}
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-2 border-t border-tf-chrome-border bg-tf-chrome-header/80 px-5 py-3.5">
+        <div className="flex items-center justify-end gap-2 border-t border-tf-border-strong bg-tf-sidetab px-[18px] py-3">
           <button
             ref={cancelButtonRef}
             type="button"
             data-testid="btn-cancel-delete-asset"
             onClick={onClose}
-            className="rounded border border-tf-chrome-border bg-tf-chrome-card px-3.5 py-1.5 text-xs font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink transition"
+            className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-1.5 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition cursor-pointer"
           >
             Cancel
           </button>
@@ -294,7 +305,7 @@ export const SafeDeleteModal: React.FC<SafeDeleteModalProps> = ({
             type="button"
             data-testid="btn-confirm-delete-asset"
             onClick={() => onConfirmDelete(target)}
-            className="rounded bg-tf-danger px-3.5 py-1.5 text-xs font-semibold text-tf-danger-on hover:bg-tf-danger-fg transition"
+            className="rounded-[7px] bg-tf-danger px-3.5 py-1.5 text-xs font-semibold text-tf-danger-on hover:bg-tf-danger-fg transition cursor-pointer"
           >
             {isDanger ? 'Delete Anyway' : 'Delete Asset'}
           </button>

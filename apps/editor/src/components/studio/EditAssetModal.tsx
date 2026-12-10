@@ -164,17 +164,20 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
           onClose();
         }
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-tf-backdrop backdrop-blur-xs p-4 select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-tf-backdrop backdrop-blur-[3px] p-4 select-none"
     >
       <div
         onClick={e => e.stopPropagation()}
-        className="relative flex w-full max-w-md max-h-[90vh] flex-col rounded-lg border border-tf-chrome-border bg-tf-chrome-bg shadow-2xl overflow-hidden font-sans"
+        className="relative flex w-full max-w-md max-h-[90vh] flex-col rounded-[14px] border border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float overflow-hidden font-sans"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-tf-chrome-border bg-tf-chrome-header px-5 py-3.5 shrink-0">
+        <div
+          data-tf-surface="header"
+          className="flex items-center justify-between border-b border-tf-header-border bg-tf-header px-[18px] py-[13px] text-tf-header-ink shrink-0"
+        >
           <h2
             id="edit-asset-modal-title"
-            className="truncate pr-3 text-sm font-semibold text-tf-chrome-ink"
+            className="truncate pr-3 text-tf-lg font-bold leading-snug text-tf-header-ink"
           >
             {`Edit Asset · ${asset.id}`}
           </h2>
@@ -183,7 +186,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
             onClick={onClose}
             aria-label="Close edit asset dialog"
             title="Close"
-            className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition shrink-0"
+            className="rounded-[7px] p-1 text-tf-header-muted hover:bg-tf-header-hover hover:text-tf-header-ink transition shrink-0 cursor-pointer"
           >
             <CloseIcon size={16} aria-hidden="true" />
           </button>
@@ -191,10 +194,10 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
 
         {/* Form Body + Footer */}
         <form onSubmit={handleSubmit} className="flex flex-1 flex-col min-h-0 overflow-hidden">
-          <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          <div className="flex-1 overflow-y-auto bg-tf-canvas p-5 space-y-4">
             {/* Preview */}
             {mediaGroup === 'image' ? (
-              <div className="flex items-center justify-center min-h-[140px] max-h-56 rounded-md border border-tf-chrome-border bg-tf-chrome-header overflow-hidden p-2">
+              <div className="flex items-center justify-center min-h-[140px] max-h-56 rounded-[10px] border border-tf-border bg-tf-sidetab overflow-hidden p-2">
                 {previewUrl ? (
                   <img
                     src={previewUrl}
@@ -208,19 +211,14 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
                     className="max-h-52 max-w-full object-contain rounded"
                   />
                 ) : (
-                  <ImageIcon
-                    size={28}
-                    className="text-tf-chrome-muted"
-                    role="img"
-                    aria-label={asset.id}
-                  />
+                  <ImageIcon size={28} className="text-tf-muted" role="img" aria-label={asset.id} />
                 )}
               </div>
             ) : (
-              <div className="flex flex-col gap-2 rounded-md border border-tf-chrome-border bg-tf-chrome-header p-3">
-                <div className="flex items-center gap-2 text-xs text-tf-chrome-muted">
+              <div className="flex flex-col gap-2 rounded-[10px] border border-tf-border bg-tf-sidetab p-3">
+                <div className="flex items-center gap-2 text-xs text-tf-muted">
                   <MusicIcon size={14} className="shrink-0" aria-hidden="true" />
-                  <span className="truncate font-mono text-tf-chrome-ink-2">{asset.id}</span>
+                  <span className="truncate font-mono text-tf-ink-2">{asset.id}</span>
                 </div>
                 <audio
                   controls
@@ -233,16 +231,16 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
 
             {/* Read-only ID */}
             <div className="space-y-1">
-              <span className="block text-xs font-medium text-tf-chrome-muted">ID</span>
+              <span className="block text-xs font-semibold text-tf-ink-2">ID</span>
               <div className="flex items-center gap-2">
-                <div className="min-w-0 flex-1 rounded border border-tf-chrome-border bg-tf-chrome-header px-3 py-2 font-mono text-xs text-tf-chrome-ink-2 truncate">
+                <div className="min-w-0 flex-1 rounded-[7px] border border-tf-border bg-tf-sidetab px-3 py-2 font-mono text-xs text-tf-ink-2 truncate">
                   {asset.id}
                 </div>
                 {onRequestRename && (
                   <button
                     type="button"
                     onClick={() => onRequestRename(asset)}
-                    className="rounded border border-tf-chrome-border bg-tf-chrome-card px-3 py-2 text-xs font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink transition shrink-0"
+                    className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3 py-2 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition shrink-0 cursor-pointer"
                   >
                     Rename…
                   </button>
@@ -254,7 +252,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
             <div className="space-y-1">
               <label
                 htmlFor="edit-asset-category"
-                className="block text-xs font-medium text-tf-chrome-ink-2"
+                className="block text-xs font-semibold text-tf-ink-2"
               >
                 Category
               </label>
@@ -262,7 +260,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
                 id="edit-asset-category"
                 value={category}
                 onChange={e => setCategory(e.target.value as AssetCategory)}
-                className="w-full rounded border border-tf-chrome-border bg-tf-chrome-header px-3 py-2 text-xs text-tf-chrome-ink focus:border-tf-chrome-border-strong focus:outline-hidden cursor-pointer"
+                className="w-full rounded-[7px] border border-tf-input-border bg-tf-canvas px-3 py-2 text-xs text-tf-ink focus:border-tf-focus-ring focus:outline-hidden cursor-pointer"
               >
                 {categoryOptions.map(opt => (
                   <option key={opt.value} value={opt.value}>
@@ -273,7 +271,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
               {categoryErrorMessage && (
                 <p
                   role="alert"
-                  className="flex items-center gap-1.5 text-xs text-tf-danger-bg pt-0.5"
+                  className="flex items-center gap-1.5 text-xs font-medium text-tf-danger-fg pt-0.5"
                 >
                   <AlertCircleIcon size={12} className="shrink-0" aria-hidden="true" />
                   <span>{categoryErrorMessage}</span>
@@ -282,9 +280,9 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
             </div>
 
             {/* File Info & Change File */}
-            <div className="space-y-2 border-t border-tf-chrome-border pt-3">
+            <div className="space-y-2 border-t border-tf-border pt-3">
               <div className="flex items-center justify-between gap-3">
-                <span className="font-mono text-xs font-medium text-tf-chrome-ink-2 tabular-nums">
+                <span className="font-mono text-xs font-medium text-tf-ink-2 tabular-nums">
                   {infoText}
                 </span>
                 <input
@@ -297,13 +295,16 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="rounded border border-tf-chrome-border bg-tf-chrome-card px-3 py-1.5 text-xs font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink transition shrink-0"
+                  className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3 py-1.5 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition shrink-0 cursor-pointer"
                 >
                   Change File
                 </button>
               </div>
               {fileError && (
-                <p role="alert" className="flex items-center gap-1.5 text-xs text-tf-danger-bg">
+                <p
+                  role="alert"
+                  className="flex items-center gap-1.5 text-xs font-medium text-tf-danger-fg"
+                >
                   <AlertCircleIcon size={12} className="shrink-0" aria-hidden="true" />
                   <span>{fileError}</span>
                 </p>
@@ -312,11 +313,11 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-between border-t border-tf-chrome-border bg-tf-chrome-header/80 px-5 py-3.5 shrink-0">
+          <div className="flex items-center justify-between border-t border-tf-border-strong bg-tf-sidetab px-[18px] py-3 shrink-0">
             <button
               type="button"
               onClick={() => onRequestDelete(asset)}
-              className="rounded px-3 py-1.5 text-xs font-medium text-tf-danger-bg hover:bg-tf-danger/30 hover:text-tf-chrome-ink transition"
+              className="rounded-[7px] px-3 py-1.5 text-xs font-semibold text-tf-danger-fg hover:bg-tf-danger-bg transition cursor-pointer"
             >
               Delete Asset…
             </button>
@@ -324,14 +325,14 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded border border-tf-chrome-border bg-tf-chrome-card px-3.5 py-1.5 text-xs font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink transition"
+                className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-1.5 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={!canSave}
-                className="rounded bg-tf-apricot px-4 py-1.5 text-xs font-semibold text-tf-apricot-on hover:bg-tf-apricot-hover disabled:opacity-50 disabled:cursor-not-allowed transition"
+                className="rounded-[7px] bg-tf-apricot px-4 py-1.5 text-xs font-semibold text-tf-apricot-on hover:bg-tf-apricot-hover disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
               >
                 Save Changes
               </button>

@@ -408,17 +408,20 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
           onClose();
         }
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-tf-backdrop backdrop-blur-xs p-4 select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-tf-backdrop backdrop-blur-[3px] p-4 select-none"
     >
       <div
         onClick={e => e.stopPropagation()}
-        className="relative flex w-full max-w-lg max-h-[90vh] flex-col rounded-lg border border-tf-chrome-border bg-tf-chrome-bg shadow-2xl overflow-hidden font-sans"
+        className="relative flex w-full max-w-lg max-h-[90vh] flex-col rounded-[14px] border border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float overflow-hidden font-sans"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-tf-chrome-border bg-tf-chrome-header px-5 py-3.5 shrink-0">
+        <div
+          data-tf-surface="header"
+          className="flex items-center justify-between border-b border-tf-header-border bg-tf-header px-[18px] py-[13px] text-tf-header-ink shrink-0"
+        >
           <h2
             id="edit-character-modal-title"
-            className="truncate pr-3 text-sm font-semibold text-tf-chrome-ink"
+            className="truncate pr-3 text-tf-lg font-bold leading-snug text-tf-header-ink"
           >
             {`Edit Sprite · ${sprite}`}
           </h2>
@@ -427,7 +430,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
             onClick={onClose}
             aria-label="Close edit sprite dialog"
             title="Close"
-            className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition shrink-0"
+            className="rounded-[7px] p-1 text-tf-header-muted hover:bg-tf-header-hover hover:text-tf-header-ink transition shrink-0 cursor-pointer"
           >
             <CloseIcon size={16} aria-hidden="true" />
           </button>
@@ -435,14 +438,14 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
 
         {/* Form Body + Footer */}
         <form onSubmit={handleSubmit} className="flex flex-1 flex-col min-h-0 overflow-hidden">
-          <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          <div className="flex-1 overflow-y-auto bg-tf-canvas p-5 space-y-4">
             {/* Sprite header row */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-tf-chrome-border bg-tf-chrome-header px-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-tf-border bg-tf-sidetab px-3 py-2.5">
               <div className="min-w-0">
-                <span className="block text-[11px] font-medium uppercase tracking-wider text-tf-chrome-muted">
+                <span className="block text-[11px] font-semibold uppercase tracking-wider text-tf-muted">
                   Sprite
                 </span>
-                <span className="block truncate font-mono text-xs font-semibold text-tf-chrome-ink">
+                <span className="block truncate font-mono text-xs font-semibold text-tf-ink">
                   {sprite}
                 </span>
               </div>
@@ -450,14 +453,14 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onRequestRenameSprite(sprite, activeAsset?.id ?? '')}
-                  className="rounded border border-tf-chrome-border bg-tf-chrome-card px-2.5 py-1 text-xs font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink transition"
+                  className="rounded-[7px] border border-tf-border-strong bg-tf-card px-2.5 py-1 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition cursor-pointer"
                 >
                   Rename sprite…
                 </button>
                 <button
                   type="button"
                   onClick={() => onRequestAddVariants(sprite)}
-                  className="rounded border border-tf-chrome-border bg-tf-chrome-card px-2.5 py-1 text-xs font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink transition"
+                  className="rounded-[7px] border border-tf-border-strong bg-tf-card px-2.5 py-1 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition cursor-pointer"
                 >
                   + Add variants…
                 </button>
@@ -466,7 +469,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
 
             {/* Variants row */}
             <div className="space-y-2">
-              <span className="block text-xs font-medium text-tf-chrome-muted">
+              <span className="block text-xs font-semibold text-tf-ink-2">
                 {`Variants (${variants.length})`}
               </span>
               <div className="flex flex-wrap gap-1.5">
@@ -481,20 +484,20 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                       aria-pressed={isSelected}
                       title={v.isShadowed ? shadowWarning : undefined}
                       onClick={() => setSelectedId(v.asset.id)}
-                      className={`inline-flex items-center gap-1 rounded border px-2 py-1 font-mono text-xs transition ${
+                      className={`inline-flex items-center gap-1 rounded-[6px] border px-2 py-1 font-mono text-xs transition cursor-pointer ${
                         isSelected
-                          ? 'border-tf-chrome-input-border bg-tf-chrome-card text-tf-chrome-ink'
+                          ? 'border-tf-apricot-bd bg-tf-apricot-bg font-semibold text-tf-apricot-fg'
                           : hasVariantIssue
-                            ? 'border-tf-danger-bd/70 bg-tf-danger/20 text-tf-danger-bg hover:border-tf-danger-bd'
+                            ? 'border-tf-danger-bd bg-tf-danger-bg text-tf-danger-fg hover:border-tf-danger'
                             : v.isShadowed
-                              ? 'border-tf-warning-bd/70 bg-tf-warning/20 text-tf-warning-bg hover:border-tf-warning-bd'
-                              : 'border-tf-chrome-border bg-tf-chrome-header text-tf-chrome-ink-2 hover:border-tf-chrome-border-strong hover:text-tf-chrome-ink'
+                              ? 'border-tf-warning-bd bg-tf-warning-bg text-tf-warning-fg hover:border-tf-warning'
+                              : 'border-tf-border bg-tf-sidetab text-tf-ink-2 hover:border-tf-border-strong hover:text-tf-ink'
                       }`}
                     >
                       {v.isShadowed && (
                         <AlertTriangleIcon
                           size={11}
-                          className="shrink-0 text-tf-warning-bg"
+                          className="shrink-0 text-tf-warning-fg"
                           aria-hidden="true"
                         />
                       )}
@@ -509,12 +512,12 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
             {isShadowedSprite && (
               <div
                 role="status"
-                className="space-y-2 rounded-md border border-tf-warning-bd bg-tf-warning/20 p-3 text-xs text-tf-warning-bg"
+                className="space-y-2 rounded-[10px] border border-tf-warning-bd bg-tf-warning-bg p-3 text-xs text-tf-warning-fg"
               >
                 <div className="flex items-start gap-2">
                   <AlertTriangleIcon
                     size={14}
-                    className="mt-0.5 shrink-0 text-tf-warning-bg"
+                    className="mt-0.5 shrink-0 text-tf-warning-fg"
                     aria-hidden="true"
                   />
                   <span>{shadowWarning}</span>
@@ -523,14 +526,14 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                   <button
                     type="button"
                     onClick={() => onRequestDeleteAsset(sprite)}
-                    className="rounded border border-tf-warning-bd bg-tf-warning/30 px-2.5 py-1 text-[11px] font-medium text-tf-warning-bg hover:bg-tf-warning/40 transition"
+                    className="rounded-[6px] border border-tf-warning-bd bg-tf-canvas px-2.5 py-1 text-[11px] font-semibold text-tf-warning-fg hover:bg-tf-hover transition cursor-pointer"
                   >
                     {`Delete ${sprite}…`}
                   </button>
                   <button
                     type="button"
                     onClick={() => onRequestDeleteAsset(`${sprite}.default`)}
-                    className="rounded border border-tf-warning-bd bg-tf-warning/30 px-2.5 py-1 text-[11px] font-medium text-tf-warning-bg hover:bg-tf-warning/40 transition"
+                    className="rounded-[6px] border border-tf-warning-bd bg-tf-canvas px-2.5 py-1 text-[11px] font-semibold text-tf-warning-fg hover:bg-tf-hover transition cursor-pointer"
                   >
                     {`Delete ${sprite}.default…`}
                   </button>
@@ -540,9 +543,9 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
 
             {/* Selected Variant Details */}
             {activeAsset && activeEval ? (
-              <div className="space-y-4 rounded-md border border-tf-chrome-border bg-tf-chrome-header/50 p-4">
+              <div className="space-y-4 rounded-[10px] border border-tf-border bg-tf-sidetab/70 p-4">
                 {/* Preview */}
-                <div className="flex items-center justify-center min-h-[140px] max-h-56 rounded-md border border-tf-chrome-border bg-tf-chrome-header overflow-hidden p-2">
+                <div className="flex items-center justify-center min-h-[140px] max-h-56 rounded-[8px] border border-tf-border bg-tf-canvas overflow-hidden p-2">
                   {activePreviewUrl ? (
                     <img
                       src={activePreviewUrl}
@@ -561,7 +564,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                   ) : (
                     <ImageIcon
                       size={28}
-                      className="text-tf-chrome-muted"
+                      className="text-tf-muted"
                       role="img"
                       aria-label={activeAsset.id}
                     />
@@ -570,15 +573,15 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
 
                 {/* Variant ID + Rename variant */}
                 <div className="space-y-1">
-                  <span className="block text-xs font-medium text-tf-chrome-muted">ID</span>
+                  <span className="block text-xs font-semibold text-tf-ink-2">ID</span>
                   <div className="flex items-center gap-2">
-                    <div className="min-w-0 flex-1 rounded border border-tf-chrome-border bg-tf-chrome-header px-3 py-2 font-mono text-xs text-tf-chrome-ink-2 truncate">
+                    <div className="min-w-0 flex-1 rounded-[7px] border border-tf-border bg-tf-canvas px-3 py-2 font-mono text-xs text-tf-ink-2 truncate">
                       {activeAsset.id}
                     </div>
                     <button
                       type="button"
                       onClick={() => onRequestRenameVariant(activeAsset.id)}
-                      className="rounded border border-tf-chrome-border bg-tf-chrome-card px-3 py-2 text-xs font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink transition shrink-0"
+                      className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3 py-2 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition shrink-0 cursor-pointer"
                     >
                       Rename variant…
                     </button>
@@ -588,8 +591,8 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                 {/* DSL Snippet (hidden for shadowed bare sprite per AC-34) */}
                 {activeSnippet && (
                   <div className="space-y-1">
-                    <span className="block text-xs font-medium text-tf-chrome-muted">Snippet</span>
-                    <div className="rounded border border-tf-chrome-border bg-tf-chrome-header px-3 py-1.5 font-mono text-xs text-tf-chrome-ink-2">
+                    <span className="block text-xs font-semibold text-tf-ink-2">Snippet</span>
+                    <div className="rounded-[7px] border border-tf-border bg-tf-canvas px-3 py-1.5 font-mono text-xs text-tf-ink-2">
                       {activeSnippet}
                     </div>
                   </div>
@@ -599,7 +602,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                 <div className="space-y-1">
                   <label
                     htmlFor="edit-character-variant-category"
-                    className="block text-xs font-medium text-tf-chrome-ink-2"
+                    className="block text-xs font-semibold text-tf-ink-2"
                   >
                     Category
                   </label>
@@ -616,7 +619,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                         },
                       }));
                     }}
-                    className="w-full rounded border border-tf-chrome-border bg-tf-chrome-header px-3 py-2 text-xs text-tf-chrome-ink focus:border-tf-chrome-border-strong focus:outline-hidden cursor-pointer"
+                    className="w-full rounded-[7px] border border-tf-input-border bg-tf-canvas px-3 py-2 text-xs text-tf-ink focus:border-tf-focus-ring focus:outline-hidden cursor-pointer"
                   >
                     {IMAGE_CATEGORIES.map(opt => (
                       <option key={opt.value} value={opt.value}>
@@ -627,7 +630,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                   {activeEval.categoryError && (
                     <p
                       role="alert"
-                      className="flex items-center gap-1.5 text-xs text-tf-danger-bg pt-0.5"
+                      className="flex items-center gap-1.5 text-xs font-medium text-tf-danger-fg pt-0.5"
                     >
                       <AlertCircleIcon size={12} className="shrink-0" aria-hidden="true" />
                       <span>{activeEval.categoryError}</span>
@@ -636,9 +639,9 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                 </div>
 
                 {/* Info Line, Change File, Delete Variant */}
-                <div className="space-y-2 border-t border-tf-chrome-border pt-3">
+                <div className="space-y-2 border-t border-tf-border pt-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-medium text-tf-chrome-ink-2 tabular-nums">
+                    <span className="font-mono text-xs font-medium text-tf-ink-2 tabular-nums">
                       {activeInfoText}
                     </span>
                     <div className="flex items-center gap-2 shrink-0">
@@ -652,21 +655,24 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="rounded border border-tf-chrome-border bg-tf-chrome-card px-3 py-1.5 text-xs font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink transition"
+                        className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3 py-1.5 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition cursor-pointer"
                       >
                         Change File
                       </button>
                       <button
                         type="button"
                         onClick={() => onRequestDeleteAsset(activeAsset.id)}
-                        className="rounded px-2.5 py-1.5 text-xs font-medium text-tf-danger-bg hover:bg-tf-danger/30 hover:text-tf-chrome-ink transition"
+                        className="rounded-[7px] px-2.5 py-1.5 text-xs font-semibold text-tf-danger-fg hover:bg-tf-danger-bg transition cursor-pointer"
                       >
                         Delete variant…
                       </button>
                     </div>
                   </div>
                   {activeEval.fileError && (
-                    <p role="alert" className="flex items-center gap-1.5 text-xs text-tf-danger-bg">
+                    <p
+                      role="alert"
+                      className="flex items-center gap-1.5 text-xs font-medium text-tf-danger-fg"
+                    >
                       <AlertCircleIcon size={12} className="shrink-0" aria-hidden="true" />
                       <span>{activeEval.fileError}</span>
                     </p>
@@ -674,18 +680,18 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="rounded-md border border-tf-chrome-border bg-tf-chrome-header/50 p-4 text-center text-xs text-tf-chrome-muted">
+              <div className="rounded-[10px] border border-tf-border bg-tf-sidetab p-4 text-center text-xs text-tf-muted">
                 No variants remain for this sprite.
               </div>
             )}
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-between border-t border-tf-chrome-border bg-tf-chrome-header/80 px-5 py-3.5 shrink-0">
+          <div className="flex items-center justify-between border-t border-tf-border-strong bg-tf-sidetab px-[18px] py-3 shrink-0">
             <button
               type="button"
               onClick={() => onRequestDeleteSprite(sprite)}
-              className="rounded px-3 py-1.5 text-xs font-medium text-tf-danger-bg hover:bg-tf-danger/30 hover:text-tf-chrome-ink transition"
+              className="rounded-[7px] px-3 py-1.5 text-xs font-semibold text-tf-danger-fg hover:bg-tf-danger-bg transition cursor-pointer"
             >
               Delete Sprite…
             </button>
@@ -693,14 +699,14 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded border border-tf-chrome-border bg-tf-chrome-card px-3.5 py-1.5 text-xs font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink transition"
+                className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-1.5 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={!canSave}
-                className="rounded bg-tf-apricot px-4 py-1.5 text-xs font-semibold text-tf-apricot-on hover:bg-tf-apricot-hover disabled:opacity-50 disabled:cursor-not-allowed transition"
+                className="rounded-[7px] bg-tf-apricot px-4 py-1.5 text-xs font-semibold text-tf-apricot-on hover:bg-tf-apricot-hover disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
               >
                 Save Changes
               </button>

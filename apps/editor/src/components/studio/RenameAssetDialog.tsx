@@ -371,15 +371,21 @@ export const RenameAssetDialog: React.FC<RenameAssetDialogProps> = ({
           onClose();
         }
       }}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-tf-backdrop backdrop-blur-xs p-4 select-none"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-tf-backdrop backdrop-blur-[3px] p-4 select-none"
     >
       <div
         onClick={e => e.stopPropagation()}
-        className="flex w-full max-w-md max-h-[90vh] flex-col rounded-lg border border-tf-chrome-border bg-tf-chrome-bg shadow-2xl overflow-hidden font-sans"
+        className="flex w-full max-w-md max-h-[90vh] flex-col rounded-[14px] border border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float overflow-hidden font-sans"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-tf-chrome-border bg-tf-chrome-header px-5 py-3.5 shrink-0">
-          <h2 id="modal-asset-rename-title" className="text-sm font-semibold text-tf-chrome-ink">
+        <div
+          data-tf-surface="header"
+          className="flex items-center justify-between border-b border-tf-header-border bg-tf-header px-[18px] py-[13px] text-tf-header-ink shrink-0"
+        >
+          <h2
+            id="modal-asset-rename-title"
+            className="text-tf-lg font-bold leading-snug text-tf-header-ink"
+          >
             {title}
           </h2>
           <button
@@ -387,22 +393,22 @@ export const RenameAssetDialog: React.FC<RenameAssetDialogProps> = ({
             onClick={onClose}
             aria-label="Close rename dialog"
             title="Close"
-            className="rounded p-1 text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+            className="rounded-[7px] p-1 text-tf-header-muted hover:bg-tf-header-hover hover:text-tf-header-ink transition cursor-pointer"
           >
             <CloseIcon size={16} aria-hidden="true" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-1 flex-col min-h-0 overflow-hidden">
-          <div className="flex-1 overflow-y-auto p-5 space-y-3.5">
+          <div className="flex-1 overflow-y-auto bg-tf-canvas p-5 space-y-3.5">
             {isIndexStale && (
               <div
                 role="alert"
-                className="flex items-center gap-2 rounded border border-tf-warning-bd bg-tf-warning/20 px-3 py-2 text-xs text-tf-warning-bg"
+                className="flex items-center gap-2 rounded-[8px] border border-tf-warning-bd bg-tf-warning-bg px-3 py-2 text-xs text-tf-warning-fg"
               >
                 <AlertTriangleIcon
                   size={14}
-                  className="shrink-0 text-tf-warning-bg"
+                  className="shrink-0 text-tf-warning-fg"
                   aria-hidden="true"
                 />
                 <span>Fix syntax errors before renaming.</span>
@@ -410,7 +416,7 @@ export const RenameAssetDialog: React.FC<RenameAssetDialogProps> = ({
             )}
 
             <div className="space-y-1.5">
-              <label htmlFor={inputId} className="block text-xs font-medium text-tf-chrome-ink-2">
+              <label htmlFor={inputId} className="block text-xs font-semibold text-tf-ink-2">
                 {inputLabel}
               </label>
               <input
@@ -422,16 +428,22 @@ export const RenameAssetDialog: React.FC<RenameAssetDialogProps> = ({
                   setValue(e.target.value);
                   if (submitError !== null) setSubmitError(null);
                 }}
-                className="w-full rounded border border-tf-chrome-border bg-tf-chrome-header px-3 py-2 font-mono text-xs text-tf-chrome-ink placeholder-tf-chrome-muted focus:border-tf-chrome-border-strong focus:outline-hidden"
+                className="w-full rounded-[7px] border border-tf-input-border bg-tf-canvas px-3 py-2 font-mono text-xs text-tf-ink placeholder-tf-muted focus:border-tf-focus-ring focus:outline-hidden"
               />
               {validationError && (
-                <p role="alert" className="flex items-center gap-1.5 text-xs text-tf-danger-bg">
+                <p
+                  role="alert"
+                  className="flex items-center gap-1.5 text-xs font-medium text-tf-danger-fg"
+                >
                   <AlertCircleIcon size={12} className="shrink-0" aria-hidden="true" />
                   <span>{validationError}</span>
                 </p>
               )}
               {submitError && (
-                <p role="alert" className="flex items-center gap-1.5 text-xs text-tf-danger-bg">
+                <p
+                  role="alert"
+                  className="flex items-center gap-1.5 text-xs font-medium text-tf-danger-fg"
+                >
                   <AlertCircleIcon size={12} className="shrink-0" aria-hidden="true" />
                   <span>{submitError}</span>
                 </p>
@@ -441,11 +453,11 @@ export const RenameAssetDialog: React.FC<RenameAssetDialogProps> = ({
             {ac33Warnings.map(msg => (
               <div
                 key={msg}
-                className="flex items-start gap-2 rounded border border-tf-warning-bd bg-tf-warning/20 px-3 py-2 text-xs text-tf-warning-bg"
+                className="flex items-start gap-2 rounded-[8px] border border-tf-warning-bd bg-tf-warning-bg px-3 py-2 text-xs text-tf-warning-fg"
               >
                 <AlertTriangleIcon
                   size={13}
-                  className="mt-0.5 shrink-0 text-tf-warning-bg"
+                  className="mt-0.5 shrink-0 text-tf-warning-fg"
                   aria-hidden="true"
                 />
                 <span>{msg}</span>
@@ -453,8 +465,8 @@ export const RenameAssetDialog: React.FC<RenameAssetDialogProps> = ({
             ))}
 
             {titleRoles.length > 0 && (
-              <div className="flex items-center gap-2 rounded border border-tf-chrome-border bg-tf-chrome-header px-3 py-2 text-xs text-tf-chrome-ink-2">
-                <InfoIcon size={13} className="shrink-0 text-tf-chrome-muted" aria-hidden="true" />
+              <div className="flex items-center gap-2 rounded-[8px] border border-tf-border bg-tf-sidetab px-3 py-2 text-xs text-tf-ink-2">
+                <InfoIcon size={13} className="shrink-0 text-tf-muted" aria-hidden="true" />
                 <span>{`Title screen: ${formatTitleAssetRoles(titleRoles)}`}</span>
               </div>
             )}
@@ -462,14 +474,14 @@ export const RenameAssetDialog: React.FC<RenameAssetDialogProps> = ({
             <div className="space-y-1.5">
               {exactRefs.length > 0 ? (
                 <>
-                  <p className="text-xs text-tf-chrome-ink-2">
+                  <p className="text-xs font-medium text-tf-ink-2">
                     {`Will update ${exactRefs.length} ${exactRefs.length === 1 ? 'line' : 'lines'} in ${uniqueFileCount} ${uniqueFileCount === 1 ? 'file' : 'files'}`}
                   </p>
-                  <div className="max-h-28 overflow-y-auto rounded border border-tf-chrome-border bg-tf-chrome-header p-1.5 space-y-1">
+                  <div className="max-h-28 overflow-y-auto rounded-[8px] border border-tf-border bg-tf-sidetab p-1.5 space-y-1">
                     {exactRefs.map((ref, idx) => (
                       <div
                         key={`${ref.loc?.fileId ?? 'f'}-${ref.loc?.line ?? 0}-${ref.loc?.col ?? 0}-${idx}`}
-                        className="rounded bg-tf-chrome-bg/60 px-2 py-1 font-mono text-xs text-tf-chrome-ink-2"
+                        className="rounded border border-tf-border bg-tf-canvas px-2 py-1 font-mono text-xs text-tf-ink-2"
                       >
                         {formatRefLine(project, ref)}
                       </div>
@@ -477,22 +489,20 @@ export const RenameAssetDialog: React.FC<RenameAssetDialogProps> = ({
                   </div>
                 </>
               ) : (
-                <p className="text-xs text-tf-chrome-muted">
-                  No script lines reference this asset.
-                </p>
+                <p className="text-xs text-tf-muted">No script lines reference this asset.</p>
               )}
             </div>
 
             {differentlyResolvedRefs.length > 0 && (
               <div className="space-y-1.5">
-                <p className="text-xs font-medium text-tf-warning-bg">
+                <p className="text-xs font-semibold text-tf-warning-fg">
                   {`Will resolve differently (${differentlyResolvedRefs.length})`}
                 </p>
-                <div className="max-h-24 overflow-y-auto rounded border border-tf-chrome-border bg-tf-chrome-header p-1.5 space-y-1">
+                <div className="max-h-24 overflow-y-auto rounded-[8px] border border-tf-border bg-tf-sidetab p-1.5 space-y-1">
                   {differentlyResolvedRefs.map((ref, idx) => (
                     <div
                       key={`${ref.loc?.fileId ?? 'f'}-${ref.loc?.line ?? 0}-${ref.loc?.col ?? 0}-${idx}`}
-                      className="rounded bg-tf-chrome-bg/60 px-2 py-1 font-mono text-xs text-tf-chrome-muted"
+                      className="rounded border border-tf-border bg-tf-canvas px-2 py-1 font-mono text-xs text-tf-muted"
                     >
                       {formatRefLine(project, ref)}
                     </div>
@@ -503,19 +513,19 @@ export const RenameAssetDialog: React.FC<RenameAssetDialogProps> = ({
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-end gap-2 border-t border-tf-chrome-border bg-tf-chrome-header/80 px-5 py-3.5 shrink-0">
+          <div className="flex items-center justify-end gap-2 border-t border-tf-border-strong bg-tf-sidetab px-[18px] py-3 shrink-0">
             <button
               ref={cancelButtonRef}
               type="button"
               onClick={onClose}
-              className="rounded border border-tf-chrome-border bg-tf-chrome-card px-3.5 py-1.5 text-xs font-medium text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink transition"
+              className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-1.5 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={!canApply}
-              className="rounded bg-tf-apricot px-4 py-1.5 text-xs font-semibold text-tf-apricot-on hover:bg-tf-apricot-hover disabled:opacity-50 disabled:cursor-not-allowed transition"
+              className="rounded-[7px] bg-tf-apricot px-4 py-1.5 text-xs font-semibold text-tf-apricot-on hover:bg-tf-apricot-hover disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
             >
               Apply
             </button>
