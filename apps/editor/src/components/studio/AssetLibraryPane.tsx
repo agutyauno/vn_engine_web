@@ -471,7 +471,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
       />
 
       {/* Toolbar */}
-      <div className="border-b border-tf-chrome-border px-3 py-2.5 space-y-2 shrink-0">
+      <div className="border-b border-tf-chrome-border-strong px-2.5 pt-[9px] pb-[7px] space-y-1.5 shrink-0">
         <div className="flex items-center gap-1.5">
           <div className="relative flex-1 min-w-0">
             <SearchIcon
@@ -486,7 +486,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
               value={filter.query}
               onChange={e => setAssetLibraryFilter({ query: e.target.value })}
               placeholder="Search assets"
-              className="w-full rounded border border-tf-chrome-border bg-tf-chrome-header pl-8 pr-2.5 py-1 text-xs text-tf-chrome-ink-2 placeholder-tf-chrome-muted focus:border-tf-chrome-border-strong focus:outline-hidden transition"
+              className="h-[30px] w-full rounded-[7px] border border-tf-chrome-input-border bg-tf-chrome-card pl-7 pr-2.5 text-tf-sm text-tf-chrome-ink placeholder-tf-chrome-muted focus:border-tf-chrome-border-strong focus:outline-hidden transition"
             />
           </div>
 
@@ -496,7 +496,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             aria-label="Expand asset gallery"
             title="Expand Asset Studio"
             onClick={() => setIsGalleryOpen(true)}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-tf-chrome-border bg-tf-chrome-header text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition"
+            className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] border border-tf-chrome-border-strong bg-tf-chrome-card text-tf-chrome-ink hover:bg-tf-chrome-hover transition"
           >
             <MaximizeIcon size={13} aria-hidden="true" />
           </button>
@@ -510,7 +510,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
               aria-expanded={isAddMenuOpen}
               onClick={() => setIsAddMenuOpen(open => !open)}
               title="Add assets"
-              className="flex h-7 shrink-0 items-center gap-1 rounded bg-tf-apricot px-2.5 text-xs font-semibold text-tf-apricot-on hover:bg-tf-apricot-hover transition"
+              className="flex h-[30px] shrink-0 items-center gap-1 rounded-[7px] bg-tf-apricot px-2.5 text-tf-sm font-semibold text-tf-apricot-on hover:bg-tf-apricot-hover transition"
             >
               <PlusIcon size={13} aria-hidden="true" />
               <span>Add</span>
@@ -550,7 +550,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="tf-asset-filter-row flex items-center gap-[5px]">
           <select
             data-testid="select-asset-category-filter"
             aria-label="Filter by category"
@@ -558,7 +558,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             onChange={e =>
               setAssetLibraryFilter({ category: e.target.value as AssetCategory | 'all' })
             }
-            className="min-w-0 flex-1 rounded border border-tf-chrome-border bg-tf-chrome-header px-2 py-1 text-xs text-tf-chrome-ink-2 focus:border-tf-chrome-border-strong focus:outline-hidden cursor-pointer"
+            className="h-7 min-w-0 flex-1 rounded-[7px] border border-tf-chrome-input-border bg-tf-chrome-card px-1.5 text-tf-xs font-semibold text-tf-chrome-ink focus:border-tf-chrome-border-strong focus:outline-hidden cursor-pointer"
           >
             {CATEGORY_OPTIONS.map(opt => (
               <option key={opt.value} value={opt.value}>
@@ -642,10 +642,10 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             aria-pressed={isSelecting}
             title={isSelecting ? 'Exit select mode' : 'Select multiple assets'}
             onClick={handleToggleSelectMode}
-            className={`flex h-7 shrink-0 items-center gap-1 rounded border px-2 text-xs transition ${
+            className={`flex h-6 shrink-0 items-center gap-1 rounded-[6px] border px-2 text-tf-xs font-semibold transition ${
               isSelecting
                 ? 'border-tf-chrome-active-bd/70 bg-tf-chrome-active-bg/50 text-tf-chrome-active-fg'
-                : 'border-tf-chrome-border bg-tf-chrome-header text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink'
+                : 'border-tf-chrome-border-strong bg-tf-chrome-card text-tf-chrome-ink hover:bg-tf-chrome-hover'
             }`}
           >
             <CheckIcon size={12} aria-hidden="true" />

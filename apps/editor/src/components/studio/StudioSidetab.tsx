@@ -107,7 +107,7 @@ export const StudioSidetab: React.FC<StudioSidetabProps> = ({
   return (
     <aside
       aria-label="Resource Sidetab"
-      className="flex flex-1 min-w-0 h-full flex-col bg-tf-chrome-bg text-tf-chrome-ink overflow-hidden select-none"
+      className="tf-sidetab-container flex flex-1 min-w-0 h-full flex-col bg-tf-chrome-bg text-tf-chrome-ink overflow-hidden select-none"
     >
       <div className="px-2.5 py-2 bg-tf-chrome-header border-b border-tf-chrome-border-strong flex items-center justify-between gap-1.5 shrink-0">
         <div
@@ -130,7 +130,8 @@ export const StudioSidetab: React.FC<StudioSidetabProps> = ({
           >
             <FileTextIcon size={14} aria-hidden="true" className="shrink-0" />
             <span className="truncate">
-              Scripts <span className="font-tf-mono tabular-nums">({scriptCount})</span>
+              Scripts{' '}
+              <span className="tf-sidetab-count font-tf-mono tabular-nums">({scriptCount})</span>
             </span>
           </button>
 
@@ -149,7 +150,8 @@ export const StudioSidetab: React.FC<StudioSidetabProps> = ({
           >
             <ImageIcon size={14} aria-hidden="true" className="shrink-0" />
             <span className="truncate">
-              Assets <span className="font-tf-mono tabular-nums">({assetCount})</span>
+              Assets{' '}
+              <span className="tf-sidetab-count font-tf-mono tabular-nums">({assetCount})</span>
             </span>
           </button>
         </div>

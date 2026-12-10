@@ -1641,4 +1641,48 @@ describe('Asset actions menu and right-click context menu', () => {
     fireEvent.scroll(window);
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
+
+  it('uses checkerboard thumbnails, dashed borders for unused cards/variants, and highlights selected cards', () => {
+    render(
+      <AssetLibraryPane
+        project={makeLibraryProject([
+          lib('bg_used', 'background', 100_000),
+          lib('bg_unused', 'background', 100_000),
+          lib('alice.default', 'sprite', 50_000),
+          lib('alice.sad', 'sprite', 50_000),
+          lib('bob.default', 'sprite', 50_000),
+          lib('sfx_unused', 'sfx', 10_000),
+        ])}
+        assetUsage={makeUsage(['bg_unused', 'alice.sad', 'bob.default', 'sfx_unused'])}
+        onAddAsset={vi.fn()}
+        onDeleteAsset={vi.fn()}
+      />,
+    );
+
+    const usedBgCard = screen.getByTestId('asset-item-bg_used');
+    const unusedBgCard = screen.getByTestId('asset-item-bg_unused');
+    expect(within(usedBgCard).getByRole('button', { name: 'Zoom bg_used' }).className).toContain(
+      'tf-checker-thumb',
+    );
+    expect(usedBgCard.className).not.toContain('border-dashed');
+    expect(unusedBgCard.className).toContain('border-dashed');
+    expect(unusedBgCard.className).toContain('border-tf-warning-bd');
+
+    expect(screen.getByTestId('asset-item-sfx_unused').className).toContain('border-dashed');
+
+    const aliceCard = spriteCard('alice');
+    expect(
+      within(aliceCard).getByRole('button', { name: 'Inspect alice.default' }).className,
+    ).toContain('tf-checker-portrait');
+    expect(aliceCard.className).not.toContain('border-dashed');
+    expect(within(aliceCard).getByRole('button', { name: 'sad' }).className).toContain(
+      'border-dashed',
+    );
+
+    expect(spriteCard('bob').className).toContain('border-dashed');
+
+    fireEvent.click(screen.getByTestId('btn-select-assets'));
+    fireEvent.click(within(usedBgCard).getByRole('checkbox', { name: 'Select bg_used' }));
+    expect(usedBgCard.className).toContain('border-tf-chrome-active-bd');
+  });
 });

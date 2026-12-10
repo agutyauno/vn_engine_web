@@ -119,10 +119,12 @@ describe('Phase 3: AssetLibraryPane Enhanced (Grid/List, Filter/Sort & Sticky Au
     // Pha C2a: dòng audio có nút "Play <id>"; StickyAudioPlayer hiện id thay cho tên file.
     fireEvent.click(screen.getByRole('button', { name: 'Play theme_epic' }));
 
-    // Sticky audio player appears at the bottom
+    // Sticky audio player appears at the bottom with category, time, and progress bar
     const player = screen.getByTestId('sticky-audio-player');
     expect(player).toBeInTheDocument();
     expect(screen.getByTestId('sticky-player-track-name')).toHaveTextContent(/^theme_epic$/);
+    expect(screen.getByTestId('sticky-player-duration')).toHaveTextContent(/^BGM · 0:00 \/ 0:00$/);
+    expect(screen.getByTestId('sticky-player-progress')).toBeInTheDocument();
 
     // Close audio player
     const btnClose = screen.getByTestId('btn-sticky-player-close');

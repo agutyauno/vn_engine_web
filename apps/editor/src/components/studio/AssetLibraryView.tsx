@@ -644,6 +644,14 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
 
   const renderImageCard = (asset: AssetRef) => {
     const snippet = generateDslSnippet({ id: asset.id, category: asset.category });
+    const isUnused = isAssetUnused(asset.id);
+    const isSelected = selection?.selectedIds.has(asset.id) ?? false;
+    const cardBorderClass = isSelected
+      ? 'border-tf-chrome-active-bd ring-1 ring-tf-chrome-active-bd'
+      : isUnused
+        ? 'border-dashed border-tf-warning-bd hover:border-tf-warning-bd'
+        : 'border-tf-chrome-border-strong hover:border-tf-chrome-input-border';
+
     return (
       <div
         key={asset.id}
@@ -653,18 +661,20 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           if (snippet) e.dataTransfer.setData('text/plain', `${snippet}\n`);
         }}
         onContextMenu={e => openAssetContextMenu(asset.id, e)}
-        className="group relative flex flex-col rounded-lg border border-tf-chrome-border/90 bg-tf-chrome-header/60 hover:border-tf-chrome-border-strong transition"
+        className={`tf-bg-card group relative flex flex-col rounded-[10px] border bg-tf-chrome-card transition ${cardBorderClass}`}
       >
-        <div className="relative aspect-video w-full rounded-t-[7px] bg-tf-chrome-bg border-b border-tf-chrome-border overflow-hidden">
+        <div className="tf-bg-thumb-wrap relative aspect-video w-full rounded-t-[9px] border-b border-tf-chrome-border overflow-hidden">
           {selection && (
-            <input
-              type="checkbox"
-              aria-label={`Select ${asset.id}`}
-              checked={selection.selectedIds.has(asset.id)}
-              onClick={e => e.stopPropagation()}
-              onChange={e => selection.onToggle([asset.id], e.target.checked)}
-              className="absolute left-1.5 top-1.5 z-10 h-3.5 w-3.5 rounded border-tf-chrome-border-strong bg-tf-chrome-header/90 accent-tf-apricot cursor-pointer"
-            />
+            <div className="absolute left-1.5 top-1.5 z-10 inline-flex h-[22px] w-[22px] items-center justify-center rounded-[6px] border border-tf-border-strong bg-tf-canvas">
+              <input
+                type="checkbox"
+                aria-label={`Select ${asset.id}`}
+                checked={isSelected}
+                onClick={e => e.stopPropagation()}
+                onChange={e => selection.onToggle([asset.id], e.target.checked)}
+                className="h-[15px] w-[15px] accent-tf-apricot cursor-pointer"
+              />
+            </div>
           )}
           <button
             type="button"
@@ -672,21 +682,21 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
             aria-label={`Zoom ${asset.id}`}
             title={`Inspect ${asset.id}`}
             onClick={() => onZoomAsset(asset)}
-            className="flex h-full w-full items-center justify-center cursor-pointer focus:outline-hidden"
+            className="tf-bg-thumb tf-checker-thumb flex h-full w-full items-center justify-center p-1.5 cursor-pointer focus:outline-hidden"
           >
             {asset.storageUrl ? (
               <img
                 src={asset.storageUrl}
                 alt={asset.id}
                 loading="lazy"
-                className="h-full w-full object-cover"
+                className="h-full w-full object-contain"
               />
             ) : (
-              <ImageIcon size={20} className="text-tf-chrome-muted" aria-hidden="true" />
+              <ImageIcon size={20} className="text-tf-muted" aria-hidden="true" />
             )}
           </button>
         </div>
-        <div className="flex flex-col gap-1.5 p-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-2">
           <div className="flex items-center justify-between gap-1 min-w-0">
             <span
               className="truncate font-mono text-[11px] font-medium text-tf-chrome-ink-2"
@@ -723,6 +733,14 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
       selection !== undefined && variantIds.length > 0 && selectedCount === variantIds.length;
     const isPartial =
       selection !== undefined && selectedCount > 0 && selectedCount < variantIds.length;
+    const deckAllUnused = group.variants.length > 0 && group.variants.every(v => v.isUnused);
+    const spriteBorderClass = isDropTarget
+      ? 'border-2 border-dashed border-tf-chrome-active-bd bg-tf-chrome-active-bg/30'
+      : selectedCount > 0
+        ? 'border-tf-chrome-active-bd ring-1 ring-tf-chrome-active-bd bg-tf-chrome-card'
+        : deckAllUnused
+          ? 'border-dashed border-tf-warning-bd bg-tf-chrome-card'
+          : 'border-tf-chrome-border-strong bg-tf-chrome-card hover:border-tf-chrome-input-border';
 
     return (
       <div
@@ -753,11 +771,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           }
         }}
         onContextMenu={e => openSpriteContextMenu(group.spriteName, e)}
-        className={`relative flex gap-2.5 rounded-lg border p-2.5 transition ${
-          isDropTarget
-            ? 'border-tf-chrome-active-bd bg-tf-chrome-active-bg/30'
-            : 'border-tf-chrome-border/90 bg-tf-chrome-header/60 hover:border-tf-chrome-border-strong'
-        }`}
+        className={`tf-sprite-card relative flex gap-[9px] rounded-[10px] border p-2 transition ${spriteBorderClass}`}
       >
         <button
           type="button"
@@ -765,7 +779,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           aria-label={`Inspect ${activeVariant.asset.id}`}
           title={`Inspect ${activeVariant.asset.id}`}
           onClick={() => onZoomAsset(activeVariant.asset)}
-          className="flex h-20 w-16 shrink-0 items-center justify-center rounded border border-tf-chrome-border bg-tf-chrome-bg overflow-hidden cursor-pointer"
+          className="tf-sprite-portrait tf-checker-portrait flex min-h-[74px] w-[68px] shrink-0 items-center justify-center rounded-[8px] border border-tf-chrome-border p-1 overflow-hidden cursor-pointer"
         >
           {activeVariant.asset.storageUrl ? (
             <img
@@ -777,7 +791,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           ) : (
             <ImageIcon
               size={20}
-              className="text-tf-chrome-muted"
+              className="text-tf-muted"
               role="img"
               aria-label={activeVariant.asset.id}
             />
@@ -888,12 +902,16 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                   }}
                   className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] transition ${
                     isSelected
-                      ? 'border-tf-chrome-input-border bg-tf-chrome-card text-tf-chrome-ink'
+                      ? v.isUnused && !deckAllUnused
+                        ? 'border-dashed border-tf-chrome-active-bd bg-tf-chrome-card text-tf-chrome-ink'
+                        : 'border-tf-chrome-input-border bg-tf-chrome-card text-tf-chrome-ink'
                       : v.isShadowed
                         ? 'border-tf-warning-bd/70 bg-tf-warning/20 text-tf-warning-bg hover:border-tf-warning-bd'
                         : isSearchMatch
                           ? 'border-tf-chrome-active-bd/80 bg-tf-chrome-active-bg/50 text-tf-chrome-active-fg'
-                          : 'border-tf-chrome-border bg-tf-chrome-bg text-tf-chrome-ink-2 hover:border-tf-chrome-border-strong hover:text-tf-chrome-ink'
+                          : v.isUnused && !deckAllUnused
+                            ? 'border-dashed border-tf-warning-bd bg-tf-chrome-bg text-tf-chrome-muted hover:text-tf-chrome-ink'
+                            : 'border-tf-chrome-border bg-tf-chrome-bg text-tf-chrome-ink-2 hover:border-tf-chrome-border-strong hover:text-tf-chrome-ink'
                   }`}
                 >
                   {(v.isShadowed || v.isUnused) && (
@@ -934,6 +952,13 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
   const renderAudioStrip = (asset: AssetRef, category: 'bgm' | 'sfx' | 'voice') => {
     const snippet = generateDslSnippet({ id: asset.id, category: asset.category });
     const isAuditioning = auditioningAssetId === asset.id;
+    const isUnused = isAssetUnused(asset.id);
+    const isSelected = selection?.selectedIds.has(asset.id) ?? false;
+    const stripBorderClass = isSelected
+      ? 'border-tf-chrome-active-bd ring-1 ring-tf-chrome-active-bd'
+      : isUnused
+        ? 'border-dashed border-tf-warning-bd hover:border-tf-warning-bd'
+        : 'border-tf-chrome-border-strong hover:border-tf-chrome-input-border';
 
     return (
       <div
@@ -944,16 +969,16 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           if (snippet) e.dataTransfer.setData('text/plain', `${snippet}\n`);
         }}
         onContextMenu={e => openAssetContextMenu(asset.id, e)}
-        className="flex items-center gap-2 rounded-lg border border-tf-chrome-border/90 bg-tf-chrome-header/60 px-2.5 py-2 hover:border-tf-chrome-border-strong transition"
+        className={`flex items-center gap-2 rounded-[10px] border bg-tf-chrome-card px-[9px] py-[7px] transition ${stripBorderClass}`}
       >
         {selection && (
           <input
             type="checkbox"
             aria-label={`Select ${asset.id}`}
-            checked={selection.selectedIds.has(asset.id)}
+            checked={isSelected}
             onClick={e => e.stopPropagation()}
             onChange={e => selection.onToggle([asset.id], e.target.checked)}
-            className="h-3.5 w-3.5 shrink-0 rounded border-tf-chrome-border-strong bg-tf-chrome-header accent-tf-apricot cursor-pointer"
+            className="h-[15px] w-[15px] shrink-0 accent-tf-apricot cursor-pointer"
           />
         )}
         <button
@@ -966,10 +991,10 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
             e.stopPropagation();
             onToggleAudition(asset);
           }}
-          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition ${
+          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition cursor-pointer ${
             isAuditioning
               ? 'border-tf-chrome-active-bd bg-tf-chrome-active-bg text-tf-chrome-active-fg'
-              : 'border-tf-chrome-border bg-tf-chrome-bg text-tf-chrome-ink-2 hover:border-tf-chrome-border-strong hover:text-tf-chrome-ink'
+              : 'border-tf-chrome-ink bg-tf-chrome-ink text-tf-chrome-bg hover:bg-tf-chrome-ink-2 hover:border-tf-chrome-ink-2'
           }`}
         >
           {isAuditioning ? (
@@ -1079,7 +1104,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         const gridClass = isImageSection
           ? inGallery
             ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3'
-            : 'grid grid-cols-2 gap-2'
+            : 'tf-bg-grid grid grid-cols-2 gap-2'
           : inGallery
             ? 'grid grid-cols-1 md:grid-cols-2 gap-2.5'
             : 'space-y-2';

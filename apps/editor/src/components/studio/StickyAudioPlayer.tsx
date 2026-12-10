@@ -7,6 +7,12 @@ export interface StickyAudioPlayerProps {
   onClose: () => void;
 }
 
+const CATEGORY_LABELS: Record<string, string> = {
+  bgm: 'BGM',
+  sfx: 'SFX',
+  voice: 'Voice',
+};
+
 function formatTime(seconds: number): string {
   if (isNaN(seconds) || seconds < 0) return '0:00';
   const mins = Math.floor(seconds / 60);
@@ -79,12 +85,16 @@ export const StickyAudioPlayer: React.FC<StickyAudioPlayerProps> = ({ asset, onC
     }
   };
 
+  const progressPct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+  const categoryLabel = CATEGORY_LABELS[asset.category];
+  const timeText = `${formatTime(currentTime)} / ${formatTime(duration)}`;
+
   return (
     <div
       data-testid="sticky-audio-player"
-      className="sticky bottom-0 left-0 right-0 z-20 flex items-center justify-between border-t border-tf-chrome-border bg-tf-chrome-bg/95 px-3 py-2 backdrop-blur shadow-lg text-xs"
+      className="flex shrink-0 flex-col gap-1.5 border-t-2 border-tf-audio-accent bg-tf-audio-deck px-2.5 py-2 text-tf-xs text-tf-audio-ink"
     >
-      <div className="flex items-center gap-2 min-w-0 flex-1">
+      <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           data-testid="btn-sticky-player-toggle"
@@ -92,39 +102,49 @@ export const StickyAudioPlayer: React.FC<StickyAudioPlayerProps> = ({ asset, onC
           title={isPlaying ? 'Pause' : 'Play'}
           draggable={false}
           onClick={handleTogglePlay}
-          className="flex h-7 w-7 items-center justify-center rounded-full bg-tf-chrome-card border border-tf-chrome-border text-tf-chrome-ink-2 hover:bg-tf-chrome-hover hover:text-tf-chrome-ink transition shrink-0"
+          className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full border border-tf-audio-accent bg-tf-audio-accent text-tf-apricot-header-ink hover:bg-tf-apricot-header-hover hover:border-tf-apricot-header-hover cursor-pointer transition-colors"
         >
           {isPlaying ? <PauseIcon size={12} /> : <PlayIcon size={12} />}
         </button>
 
-        <div className="flex flex-col min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
           <span
             data-testid="sticky-player-track-name"
-            className="truncate font-medium text-tf-chrome-ink-2 text-[11px]"
+            className="truncate text-tf-xs font-bold text-tf-audio-ink"
             title={asset.id}
           >
             {asset.id}
           </span>
           <span
             data-testid="sticky-player-duration"
-            className="text-[10px] text-tf-chrome-muted font-mono"
+            className="text-tf-xs text-tf-audio-ink/90 font-tf-mono tabular-nums"
           >
-            {formatTime(currentTime)} / {formatTime(duration)}
+            {categoryLabel ? `${categoryLabel} · ${timeText}` : timeText}
           </span>
         </div>
+
+        <button
+          type="button"
+          data-testid="btn-sticky-player-close"
+          aria-label="Close audio player"
+          title="Close audio player"
+          draggable={false}
+          onClick={onClose}
+          className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full border border-tf-audio-ink/25 bg-tf-audio-ink/15 text-tf-audio-ink hover:bg-tf-audio-ink/25 cursor-pointer transition-colors"
+        >
+          <CloseIcon size={12} />
+        </button>
       </div>
 
-      <button
-        type="button"
-        data-testid="btn-sticky-player-close"
-        aria-label="Close audio player"
-        title="Close audio player"
-        draggable={false}
-        onClick={onClose}
-        className="ml-2 flex h-6 w-6 items-center justify-center rounded text-tf-chrome-muted hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition shrink-0"
+      <div
+        data-testid="sticky-player-progress"
+        className="h-[5px] w-full overflow-hidden rounded-full bg-tf-audio-ink/20"
       >
-        <CloseIcon size={12} />
-      </button>
+        <div
+          className="h-full rounded-full bg-tf-audio-accent transition-[width] duration-100"
+          style={{ width: `${progressPct}%` }}
+        />
+      </div>
     </div>
   );
 };
