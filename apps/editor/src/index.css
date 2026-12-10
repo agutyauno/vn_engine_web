@@ -182,6 +182,32 @@
   [data-tf-surface='header'] :focus-visible {
     outline-color: var(--tf-focus-ring-header);
   }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--tf-border-strong);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--tf-muted);
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
 }
 
 @theme inline {
@@ -318,6 +344,33 @@
 .tf-sidetab-container {
   container-type: inline-size;
   container-name: sidetab;
+}
+
+.tf-sidetab-container::-webkit-scrollbar-thumb,
+.tf-sidetab-container ::-webkit-scrollbar-thumb {
+  background: var(--tf-chrome-border-strong);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.tf-sidetab-container::-webkit-scrollbar-thumb:hover,
+.tf-sidetab-container ::-webkit-scrollbar-thumb:hover {
+  background: var(--tf-chrome-muted);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--tf-border-strong) transparent;
+  }
+
+  .tf-sidetab-container,
+  .tf-sidetab-container * {
+    scrollbar-color: var(--tf-chrome-border-strong) transparent;
+  }
 }
 
 @container sidetab (max-width: 265px) {

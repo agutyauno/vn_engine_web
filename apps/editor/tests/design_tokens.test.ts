@@ -216,6 +216,14 @@ describe('TC-01: design tokens in apps/editor/src/index.css', () => {
     expect(text).not.toContain('fonts.googleapis.com');
     expect(text).not.toContain('fonts.gstatic.com');
   });
+
+  it('TC-01: defines custom scrollbar styles for workspace and sidetab chrome', () => {
+    expect(css).toContain('::-webkit-scrollbar');
+    expect(css).toContain('::-webkit-scrollbar-thumb');
+    expect(css).toContain('.tf-sidetab-container ::-webkit-scrollbar-thumb');
+    expect(css).toContain('var(--tf-chrome-border-strong)');
+    expect(css).toContain('var(--tf-chrome-muted)');
+  });
 });
 
 /**
