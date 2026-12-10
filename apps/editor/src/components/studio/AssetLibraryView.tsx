@@ -17,6 +17,7 @@ import {
   MoreHorizontalIcon,
   PauseIcon,
   PlayIcon,
+  SlidersIcon,
   TrashIcon,
 } from '../common/Icons';
 
@@ -417,15 +418,12 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
     });
   };
 
-  const menuContainerClass = inGallery
-    ? 'border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float'
-    : 'border-tf-chrome-border bg-tf-chrome-bg shadow-xl';
-  const menuItemClass = inGallery
-    ? 'block w-full px-3 py-1.5 text-left text-xs text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition'
-    : 'block w-full px-3 py-1.5 text-left text-xs text-tf-chrome-ink-2 hover:bg-tf-chrome-card hover:text-tf-chrome-ink transition';
-  const menuDangerItemClass = inGallery
-    ? 'block w-full px-3 py-1.5 text-left text-xs text-tf-danger-fg hover:bg-tf-danger-bg transition'
-    : 'block w-full px-3 py-1.5 text-left text-xs text-tf-danger-bg hover:bg-tf-chrome-card transition';
+  const menuSurfaceClass =
+    'flex min-w-[168px] flex-col gap-0.5 rounded-[8px] border border-tf-border-strong bg-tf-canvas p-1 text-tf-ink shadow-tf-float';
+  const menuItemClass =
+    'flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover cursor-pointer';
+  const menuDangerItemClass =
+    'flex w-full items-center gap-2 rounded-[5px] border-none bg-transparent px-2.5 py-1.5 text-left text-tf-sm font-semibold cursor-pointer text-tf-danger-fg hover:bg-tf-danger-bg';
 
   const renderAssetMenuItems = (asset: AssetRef) => (
     <>
@@ -439,7 +437,8 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         }}
         className={menuItemClass}
       >
-        Edit asset…
+        <SlidersIcon size={12} aria-hidden="true" className="shrink-0 text-tf-muted" />
+        <span>Edit asset…</span>
       </button>
       <button
         type="button"
@@ -451,8 +450,10 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         }}
         className={menuItemClass}
       >
-        Rename…
+        <EditIcon size={12} aria-hidden="true" className="shrink-0 text-tf-muted" />
+        <span>Rename…</span>
       </button>
+      <div role="separator" className="my-0.5 h-px bg-tf-border" />
       <button
         type="button"
         role="menuitem"
@@ -463,7 +464,8 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         }}
         className={menuDangerItemClass}
       >
-        Delete…
+        <TrashIcon size={12} aria-hidden="true" className="shrink-0" />
+        <span>Delete…</span>
       </button>
     </>
   );
@@ -480,7 +482,8 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         }}
         className={menuItemClass}
       >
-        Edit sprite…
+        <SlidersIcon size={12} aria-hidden="true" className="shrink-0 text-tf-muted" />
+        <span>Edit sprite…</span>
       </button>
       <button
         type="button"
@@ -492,7 +495,8 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         }}
         className={menuItemClass}
       >
-        Rename sprite…
+        <EditIcon size={12} aria-hidden="true" className="shrink-0 text-tf-muted" />
+        <span>Rename sprite…</span>
       </button>
       <button
         type="button"
@@ -504,17 +508,11 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         }}
         className={menuDangerItemClass}
       >
-        Delete Sprite…
+        <TrashIcon size={12} aria-hidden="true" className="shrink-0" />
+        <span>Delete Sprite…</span>
       </button>
-      <div
-        role="separator"
-        className={`my-1 border-t ${inGallery ? 'border-tf-border' : 'border-tf-chrome-border'}`}
-      />
-      <div
-        className={`px-3 py-1 text-[11px] font-medium ${
-          inGallery ? 'text-tf-muted' : 'text-tf-chrome-muted'
-        }`}
-      >
+      <div role="separator" className="my-0.5 h-px bg-tf-border" />
+      <div className="px-2.5 py-1 text-tf-xs font-medium text-tf-muted">
         {`Selected: ${activeVariant.label}`}
       </div>
       <button
@@ -527,7 +525,8 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         }}
         className={menuItemClass}
       >
-        Rename variant…
+        <EditIcon size={12} aria-hidden="true" className="shrink-0 text-tf-muted" />
+        <span>Rename variant…</span>
       </button>
       <button
         type="button"
@@ -539,7 +538,8 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         }}
         className={menuDangerItemClass}
       >
-        Delete variant…
+        <TrashIcon size={12} aria-hidden="true" className="shrink-0" />
+        <span>Delete variant…</span>
       </button>
     </>
   );
@@ -660,7 +660,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
               <div
                 role="menu"
                 onClick={e => e.stopPropagation()}
-                className={`absolute right-0 top-full z-30 mt-1 min-w-[152px] rounded-md border py-1 ${menuContainerClass}`}
+                className={`absolute right-0 top-full z-40 mt-1 ${menuSurfaceClass}`}
               >
                 {renderAssetMenuItems(asset)}
               </div>
@@ -929,7 +929,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                 <div
                   role="menu"
                   onClick={e => e.stopPropagation()}
-                  className={`absolute right-0 top-full z-30 mt-1 min-w-[160px] rounded-md border py-1 ${menuContainerClass}`}
+                  className={`absolute right-0 top-full z-40 mt-1 ${menuSurfaceClass}`}
                 >
                   {renderSpriteMenuItems(group, activeVariant)}
                 </div>
@@ -1176,7 +1176,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           e.preventDefault();
           e.stopPropagation();
         }}
-        className={`z-50 min-w-[160px] rounded-md border py-1 ${menuContainerClass}`}
+        className={`z-50 ${menuSurfaceClass}`}
       >
         {content}
       </div>

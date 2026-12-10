@@ -1582,6 +1582,10 @@ describe('Asset actions menu and right-click context menu', () => {
     expect(menu.style.position).toBe('fixed');
     expect(menu.style.left).toBe('140px');
     expect(menu.style.top).toBe('220px');
+    expect(menu.className).toContain('bg-tf-canvas');
+    expect(menu.className).toContain('border-tf-border-strong');
+    expect(menu.className).toContain('rounded-[8px]');
+    expect(menu.className).toContain('shadow-tf-float');
     expect(
       within(menu)
         .getAllByRole('menuitem')
@@ -1610,6 +1614,8 @@ describe('Asset actions menu and right-click context menu', () => {
     const menu = screen.getByRole('menu');
     expect(menu.style.left).toBe('180px');
     expect(menu.style.top).toBe('260px');
+    expect(menu.className).toContain('bg-tf-canvas');
+    expect(menu.className).toContain('shadow-tf-float');
     expect(within(menu).getByText('Selected: happy')).toBeInTheDocument();
     expect(within(aliceCard).getByRole('button', { name: 'happy' })).toHaveAttribute(
       'aria-pressed',
