@@ -315,15 +315,19 @@ function getSearchInput(): HTMLInputElement {
   return input as HTMLInputElement;
 }
 
-function getCategorySelect(): HTMLSelectElement {
-  return screen.getByRole('combobox', { name: 'Filter by category' }) as HTMLSelectElement;
+function getFilterButton(): HTMLButtonElement {
+  return screen.getByTestId('select-asset-category-filter') as HTMLButtonElement;
 }
 
 function selectCategoryByLabel(label: string) {
-  const select = getCategorySelect();
-  const option = Array.from(select.options).find(o => o.textContent?.trim() === label);
-  if (!option) throw new Error(`Category option "${label}" not found`);
-  fireEvent.change(select, { target: { value: option.value } });
+  fireEvent.click(getFilterButton());
+  const option = screen.getByRole('menuitemradio', { name: label });
+  fireEvent.click(option);
+}
+
+function toggleUnusedFilter() {
+  fireEvent.click(getFilterButton());
+  fireEvent.click(screen.getByTestId('menu-filter-unused'));
 }
 
 function spriteCard(name: string): HTMLElement {
@@ -483,10 +487,15 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
   it('TC-26: category filter offers the six categories and shows only the chosen one', () => {
     renderLibrary();
 
-    const labels = Array.from(getCategorySelect().options).map(o => o.textContent?.trim());
+    fireEvent.click(getFilterButton());
+    const menu = screen.getByRole('menu', { name: 'Filter assets' });
+    const labels = within(menu)
+      .getAllByRole('menuitemradio')
+      .map(el => el.textContent?.trim());
     expect(labels).toEqual(['All', 'Background', 'Sprite', 'BGM', 'SFX', 'Voice', 'UI']);
+    expect(within(menu).getByRole('menuitemcheckbox', { name: 'Unused only' })).toBeInTheDocument();
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'BGM' }));
 
-    selectCategoryByLabel('BGM');
     expect(useEditorUIStore.getState().assetLibraryFilter.category).toBe('bgm');
 
     expect(screen.getByRole('button', { name: 'Play theme_opening' })).toBeInTheDocument();
@@ -501,13 +510,20 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
   it('TC-26: Unused toggle shows only assets listed in assetUsage.unused', () => {
     renderLibrary({ assetUsage: makeUsage(['bg_park', 'alice.sad', 'click']) });
 
-    const unusedBtn = screen.getByRole('button', { name: 'Unused' });
-    expect(unusedBtn).toHaveAttribute('aria-pressed', 'false');
-    expect(unusedBtn).not.toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Unused' })).not.toBeInTheDocument();
 
-    fireEvent.click(unusedBtn);
-    expect(screen.getByRole('button', { name: 'Unused' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(getFilterButton());
+    const unusedItem = screen.getByTestId('menu-filter-unused');
+    expect(unusedItem).toHaveAttribute('aria-checked', 'false');
+    expect(unusedItem).not.toBeDisabled();
+
+    fireEvent.click(unusedItem);
+    expect(getFilterButton().textContent?.trim()).toBe('All · Unused');
     expect(useEditorUIStore.getState().assetLibraryFilter.unusedOnly).toBe(true);
+
+    fireEvent.click(getFilterButton());
+    expect(screen.getByTestId('menu-filter-unused')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(getFilterButton());
 
     expect(zoomIdsInOrder()).toEqual(['bg_park']);
     expect(screen.getByRole('button', { name: 'Play click' })).toBeInTheDocument();
@@ -522,9 +538,11 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
   it('TC-26: Unused toggle is disabled with a waiting title when assetUsage is null', () => {
     renderLibrary({ assetUsage: null });
 
-    const unusedBtn = screen.getByRole('button', { name: 'Unused' });
-    expect(unusedBtn).toBeDisabled();
-    expect(unusedBtn).toHaveAttribute('title', 'Waiting for the script check to finish');
+    fireEvent.click(getFilterButton());
+    const unusedItem = screen.getByTestId('menu-filter-unused');
+    expect(unusedItem).toBeDisabled();
+    expect(unusedItem).toHaveAttribute('title', 'Waiting for the script check to finish');
+    fireEvent.click(getFilterButton());
     // Không asset nào bị coi là Unused: mọi asset vẫn hiện.
     expect(zoomIdsInOrder()).toEqual(['bg_beach', 'bg_park', 'bg_school', 'btn_start']);
   });
@@ -638,8 +656,7 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
     );
     expect(useEditorUIStore.getState().assetLibraryFilter.category).toBe('bgm');
 
-    const select = getCategorySelect();
-    expect(select.options[select.selectedIndex]?.textContent?.trim()).toBe('BGM');
+    expect(getFilterButton().textContent?.trim()).toBe('BGM');
   });
 
   it('TC-26: "Reset filters" in the gallery clears query and Unused but keeps category', () => {
@@ -647,7 +664,8 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
 
     selectCategoryByLabel('Sprite');
     fireEvent.change(getSearchInput(), { target: { value: 'sad' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Unused' }));
+    toggleUnusedFilter();
+    expect(getFilterButton().textContent?.trim()).toBe('Sprite · Unused');
 
     const gallery = openGallery();
     expect(within(gallery).getByText('Unused only')).toBeInTheDocument();
@@ -662,7 +680,10 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
     expect(within(gallery).queryByText('Unused only')).not.toBeInTheDocument();
     expect(within(gallery).queryByText(/^Search: /)).not.toBeInTheDocument();
     expect(getSearchInput().value).toBe('');
-    expect(screen.getByRole('button', { name: 'Unused' })).toHaveAttribute('aria-pressed', 'false');
+    expect(getFilterButton().textContent?.trim()).toBe('Sprite');
+    fireEvent.click(getFilterButton());
+    expect(screen.getByTestId('menu-filter-unused')).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(getFilterButton());
   });
 
   it('TC-26: dropping files onto the alice card opens the import dialog with Sprite alice', () => {
@@ -717,9 +738,12 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
     useEditorUIStore.setState({ assetLibraryFilter: { ...DEFAULT_FILTER, unusedOnly: true } });
     renderLibrary({ assetUsage: null });
 
-    const unusedBtn = screen.getByRole('button', { name: 'Unused' });
-    expect(unusedBtn).toBeDisabled();
-    expect(unusedBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(getFilterButton().textContent?.trim()).toBe('All');
+    fireEvent.click(getFilterButton());
+    const unusedItem = screen.getByTestId('menu-filter-unused');
+    expect(unusedItem).toBeDisabled();
+    expect(unusedItem).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(getFilterButton());
 
     const gallery = openGallery();
     expect(within(gallery).queryByText('Unused only')).not.toBeInTheDocument();
@@ -1794,17 +1818,19 @@ describe('Asset actions menu and right-click context menu', () => {
       />,
     );
 
-    const categorySelect = screen.getByTestId('select-asset-category-filter');
-    expect(categorySelect.className).toContain('tf-asset-filter-select');
-    expect(categorySelect.className).toContain('h-7');
+    const filterBtn = screen.getByTestId('select-asset-category-filter');
+    expect(filterBtn.className).toContain('h-7');
+    expect(screen.queryByRole('button', { name: 'Unused' })).not.toBeInTheDocument();
+
+    fireEvent.click(filterBtn);
+    const filterMenu = screen.getByRole('menu', { name: 'Filter assets' });
+    expect(filterMenu.className).toContain('bg-tf-chrome-card');
+    expect(filterMenu.className).toContain('border-tf-chrome-input-border');
+    expect(within(filterMenu).getByTestId('menu-filter-unused')).toBeInTheDocument();
+    fireEvent.click(filterBtn);
 
     const selectBtn = screen.getByTestId('btn-select-assets');
-    expect(selectBtn.className).toContain('tf-asset-filter-btn');
     expect(selectBtn.className).toContain('h-7');
-
-    const unusedBtn = screen.getByRole('button', { name: /Unused/i });
-    expect(unusedBtn.className).toContain('tf-asset-filter-btn');
-    expect(unusedBtn.className).toContain('h-7');
 
     const sidetabBg = screen.getByTestId('asset-item-bg_used');
     expect(sidetabBg.className).toContain('flex-col');

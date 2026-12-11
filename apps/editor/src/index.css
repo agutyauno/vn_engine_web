@@ -375,20 +375,6 @@
 }
 
 @container sidetab (max-width: 285px) {
-  .tf-asset-filter-row {
-    flex-wrap: wrap;
-  }
-
-  .tf-asset-filter-select {
-    flex: 1 1 calc(100% - 36px);
-    min-width: 0;
-  }
-
-  .tf-asset-filter-btn {
-    flex: 1 1 0%;
-    justify-content: center;
-  }
-
   .tf-audio-sidetab-card {
     flex-wrap: wrap;
   }
