@@ -479,36 +479,28 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
       />
 
       {/* Toolbar */}
-      <div className="border-b border-tf-chrome-border-strong px-2.5 pt-[9px] pb-[7px] space-y-1.5 shrink-0">
+      <div
+        data-testid="asset-toolbar-grid"
+        className="border-b border-tf-chrome-border-strong px-2.5 pt-[9px] pb-[7px] grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 shrink-0"
+      >
+        <div className="relative min-w-0">
+          <SearchIcon
+            size={13}
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-tf-chrome-muted"
+            aria-hidden="true"
+          />
+          <input
+            type="text"
+            data-testid="input-asset-search"
+            aria-label="Search assets"
+            value={filter.query}
+            onChange={e => setAssetLibraryFilter({ query: e.target.value })}
+            placeholder="Search assets"
+            className="h-[30px] w-full rounded-[7px] border border-tf-chrome-input-border bg-tf-chrome-card pl-7 pr-2.5 text-tf-sm text-tf-chrome-ink placeholder-tf-chrome-muted focus:border-tf-chrome-border-strong focus:outline-hidden transition"
+          />
+        </div>
+
         <div className="flex items-center gap-1.5">
-          <div className="relative flex-1 min-w-0">
-            <SearchIcon
-              size={13}
-              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-tf-chrome-muted"
-              aria-hidden="true"
-            />
-            <input
-              type="text"
-              data-testid="input-asset-search"
-              aria-label="Search assets"
-              value={filter.query}
-              onChange={e => setAssetLibraryFilter({ query: e.target.value })}
-              placeholder="Search assets"
-              className="h-[30px] w-full rounded-[7px] border border-tf-chrome-input-border bg-tf-chrome-card pl-7 pr-2.5 text-tf-sm text-tf-chrome-ink placeholder-tf-chrome-muted focus:border-tf-chrome-border-strong focus:outline-hidden transition"
-            />
-          </div>
-
-          <button
-            type="button"
-            draggable={false}
-            aria-label="Expand asset gallery"
-            title="Expand Asset Studio"
-            onClick={() => setIsGalleryOpen(true)}
-            className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] border border-tf-chrome-border-strong bg-tf-chrome-card text-tf-chrome-ink hover:bg-tf-chrome-hover transition"
-          >
-            <MaximizeIcon size={13} aria-hidden="true" />
-          </button>
-
           <div ref={addMenuRef} className="relative shrink-0">
             <button
               type="button"
@@ -569,179 +561,186 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
               </div>
             )}
           </div>
-        </div>
-
-        <div className="flex items-center gap-[5px]">
-          <div ref={filterMenuRef} className="relative min-w-0 flex-1">
-            <button
-              type="button"
-              data-testid="select-asset-category-filter"
-              aria-label={`Filter and sort assets: ${filterButtonLabel}`}
-              title={filterButtonLabel}
-              aria-haspopup="menu"
-              aria-expanded={isFilterMenuOpen}
-              onClick={() => {
-                setIsAddMenuOpen(false);
-                setIsFilterMenuOpen(open => !open);
-              }}
-              className={`flex h-7 w-full items-center justify-between gap-1.5 rounded-[7px] border px-2 text-tf-xs font-semibold cursor-pointer transition ${
-                unusedActive
-                  ? 'border-tf-warning-bd bg-tf-warning/25 text-tf-warning-bg hover:bg-tf-warning/35'
-                  : 'border-tf-chrome-input-border bg-tf-chrome-card text-tf-chrome-ink hover:bg-tf-chrome-hover'
-              }`}
-            >
-              <span className="truncate">{filterButtonLabel}</span>
-              <ChevronDownIcon
-                size={12}
-                aria-hidden="true"
-                className={`shrink-0 transition-transform ${
-                  unusedActive ? 'text-tf-warning-bg' : 'text-tf-chrome-muted'
-                } ${isFilterMenuOpen ? 'rotate-180' : ''}`}
-              />
-            </button>
-
-            {isFilterMenuOpen && (
-              <div
-                role="menu"
-                aria-label="Filter and sort assets"
-                className="absolute left-0 top-full z-40 mt-1 flex max-h-[70vh] min-w-[176px] flex-col gap-0.5 overflow-y-auto rounded-[7px] border border-tf-chrome-input-border bg-tf-chrome-card p-1 text-tf-chrome-ink shadow-tf-float"
-              >
-                <div role="group" aria-label="Category" className="flex flex-col gap-0.5">
-                  <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-tf-chrome-muted">
-                    Category
-                  </div>
-                  {CATEGORY_OPTIONS.map(opt => {
-                    const selected = filter.category === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={selected}
-                        onClick={() => {
-                          setAssetLibraryFilter({ category: opt.value });
-                          setIsFilterMenuOpen(false);
-                        }}
-                        className={`flex w-full items-center gap-2 rounded-[5px] border-none px-2.5 py-1.5 text-left text-tf-xs font-semibold cursor-pointer transition-colors ${
-                          selected
-                            ? 'bg-tf-chrome-active-bg text-tf-chrome-active-fg'
-                            : 'bg-transparent text-tf-chrome-ink hover:bg-tf-chrome-hover'
-                        }`}
-                      >
-                        <CheckIcon
-                          size={12}
-                          aria-hidden="true"
-                          className={
-                            selected ? 'shrink-0 text-tf-chrome-active-fg' : 'shrink-0 opacity-0'
-                          }
-                        />
-                        <span>{opt.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="my-0.5 h-px bg-tf-chrome-border" role="separator" />
-
-                <div role="group" aria-label="Sort" className="flex flex-col gap-0.5">
-                  <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-tf-chrome-muted">
-                    Sort
-                  </div>
-                  {SORT_OPTIONS.map(opt => {
-                    const selected = filter.sort === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={selected}
-                        onClick={() => {
-                          setAssetLibraryFilter({ sort: opt.value });
-                          setIsFilterMenuOpen(false);
-                        }}
-                        className={`flex w-full items-center gap-2 rounded-[5px] border-none px-2.5 py-1.5 text-left text-tf-xs font-semibold cursor-pointer transition-colors ${
-                          selected
-                            ? 'bg-tf-chrome-active-bg text-tf-chrome-active-fg'
-                            : 'bg-transparent text-tf-chrome-ink hover:bg-tf-chrome-hover'
-                        }`}
-                      >
-                        <CheckIcon
-                          size={12}
-                          aria-hidden="true"
-                          className={
-                            selected ? 'shrink-0 text-tf-chrome-active-fg' : 'shrink-0 opacity-0'
-                          }
-                        />
-                        <span>{opt.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="my-0.5 h-px bg-tf-chrome-border" role="separator" />
-
-                <button
-                  type="button"
-                  data-testid="menu-filter-unused"
-                  role="menuitemcheckbox"
-                  aria-checked={unusedActive}
-                  disabled={normalizedUsage === null}
-                  title={
-                    normalizedUsage === null
-                      ? 'Waiting for the script check to finish'
-                      : 'Show unused assets only'
-                  }
-                  onClick={() => {
-                    setAssetLibraryFilter({ unusedOnly: !filter.unusedOnly });
-                    setIsFilterMenuOpen(false);
-                  }}
-                  className={`flex w-full items-center justify-between gap-2 rounded-[5px] border-none px-2.5 py-1.5 text-left text-tf-xs font-semibold transition-colors ${
-                    normalizedUsage === null
-                      ? 'bg-transparent text-tf-chrome-muted cursor-not-allowed opacity-60'
-                      : unusedActive
-                        ? 'bg-tf-warning/25 text-tf-warning-bg cursor-pointer hover:bg-tf-warning/35'
-                        : 'bg-transparent text-tf-chrome-ink hover:bg-tf-chrome-hover cursor-pointer'
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <CheckIcon
-                      size={12}
-                      aria-hidden="true"
-                      className={
-                        unusedActive ? 'shrink-0 text-tf-warning-bg' : 'shrink-0 opacity-0'
-                      }
-                    />
-                    <span>Unused only</span>
-                  </span>
-                  <BanIcon
-                    size={12}
-                    aria-hidden="true"
-                    className={
-                      unusedActive ? 'shrink-0 text-tf-warning-bg' : 'shrink-0 text-tf-chrome-muted'
-                    }
-                  />
-                </button>
-              </div>
-            )}
-          </div>
 
           <button
             type="button"
-            data-testid="btn-select-assets"
             draggable={false}
-            aria-pressed={isSelecting}
-            title={isSelecting ? 'Exit select mode' : 'Select multiple assets'}
-            onClick={handleToggleSelectMode}
-            className={`flex h-7 shrink-0 items-center justify-center gap-1 rounded-[7px] border px-2 text-tf-xs font-semibold cursor-pointer transition ${
-              isSelecting
-                ? 'border-tf-chrome-active-bd/70 bg-tf-chrome-active-bg/50 text-tf-chrome-active-fg'
-                : 'border-tf-chrome-border-strong bg-tf-chrome-card text-tf-chrome-ink hover:bg-tf-chrome-hover'
-            }`}
+            aria-label="Expand asset gallery"
+            title="Expand Asset Studio"
+            onClick={() => setIsGalleryOpen(true)}
+            className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] border border-tf-chrome-border-strong bg-tf-chrome-card text-tf-chrome-ink hover:bg-tf-chrome-hover transition"
           >
-            <CheckIcon size={12} aria-hidden="true" />
-            <span>Select</span>
+            <MaximizeIcon size={13} aria-hidden="true" />
           </button>
         </div>
+
+        <div ref={filterMenuRef} className="relative min-w-0">
+          <button
+            type="button"
+            data-testid="select-asset-category-filter"
+            aria-label={`Filter and sort assets: ${filterButtonLabel}`}
+            title={filterButtonLabel}
+            aria-haspopup="menu"
+            aria-expanded={isFilterMenuOpen}
+            onClick={() => {
+              setIsAddMenuOpen(false);
+              setIsFilterMenuOpen(open => !open);
+            }}
+            className={`flex h-7 w-full items-center justify-between gap-1.5 rounded-[7px] border px-2 text-tf-xs font-semibold cursor-pointer transition ${
+              unusedActive
+                ? 'border-tf-warning-bd bg-tf-warning/25 text-tf-warning-bg hover:bg-tf-warning/35'
+                : 'border-tf-chrome-input-border bg-tf-chrome-card text-tf-chrome-ink hover:bg-tf-chrome-hover'
+            }`}
+          >
+            <span className="truncate">{filterButtonLabel}</span>
+            <ChevronDownIcon
+              size={12}
+              aria-hidden="true"
+              className={`shrink-0 transition-transform ${
+                unusedActive ? 'text-tf-warning-bg' : 'text-tf-chrome-muted'
+              } ${isFilterMenuOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+
+          {isFilterMenuOpen && (
+            <div
+              role="menu"
+              aria-label="Filter and sort assets"
+              className="absolute left-0 top-full z-40 mt-1 flex max-h-[70vh] min-w-[176px] flex-col gap-0.5 overflow-y-auto rounded-[7px] border border-tf-chrome-input-border bg-tf-chrome-card p-1 text-tf-chrome-ink shadow-tf-float"
+            >
+              <div role="group" aria-label="Category" className="flex flex-col gap-0.5">
+                <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-tf-chrome-muted">
+                  Category
+                </div>
+                {CATEGORY_OPTIONS.map(opt => {
+                  const selected = filter.category === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={selected}
+                      onClick={() => {
+                        setAssetLibraryFilter({ category: opt.value });
+                        setIsFilterMenuOpen(false);
+                      }}
+                      className={`flex w-full items-center gap-2 rounded-[5px] border-none px-2.5 py-1.5 text-left text-tf-xs font-semibold cursor-pointer transition-colors ${
+                        selected
+                          ? 'bg-tf-chrome-active-bg text-tf-chrome-active-fg'
+                          : 'bg-transparent text-tf-chrome-ink hover:bg-tf-chrome-hover'
+                      }`}
+                    >
+                      <CheckIcon
+                        size={12}
+                        aria-hidden="true"
+                        className={
+                          selected ? 'shrink-0 text-tf-chrome-active-fg' : 'shrink-0 opacity-0'
+                        }
+                      />
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="my-0.5 h-px bg-tf-chrome-border" role="separator" />
+
+              <div role="group" aria-label="Sort" className="flex flex-col gap-0.5">
+                <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-tf-chrome-muted">
+                  Sort
+                </div>
+                {SORT_OPTIONS.map(opt => {
+                  const selected = filter.sort === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={selected}
+                      onClick={() => {
+                        setAssetLibraryFilter({ sort: opt.value });
+                        setIsFilterMenuOpen(false);
+                      }}
+                      className={`flex w-full items-center gap-2 rounded-[5px] border-none px-2.5 py-1.5 text-left text-tf-xs font-semibold cursor-pointer transition-colors ${
+                        selected
+                          ? 'bg-tf-chrome-active-bg text-tf-chrome-active-fg'
+                          : 'bg-transparent text-tf-chrome-ink hover:bg-tf-chrome-hover'
+                      }`}
+                    >
+                      <CheckIcon
+                        size={12}
+                        aria-hidden="true"
+                        className={
+                          selected ? 'shrink-0 text-tf-chrome-active-fg' : 'shrink-0 opacity-0'
+                        }
+                      />
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="my-0.5 h-px bg-tf-chrome-border" role="separator" />
+
+              <button
+                type="button"
+                data-testid="menu-filter-unused"
+                role="menuitemcheckbox"
+                aria-checked={unusedActive}
+                disabled={normalizedUsage === null}
+                title={
+                  normalizedUsage === null
+                    ? 'Waiting for the script check to finish'
+                    : 'Show unused assets only'
+                }
+                onClick={() => {
+                  setAssetLibraryFilter({ unusedOnly: !filter.unusedOnly });
+                  setIsFilterMenuOpen(false);
+                }}
+                className={`flex w-full items-center justify-between gap-2 rounded-[5px] border-none px-2.5 py-1.5 text-left text-tf-xs font-semibold transition-colors ${
+                  normalizedUsage === null
+                    ? 'bg-transparent text-tf-chrome-muted cursor-not-allowed opacity-60'
+                    : unusedActive
+                      ? 'bg-tf-warning/25 text-tf-warning-bg cursor-pointer hover:bg-tf-warning/35'
+                      : 'bg-transparent text-tf-chrome-ink hover:bg-tf-chrome-hover cursor-pointer'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <CheckIcon
+                    size={12}
+                    aria-hidden="true"
+                    className={unusedActive ? 'shrink-0 text-tf-warning-bg' : 'shrink-0 opacity-0'}
+                  />
+                  <span>Unused only</span>
+                </span>
+                <BanIcon
+                  size={12}
+                  aria-hidden="true"
+                  className={
+                    unusedActive ? 'shrink-0 text-tf-warning-bg' : 'shrink-0 text-tf-chrome-muted'
+                  }
+                />
+              </button>
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          data-testid="btn-select-assets"
+          draggable={false}
+          aria-pressed={isSelecting}
+          title={isSelecting ? 'Exit select mode' : 'Select multiple assets'}
+          onClick={handleToggleSelectMode}
+          className={`flex h-7 w-full items-center justify-center gap-1 rounded-[7px] border px-2 text-tf-xs font-semibold cursor-pointer transition ${
+            isSelecting
+              ? 'border-tf-chrome-active-bd/70 bg-tf-chrome-active-bg/50 text-tf-chrome-active-fg'
+              : 'border-tf-chrome-border-strong bg-tf-chrome-card text-tf-chrome-ink hover:bg-tf-chrome-hover'
+          }`}
+        >
+          <CheckIcon size={12} aria-hidden="true" />
+          <span>Select</span>
+        </button>
       </div>
 
       {/* Unused Cleanup Row */}

@@ -1815,8 +1815,18 @@ describe('Asset actions menu and right-click context menu', () => {
       />,
     );
 
+    const toolbarGrid = screen.getByTestId('asset-toolbar-grid');
+    expect(toolbarGrid.className).toContain('grid-cols-[minmax(0,1fr)_auto]');
+
+    const addBtn = screen.getByTestId('btn-add-asset');
+    const expandBtn = screen.getByRole('button', { name: 'Expand asset gallery' });
+    expect(
+      addBtn.compareDocumentPosition(expandBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
     const filterBtn = screen.getByTestId('select-asset-category-filter');
     expect(filterBtn.className).toContain('h-7');
+    expect(filterBtn.className).toContain('w-full');
     expect(screen.queryByRole('button', { name: 'Unused' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Sort assets: / })).not.toBeInTheDocument();
 
@@ -1831,6 +1841,7 @@ describe('Asset actions menu and right-click context menu', () => {
 
     const selectBtn = screen.getByTestId('btn-select-assets');
     expect(selectBtn.className).toContain('h-7');
+    expect(selectBtn.className).toContain('w-full');
 
     const sidetabBg = screen.getByTestId('asset-item-bg_used');
     expect(sidetabBg.className).toContain('flex-col');
