@@ -67,6 +67,11 @@ const SORT_LABELS: Record<AssetSortOption, string> = {
   size_asc: 'Smallest',
 };
 
+interface EditingAssetState {
+  asset: AssetRef;
+  sessionKey: number;
+}
+
 interface EditingSpriteState {
   sprite: string;
   initialVariantId?: string;
@@ -153,7 +158,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
   const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
-  const [editingAsset, setEditingAsset] = useState<AssetRef | null>(null);
+  const [editingAsset, setEditingAsset] = useState<EditingAssetState | null>(null);
   const [editingSprite, setEditingSprite] = useState<EditingSpriteState | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null);
@@ -182,6 +187,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   const lastQuickFixRequestIdRef = useRef<number | null>(null);
   const onQuickFixPickerOpenedRef = useRef(onQuickFixPickerOpened);
   onQuickFixPickerOpenedRef.current = onQuickFixPickerOpened;
+  const editAssetSessionRef = useRef(0);
   const editSpriteSessionRef = useRef(0);
   const addMenuRef = useRef<HTMLDivElement>(null);
   const filterMenuRef = useRef<HTMLDivElement>(null);
@@ -319,6 +325,14 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
     void onChangeAssetsCategory?.(idsToUpdate, category);
     setSelectedIds(new Set());
     setIsBulkCategoryOpen(false);
+  };
+
+  const openEditAsset = (asset: AssetRef) => {
+    editAssetSessionRef.current += 1;
+    setEditingAsset({
+      asset,
+      sessionKey: editAssetSessionRef.current,
+    });
   };
 
   const openEditSprite = (spriteName: string, initialVariantId?: string) => {
@@ -820,7 +834,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             if (asset.category === 'sprite') {
               openEditSprite(parseAssetId(asset.id).sprite, asset.id);
             } else {
-              setEditingAsset(asset);
+              openEditAsset(asset);
             }
           }}
           onEditSprite={openEditSprite}
@@ -891,7 +905,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
           if (asset.category === 'sprite') {
             openEditSprite(parseAssetId(asset.id).sprite, asset.id);
           } else {
-            setEditingAsset(asset);
+            openEditAsset(asset);
           }
         }}
         onEditSprite={openEditSprite}
@@ -970,17 +984,64 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
       {/* Edit Sprite Modal */}
       {editingSprite && (
         <EditCharacterModal
-          key={`${editingSprite.sprite}:${editingSprite.sessionKey}`}
+          key={editingSprite.sessionKey}
           sprite={editingSprite.sprite}
           initialVariantId={editingSprite.initialVariantId}
           project={project}
           assetUsage={normalizedUsage}
+          assetUsageStale={assetUsageStale}
           hasNestedModalOpen={renameTarget !== null || deleteTarget !== null || isImportDialogOpen}
           onClose={() => setEditingSprite(null)}
           onSave={changes => {
             const saveAsset = onUpdateAsset ?? onAddAsset;
             for (const change of changes) {
               saveAsset?.(change.asset, change.file);
+            }
+          }}
+          onRenameAsset={
+            onRenameAsset
+              ? async (oldId, newId) => {
+                  const result = await onRenameAsset(oldId, newId);
+                  if (result.ok) {
+                    setEditingSprite(curr => {
+                      if (!curr) return curr;
+                      return {
+                        ...curr,
+                        sprite: parseAssetId(newId).sprite,
+                        ...(curr.initialVariantId === oldId ? { initialVariantId: newId } : {}),
+                      };
+                    });
+                  }
+                  return result;
+                }
+              : undefined
+          }
+          onRenameSprite={
+            onRenameSprite
+              ? async (oldName, newName) => {
+                  const result = await onRenameSprite(oldName, newName);
+                  if (result.ok) {
+                    setEditingSprite(curr => {
+                      if (!curr || curr.sprite !== oldName) return curr;
+                      let nextVariantId = curr.initialVariantId;
+                      if (nextVariantId !== undefined) {
+                        const { variant } = parseAssetId(nextVariantId);
+                        nextVariantId = variant !== undefined ? `${newName}.${variant}` : newName;
+                      }
+                      return {
+                        ...curr,
+                        sprite: newName,
+                        ...(nextVariantId !== undefined ? { initialVariantId: nextVariantId } : {}),
+                      };
+                    });
+                  }
+                  return result;
+                }
+              : undefined
+          }
+          onAddVariants={items => {
+            for (const item of items) {
+              onAddAsset?.(item.asset, item.file);
             }
           }}
           onRequestRenameSprite={(spriteName, selectedVariantId) => {
@@ -1026,14 +1087,32 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
       {/* Edit Asset Modal */}
       {editingAsset && (
         <EditAssetModal
-          key={editingAsset.id}
-          asset={editingAsset}
+          key={editingAsset.sessionKey}
+          asset={projectAssets.find(a => a.id === editingAsset.asset.id) ?? editingAsset.asset}
           existingAssets={projectAssets}
+          project={project}
+          assetUsage={normalizedUsage}
+          assetUsageStale={assetUsageStale}
           hasNestedModalOpen={renameTarget !== null}
           onClose={() => setEditingAsset(null)}
           onSave={(updatedAsset, file) => {
             (onUpdateAsset || onAddAsset)?.(updatedAsset, file);
           }}
+          onRenameAsset={
+            onRenameAsset
+              ? async (oldId, newId) => {
+                  const result = await onRenameAsset(oldId, newId);
+                  if (result.ok) {
+                    setEditingAsset(curr =>
+                      curr && curr.asset.id === oldId
+                        ? { ...curr, asset: { ...curr.asset, id: newId } }
+                        : curr,
+                    );
+                  }
+                  return result;
+                }
+              : undefined
+          }
           onRequestRename={asset => setRenameTarget({ mode: 'asset', id: asset.id })}
           onRequestDelete={asset => {
             setEditingAsset(null);
@@ -1059,7 +1138,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
               ? await onRenameAsset(oldId, newId)
               : ({ ok: false, reason: 'not_found' } as const);
             if (result.ok) {
-              if (editingAsset?.id === oldId) {
+              if (editingAsset?.asset.id === oldId) {
                 setEditingAsset(null);
               }
               if (editingSprite && parseAssetId(oldId).sprite === editingSprite.sprite) {

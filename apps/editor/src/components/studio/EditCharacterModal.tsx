@@ -39,6 +39,7 @@ import {
   InfoIcon,
 } from '../common/Icons';
 import { ImagePreviewLightbox } from './ImagePreviewLightbox';
+import { SpriteAddVariantsPanel, type AddedSpriteVariantItem } from './SpriteAddVariantsPanel';
 
 export interface SpriteVariantChange {
   asset: AssetRef;
@@ -58,6 +59,7 @@ export interface EditCharacterModalProps {
   onRequestRenameVariant?: (id: string) => void;
   onRequestDeleteAsset: (id: string) => void;
   onRequestDeleteSprite: (sprite: string) => void;
+  onAddVariants?: (items: ReadonlyArray<AddedSpriteVariantItem>) => void;
   onRequestAddVariants?: (sprite: string) => void;
   hasNestedModalOpen?: boolean;
   onClose: () => void;
@@ -358,6 +360,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
   onRequestRenameVariant,
   onRequestDeleteAsset,
   onRequestDeleteSprite,
+  onAddVariants,
   onRequestAddVariants,
   hasNestedModalOpen = false,
   onClose,
@@ -381,8 +384,10 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
   const [previewUrlsById, setPreviewUrlsById] = useState<Record<string, string>>({});
   const [isPreviewZoomed, setIsPreviewZoomed] = useState(false);
   const [inlineRename, setInlineRename] = useState<InlineRenameState | null>(null);
+  const [addVariantFiles, setAddVariantFiles] = useState<File[] | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const addVariantsInputRef = useRef<HTMLInputElement>(null);
   const objectUrlMapRef = useRef<Map<File, string>>(new Map());
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -437,6 +442,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
     setDimensionsById({});
     setIsPreviewZoomed(false);
     setInlineRename(null);
+    setAddVariantFiles(null);
   }, [sprite, initialVariantId, variants, defaultVariantId]);
 
   // Drop stale pending edits and dimensions when a variant is removed externally.
@@ -500,6 +506,8 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
     };
   }, []);
 
+  const isAddVariantsOpen = addVariantFiles !== null;
+
   useEffect(() => {
     if (hasNestedModalOpen) return;
     const handleDocKeyDown = (e: KeyboardEvent) => {
@@ -509,6 +517,8 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
           setIsPreviewZoomed(false);
         } else if (inlineRename !== null) {
           cancelInlineRename();
+        } else if (isAddVariantsOpen) {
+          setAddVariantFiles(null);
         } else {
           onCloseRef.current();
         }
@@ -518,7 +528,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
     return () => {
       document.removeEventListener('keydown', handleDocKeyDown);
     };
-  }, [hasNestedModalOpen, isPreviewZoomed, inlineRename]);
+  }, [hasNestedModalOpen, isPreviewZoomed, inlineRename, isAddVariantsOpen]);
 
   const effectiveSelectedId = useMemo(() => {
     if (selectedId && variants.some(v => v.asset.id === selectedId)) {
@@ -643,6 +653,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
   const openInlineRename = (mode: 'sprite' | 'variant', targetId: string) => {
     renameRequestIdRef.current += 1;
     pendingRenameRef.current = null;
+    setAddVariantFiles(null);
     setInlineRename({
       mode,
       targetId,
@@ -785,6 +796,15 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
     }));
   };
 
+  const handleAddVariantsFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(e.target.files ?? []);
+    e.currentTarget.value = '';
+    if (picked.length === 0) return;
+    cancelInlineRename();
+    setIsPreviewZoomed(false);
+    setAddVariantFiles(picked);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSave) return;
@@ -852,6 +872,8 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
             setIsPreviewZoomed(false);
           } else if (inlineRename !== null) {
             cancelInlineRename();
+          } else if (addVariantFiles !== null) {
+            setAddVariantFiles(null);
           } else {
             onClose();
           }
@@ -934,7 +956,13 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                   )}
                   <button
                     type="button"
-                    onClick={() => onRequestAddVariants?.(sprite)}
+                    onClick={() => {
+                      if (onAddVariants) {
+                        addVariantsInputRef.current?.click();
+                      } else {
+                        onRequestAddVariants?.(sprite);
+                      }
+                    }}
                     className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-2 text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover hover:border-tf-input-border transition cursor-pointer"
                   >
                     + Add variants…
@@ -1021,6 +1049,23 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                   </button>
                 </div>
               </div>
+            )}
+
+            {addVariantFiles !== null && (
+              <SpriteAddVariantsPanel
+                sprite={sprite}
+                files={addVariantFiles}
+                existingAssets={project.assets}
+                onSubmit={items => {
+                  if (items.length > 0 && items[0]) {
+                    setSelectedId(items[0].asset.id);
+                  }
+                  onAddVariants?.(items);
+                  setAddVariantFiles(null);
+                }}
+                onCancel={() => setAddVariantFiles(null)}
+                onEmpty={() => setAddVariantFiles(null)}
+              />
             )}
 
             <div className="h-px bg-tf-border" />
@@ -1205,6 +1250,17 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                 No variants remain for this sprite.
               </div>
             )}
+
+            <input
+              ref={addVariantsInputRef}
+              type="file"
+              multiple
+              accept={IMAGE_ACCEPT}
+              aria-label="Choose variant files"
+              data-testid="input-add-variants"
+              onChange={handleAddVariantsFileChange}
+              className="hidden"
+            />
           </div>
 
           {/* Footer */}
