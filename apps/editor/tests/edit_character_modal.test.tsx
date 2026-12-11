@@ -811,9 +811,10 @@ describe('TC-04: EditCharacterModal inline rename (AC-03)', () => {
     };
 
     const dialog = getDialog('alice');
-    // Unsaved Category change on bare alice ('default')
-    chooseCategory(dialog, 'Background');
-    expect(selectedCategoryLabel(dialog)).toBe('Background');
+    // Unsaved Change File on bare alice ('default') and UI Category on 'happy' (valid only temporarily? No: changing bare alice File, changing happy File)
+    const defaultFile = makeFile('default_new.webp', 2500, 'image/webp');
+    changeFile(dialog, defaultFile);
+    expect(dialog).toHaveTextContent('WEBP · 2 KB');
 
     // Switch to 'happy' and Change File
     selectVariant(dialog, 'happy');
@@ -842,16 +843,64 @@ describe('TC-04: EditCharacterModal inline rename (AC-03)', () => {
     expect(updatedDialog).toHaveTextContent('WEBP · 3 KB');
 
     selectVariant(updatedDialog, 'default');
-    expect(selectedCategoryLabel(updatedDialog)).toBe('Background');
+    expect(updatedDialog).toHaveTextContent('WEBP · 2 KB');
 
     fireEvent.click(saveButton(updatedDialog));
     const changes = savedChanges(onSave);
     expect(changes).toHaveLength(2);
     const byId = new Map(changes.map(c => [c.asset.id, c]));
-    expect(byId.get('alicia')?.asset.category).toBe('background');
+    expect(byId.get('alicia')?.file).toBe(defaultFile);
+    expect(byId.get('alicia')?.asset.ext).toBe('webp');
     expect(byId.get('alicia.happy')?.file).toBe(happyFile);
     expect(byId.get('alicia.happy')?.asset.ext).toBe('webp');
     expect(byId.get('alicia.happy')?.asset.version).toBe(3);
+  });
+
+  it('TC-04: Rename single-variant sprite preserves unsaved Category change and Save Changes uses new key', async () => {
+    let currentAssets = [asset('solo', 'sprite', 1_000)];
+    let rerenderFn: (nextSprite: string, nextAssets: AssetRef[]) => void = () => {};
+
+    const onRenameSprite = vi.fn(
+      async (oldName: string, newName: string): Promise<RenameAssetResult> => {
+        currentAssets = currentAssets.map(a => (a.id === oldName ? { ...a, id: newName } : a));
+        rerenderFn(newName, currentAssets);
+        return { ok: true };
+      },
+    );
+
+    const { getDialog, rerenderProps, onSave } = renderInlineCharacterModal({
+      sprite: 'solo',
+      assets: currentAssets,
+      onRenameSprite,
+    });
+
+    rerenderFn = (nextSprite: string, nextAssets: AssetRef[]) => {
+      rerenderProps({
+        sprite: nextSprite,
+        project: makeProject(nextAssets),
+        assetUsage: makeSpriteUsage(nextSprite),
+      });
+    };
+
+    const dialog = getDialog('solo');
+    chooseCategory(dialog, 'Background');
+    expect(selectedCategoryLabel(dialog)).toBe('Background');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename sprite…' }));
+    const textbox = within(dialog).getByRole('textbox');
+    fireEvent.change(textbox, { target: { value: 'bg_solo' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+
+    await waitFor(() => expect(onRenameSprite).toHaveBeenCalledWith('solo', 'bg_solo'));
+
+    const updatedDialog = getDialog('bg_solo');
+    expect(selectedCategoryLabel(updatedDialog)).toBe('Background');
+
+    fireEvent.click(saveButton(updatedDialog));
+    const changes = savedChanges(onSave);
+    expect(changes).toHaveLength(1);
+    expect(changes[0]?.asset.id).toBe('bg_solo');
+    expect(changes[0]?.asset.category).toBe('background');
   });
 
   it('TC-04: Rename variant via Enter preserves Change File and selection, keeps modal open, and Save Changes submits new key', async () => {
