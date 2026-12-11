@@ -408,6 +408,10 @@
     padding-inline: 8px;
   }
 
+  .tf-bg-sidetab-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .tf-sprite-sidetab-card {
     flex-direction: column;
   }

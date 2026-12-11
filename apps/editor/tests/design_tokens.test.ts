@@ -231,6 +231,7 @@ describe('TC-01: design tokens in apps/editor/src/index.css', () => {
     expect(css).toContain('@container sidetab (max-width: 235px)');
     expect(css).toContain('@container sidetab (min-width: 360px)');
     expect(css).toContain('.tf-bg-sidetab-grid');
+    expect(css).toContain('grid-template-columns: minmax(0, 1fr);');
     expect(css).not.toContain('.tf-bg-sidetab-card');
     expect(css).not.toContain('.tf-bg-sidetab-thumb-wrap');
     expect(css).toContain('.tf-audio-sidetab-card');
