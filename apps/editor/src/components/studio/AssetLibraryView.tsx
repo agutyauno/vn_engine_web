@@ -714,12 +714,12 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         }}
         onContextMenu={e => openAssetContextMenu(asset.id, e)}
         className={`tf-bg-card group relative flex flex-col rounded-[10px] border transition ${
-          inGallery ? 'bg-tf-card' : 'bg-tf-chrome-card'
+          inGallery ? 'bg-tf-card' : 'tf-bg-sidetab-card bg-tf-chrome-card'
         } ${cardBorderClass}`}
       >
         <div
           className={`tf-bg-thumb-wrap relative aspect-video w-full rounded-t-[9px] border-b overflow-hidden ${
-            inGallery ? 'border-tf-border' : 'border-tf-chrome-border'
+            inGallery ? 'border-tf-border' : 'tf-bg-sidetab-thumb-wrap border-tf-chrome-border'
           }`}
         >
           {selection && (
@@ -760,7 +760,11 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
             )}
           </button>
         </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-2">
+        <div
+          className={`flex min-w-0 flex-1 flex-col gap-1.5 p-2 ${
+            inGallery ? '' : 'tf-bg-sidetab-body'
+          }`}
+        >
           <div className="flex items-center justify-between gap-1 min-w-0">
             <span
               className={`truncate font-tf-mono text-tf-sm font-semibold ${
@@ -1082,7 +1086,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         }}
         onContextMenu={e => openAssetContextMenu(asset.id, e)}
         className={`flex items-center gap-2 rounded-[10px] border px-[9px] py-[7px] transition ${
-          inGallery ? 'bg-tf-card' : 'bg-tf-chrome-card'
+          inGallery ? 'bg-tf-card' : 'tf-audio-sidetab-card bg-tf-chrome-card'
         } ${stripBorderClass}`}
       >
         {selection && (
@@ -1147,7 +1151,9 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           </div>
         </div>
 
-        <div className="shrink-0">{renderCardActions(asset)}</div>
+        <div className={`shrink-0 ${inGallery ? '' : 'tf-audio-sidetab-actions'}`}>
+          {renderCardActions(asset)}
+        </div>
       </div>
     );
   };
@@ -1244,7 +1250,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
         const gridClass = isImageSection
           ? inGallery
             ? 'grid grid-cols-[repeat(auto-fill,minmax(215px,1fr))] gap-3 items-start'
-            : 'tf-bg-grid grid grid-cols-2 gap-2'
+            : 'tf-bg-grid tf-bg-sidetab-grid grid grid-cols-2 gap-2'
           : inGallery
             ? 'grid grid-cols-[repeat(auto-fill,minmax(310px,1fr))] gap-3 items-start'
             : 'space-y-2';

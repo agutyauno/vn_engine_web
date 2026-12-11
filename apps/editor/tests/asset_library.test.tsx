@@ -1780,4 +1780,46 @@ describe('Asset actions menu and right-click context menu', () => {
     expect(selectedOption.className).toContain('bg-tf-chrome-active-bg');
     expect(selectedOption.className).toContain('text-tf-chrome-active-fg');
   });
+
+  it('applies aligned h-7 responsive filter toolbar classes and scopes sidetab card classes away from Gallery', () => {
+    render(
+      <AssetLibraryPane
+        project={makeLibraryProject([
+          lib('bg_used', 'background', 100_000),
+          lib('bgm_theme', 'bgm', 80_000),
+        ])}
+        assetUsage={makeUsage([])}
+        onAddAsset={vi.fn()}
+        onDeleteAsset={vi.fn()}
+      />,
+    );
+
+    const categorySelect = screen.getByTestId('select-asset-category-filter');
+    expect(categorySelect.className).toContain('tf-asset-filter-select');
+    expect(categorySelect.className).toContain('h-7');
+
+    const selectBtn = screen.getByTestId('btn-select-assets');
+    expect(selectBtn.className).toContain('tf-asset-filter-btn');
+    expect(selectBtn.className).toContain('h-7');
+
+    const unusedBtn = screen.getByRole('button', { name: /Unused/i });
+    expect(unusedBtn.className).toContain('tf-asset-filter-btn');
+    expect(unusedBtn.className).toContain('h-7');
+
+    const sidetabBg = screen.getByTestId('asset-item-bg_used');
+    expect(sidetabBg.className).toContain('tf-bg-sidetab-card');
+    expect(sidetabBg.parentElement?.className).toContain('tf-bg-sidetab-grid');
+
+    const sidetabAudio = screen.getByTestId('asset-item-bgm_theme');
+    expect(sidetabAudio.className).toContain('tf-audio-sidetab-card');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand asset gallery' }));
+    const gallery = screen.getByRole('dialog', { name: 'Expanded Asset Studio' });
+    const galleryBg = within(gallery).getByTestId('asset-item-bg_used');
+    expect(galleryBg.className).not.toContain('tf-bg-sidetab-card');
+    expect(galleryBg.parentElement?.className).not.toContain('tf-bg-sidetab-grid');
+
+    const galleryAudio = within(gallery).getByTestId('asset-item-bgm_theme');
+    expect(galleryAudio.className).not.toContain('tf-audio-sidetab-card');
+  });
 });

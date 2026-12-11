@@ -515,7 +515,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
                 setIsAddMenuOpen(open => !open);
               }}
               title="Add assets"
-              className="flex h-[30px] shrink-0 items-center gap-1 rounded-[7px] bg-tf-apricot px-2.5 text-tf-sm font-semibold text-tf-apricot-on hover:bg-tf-apricot-hover transition"
+              className="tf-asset-add-btn flex h-[30px] shrink-0 items-center gap-1 rounded-[7px] bg-tf-apricot px-2.5 text-tf-sm font-semibold text-tf-apricot-on hover:bg-tf-apricot-hover transition"
             >
               <PlusIcon size={13} aria-hidden="true" />
               <span>Add</span>
@@ -573,7 +573,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             onChange={e =>
               setAssetLibraryFilter({ category: e.target.value as AssetCategory | 'all' })
             }
-            className="h-7 min-w-0 flex-1 rounded-[7px] border border-tf-chrome-input-border bg-tf-chrome-card px-1.5 text-tf-xs font-semibold text-tf-chrome-ink focus:border-tf-chrome-border-strong focus:outline-hidden cursor-pointer"
+            className="tf-asset-filter-select h-7 min-w-0 flex-1 rounded-[7px] border border-tf-chrome-input-border bg-tf-chrome-card px-1.5 text-tf-xs font-semibold text-tf-chrome-ink focus:border-tf-chrome-border-strong focus:outline-hidden cursor-pointer"
           >
             {CATEGORY_OPTIONS.map(opt => (
               <option key={opt.value} value={opt.value}>
@@ -648,7 +648,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
                 : 'Show unused assets only'
             }
             onClick={() => setAssetLibraryFilter({ unusedOnly: !filter.unusedOnly })}
-            className={`flex h-7 shrink-0 items-center gap-1 rounded-[7px] border px-2 text-tf-xs font-semibold transition ${
+            className={`tf-asset-filter-btn flex h-7 shrink-0 items-center justify-center gap-1 rounded-[7px] border px-2 text-tf-xs font-semibold transition ${
               normalizedUsage === null
                 ? 'border-tf-chrome-border bg-tf-chrome-header text-tf-chrome-muted cursor-not-allowed opacity-60'
                 : unusedActive
@@ -667,7 +667,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
             aria-pressed={isSelecting}
             title={isSelecting ? 'Exit select mode' : 'Select multiple assets'}
             onClick={handleToggleSelectMode}
-            className={`flex h-6 shrink-0 items-center gap-1 rounded-[6px] border px-2 text-tf-xs font-semibold cursor-pointer transition ${
+            className={`tf-asset-filter-btn flex h-7 shrink-0 items-center justify-center gap-1 rounded-[7px] border px-2 text-tf-xs font-semibold cursor-pointer transition ${
               isSelecting
                 ? 'border-tf-chrome-active-bd/70 bg-tf-chrome-active-bg/50 text-tf-chrome-active-fg'
                 : 'border-tf-chrome-border-strong bg-tf-chrome-card text-tf-chrome-ink hover:bg-tf-chrome-hover'
