@@ -7,6 +7,7 @@ import {
   validateAssetId,
 } from '@vn-engine/dsl-compiler';
 import type { AssetUsageIndex } from '../../core/services/assetUsage';
+import type { RenameAssetResult } from '../../core/stores/projectStore';
 import {
   IMAGE_ACCEPT,
   IMAGE_CATEGORIES,
@@ -15,8 +16,28 @@ import {
   type PendingFileReplacement,
 } from '../../core/utils/assetEditHelpers';
 import { formatAssetIdError } from '../../core/utils/assetIdMessages';
+import {
+  computeShadowedWarnings,
+  formatExactRefsSummary,
+  formatRefLine,
+  formatRenameResultError,
+  getInitialRenameValue,
+  getRenameImpactSummary,
+  getRenameInputLabel,
+  getRenamePool,
+  resolveRenameNewId,
+  validateRenameInput,
+  type RenameImpactSummary,
+} from '../../core/utils/assetRenameHelpers';
 import { generateDslSnippet } from '../../core/utils/dslSnippetGenerator';
-import { AlertCircleIcon, AlertTriangleIcon, CloseIcon, ImageIcon } from '../common/Icons';
+import { formatTitleAssetRoles } from '../../core/utils/titleSettings';
+import {
+  AlertCircleIcon,
+  AlertTriangleIcon,
+  CloseIcon,
+  ImageIcon,
+  InfoIcon,
+} from '../common/Icons';
 import { ImagePreviewLightbox } from './ImagePreviewLightbox';
 
 export interface SpriteVariantChange {
@@ -29,12 +50,15 @@ export interface EditCharacterModalProps {
   initialVariantId?: string;
   project: Project;
   assetUsage: AssetUsageIndex | null;
+  assetUsageStale?: boolean;
   onSave: (changes: ReadonlyArray<SpriteVariantChange>) => void;
-  onRequestRenameSprite: (sprite: string, selectedVariantId: string) => void;
-  onRequestRenameVariant: (id: string) => void;
+  onRenameAsset?: (oldId: string, newId: string) => Promise<RenameAssetResult>;
+  onRenameSprite?: (oldName: string, newName: string) => Promise<RenameAssetResult>;
+  onRequestRenameSprite?: (sprite: string, selectedVariantId: string) => void;
+  onRequestRenameVariant?: (id: string) => void;
   onRequestDeleteAsset: (id: string) => void;
   onRequestDeleteSprite: (sprite: string) => void;
-  onRequestAddVariants: (sprite: string) => void;
+  onRequestAddVariants?: (sprite: string) => void;
   hasNestedModalOpen?: boolean;
   onClose: () => void;
 }
@@ -50,6 +74,231 @@ interface VariantPendingState {
   pendingFile?: PendingFileReplacement;
   fileError?: string | null;
 }
+
+interface InlineRenameState {
+  mode: 'sprite' | 'variant';
+  targetId: string;
+  value: string;
+  isSubmitting: boolean;
+  submitError: string | null;
+}
+
+function remapRecordKeys<T>(
+  record: Record<string, T>,
+  idMap: ReadonlyMap<string, string>,
+): Record<string, T> {
+  const keys = Object.keys(record);
+  if (keys.length === 0) return record;
+  let changed = false;
+  const next: Record<string, T> = {};
+  for (const key of keys) {
+    const entry = record[key];
+    if (entry === undefined) continue;
+    const mapped = idMap.get(key) ?? key;
+    if (mapped !== key) changed = true;
+    next[mapped] = entry;
+  }
+  return changed ? next : record;
+}
+
+function filterOrRemapRecord<T>(
+  prev: Record<string, T>,
+  existingIds: ReadonlySet<string>,
+  idMap: ReadonlyMap<string, string> | undefined,
+  pendingTargets: Set<string>,
+): Record<string, T> {
+  const keys = Object.keys(prev);
+  if (keys.length === 0) return prev;
+  let changed = false;
+  const next: Record<string, T> = {};
+  for (const key of keys) {
+    const entry = prev[key];
+    if (entry === undefined) continue;
+    if (existingIds.has(key)) {
+      next[key] = entry;
+      pendingTargets.delete(key);
+      continue;
+    }
+    const mapped = idMap?.get(key);
+    if (mapped && existingIds.has(mapped)) {
+      next[mapped] = entry;
+      pendingTargets.delete(mapped);
+      changed = true;
+      continue;
+    }
+    if (mapped || pendingTargets.has(key)) {
+      next[key] = entry;
+      continue;
+    }
+    changed = true;
+  }
+  return changed ? next : prev;
+}
+
+interface InlineRenamePanelProps {
+  mode: 'sprite' | 'variant';
+  value: string;
+  validationError: string | null;
+  submitError: string | null;
+  isIndexStale: boolean;
+  ac33Warnings: string[];
+  impact: RenameImpactSummary;
+  project: Project;
+  canApply: boolean;
+  onChange: (nextValue: string) => void;
+  onApply: () => void;
+  onCancel: () => void;
+}
+
+const InlineRenamePanel: React.FC<InlineRenamePanelProps> = ({
+  mode,
+  value,
+  validationError,
+  submitError,
+  isIndexStale,
+  ac33Warnings,
+  impact,
+  project,
+  canApply,
+  onChange,
+  onApply,
+  onCancel,
+}) => {
+  const inputId = `edit-character-inline-rename-${mode}`;
+  return (
+    <div className="rounded-[10px] border border-tf-border-strong bg-tf-sidetab p-3 space-y-2.5">
+      {isIndexStale && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-[8px] border border-tf-warning-bd bg-tf-warning-bg px-3 py-2 text-tf-sm text-tf-warning-fg"
+        >
+          <AlertTriangleIcon size={14} className="shrink-0 text-tf-warning-fg" aria-hidden="true" />
+          <span>Fix syntax errors before renaming.</span>
+        </div>
+      )}
+
+      <div className="space-y-1.5">
+        <label htmlFor={inputId} className="block text-tf-sm font-semibold text-tf-ink-2">
+          {getRenameInputLabel(mode)}
+        </label>
+        <input
+          id={inputId}
+          type="text"
+          value={value}
+          autoComplete="off"
+          onChange={e => onChange(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              e.stopPropagation();
+              if (canApply) {
+                onApply();
+              }
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              onCancel();
+            }
+          }}
+          className="w-full rounded-[7px] border border-tf-input-border bg-tf-canvas px-3 py-2 font-mono text-tf-sm text-tf-ink placeholder-tf-muted focus:border-tf-focus-ring focus:outline-hidden"
+        />
+        {validationError && (
+          <p
+            role="alert"
+            className="flex items-center gap-1.5 text-tf-sm font-medium text-tf-danger-fg"
+          >
+            <AlertCircleIcon size={12} className="shrink-0" aria-hidden="true" />
+            <span>{validationError}</span>
+          </p>
+        )}
+        {submitError && (
+          <p
+            role="alert"
+            className="flex items-center gap-1.5 text-tf-sm font-medium text-tf-danger-fg"
+          >
+            <AlertCircleIcon size={12} className="shrink-0" aria-hidden="true" />
+            <span>{submitError}</span>
+          </p>
+        )}
+      </div>
+
+      {ac33Warnings.map(msg => (
+        <div
+          key={msg}
+          className="flex items-start gap-2 rounded-[8px] border border-tf-warning-bd bg-tf-warning-bg px-3 py-2 text-tf-sm text-tf-warning-fg"
+        >
+          <AlertTriangleIcon
+            size={13}
+            className="mt-0.5 shrink-0 text-tf-warning-fg"
+            aria-hidden="true"
+          />
+          <span>{msg}</span>
+        </div>
+      ))}
+
+      {impact.titleRoles.length > 0 && (
+        <div className="flex items-center gap-2 rounded-[8px] border border-tf-border bg-tf-canvas px-3 py-2 text-tf-sm text-tf-ink-2">
+          <InfoIcon size={13} className="shrink-0 text-tf-muted" aria-hidden="true" />
+          <span>{`Title screen: ${formatTitleAssetRoles(impact.titleRoles)}`}</span>
+        </div>
+      )}
+
+      <div className="space-y-1">
+        <p className="text-tf-sm font-medium text-tf-ink-2">
+          {formatExactRefsSummary(impact.exactRefs.length, impact.uniqueFileCount)}
+        </p>
+        {impact.exactRefs.length > 0 && (
+          <div className="max-h-24 overflow-y-auto rounded-[8px] border border-tf-border bg-tf-canvas p-1.5 space-y-1">
+            {impact.exactRefs.map((ref, idx) => (
+              <div
+                key={`${ref.loc?.fileId ?? 'f'}-${ref.loc?.line ?? 0}-${ref.loc?.col ?? 0}-${idx}`}
+                className="rounded border border-tf-border bg-tf-sidetab px-2 py-1 font-mono text-tf-sm text-tf-ink-2"
+              >
+                {formatRefLine(project, ref)}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {impact.differentlyResolvedRefs.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-tf-sm font-semibold text-tf-warning-fg">
+            {`Will resolve differently (${impact.differentlyResolvedRefs.length})`}
+          </p>
+          <div className="max-h-20 overflow-y-auto rounded-[8px] border border-tf-border bg-tf-canvas p-1.5 space-y-1">
+            {impact.differentlyResolvedRefs.map((ref, idx) => (
+              <div
+                key={`${ref.loc?.fileId ?? 'f'}-${ref.loc?.line ?? 0}-${ref.loc?.col ?? 0}-${idx}`}
+                className="rounded border border-tf-border bg-tf-sidetab px-2 py-1 font-mono text-tf-sm text-tf-muted"
+              >
+                {formatRefLine(project, ref)}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="flex items-center justify-end gap-2 pt-0.5">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-1.5 text-tf-sm font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition cursor-pointer"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          disabled={!canApply}
+          onClick={onApply}
+          className="rounded-[7px] bg-tf-apricot px-4 py-1.5 text-tf-sm font-bold text-tf-apricot-on hover:bg-tf-apricot-hover disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
+        >
+          Apply
+        </button>
+      </div>
+    </div>
+  );
+};
 
 function buildSpriteVariantEntries(
   sprite: string,
@@ -94,14 +343,17 @@ function buildSpriteVariantEntries(
 }
 
 /**
- * Modal chỉnh sửa mọi biểu cảm của một sprite (AC-22, AC-23, AC-33, AC-34).
+ * Modal chỉnh sửa mọi biểu cảm của một sprite (AC-03, AC-22, AC-23, AC-33, AC-34).
  */
 export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
   sprite,
   initialVariantId,
   project,
-  assetUsage: _assetUsage,
+  assetUsage,
+  assetUsageStale = false,
   onSave,
+  onRenameAsset,
+  onRenameSprite,
   onRequestRenameSprite,
   onRequestRenameVariant,
   onRequestDeleteAsset,
@@ -128,6 +380,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
   >({});
   const [previewUrlsById, setPreviewUrlsById] = useState<Record<string, string>>({});
   const [isPreviewZoomed, setIsPreviewZoomed] = useState(false);
+  const [inlineRename, setInlineRename] = useState<InlineRenameState | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const objectUrlMapRef = useRef<Map<File, string>>(new Map());
@@ -135,11 +388,22 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
   onCloseRef.current = onClose;
 
   const prevInitKeyRef = useRef(`${sprite}\0${initialVariantId ?? ''}`);
+  const pendingRenameRef = useRef<{
+    idMap: Map<string, string>;
+    remappedInitKey?: string;
+  } | null>(null);
+  const pendingTargetsRef = useRef<Set<string>>(new Set());
+  const latestVariantIdsRef = useRef<Set<string>>(new Set());
+  latestVariantIdsRef.current = new Set(variants.map(v => v.asset.id));
 
   // Reset local edits when opening for another sprite or explicit initial variant.
   useEffect(() => {
     const nextKey = `${sprite}\0${initialVariantId ?? ''}`;
     if (prevInitKeyRef.current === nextKey) return;
+    if (pendingRenameRef.current?.remappedInitKey === nextKey) {
+      prevInitKeyRef.current = nextKey;
+      return;
+    }
     prevInitKeyRef.current = nextKey;
     const nextSelected =
       initialVariantId && variants.some(v => v.asset.id === initialVariantId)
@@ -149,35 +413,19 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
     setPendingById({});
     setDimensionsById({});
     setIsPreviewZoomed(false);
+    setInlineRename(null);
   }, [sprite, initialVariantId, variants, defaultVariantId]);
 
   // Drop stale pending edits and dimensions when a variant is removed externally.
   useEffect(() => {
     const existingIds = new Set(variants.map(v => v.asset.id));
-    setPendingById(prev => {
-      const keys = Object.keys(prev);
-      if (keys.every(k => existingIds.has(k))) return prev;
-      const next: Record<string, VariantPendingState> = {};
-      for (const key of keys) {
-        const entry = prev[key];
-        if (existingIds.has(key) && entry) {
-          next[key] = entry;
-        }
-      }
-      return next;
-    });
-    setDimensionsById(prev => {
-      const keys = Object.keys(prev);
-      if (keys.every(k => existingIds.has(k))) return prev;
-      const next: Record<string, { width: number; height: number } | null> = {};
-      for (const key of keys) {
-        const entry = prev[key];
-        if (existingIds.has(key) && entry !== undefined) {
-          next[key] = entry;
-        }
-      }
-      return next;
-    });
+    const idMap = pendingRenameRef.current?.idMap;
+    setPendingById(prev =>
+      filterOrRemapRecord(prev, existingIds, idMap, pendingTargetsRef.current),
+    );
+    setDimensionsById(prev =>
+      filterOrRemapRecord(prev, existingIds, idMap, pendingTargetsRef.current),
+    );
   }, [variants]);
 
   // Manage blob object URLs for pending replacement files without leaking across renders.
@@ -233,6 +481,8 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
         e.preventDefault();
         if (isPreviewZoomed) {
           setIsPreviewZoomed(false);
+        } else if (inlineRename !== null) {
+          setInlineRename(null);
         } else {
           onCloseRef.current();
         }
@@ -242,11 +492,15 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
     return () => {
       document.removeEventListener('keydown', handleDocKeyDown);
     };
-  }, [hasNestedModalOpen, isPreviewZoomed]);
+  }, [hasNestedModalOpen, isPreviewZoomed, inlineRename]);
 
   const effectiveSelectedId = useMemo(() => {
     if (selectedId && variants.some(v => v.asset.id === selectedId)) {
       return selectedId;
+    }
+    const remapped = selectedId ? pendingRenameRef.current?.idMap.get(selectedId) : undefined;
+    if (remapped && variants.some(v => v.asset.id === remapped)) {
+      return remapped;
     }
     return defaultVariantId;
   }, [selectedId, variants, defaultVariantId]);
@@ -317,6 +571,137 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
 
   const activeEval = activeVariant ? variantEvaluations.get(activeVariant.asset.id) : undefined;
   const activeAsset = activeVariant?.asset ?? null;
+
+  const isIndexStale = assetUsage == null || Boolean(assetUsageStale);
+
+  const inlineRenameAnalysis = useMemo(() => {
+    if (!inlineRename) return null;
+    const trimmed = inlineRename.value.trim();
+    const initialVal = getInitialRenameValue(inlineRename.mode, inlineRename.targetId);
+    const isUnchanged = trimmed === initialVal;
+    const newId = resolveRenameNewId(inlineRename.mode, inlineRename.targetId, trimmed);
+    const validationError = validateRenameInput({
+      mode: inlineRename.mode,
+      oldId: inlineRename.targetId,
+      trimmedValue: trimmed,
+      targetCategory: 'sprite',
+      assets: project.assets,
+    });
+    const ac33Warnings =
+      isUnchanged || validationError !== null || trimmed.length === 0
+        ? []
+        : computeShadowedWarnings({
+            mode: inlineRename.mode,
+            oldId: inlineRename.targetId,
+            newId,
+            trimmedValue: trimmed,
+            assets: project.assets,
+          });
+    const impact = getRenameImpactSummary({
+      mode: inlineRename.mode,
+      targetId: inlineRename.mode === 'variant' ? inlineRename.targetId : undefined,
+      spriteName: inlineRename.mode === 'sprite' ? inlineRename.targetId : undefined,
+      project,
+      assetUsage,
+    });
+    const canApply =
+      (inlineRename.mode === 'sprite' ? Boolean(onRenameSprite) : Boolean(onRenameAsset)) &&
+      !isUnchanged &&
+      validationError === null &&
+      !isIndexStale &&
+      !inlineRename.isSubmitting;
+
+    return { trimmed, newId, validationError, ac33Warnings, impact, canApply };
+  }, [inlineRename, project, assetUsage, isIndexStale, onRenameSprite, onRenameAsset]);
+
+  const openInlineRename = (mode: 'sprite' | 'variant', targetId: string) => {
+    setInlineRename({
+      mode,
+      targetId,
+      value: getInitialRenameValue(mode, targetId),
+      isSubmitting: false,
+      submitError: null,
+    });
+  };
+
+  const handleApplyInlineRename = async () => {
+    if (!inlineRename || !inlineRenameAnalysis || !inlineRenameAnalysis.canApply) return;
+    const { mode, targetId } = inlineRename;
+    const { trimmed, newId } = inlineRenameAnalysis;
+
+    const idMap = new Map<string, string>();
+    if (mode === 'sprite') {
+      for (const v of variants) {
+        const parsed = parseAssetId(v.asset.id);
+        const mappedId = parsed.variant !== undefined ? `${trimmed}.${parsed.variant}` : trimmed;
+        idMap.set(v.asset.id, mappedId);
+      }
+    } else {
+      idMap.set(targetId, newId);
+    }
+
+    const oldInitKey = prevInitKeyRef.current;
+    const nextSpriteName = mode === 'sprite' ? trimmed : sprite;
+    const mappedInitialVariant = initialVariantId
+      ? (idMap.get(initialVariantId) ?? initialVariantId)
+      : undefined;
+    const nextInitKey = `${nextSpriteName}\0${initialVariantId ?? ''}`;
+    const remappedInitKey = `${nextSpriteName}\0${mappedInitialVariant ?? ''}`;
+
+    pendingRenameRef.current = { idMap, remappedInitKey };
+    if (mode === 'sprite') {
+      prevInitKeyRef.current = nextInitKey;
+    }
+
+    setInlineRename(prev => (prev ? { ...prev, isSubmitting: true, submitError: null } : null));
+
+    try {
+      const result =
+        mode === 'sprite'
+          ? await onRenameSprite!(sprite, trimmed)
+          : await onRenameAsset!(targetId, newId);
+
+      if (result.ok) {
+        for (const mapped of idMap.values()) {
+          if (!latestVariantIdsRef.current.has(mapped)) {
+            pendingTargetsRef.current.add(mapped);
+          }
+        }
+        pendingRenameRef.current = null;
+        prevInitKeyRef.current =
+          initialVariantId !== undefined && mappedInitialVariant !== initialVariantId
+            ? remappedInitKey
+            : nextInitKey;
+        setSelectedId(prev => (prev ? (idMap.get(prev) ?? prev) : prev));
+        setPendingById(prev => remapRecordKeys(prev, idMap));
+        setDimensionsById(prev => remapRecordKeys(prev, idMap));
+        setInlineRename(null);
+        return;
+      }
+
+      pendingRenameRef.current = null;
+      prevInitKeyRef.current = oldInitKey;
+      const pool = getRenamePool(mode, targetId, project.assets);
+      const errText = formatRenameResultError(
+        result.reason,
+        mode === 'sprite' ? trimmed : newId,
+        'sprite',
+        pool,
+        mode === 'sprite',
+      );
+      setInlineRename(prev =>
+        prev ? { ...prev, isSubmitting: false, submitError: errText } : null,
+      );
+    } catch {
+      pendingRenameRef.current = null;
+      prevInitKeyRef.current = oldInitKey;
+      setInlineRename(prev =>
+        prev
+          ? { ...prev, isSubmitting: false, submitError: 'Could not save the rename. Try again.' }
+          : null,
+      );
+    }
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -414,6 +799,8 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
           e.stopPropagation();
           if (isPreviewZoomed) {
             setIsPreviewZoomed(false);
+          } else if (inlineRename !== null) {
+            setInlineRename(null);
           } else {
             onClose();
           }
@@ -451,30 +838,59 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
         <form onSubmit={handleSubmit} className="flex flex-1 flex-col min-h-0 overflow-hidden">
           <div className="flex-1 overflow-y-auto bg-tf-canvas p-5 space-y-4">
             {/* Sprite header row */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0">
-                <span className="block text-xs font-semibold text-tf-ink-2">Sprite</span>
-                <span className="block truncate font-tf-mono text-tf-base font-bold text-tf-ink">
-                  {sprite}
-                </span>
+            {inlineRename?.mode === 'sprite' && inlineRenameAnalysis ? (
+              <InlineRenamePanel
+                mode="sprite"
+                value={inlineRename.value}
+                validationError={inlineRenameAnalysis.validationError}
+                submitError={inlineRename.submitError}
+                isIndexStale={isIndexStale}
+                ac33Warnings={inlineRenameAnalysis.ac33Warnings}
+                impact={inlineRenameAnalysis.impact}
+                project={project}
+                canApply={inlineRenameAnalysis.canApply}
+                onChange={next =>
+                  setInlineRename(prev =>
+                    prev ? { ...prev, value: next, submitError: null } : null,
+                  )
+                }
+                onApply={() => void handleApplyInlineRename()}
+                onCancel={() => setInlineRename(null)}
+              />
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="block text-xs font-semibold text-tf-ink-2">Sprite</span>
+                  <span className="block truncate font-tf-mono text-tf-base font-bold text-tf-ink">
+                    {sprite}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {(onRenameSprite || onRequestRenameSprite) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onRenameSprite) {
+                          openInlineRename('sprite', sprite);
+                        } else {
+                          onRequestRenameSprite?.(sprite, activeAsset?.id ?? '');
+                        }
+                      }}
+                      className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-2 text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover hover:border-tf-input-border transition cursor-pointer"
+                    >
+                      Rename sprite…
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onRequestAddVariants?.(sprite)}
+                    className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-2 text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover hover:border-tf-input-border transition cursor-pointer"
+                  >
+                    + Add variants…
+                  </button>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onRequestRenameSprite(sprite, activeAsset?.id ?? '')}
-                  className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-2 text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover hover:border-tf-input-border transition cursor-pointer"
-                >
-                  Rename sprite…
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onRequestAddVariants(sprite)}
-                  className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-2 text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover hover:border-tf-input-border transition cursor-pointer"
-                >
-                  + Add variants…
-                </button>
-              </div>
-            </div>
+            )}
 
             {/* Variants row */}
             <div className="space-y-2">
@@ -494,6 +910,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                       title={v.isShadowed ? shadowWarning : undefined}
                       onClick={() => {
                         setIsPreviewZoomed(false);
+                        setInlineRename(prev => (prev?.mode === 'variant' ? null : prev));
                         setSelectedId(v.asset.id);
                       }}
                       className={`inline-flex items-center gap-1.5 rounded-[7px] border px-3 py-1.5 font-mono text-tf-sm transition cursor-pointer ${
@@ -596,22 +1013,53 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                   </button>
 
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="min-w-0 font-tf-mono text-tf-base font-bold text-tf-ink break-all">
-                        {activeAsset.id}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onRequestRenameVariant(activeAsset.id)}
-                        className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-2 text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover hover:border-tf-input-border transition shrink-0 cursor-pointer"
-                      >
-                        Rename variant…
-                      </button>
-                    </div>
-                    {activeSnippet && (
-                      <div className="font-tf-mono text-tf-xs text-tf-muted break-all">
-                        {activeSnippet}
-                      </div>
+                    {inlineRename?.mode === 'variant' && inlineRenameAnalysis ? (
+                      <InlineRenamePanel
+                        mode="variant"
+                        value={inlineRename.value}
+                        validationError={inlineRenameAnalysis.validationError}
+                        submitError={inlineRename.submitError}
+                        isIndexStale={isIndexStale}
+                        ac33Warnings={inlineRenameAnalysis.ac33Warnings}
+                        impact={inlineRenameAnalysis.impact}
+                        project={project}
+                        canApply={inlineRenameAnalysis.canApply}
+                        onChange={next =>
+                          setInlineRename(prev =>
+                            prev ? { ...prev, value: next, submitError: null } : null,
+                          )
+                        }
+                        onApply={() => void handleApplyInlineRename()}
+                        onCancel={() => setInlineRename(null)}
+                      />
+                    ) : (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="min-w-0 font-tf-mono text-tf-base font-bold text-tf-ink break-all">
+                            {activeAsset.id}
+                          </span>
+                          {(onRenameAsset || onRequestRenameVariant) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (onRenameAsset) {
+                                  openInlineRename('variant', activeAsset.id);
+                                } else {
+                                  onRequestRenameVariant?.(activeAsset.id);
+                                }
+                              }}
+                              className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-2 text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover hover:border-tf-input-border transition shrink-0 cursor-pointer"
+                            >
+                              Rename variant…
+                            </button>
+                          )}
+                        </div>
+                        {activeSnippet && (
+                          <div className="font-tf-mono text-tf-xs text-tf-muted break-all">
+                            {activeSnippet}
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
