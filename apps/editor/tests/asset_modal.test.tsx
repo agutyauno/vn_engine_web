@@ -358,6 +358,11 @@ describe('TC-27: Edit asset modal (AC-02, AC-23)', () => {
 
     const panel = dialog.firstElementChild as HTMLElement;
     expect(panel.className).toContain('max-w-[580px]');
+    expect(saveButton(dialog).className).toContain('px-5');
+    expect(saveButton(dialog).className).toContain('text-tf-sm');
+    expect(within(dialog).getByRole('button', { name: 'Delete Asset…' }).className).toContain(
+      'border-tf-danger-bd',
+    );
 
     const previewBtn = within(dialog).getByRole('button', { name: 'Preview bg_room' });
     expect(previewBtn.className).toContain('h-[176px]');

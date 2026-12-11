@@ -639,6 +639,14 @@ describe('TC-41: Edit Sprite modal (AC-22, AC-33, AC-34)', () => {
 
       const panel = dialog.firstElementChild as HTMLElement;
       expect(panel.className).toContain('max-w-[680px]');
+      expect(saveButton(dialog).className).toContain('px-5');
+      expect(saveButton(dialog).className).toContain('text-tf-sm');
+      expect(within(dialog).getByRole('button', { name: 'Delete Sprite…' }).className).toContain(
+        'border-tf-danger-bd',
+      );
+      expect(within(dialog).getByRole('button', { name: 'Delete variant…' }).className).toContain(
+        'border-tf-danger-bd',
+      );
 
       const previewBtn = within(dialog).getByRole('button', { name: 'Preview alice.happy' });
       expect(previewBtn.className).toContain('h-[120px]');

@@ -441,7 +441,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
             onClick={onClose}
             aria-label="Close edit sprite dialog"
             title="Close"
-            className="rounded-[7px] p-1 text-tf-header-muted hover:bg-tf-header-hover hover:text-tf-header-ink transition shrink-0 cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] text-tf-header-muted hover:bg-tf-header-hover hover:text-tf-header-ink transition shrink-0 cursor-pointer"
           >
             <CloseIcon size={16} aria-hidden="true" />
           </button>
@@ -458,18 +458,18 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                   {sprite}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => onRequestRenameSprite(sprite, activeAsset?.id ?? '')}
-                  className="rounded-[7px] border border-tf-border-strong bg-tf-card px-2.5 py-1 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition cursor-pointer"
+                  className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-2 text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover hover:border-tf-input-border transition cursor-pointer"
                 >
                   Rename sprite…
                 </button>
                 <button
                   type="button"
                   onClick={() => onRequestAddVariants(sprite)}
-                  className="rounded-[7px] border border-tf-border-strong bg-tf-card px-2.5 py-1 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition cursor-pointer"
+                  className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-2 text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover hover:border-tf-input-border transition cursor-pointer"
                 >
                   + Add variants…
                 </button>
@@ -496,14 +496,14 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                         setIsPreviewZoomed(false);
                         setSelectedId(v.asset.id);
                       }}
-                      className={`inline-flex items-center gap-1 rounded-[6px] border px-2 py-1 font-mono text-xs transition cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 rounded-[7px] border px-3 py-1.5 font-mono text-tf-sm transition cursor-pointer ${
                         isSelected
-                          ? 'border-tf-apricot-bd bg-tf-apricot-bg font-semibold text-tf-apricot-fg'
+                          ? 'border-tf-apricot-bd bg-tf-apricot-bg font-bold text-tf-apricot-fg'
                           : hasVariantIssue
-                            ? 'border-tf-danger-bd bg-tf-danger-bg text-tf-danger-fg hover:border-tf-danger'
+                            ? 'border-tf-danger-bd bg-tf-danger-bg font-medium text-tf-danger-fg hover:border-tf-danger'
                             : v.isShadowed
-                              ? 'border-tf-warning-bd bg-tf-warning-bg text-tf-warning-fg hover:border-tf-warning'
-                              : 'border-tf-border bg-tf-sidetab text-tf-ink-2 hover:border-tf-border-strong hover:text-tf-ink'
+                              ? 'border-tf-warning-bd bg-tf-warning-bg font-medium text-tf-warning-fg hover:border-tf-warning'
+                              : 'border-tf-border-strong bg-tf-sidetab font-medium text-tf-ink hover:border-tf-input-border hover:bg-tf-hover'
                       }`}
                     >
                       {v.isShadowed && (
@@ -538,14 +538,14 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                   <button
                     type="button"
                     onClick={() => onRequestDeleteAsset(sprite)}
-                    className="rounded-[6px] border border-tf-warning-bd bg-tf-canvas px-2.5 py-1 text-[11px] font-semibold text-tf-warning-fg hover:bg-tf-hover transition cursor-pointer"
+                    className="rounded-[7px] border border-tf-warning-bd bg-tf-canvas px-3 py-1.5 text-tf-xs font-semibold text-tf-warning-fg hover:bg-tf-hover transition cursor-pointer"
                   >
                     {`Delete ${sprite}…`}
                   </button>
                   <button
                     type="button"
                     onClick={() => onRequestDeleteAsset(`${sprite}.default`)}
-                    className="rounded-[6px] border border-tf-warning-bd bg-tf-canvas px-2.5 py-1 text-[11px] font-semibold text-tf-warning-fg hover:bg-tf-hover transition cursor-pointer"
+                    className="rounded-[7px] border border-tf-warning-bd bg-tf-canvas px-3 py-1.5 text-tf-xs font-semibold text-tf-warning-fg hover:bg-tf-hover transition cursor-pointer"
                   >
                     {`Delete ${sprite}.default…`}
                   </button>
@@ -603,7 +603,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                       <button
                         type="button"
                         onClick={() => onRequestRenameVariant(activeAsset.id)}
-                        className="rounded-[7px] border border-tf-border-strong bg-tf-card px-2.5 py-1 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition shrink-0 cursor-pointer"
+                        className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-2 text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover hover:border-tf-input-border transition shrink-0 cursor-pointer"
                       >
                         Rename variant…
                       </button>
@@ -637,7 +637,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                         },
                       }));
                     }}
-                    className="w-full rounded-[7px] border border-tf-input-border bg-tf-canvas px-3 py-2 text-xs text-tf-ink focus:border-tf-focus-ring focus:outline-hidden cursor-pointer"
+                    className="w-full rounded-[7px] border border-tf-input-border bg-tf-canvas px-3 py-2 text-tf-sm font-medium text-tf-ink focus:border-tf-focus-ring focus:outline-hidden cursor-pointer"
                   >
                     {IMAGE_CATEGORIES.map(opt => (
                       <option key={opt.value} value={opt.value}>
@@ -675,7 +675,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="rounded-[7px] border border-tf-border-strong bg-tf-card px-2.5 py-1 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition cursor-pointer"
+                        className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-2 text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover hover:border-tf-input-border transition cursor-pointer"
                       >
                         Change File
                       </button>
@@ -683,7 +683,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                     <button
                       type="button"
                       onClick={() => onRequestDeleteAsset(activeAsset.id)}
-                      className="rounded-[7px] px-2.5 py-1 text-xs font-semibold text-tf-danger-fg hover:bg-tf-danger-bg transition shrink-0 cursor-pointer"
+                      className="rounded-[7px] border border-tf-danger-bd bg-tf-danger-bg/60 px-3.5 py-2 text-tf-sm font-semibold text-tf-danger-fg hover:bg-tf-danger-bg transition shrink-0 cursor-pointer"
                     >
                       Delete variant…
                     </button>
@@ -707,26 +707,26 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-between border-t border-tf-border-strong bg-tf-sidetab px-[18px] py-3 shrink-0">
+          <div className="flex items-center justify-between border-t border-tf-border-strong bg-tf-sidetab px-[18px] py-3.5 shrink-0">
             <button
               type="button"
               onClick={() => onRequestDeleteSprite(sprite)}
-              className="rounded-[7px] px-3 py-1.5 text-xs font-semibold text-tf-danger-fg hover:bg-tf-danger-bg transition cursor-pointer"
+              className="rounded-[8px] border border-tf-danger-bd bg-tf-danger-bg/60 px-4 py-2 text-tf-sm font-semibold text-tf-danger-fg hover:bg-tf-danger-bg transition cursor-pointer"
             >
               Delete Sprite…
             </button>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-1.5 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition cursor-pointer"
+                className="rounded-[8px] border border-tf-border-strong bg-tf-card px-4 py-2 text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover hover:border-tf-input-border transition cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={!canSave}
-                className="rounded-[7px] bg-tf-apricot px-4 py-1.5 text-xs font-semibold text-tf-apricot-on hover:bg-tf-apricot-hover disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
+                className="rounded-[8px] bg-tf-apricot px-5 py-2 text-tf-sm font-bold text-tf-apricot-on hover:bg-tf-apricot-hover disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
               >
                 Save Changes
               </button>

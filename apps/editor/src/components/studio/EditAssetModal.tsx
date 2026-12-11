@@ -197,7 +197,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
             onClick={onClose}
             aria-label="Close edit asset dialog"
             title="Close"
-            className="rounded-[7px] p-1 text-tf-header-muted hover:bg-tf-header-hover hover:text-tf-header-ink transition shrink-0 cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] text-tf-header-muted hover:bg-tf-header-hover hover:text-tf-header-ink transition shrink-0 cursor-pointer"
           >
             <CloseIcon size={16} aria-hidden="true" />
           </button>
@@ -262,7 +262,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
                   <button
                     type="button"
                     onClick={() => onRequestRename(asset)}
-                    className="rounded-[7px] border border-tf-border-strong bg-tf-card px-2.5 py-1 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition shrink-0 cursor-pointer"
+                    className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-2 text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover hover:border-tf-input-border transition shrink-0 cursor-pointer"
                   >
                     Rename…
                   </button>
@@ -282,7 +282,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
                 id="edit-asset-category"
                 value={category}
                 onChange={e => setCategory(e.target.value as AssetCategory)}
-                className="w-full rounded-[7px] border border-tf-input-border bg-tf-canvas px-3 py-2 text-xs text-tf-ink focus:border-tf-focus-ring focus:outline-hidden cursor-pointer"
+                className="w-full rounded-[7px] border border-tf-input-border bg-tf-canvas px-3 py-2 text-tf-sm font-medium text-tf-ink focus:border-tf-focus-ring focus:outline-hidden cursor-pointer"
               >
                 {categoryOptions.map(opt => (
                   <option key={opt.value} value={opt.value}>
@@ -319,7 +319,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="rounded-[7px] border border-tf-border-strong bg-tf-card px-2.5 py-1 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition shrink-0 cursor-pointer"
+                  className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-2 text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover hover:border-tf-input-border transition shrink-0 cursor-pointer"
                 >
                   Change File
                 </button>
@@ -337,26 +337,26 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-between border-t border-tf-border-strong bg-tf-sidetab px-[18px] py-3 shrink-0">
+          <div className="flex items-center justify-between border-t border-tf-border-strong bg-tf-sidetab px-[18px] py-3.5 shrink-0">
             <button
               type="button"
               onClick={() => onRequestDelete(asset)}
-              className="rounded-[7px] px-3 py-1.5 text-xs font-semibold text-tf-danger-fg hover:bg-tf-danger-bg transition cursor-pointer"
+              className="rounded-[8px] border border-tf-danger-bd bg-tf-danger-bg/60 px-4 py-2 text-tf-sm font-semibold text-tf-danger-fg hover:bg-tf-danger-bg transition cursor-pointer"
             >
               Delete Asset…
             </button>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3.5 py-1.5 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition cursor-pointer"
+                className="rounded-[8px] border border-tf-border-strong bg-tf-card px-4 py-2 text-tf-sm font-semibold text-tf-ink hover:bg-tf-hover hover:border-tf-input-border transition cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={!canSave}
-                className="rounded-[7px] bg-tf-apricot px-4 py-1.5 text-xs font-semibold text-tf-apricot-on hover:bg-tf-apricot-hover disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
+                className="rounded-[8px] bg-tf-apricot px-5 py-2 text-tf-sm font-bold text-tf-apricot-on hover:bg-tf-apricot-hover disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
               >
                 Save Changes
               </button>
