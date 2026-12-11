@@ -77,6 +77,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const renamedToIdRef = useRef<string | null>(null);
+  const renameRequestIdRef = useRef(0);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -85,6 +86,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
       renamedToIdRef.current = null;
       return;
     }
+    renameRequestIdRef.current += 1;
     renamedToIdRef.current = null;
     setCategory(asset.category);
     setPendingFile(null);
@@ -124,8 +126,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
         if (isPreviewZoomed) {
           setIsPreviewZoomed(false);
         } else if (isRenaming) {
-          setIsRenaming(false);
-          setRenameSubmitError(null);
+          cancelInlineRename();
         } else {
           onCloseRef.current();
         }
@@ -218,6 +219,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
     !isSubmittingRename;
 
   const openInlineRename = () => {
+    renameRequestIdRef.current += 1;
     setRenameValue(asset.id);
     setRenameSubmitError(null);
     setIsSubmittingRename(false);
@@ -225,6 +227,8 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
   };
 
   const cancelInlineRename = () => {
+    renameRequestIdRef.current += 1;
+    renamedToIdRef.current = null;
     setIsRenaming(false);
     setRenameSubmitError(null);
     setIsSubmittingRename(false);
@@ -233,11 +237,15 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
   const handleApplyRename = async () => {
     if (!onRenameAsset || !canApplyRename) return;
     const nextId = trimmedRenameValue;
+    const reqId = ++renameRequestIdRef.current;
     setIsSubmittingRename(true);
     setRenameSubmitError(null);
     renamedToIdRef.current = nextId;
     try {
       const result = await onRenameAsset(asset.id, nextId);
+      if (reqId !== renameRequestIdRef.current) {
+        return;
+      }
       if (result.ok) {
         setIsRenaming(false);
         setIsSubmittingRename(false);
@@ -254,6 +262,9 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
       );
       setIsSubmittingRename(false);
     } catch {
+      if (reqId !== renameRequestIdRef.current) {
+        return;
+      }
       if (renamedToIdRef.current === nextId) {
         renamedToIdRef.current = null;
       }

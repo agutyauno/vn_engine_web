@@ -716,4 +716,61 @@ describe('TC-02 & TC-03: EditAssetModal inline rename (AC-02)', () => {
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('TC-03 regression (F4): stale pending rename settling after Cancel and reopen does not close or overwrite reopened inline rename', async () => {
+    const original = asset('bg_room', 'background', 'png', 880_640);
+    let resolveFirst!: (result: RenameAssetResult) => void;
+    let resolveSecond!: (result: RenameAssetResult) => void;
+    const onRenameAsset = vi
+      .fn<(oldId: string, newId: string) => Promise<RenameAssetResult>>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<RenameAssetResult>(resolve => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<RenameAssetResult>(resolve => {
+            resolveSecond = resolve;
+          }),
+      );
+
+    const { getDialog } = renderEditInline({
+      asset: original,
+      onRenameAsset,
+    });
+
+    const dialog = getDialog('bg_room');
+
+    // Cycle 1: stale error must not inject into reopened inline rename
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename…' }));
+    fireEvent.change(within(dialog).getByLabelText('New ID'), { target: { value: 'bg_hall' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+
+    fireEvent.click(findInlineCancelButton(dialog));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename…' }));
+    fireEvent.change(within(dialog).getByLabelText('New ID'), { target: { value: 'bg_lobby' } });
+
+    resolveFirst({ ok: false, reason: 'storage_error' });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(within(dialog).getByLabelText('New ID')).toHaveValue('bg_lobby');
+    expect(
+      within(dialog).queryByText('Could not save the rename. Try again.'),
+    ).not.toBeInTheDocument();
+
+    // Cycle 2: stale { ok: true } must not close reopened inline rename
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    fireEvent.click(findInlineCancelButton(dialog));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename…' }));
+    fireEvent.change(within(dialog).getByLabelText('New ID'), { target: { value: 'bg_final' } });
+
+    resolveSecond({ ok: true });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(within(dialog).getByLabelText('New ID')).toHaveValue('bg_final');
+  });
 });

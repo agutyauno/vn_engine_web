@@ -387,24 +387,47 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  const prevInitKeyRef = useRef(`${sprite}\0${initialVariantId ?? ''}`);
+  const initKey = `${sprite}\0${initialVariantId ?? ''}`;
+  const latestInitKeyRef = useRef(initKey);
+  latestInitKeyRef.current = initKey;
+  const toleratedInitKeysRef = useRef<Set<string>>(new Set([initKey]));
+  const staleSpriteInitKeyRef = useRef<string | null>(null);
   const pendingRenameRef = useRef<{
+    reqId: number;
     idMap: Map<string, string>;
-    remappedInitKey?: string;
+    toleratedKeys: Set<string>;
   } | null>(null);
   const pendingTargetsRef = useRef<Set<string>>(new Set());
+  const renameRequestIdRef = useRef(0);
   const latestVariantIdsRef = useRef<Set<string>>(new Set());
   latestVariantIdsRef.current = new Set(variants.map(v => v.asset.id));
+  const pendingByIdRef = useRef(pendingById);
+  pendingByIdRef.current = pendingById;
+  const dimensionsByIdRef = useRef(dimensionsById);
+  dimensionsByIdRef.current = dimensionsById;
 
   // Reset local edits when opening for another sprite or explicit initial variant.
   useEffect(() => {
     const nextKey = `${sprite}\0${initialVariantId ?? ''}`;
-    if (prevInitKeyRef.current === nextKey) return;
-    if (pendingRenameRef.current?.remappedInitKey === nextKey) {
-      prevInitKeyRef.current = nextKey;
+    if (
+      staleSpriteInitKeyRef.current !== null &&
+      nextKey !== staleSpriteInitKeyRef.current &&
+      (toleratedInitKeysRef.current.has(nextKey) ||
+        pendingRenameRef.current?.toleratedKeys.has(nextKey))
+    ) {
+      toleratedInitKeysRef.current.delete(staleSpriteInitKeyRef.current);
+      staleSpriteInitKeyRef.current = null;
+    }
+    if (toleratedInitKeysRef.current.has(nextKey)) return;
+    if (pendingRenameRef.current?.toleratedKeys.has(nextKey)) {
+      toleratedInitKeysRef.current.add(nextKey);
       return;
     }
-    prevInitKeyRef.current = nextKey;
+    toleratedInitKeysRef.current = new Set([nextKey]);
+    staleSpriteInitKeyRef.current = null;
+    pendingRenameRef.current = null;
+    pendingTargetsRef.current.clear();
+    renameRequestIdRef.current += 1;
     const nextSelected =
       initialVariantId && variants.some(v => v.asset.id === initialVariantId)
         ? initialVariantId
@@ -419,6 +442,9 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
   // Drop stale pending edits and dimensions when a variant is removed externally.
   useEffect(() => {
     const existingIds = new Set(variants.map(v => v.asset.id));
+    for (const id of existingIds) {
+      pendingTargetsRef.current.delete(id);
+    }
     const idMap = pendingRenameRef.current?.idMap;
     setPendingById(prev =>
       filterOrRemapRecord(prev, existingIds, idMap, pendingTargetsRef.current),
@@ -482,7 +508,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
         if (isPreviewZoomed) {
           setIsPreviewZoomed(false);
         } else if (inlineRename !== null) {
-          setInlineRename(null);
+          cancelInlineRename();
         } else {
           onCloseRef.current();
         }
@@ -615,6 +641,8 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
   }, [inlineRename, project, assetUsage, isIndexStale, onRenameSprite, onRenameAsset]);
 
   const openInlineRename = (mode: 'sprite' | 'variant', targetId: string) => {
+    renameRequestIdRef.current += 1;
+    pendingRenameRef.current = null;
     setInlineRename({
       mode,
       targetId,
@@ -622,6 +650,12 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
       isSubmitting: false,
       submitError: null,
     });
+  };
+
+  const cancelInlineRename = () => {
+    renameRequestIdRef.current += 1;
+    pendingRenameRef.current = null;
+    setInlineRename(null);
   };
 
   const handleApplyInlineRename = async () => {
@@ -640,18 +674,17 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
       idMap.set(targetId, newId);
     }
 
-    const oldInitKey = prevInitKeyRef.current;
+    const reqId = ++renameRequestIdRef.current;
+    const currentInitKey = latestInitKeyRef.current;
     const nextSpriteName = mode === 'sprite' ? trimmed : sprite;
     const mappedInitialVariant = initialVariantId
       ? (idMap.get(initialVariantId) ?? initialVariantId)
       : undefined;
     const nextInitKey = `${nextSpriteName}\0${initialVariantId ?? ''}`;
     const remappedInitKey = `${nextSpriteName}\0${mappedInitialVariant ?? ''}`;
+    const toleratedKeys = new Set([currentInitKey, nextInitKey, remappedInitKey]);
 
-    pendingRenameRef.current = { idMap, remappedInitKey };
-    if (mode === 'sprite') {
-      prevInitKeyRef.current = nextInitKey;
-    }
+    pendingRenameRef.current = { reqId, idMap, toleratedKeys };
 
     setInlineRename(prev => (prev ? { ...prev, isSubmitting: true, submitError: null } : null));
 
@@ -661,17 +694,34 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
           ? await onRenameSprite!(sprite, trimmed)
           : await onRenameAsset!(targetId, newId);
 
+      if (reqId !== renameRequestIdRef.current) {
+        return;
+      }
+
       if (result.ok) {
-        for (const mapped of idMap.values()) {
-          if (!latestVariantIdsRef.current.has(mapped)) {
+        for (const [oldId, mapped] of idMap.entries()) {
+          pendingTargetsRef.current.delete(oldId);
+          const hasPendingData =
+            Object.prototype.hasOwnProperty.call(pendingByIdRef.current, oldId) ||
+            Object.prototype.hasOwnProperty.call(dimensionsByIdRef.current, oldId);
+          if (hasPendingData && !latestVariantIdsRef.current.has(mapped)) {
             pendingTargetsRef.current.add(mapped);
           }
         }
         pendingRenameRef.current = null;
-        prevInitKeyRef.current =
-          initialVariantId !== undefined && mappedInitialVariant !== initialVariantId
-            ? remappedInitKey
-            : nextInitKey;
+        if (mode === 'sprite') {
+          const nextSet = new Set([nextInitKey, remappedInitKey]);
+          if (currentInitKey !== nextInitKey && currentInitKey !== remappedInitKey) {
+            nextSet.add(currentInitKey);
+            staleSpriteInitKeyRef.current = currentInitKey;
+          } else {
+            staleSpriteInitKeyRef.current = null;
+          }
+          toleratedInitKeysRef.current = nextSet;
+        } else {
+          toleratedInitKeysRef.current.add(nextInitKey);
+          toleratedInitKeysRef.current.add(remappedInitKey);
+        }
         setSelectedId(prev => (prev ? (idMap.get(prev) ?? prev) : prev));
         setPendingById(prev => remapRecordKeys(prev, idMap));
         setDimensionsById(prev => remapRecordKeys(prev, idMap));
@@ -680,7 +730,6 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
       }
 
       pendingRenameRef.current = null;
-      prevInitKeyRef.current = oldInitKey;
       const pool = getRenamePool(mode, targetId, project.assets);
       const errText = formatRenameResultError(
         result.reason,
@@ -693,8 +742,10 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
         prev ? { ...prev, isSubmitting: false, submitError: errText } : null,
       );
     } catch {
+      if (reqId !== renameRequestIdRef.current) {
+        return;
+      }
       pendingRenameRef.current = null;
-      prevInitKeyRef.current = oldInitKey;
       setInlineRename(prev =>
         prev
           ? { ...prev, isSubmitting: false, submitError: 'Could not save the rename. Try again.' }
@@ -800,7 +851,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
           if (isPreviewZoomed) {
             setIsPreviewZoomed(false);
           } else if (inlineRename !== null) {
-            setInlineRename(null);
+            cancelInlineRename();
           } else {
             onClose();
           }
@@ -855,7 +906,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                   )
                 }
                 onApply={() => void handleApplyInlineRename()}
-                onCancel={() => setInlineRename(null)}
+                onCancel={cancelInlineRename}
               />
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -910,7 +961,9 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                       title={v.isShadowed ? shadowWarning : undefined}
                       onClick={() => {
                         setIsPreviewZoomed(false);
-                        setInlineRename(prev => (prev?.mode === 'variant' ? null : prev));
+                        if (inlineRename?.mode === 'variant') {
+                          cancelInlineRename();
+                        }
                         setSelectedId(v.asset.id);
                       }}
                       className={`inline-flex items-center gap-1.5 rounded-[7px] border px-3 py-1.5 font-mono text-tf-sm transition cursor-pointer ${
@@ -1030,7 +1083,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                           )
                         }
                         onApply={() => void handleApplyInlineRename()}
-                        onCancel={() => setInlineRename(null)}
+                        onCancel={cancelInlineRename}
                       />
                     ) : (
                       <>
