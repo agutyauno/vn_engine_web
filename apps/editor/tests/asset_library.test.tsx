@@ -351,16 +351,10 @@ function zoomIdsInOrder(container: HTMLElement | Document = document): string[] 
 }
 
 function clickSortOption(label: string) {
-  fireEvent.click(screen.getByRole('button', { name: /^Sort assets: / }));
-  const roles = ['menuitemradio', 'menuitem', 'option', 'button'] as const;
-  for (const role of roles) {
-    const match = screen.queryAllByRole(role, { name: label });
-    if (match[0]) {
-      fireEvent.click(match[0]);
-      return;
-    }
-  }
-  throw new Error(`Sort option "${label}" not found`);
+  fireEvent.click(getFilterButton());
+  const sortGroup = screen.getByRole('group', { name: 'Sort' });
+  const match = within(sortGroup).getByRole('menuitemradio', { name: label });
+  fireEvent.click(match);
 }
 
 function openGallery(): HTMLElement {
@@ -488,13 +482,14 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
     renderLibrary();
 
     fireEvent.click(getFilterButton());
-    const menu = screen.getByRole('menu', { name: 'Filter assets' });
-    const labels = within(menu)
+    const menu = screen.getByRole('menu', { name: 'Filter and sort assets' });
+    const categoryGroup = within(menu).getByRole('group', { name: 'Category' });
+    const labels = within(categoryGroup)
       .getAllByRole('menuitemradio')
       .map(el => el.textContent?.trim());
     expect(labels).toEqual(['All', 'Background', 'Sprite', 'BGM', 'SFX', 'Voice', 'UI']);
     expect(within(menu).getByRole('menuitemcheckbox', { name: 'Unused only' })).toBeInTheDocument();
-    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'BGM' }));
+    fireEvent.click(within(categoryGroup).getByRole('menuitemradio', { name: 'BGM' }));
 
     expect(useEditorUIStore.getState().assetLibraryFilter.category).toBe('bgm');
 
@@ -518,7 +513,7 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
     expect(unusedItem).not.toBeDisabled();
 
     fireEvent.click(unusedItem);
-    expect(getFilterButton().textContent?.trim()).toBe('All · Unused');
+    expect(getFilterButton().textContent?.trim()).toBe('All · A–Z · Unused');
     expect(useEditorUIStore.getState().assetLibraryFilter.unusedOnly).toBe(true);
 
     fireEvent.click(getFilterButton());
@@ -551,7 +546,7 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
     renderLibrary();
 
     // Mặc định A–Z.
-    expect(screen.getByRole('button', { name: 'Sort assets: A–Z' })).toBeInTheDocument();
+    expect(getFilterButton().textContent?.trim()).toBe('All · A–Z');
     expect(zoomIdsInOrder().filter(id => id.startsWith('bg_'))).toEqual([
       'bg_beach',
       'bg_park',
@@ -561,7 +556,7 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
 
     clickSortOption('Z–A');
     expect(useEditorUIStore.getState().assetLibraryFilter.sort).toBe('name_desc');
-    expect(screen.getByRole('button', { name: 'Sort assets: Z–A' })).toBeInTheDocument();
+    expect(getFilterButton().textContent?.trim()).toBe('All · Z–A');
     expect(zoomIdsInOrder().filter(id => id.startsWith('bg_'))).toEqual([
       'bg_school',
       'bg_park',
@@ -571,7 +566,7 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
 
     clickSortOption('Largest');
     expect(useEditorUIStore.getState().assetLibraryFilter.sort).toBe('size_desc');
-    expect(screen.getByRole('button', { name: 'Sort assets: Largest' })).toBeInTheDocument();
+    expect(getFilterButton().textContent?.trim()).toBe('All · Largest');
     expect(zoomIdsInOrder().filter(id => id.startsWith('bg_'))).toEqual([
       'bg_park',
       'bg_beach',
@@ -581,7 +576,7 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
 
     clickSortOption('Smallest');
     expect(useEditorUIStore.getState().assetLibraryFilter.sort).toBe('size_asc');
-    expect(screen.getByRole('button', { name: 'Sort assets: Smallest' })).toBeInTheDocument();
+    expect(getFilterButton().textContent?.trim()).toBe('All · Smallest');
     expect(zoomIdsInOrder().filter(id => id.startsWith('bg_'))).toEqual([
       'bg_school',
       'bg_beach',
@@ -656,7 +651,7 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
     );
     expect(useEditorUIStore.getState().assetLibraryFilter.category).toBe('bgm');
 
-    expect(getFilterButton().textContent?.trim()).toBe('BGM');
+    expect(getFilterButton().textContent?.trim()).toBe('BGM · A–Z');
   });
 
   it('TC-26: "Reset filters" in the gallery clears query and Unused but keeps category', () => {
@@ -665,7 +660,7 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
     selectCategoryByLabel('Sprite');
     fireEvent.change(getSearchInput(), { target: { value: 'sad' } });
     toggleUnusedFilter();
-    expect(getFilterButton().textContent?.trim()).toBe('Sprite · Unused');
+    expect(getFilterButton().textContent?.trim()).toBe('Sprite · A–Z · Unused');
 
     const gallery = openGallery();
     expect(within(gallery).getByText('Unused only')).toBeInTheDocument();
@@ -680,7 +675,7 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
     expect(within(gallery).queryByText('Unused only')).not.toBeInTheDocument();
     expect(within(gallery).queryByText(/^Search: /)).not.toBeInTheDocument();
     expect(getSearchInput().value).toBe('');
-    expect(getFilterButton().textContent?.trim()).toBe('Sprite');
+    expect(getFilterButton().textContent?.trim()).toBe('Sprite · A–Z');
     fireEvent.click(getFilterButton());
     expect(screen.getByTestId('menu-filter-unused')).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(getFilterButton());
@@ -738,7 +733,7 @@ describe('TC-26: asset library sidetab and gallery (AC-21, AC-22)', () => {
     useEditorUIStore.setState({ assetLibraryFilter: { ...DEFAULT_FILTER, unusedOnly: true } });
     renderLibrary({ assetUsage: null });
 
-    expect(getFilterButton().textContent?.trim()).toBe('All');
+    expect(getFilterButton().textContent?.trim()).toBe('All · A–Z');
     fireEvent.click(getFilterButton());
     const unusedItem = screen.getByTestId('menu-filter-unused');
     expect(unusedItem).toBeDisabled();
@@ -1782,7 +1777,7 @@ describe('Asset actions menu and right-click context menu', () => {
     expect(bulkBar.className).toContain('bg-tf-apricot-bg');
   });
 
-  it('uses unified chrome filter-style dropdown menus for Add and Sort toolbar controls', () => {
+  it('uses unified chrome dropdown menus for Add and combined Filter & Sort toolbar controls', () => {
     renderLibraryWithActions();
 
     fireEvent.click(screen.getByTestId('btn-add-asset'));
@@ -1794,15 +1789,17 @@ describe('Asset actions menu and right-click context menu', () => {
     expect(within(addMenu).getByRole('menuitem', { name: 'Files…' })).toBeInTheDocument();
     expect(within(addMenu).getByRole('menuitem', { name: 'Folder…' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /^Sort assets: / }));
-    const sortMenu = screen.getByRole('menu');
-    expect(sortMenu.className).toContain('bg-tf-chrome-card');
-    expect(sortMenu.className).toContain('border-tf-chrome-input-border');
-    expect(sortMenu.className).toContain('rounded-[7px]');
-    expect(sortMenu.className).toContain('shadow-tf-float');
-    const selectedOption = within(sortMenu).getByRole('menuitemradio', { checked: true });
-    expect(selectedOption.className).toContain('bg-tf-chrome-active-bg');
-    expect(selectedOption.className).toContain('text-tf-chrome-active-fg');
+    expect(screen.queryByRole('button', { name: /^Sort assets: / })).not.toBeInTheDocument();
+    fireEvent.click(getFilterButton());
+    const filterMenu = screen.getByRole('menu', { name: 'Filter and sort assets' });
+    expect(filterMenu.className).toContain('bg-tf-chrome-card');
+    expect(filterMenu.className).toContain('border-tf-chrome-input-border');
+    expect(filterMenu.className).toContain('rounded-[7px]');
+    expect(filterMenu.className).toContain('shadow-tf-float');
+    const sortGroup = within(filterMenu).getByRole('group', { name: 'Sort' });
+    const selectedSort = within(sortGroup).getByRole('menuitemradio', { checked: true });
+    expect(selectedSort.className).toContain('bg-tf-chrome-active-bg');
+    expect(selectedSort.className).toContain('text-tf-chrome-active-fg');
   });
 
   it('applies aligned h-7 responsive filter toolbar classes and scopes sidetab card classes away from Gallery', () => {
@@ -1821,11 +1818,14 @@ describe('Asset actions menu and right-click context menu', () => {
     const filterBtn = screen.getByTestId('select-asset-category-filter');
     expect(filterBtn.className).toContain('h-7');
     expect(screen.queryByRole('button', { name: 'Unused' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Sort assets: / })).not.toBeInTheDocument();
 
     fireEvent.click(filterBtn);
-    const filterMenu = screen.getByRole('menu', { name: 'Filter assets' });
+    const filterMenu = screen.getByRole('menu', { name: 'Filter and sort assets' });
     expect(filterMenu.className).toContain('bg-tf-chrome-card');
     expect(filterMenu.className).toContain('border-tf-chrome-input-border');
+    expect(within(filterMenu).getByRole('group', { name: 'Category' })).toBeInTheDocument();
+    expect(within(filterMenu).getByRole('group', { name: 'Sort' })).toBeInTheDocument();
     expect(within(filterMenu).getByTestId('menu-filter-unused')).toBeInTheDocument();
     fireEvent.click(filterBtn);
 
