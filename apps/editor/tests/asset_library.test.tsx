@@ -956,30 +956,69 @@ describe('TC-28, TC-29: rename and delete entry points in the asset library (AC-
     expect(onDeleteSprite).not.toHaveBeenCalled();
   });
 
-  it('TC-28: "Rename…" in the edit modal opens "Rename asset"; a successful Apply closes both dialogs', async () => {
-    const onRenameAsset = vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true }));
-    renderLibraryWithActions({ onRenameAsset });
+  it('TC-05: inline "Rename…" inside Edit Asset keeps modal open with new id, preserves unsaved Category, and Save Changes saves the new id', async () => {
+    let currentAssets = [...libraryAssets];
+    const onUpdateAsset = vi.fn();
+    let rerenderPane: ReturnType<typeof render>['rerender'] | null = null;
+    const buildPane = (
+      assets: AssetRef[],
+      onRenameAsset: (oldId: string, newId: string) => Promise<RenameAssetResult>,
+    ) => (
+      <AssetLibraryPane
+        project={makeLibraryProject(assets)}
+        assetUsage={makeUsage([])}
+        assetUsageStale={false}
+        onAddAsset={vi.fn()}
+        onUpdateAsset={onUpdateAsset}
+        onDeleteAsset={vi.fn()}
+        onDeleteSprite={vi.fn()}
+        onRenameAsset={onRenameAsset}
+        onRenameSprite={vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true }))}
+        onInsertSnippet={vi.fn()}
+      />
+    );
+    const onRenameAsset = vi.fn(
+      async (oldId: string, newId: string): Promise<RenameAssetResult> => {
+        currentAssets = currentAssets.map(a => (a.id === oldId ? { ...a, id: newId } : a));
+        rerenderPane?.(buildPane(currentAssets, onRenameAsset));
+        return { ok: true };
+      },
+    );
+    const utils = render(buildPane(currentAssets, onRenameAsset));
+    rerenderPane = utils.rerender;
 
     const gallery = openGallery();
     const menu = openAssetActions('bg_school', gallery);
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Edit asset…' }));
     const edit = screen.getByRole('dialog', { name: 'Edit Asset · bg_school' });
 
+    const catSelect = within(edit).getByRole('combobox', { name: 'Category' }) as HTMLSelectElement;
+    const uiOption = Array.from(catSelect.options).find(o => o.textContent?.trim() === 'UI');
+    if (!uiOption) throw new Error('Category option "UI" not found');
+    fireEvent.change(catSelect, { target: { value: uiOption.value } });
+
     fireEvent.click(within(edit).getByRole('button', { name: 'Rename…' }));
 
-    const rename = screen.getByRole('dialog', { name: 'Rename asset' });
-    const input = within(rename).getByLabelText('New ID');
+    expect(screen.queryByRole('dialog', { name: 'Rename asset' })).not.toBeInTheDocument();
+    const input = within(edit).getByRole('textbox');
     expect(input).toHaveValue('bg_school');
     fireEvent.change(input, { target: { value: 'bg_hall' } });
-    fireEvent.click(within(rename).getByRole('button', { name: 'Apply' }));
+    fireEvent.click(within(edit).getByRole('button', { name: 'Apply' }));
 
     expect(onRenameAsset).toHaveBeenCalledWith('bg_school', 'bg_hall');
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: 'Rename asset' })).not.toBeInTheDocument();
-      expect(
-        screen.queryByRole('dialog', { name: 'Edit Asset · bg_school' }),
-      ).not.toBeInTheDocument();
-    });
+    const updatedEdit = await screen.findByRole('dialog', { name: 'Edit Asset · bg_hall' });
+    expect(within(updatedEdit).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(
+      (within(updatedEdit).getByRole('combobox', { name: 'Category' }) as HTMLSelectElement).value,
+    ).toBe('ui');
+
+    fireEvent.click(within(updatedEdit).getByRole('button', { name: 'Save Changes' }));
+    expect(onUpdateAsset).toHaveBeenCalledTimes(1);
+    expect(onUpdateAsset).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'bg_hall', category: 'ui' }),
+      undefined,
+    );
+    expect(screen.queryByRole('dialog', { name: 'Edit Asset · bg_hall' })).not.toBeInTheDocument();
   });
 });
 
@@ -1092,17 +1131,6 @@ describe('TC-41 pane wiring', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('TC-41: "Rename sprite…" in Edit Sprite opens the Rename sprite dialog on top and Edit Sprite stays open', () => {
-    renderLibraryForEditSprite();
-
-    const editSprite = openEditSpriteFromMenu('alice');
-    fireEvent.click(within(editSprite).getByRole('button', { name: 'Rename sprite…' }));
-
-    const rename = screen.getByRole('dialog', { name: 'Rename sprite' });
-    expect(within(rename).getByLabelText('New sprite name')).toHaveValue('alice');
-    expect(screen.getByRole('dialog', { name: 'Edit Sprite · alice' })).toBeInTheDocument();
-  });
-
   it('TC-41: Save Changes in Edit Sprite calls onUpdateAsset once per changed variant and closes', () => {
     const { onUpdateAsset, onAddAsset } = renderLibraryForEditSprite();
     const happyFile = new File(['x'.repeat(3000)], 'happy.webp', { type: 'image/webp' });
@@ -1140,10 +1168,9 @@ describe('TC-41 pane wiring', () => {
     expect(screen.queryByRole('dialog', { name: 'Delete sprite alice' })).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Edit Sprite · alice' })).not.toBeInTheDocument();
   });
-  it('TC-41: renaming the selected variant from Edit Sprite keeps the modal open on the new id', async () => {
-    const renamedAssets = libraryAssets.map(a =>
-      a.id === 'alice.happy' ? { ...a, id: 'alice.joyful' } : a,
-    );
+  it('TC-05: inline "Rename variant…" in Edit Sprite preserves pending file edit, keeps modal open on the renamed variant, and Save Changes saves the new key', async () => {
+    let currentAssets = [...libraryAssets];
+    const onUpdateAsset = vi.fn();
     const buildPane = (
       assets: AssetRef[],
       onRenameAsset: (oldId: string, newId: string) => Promise<RenameAssetResult>,
@@ -1153,7 +1180,7 @@ describe('TC-41 pane wiring', () => {
         assetUsage={makeUsage([])}
         assetUsageStale={false}
         onAddAsset={vi.fn()}
-        onUpdateAsset={vi.fn()}
+        onUpdateAsset={onUpdateAsset}
         onDeleteAsset={vi.fn()}
         onDeleteSprite={vi.fn()}
         onRenameAsset={onRenameAsset}
@@ -1162,34 +1189,48 @@ describe('TC-41 pane wiring', () => {
       />
     );
     let rerenderPane: ReturnType<typeof render>['rerender'] | null = null;
-    const onRenameAsset = vi.fn(async (): Promise<RenameAssetResult> => {
-      // Store đổi id xong thì project mới chảy xuống pane.
-      rerenderPane?.(buildPane(renamedAssets, onRenameAsset));
-      return { ok: true };
-    });
-    const utils = render(buildPane(libraryAssets, onRenameAsset));
+    const onRenameAsset = vi.fn(
+      async (oldId: string, newId: string): Promise<RenameAssetResult> => {
+        currentAssets = currentAssets.map(a => (a.id === oldId ? { ...a, id: newId } : a));
+        rerenderPane?.(buildPane(currentAssets, onRenameAsset));
+        return { ok: true };
+      },
+    );
+    const utils = render(buildPane(currentAssets, onRenameAsset));
     rerenderPane = utils.rerender;
 
     const editSprite = openEditSpriteFromMenu('alice');
     fireEvent.click(within(editSprite).getByRole('button', { name: 'happy' }));
+    const joyfulFile = new File(['x'.repeat(2048)], 'joyful.webp', { type: 'image/webp' });
+    changeFileInDialog(editSprite, joyfulFile);
+    expect(editSprite).toHaveTextContent('WEBP · 2 KB');
+
     fireEvent.click(within(editSprite).getByRole('button', { name: 'Rename variant…' }));
 
-    const rename = screen.getByRole('dialog', { name: 'Rename variant' });
-    const input = within(rename).getByLabelText('New variant name');
+    expect(screen.queryByRole('dialog', { name: 'Rename variant' })).not.toBeInTheDocument();
+    const input = within(editSprite).getByRole('textbox');
     expect(input).toHaveValue('happy');
     fireEvent.change(input, { target: { value: 'joyful' } });
-    fireEvent.click(within(rename).getByRole('button', { name: 'Apply' }));
+    fireEvent.click(within(editSprite).getByRole('button', { name: 'Apply' }));
 
     expect(onRenameAsset).toHaveBeenCalledWith('alice.happy', 'alice.joyful');
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: 'Rename variant' })).not.toBeInTheDocument();
-    });
     const reopened = screen.getByRole('dialog', { name: 'Edit Sprite · alice' });
-    expect(within(reopened).getByRole('button', { name: 'joyful' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    await waitFor(() => {
+      expect(within(reopened).queryByRole('textbox')).not.toBeInTheDocument();
+      expect(within(reopened).getByRole('button', { name: 'joyful' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    });
     expect(within(reopened).queryByRole('button', { name: 'happy' })).not.toBeInTheDocument();
+    expect(reopened).toHaveTextContent('WEBP · 2 KB');
+
+    fireEvent.click(within(reopened).getByRole('button', { name: 'Save Changes' }));
+    expect(onUpdateAsset).toHaveBeenCalledTimes(1);
+    expect(onUpdateAsset).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'alice.joyful', ext: 'webp', sizeBytes: joyfulFile.size }),
+      joyfulFile,
+    );
   });
 
   it('TC-41 (goldfish F1): jumping to a reference from Delete variant in Edit Sprite closes Edit Sprite', () => {
@@ -1220,12 +1261,9 @@ describe('TC-41 pane wiring', () => {
     expect(screen.queryByRole('dialog', { name: 'Edit Sprite · alice' })).not.toBeInTheDocument();
   });
 
-  it('TC-41: renaming the sprite keeps the variant selected inside Edit Sprite, not the one it opened with', async () => {
-    const renamedAssets = libraryAssets.map(a => {
-      const { sprite, variant } = parseAssetId(a.id);
-      if (a.category !== 'sprite' || sprite !== 'alice') return a;
-      return { ...a, id: variant === undefined ? 'alicia' : `alicia.${variant}` };
-    });
+  it('TC-05: inline "Rename sprite…" in Edit Sprite updates title, keeps the selected variant and pending file edit across rename, and Save Changes saves the new sprite key', async () => {
+    let currentAssets = [...libraryAssets];
+    const onUpdateAsset = vi.fn();
     const buildPane = (
       assets: AssetRef[],
       onRenameSprite: (oldName: string, newName: string) => Promise<RenameAssetResult>,
@@ -1235,39 +1273,81 @@ describe('TC-41 pane wiring', () => {
         assetUsage={makeUsage([])}
         assetUsageStale={false}
         onAddAsset={vi.fn()}
+        onUpdateAsset={onUpdateAsset}
         onRenameAsset={vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true }))}
         onRenameSprite={onRenameSprite}
       />
     );
     let rerenderPane: ReturnType<typeof render>['rerender'] | null = null;
-    const onRenameSprite = vi.fn(async (): Promise<RenameAssetResult> => {
-      rerenderPane?.(buildPane(renamedAssets, onRenameSprite));
-      return { ok: true };
-    });
-    const utils = render(buildPane(libraryAssets, onRenameSprite));
+    const onRenameSprite = vi.fn(
+      async (oldName: string, newName: string): Promise<RenameAssetResult> => {
+        currentAssets = currentAssets.map(a => {
+          const { sprite, variant } = parseAssetId(a.id);
+          if (a.category !== 'sprite' || sprite !== oldName) return a;
+          return { ...a, id: variant === undefined ? newName : `${newName}.${variant}` };
+        });
+        rerenderPane?.(buildPane(currentAssets, onRenameSprite));
+        return { ok: true };
+      },
+    );
+    const utils = render(buildPane(currentAssets, onRenameSprite));
     rerenderPane = utils.rerender;
 
     const editSprite = openEditSpriteFromMenu('alice');
     fireEvent.click(within(editSprite).getByRole('button', { name: 'happy' }));
+    const happyFile = new File(['x'.repeat(3072)], 'alicia_happy.webp', { type: 'image/webp' });
+    changeFileInDialog(editSprite, happyFile);
+    expect(editSprite).toHaveTextContent('WEBP · 3 KB');
+
     fireEvent.click(within(editSprite).getByRole('button', { name: 'Rename sprite…' }));
-    const rename = screen.getByRole('dialog', { name: 'Rename sprite' });
-    fireEvent.change(within(rename).getByLabelText('New sprite name'), {
-      target: { value: 'alicia' },
-    });
-    fireEvent.click(within(rename).getByRole('button', { name: 'Apply' }));
+
+    expect(screen.queryByRole('dialog', { name: 'Rename sprite' })).not.toBeInTheDocument();
+    const input = within(editSprite).getByRole('textbox');
+    expect(input).toHaveValue('alice');
+    fireEvent.change(input, { target: { value: 'alicia' } });
+    fireEvent.click(within(editSprite).getByRole('button', { name: 'Apply' }));
 
     expect(onRenameSprite).toHaveBeenCalledWith('alice', 'alicia');
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: 'Rename sprite' })).not.toBeInTheDocument();
-    });
-    const reopened = screen.getByRole('dialog', { name: 'Edit Sprite · alicia' });
+    const reopened = await screen.findByRole('dialog', { name: 'Edit Sprite · alicia' });
+    expect(within(reopened).queryByRole('textbox')).not.toBeInTheDocument();
     expect(within(reopened).getByRole('button', { name: 'happy' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
+    expect(reopened).toHaveTextContent('WEBP · 3 KB');
+
+    fireEvent.click(within(reopened).getByRole('button', { name: 'Save Changes' }));
+    expect(onUpdateAsset).toHaveBeenCalledTimes(1);
+    expect(onUpdateAsset).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'alicia.happy', ext: 'webp', sizeBytes: happyFile.size }),
+      happyFile,
+    );
   });
 
-  it('TC-41: "+ Add variants…" opens the import dialog with Sprite prefilled', () => {
+  it('TC-07: "+ Add variants…" in Edit Sprite opens inline add-variants panel (not Import Assets), calls onAddAsset per variant, and selects the first added variant', () => {
+    let currentAssets = [...libraryAssets];
+    let rerenderPane: ReturnType<typeof render>['rerender'] | null = null;
+    const onAddAsset = vi.fn((newAsset: AssetRef) => {
+      currentAssets = [...currentAssets, newAsset];
+      rerenderPane?.(buildPane(currentAssets));
+    });
+    const buildPane = (assets: AssetRef[]) => (
+      <AssetLibraryPane
+        project={makeLibraryProject(assets)}
+        assetUsage={makeUsage([])}
+        assetUsageStale={false}
+        onAddAsset={onAddAsset}
+        onUpdateAsset={vi.fn()}
+        onDeleteAsset={vi.fn()}
+        onDeleteSprite={vi.fn()}
+        onRenameAsset={vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true }))}
+        onRenameSprite={vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true }))}
+        onInsertSnippet={vi.fn()}
+      />
+    );
+    const utils = render(buildPane(currentAssets));
+    rerenderPane = utils.rerender;
+
     const clicked: HTMLInputElement[] = [];
     const clickSpy = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (
       this: HTMLInputElement,
@@ -1275,8 +1355,6 @@ describe('TC-41 pane wiring', () => {
       clicked.push(this);
     });
     try {
-      renderLibraryForEditSprite();
-
       const editSprite = openEditSpriteFromMenu('alice');
       fireEvent.click(within(editSprite).getByRole('button', { name: /^\+?\s*Add variants…$/ }));
 
@@ -1284,13 +1362,34 @@ describe('TC-41 pane wiring', () => {
       expect(picker).toBeDefined();
       expect(picker!.multiple).toBe(true);
 
-      // Tên file không có tiền tố `alice_`: chỉ ngữ cảnh {sprite} mới cho ra Sprite `alice`.
       const smile = new File(['a'], 'smile.png', { type: 'image/png' });
-      fireEvent.change(picker!, { target: { files: [smile] } });
+      const wink = new File(['b'], 'wink.png', { type: 'image/png' });
+      fireEvent.change(picker!, { target: { files: [smile, wink] } });
 
-      const dialog = screen.getByRole('dialog', { name: 'Import Assets' });
-      expect(within(dialog).getByLabelText('Sprite name for smile.png')).toHaveValue('alice');
-      expect(within(dialog).getByLabelText('Variant name for smile.png')).toHaveValue('smile');
+      expect(screen.queryByRole('dialog', { name: 'Import Assets' })).not.toBeInTheDocument();
+
+      const addBtn = within(editSprite).getByRole('button', { name: 'Add 2 variants' });
+      fireEvent.click(addBtn);
+
+      expect(onAddAsset).toHaveBeenCalledTimes(2);
+      expect(onAddAsset).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ id: 'alice.smile', category: 'sprite', ext: 'png' }),
+        smile,
+      );
+      expect(onAddAsset).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ id: 'alice.wink', category: 'sprite', ext: 'png' }),
+        wink,
+      );
+
+      expect(within(editSprite).queryByRole('button', { name: /^Add\b/i })).not.toBeInTheDocument();
+      const updatedDialog = screen.getByRole('dialog', { name: 'Edit Sprite · alice' });
+      expect(within(updatedDialog).getByRole('button', { name: 'smile' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      expect(within(updatedDialog).getByRole('button', { name: 'wink' })).toBeInTheDocument();
     } finally {
       clickSpy.mockRestore();
     }

@@ -10,6 +10,7 @@ import type { AssetRef, Project } from '@vn-engine/shared-types';
 import { parseAssetId, type AssetReference } from '@vn-engine/dsl-compiler';
 import type { AssetUsageIndex } from '../src/core/services/assetUsage';
 import type { RenameAssetResult } from '../src/core/stores/projectStore';
+import { IMAGE_ACCEPT } from '../src/core/utils/assetEditHelpers';
 import {
   EditCharacterModal,
   type EditCharacterModalProps,
@@ -684,6 +685,7 @@ interface InlineEditCharacterModalProps extends Omit<
   assetUsageStale?: boolean;
   onRenameAsset?: (oldId: string, newId: string) => Promise<RenameAssetResult>;
   onRenameSprite?: (oldName: string, newName: string) => Promise<RenameAssetResult>;
+  onAddVariants?: (items: ReadonlyArray<{ asset: AssetRef; file: File }>) => void;
 }
 
 function makeSpriteUsage(spriteName = 'alice'): AssetUsageIndex {
@@ -725,6 +727,7 @@ function renderInlineCharacterModal(
     assetUsageStale?: boolean;
     onRenameAsset?: (oldId: string, newId: string) => Promise<RenameAssetResult>;
     onRenameSprite?: (oldName: string, newName: string) => Promise<RenameAssetResult>;
+    onAddVariants?: (items: ReadonlyArray<{ asset: AssetRef; file: File }>) => void;
   } = {},
 ) {
   const handlers = makeHandlers();
@@ -735,6 +738,9 @@ function renderInlineCharacterModal(
     options.onRenameAsset ?? vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true }));
   const onRenameSprite =
     options.onRenameSprite ?? vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true }));
+  const onAddVariants =
+    options.onAddVariants ??
+    vi.fn<(items: ReadonlyArray<{ asset: AssetRef; file: File }>) => void>();
 
   const buildProps = (
     override: Partial<InlineEditCharacterModalProps> = {},
@@ -754,6 +760,7 @@ function renderInlineCharacterModal(
       assetUsageStale: override.assetUsageStale ?? options.assetUsageStale ?? false,
       onRenameAsset,
       onRenameSprite,
+      onAddVariants,
       ...handlers,
       ...override,
     };
@@ -770,6 +777,7 @@ function renderInlineCharacterModal(
     ...handlers,
     onRenameAsset,
     onRenameSprite,
+    onAddVariants,
     getDialog,
     rerenderProps,
   };
@@ -1290,5 +1298,198 @@ describe('TC-04: EditCharacterModal inline rename (AC-03)', () => {
     });
 
     expect(within(dialog).getByRole('textbox')).toHaveValue('amara');
+  });
+});
+
+// ==========================================================================
+// TC-06 (TASK-asset-edit-inline-workflows, Pha 2): Inline add variants trong EditCharacterModal (AC-04)
+// ==========================================================================
+
+function findAddVariantsFileInput(dialog: HTMLElement): HTMLInputElement {
+  const input = dialog.querySelector('input[type="file"][multiple]') as HTMLInputElement | null;
+  expect(input).not.toBeNull();
+  return input!;
+}
+
+function findAddVariantRow(dialog: HTMLElement, fileName: string): HTMLElement {
+  const label = within(dialog).getByText(fileName);
+  let cur: HTMLElement | null = label.parentElement;
+  while (cur && cur !== dialog) {
+    const removeBtns = within(cur).queryAllByRole('button', { name: /remove/i });
+    if (removeBtns.length === 1) {
+      return cur;
+    }
+    cur = cur.parentElement;
+  }
+  throw new Error(`Add-variants row for "${fileName}" with a Remove button not found`);
+}
+
+describe('TC-06: EditCharacterModal inline add variants (AC-04)', () => {
+  it('TC-06: empty file selection (files: []) does not open inline add-variants panel', () => {
+    const { getDialog, onAddVariants, onRequestAddVariants } = renderInlineCharacterModal();
+    const dialog = getDialog('alice');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /^\+?\s*Add variants…$/ }));
+
+    const input = findAddVariantsFileInput(dialog);
+    expect(input.accept).toBe(IMAGE_ACCEPT);
+    expect(input.multiple).toBe(true);
+
+    fireEvent.change(input, { target: { files: [] } });
+
+    expect(within(dialog).queryByRole('button', { name: /^Add\b/i })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Import Assets' })).not.toBeInTheDocument();
+    expect(onAddVariants).not.toHaveBeenCalled();
+    expect(onRequestAddVariants).not.toHaveBeenCalled();
+  });
+
+  it('TC-06: validates multiple files (alice.png -> default with AC-33 warning, .mp3 rejected, dot/empty/duplicate disables Add, Enter does not Save Changes, Add submits and closes panel)', () => {
+    let currentAssets = [...plainAssets];
+    let rerenderWithAssetsFn: (nextAssets: AssetRef[]) => void = () => {};
+
+    const onAddVariants = vi.fn((items: ReadonlyArray<{ asset: AssetRef; file: File }>) => {
+      currentAssets = [...currentAssets, ...items.map(item => item.asset)];
+      rerenderWithAssetsFn(currentAssets);
+    });
+
+    const { getDialog, rerenderProps, onRequestAddVariants, onSave, onClose } =
+      renderInlineCharacterModal({
+        assets: currentAssets,
+        onAddVariants,
+      });
+
+    rerenderWithAssetsFn = (nextAssets: AssetRef[]) => {
+      rerenderProps({ project: makeProject(nextAssets) });
+    };
+
+    const dialog = getDialog('alice');
+    fireEvent.click(within(dialog).getByRole('button', { name: /^\+?\s*Add variants…$/ }));
+
+    const input = findAddVariantsFileInput(dialog);
+    const aliceFile = makeFile('alice.png', 1200, 'image/png');
+    const joyFile = makeFile('joy.png', 1500, 'image/png');
+    const mp3File = makeFile('track.mp3', 2000, 'audio/mpeg');
+    fireEvent.change(input, { target: { files: [aliceFile, joyFile, mp3File] } });
+
+    expect(screen.queryByRole('dialog', { name: 'Import Assets' })).not.toBeInTheDocument();
+    expect(onRequestAddVariants).not.toHaveBeenCalled();
+
+    const mp3Row = findAddVariantRow(dialog, 'track.mp3');
+    expect(mp3Row).toHaveTextContent(/image|unsupported/i);
+    expect(within(dialog).getByRole('button', { name: /^Add\b/i })).toBeDisabled();
+
+    fireEvent.click(within(mp3Row).getByRole('button', { name: /remove/i }));
+    expect(within(dialog).queryByText('track.mp3')).not.toBeInTheDocument();
+
+    const aliceRow = findAddVariantRow(dialog, 'alice.png');
+    const aliceInput = within(aliceRow).getByRole('textbox');
+    expect(aliceInput).toHaveValue('default');
+
+    const joyRow = findAddVariantRow(dialog, 'joy.png');
+    const joyInput = within(joyRow).getByRole('textbox');
+    expect(joyInput).toHaveValue('joy');
+
+    expect(within(dialog).getByText(SHADOW_WARNING)).toBeInTheDocument();
+
+    // Empty variant name disables Add
+    fireEvent.change(joyInput, { target: { value: '' } });
+    expect(within(dialog).getByRole('button', { name: /^Add\b/i })).toBeDisabled();
+
+    // Dot in variant name disables Add
+    fireEvent.change(joyInput, { target: { value: 'bad.name' } });
+    expect(within(dialog).getByRole('button', { name: /^Add\b/i })).toBeDisabled();
+
+    // Duplicate of existing alice.happy disables Add
+    fireEvent.change(joyInput, { target: { value: 'happy' } });
+    expect(within(dialog).getByRole('button', { name: /^Add\b/i })).toBeDisabled();
+
+    // Duplicate within the same batch ('default') disables Add
+    fireEvent.change(joyInput, { target: { value: 'default' } });
+    expect(within(dialog).getByRole('button', { name: /^Add\b/i })).toBeDisabled();
+
+    // Valid name re-enables Add 2 variants
+    fireEvent.change(joyInput, { target: { value: 'joy' } });
+    const addBtn = within(dialog).getByRole('button', { name: 'Add 2 variants' });
+    expect(addBtn).not.toBeDisabled();
+
+    // Enter inside variant input does not submit Save Changes and keeps panel open
+    fireEvent.keyDown(joyInput, { key: 'Enter' });
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onAddVariants).not.toHaveBeenCalled();
+    expect(within(dialog).getByRole('button', { name: 'Add 2 variants' })).toBeInTheDocument();
+
+    // Submit Add 2 variants
+    fireEvent.click(addBtn);
+
+    expect(onAddVariants).toHaveBeenCalledTimes(1);
+    const submitted = onAddVariants.mock.calls[0]?.[0];
+    expect(submitted).toBeDefined();
+    expect(submitted).toHaveLength(2);
+    expect(submitted?.[0]?.asset).toMatchObject({
+      id: 'alice.default',
+      category: 'sprite',
+      ext: 'png',
+      sizeBytes: aliceFile.size,
+    });
+    expect(submitted?.[0]?.file).toBe(aliceFile);
+    expect(submitted?.[1]?.asset).toMatchObject({
+      id: 'alice.joy',
+      category: 'sprite',
+      ext: 'png',
+      sizeBytes: joyFile.size,
+    });
+    expect(submitted?.[1]?.file).toBe(joyFile);
+
+    expect(within(dialog).queryByRole('button', { name: /^Add\b/i })).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
+
+    // First added variant (alice.default -> label 'default') is selected when project.assets updates
+    const updatedDialog = getDialog('alice');
+    expect(variantButton(updatedDialog, 'default')).toHaveAttribute('aria-pressed', 'true');
+    expect(updatedDialog).toHaveTextContent('show alice.default');
+    expect(within(updatedDialog).getByRole('img', { name: 'alice.default' })).toBeInTheDocument();
+  });
+
+  it('TC-06: removing rows down to the last row auto-closes the panel; Escape closes add-variants panel before closing modal', () => {
+    const { getDialog, onAddVariants, onClose } = renderInlineCharacterModal();
+    const dialog = getDialog('alice');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /^\+?\s*Add variants…$/ }));
+    const input = findAddVariantsFileInput(dialog);
+    fireEvent.change(input, {
+      target: {
+        files: [makeFile('joy.png', 1000, 'image/png'), makeFile('calm.png', 1000, 'image/png')],
+      },
+    });
+
+    const joyRow = findAddVariantRow(dialog, 'joy.png');
+    fireEvent.click(within(joyRow).getByRole('button', { name: /remove/i }));
+    expect(within(dialog).getByRole('button', { name: 'Add 1 variant' })).toBeInTheDocument();
+
+    const calmRow = findAddVariantRow(dialog, 'calm.png');
+    fireEvent.click(within(calmRow).getByRole('button', { name: /remove/i }));
+
+    expect(within(dialog).queryByRole('button', { name: /^Add\b/i })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(onAddVariants).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Reopen panel with 1 image file, then verify Escape priority
+    fireEvent.click(within(dialog).getByRole('button', { name: /^\+?\s*Add variants…$/ }));
+    const input2 = findAddVariantsFileInput(dialog);
+    fireEvent.change(input2, {
+      target: { files: [makeFile('joy.png', 1000, 'image/png')] },
+    });
+    expect(within(dialog).getByRole('button', { name: 'Add 1 variant' })).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(within(dialog).queryByRole('button', { name: /^Add\b/i })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
