@@ -5,7 +5,7 @@
 // "Pha C3b › Làm rõ khi vào pha (2026-12-07)".
 import '@testing-library/jest-dom';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor, act } from '@testing-library/react';
 import type { AssetRef, Project } from '@vn-engine/shared-types';
 import { parseAssetId, type AssetReference } from '@vn-engine/dsl-compiler';
 import type { AssetUsageIndex } from '../src/core/services/assetUsage';
@@ -1048,5 +1048,247 @@ describe('TC-04: EditCharacterModal inline rename (AC-03)', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('TC-04 regression (F1): keeps renamed variant selected and preserves pending edits when initialVariantId prop stays unupdated across later variants updates', async () => {
+    let currentAssets = [...plainAssets];
+    let rerenderWithAssetsFn: (nextAssets: AssetRef[]) => void = () => {};
+
+    const onRenameAsset = vi.fn(
+      async (oldId: string, newId: string): Promise<RenameAssetResult> => {
+        currentAssets = currentAssets.map(a => (a.id === oldId ? { ...a, id: newId } : a));
+        rerenderWithAssetsFn(currentAssets);
+        return { ok: true };
+      },
+    );
+
+    const { getDialog, rerenderProps, onSave } = renderInlineCharacterModal({
+      sprite: 'alice',
+      initialVariantId: 'alice.happy',
+      assets: currentAssets,
+      onRenameAsset,
+    });
+
+    rerenderWithAssetsFn = (nextAssets: AssetRef[]) => {
+      rerenderProps({
+        sprite: 'alice',
+        initialVariantId: 'alice.happy',
+        project: makeProject(nextAssets),
+      });
+    };
+
+    const dialog = getDialog('alice');
+    const happyFile = makeFile('joyful.png', 2048, 'image/png');
+    changeFile(dialog, happyFile);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename variant…' }));
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'joyful' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+
+    await waitFor(() =>
+      expect(variantButton(getDialog('alice'), 'joyful')).toHaveAttribute('aria-pressed', 'true'),
+    );
+
+    // Later unrelated variants update while parent still passes initialVariantId='alice.happy'
+    rerenderWithAssetsFn([...currentAssets, asset('alice.surprised', 'sprite', 30_000)]);
+
+    const afterDialog = getDialog('alice');
+    expect(variantButton(afterDialog, 'joyful')).toHaveAttribute('aria-pressed', 'true');
+    expect(afterDialog).toHaveTextContent('PNG · 2 KB');
+
+    fireEvent.click(saveButton(afterDialog));
+    const changes = savedChanges(onSave);
+    expect(changes).toHaveLength(1);
+    expect(changes[0]?.asset.id).toBe('alice.joyful');
+    expect(changes[0]?.file).toBe(happyFile);
+  });
+
+  it('TC-04 regression (F2): preserves pending edits when sprite rename updates project.assets one render tick before sprite prop changes', async () => {
+    const renamedAssets = plainAssets.map(a => {
+      if (a.category !== 'sprite') return a;
+      const parsed = parseAssetId(a.id);
+      if (parsed.sprite !== 'alice') return a;
+      return {
+        ...a,
+        id: parsed.variant !== undefined ? `alicia.${parsed.variant}` : 'alicia',
+      };
+    });
+
+    let rerenderPropsFn: (override: Partial<InlineEditCharacterModalProps>) => void = () => {};
+    let resolveRename!: (result: RenameAssetResult) => void;
+    const onRenameSprite = vi.fn(
+      () =>
+        new Promise<RenameAssetResult>(resolve => {
+          resolveRename = resolve;
+        }),
+    );
+
+    const { getDialog, rerenderProps, onSave } = renderInlineCharacterModal({
+      sprite: 'alice',
+      initialVariantId: 'alice.happy',
+      assets: plainAssets,
+      onRenameSprite,
+    });
+    rerenderPropsFn = rerenderProps;
+
+    const dialog = getDialog('alice');
+    const happyFile = makeFile('alicia_happy.png', 4096, 'image/png');
+    changeFile(dialog, happyFile);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename sprite…' }));
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'alicia' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+
+    // Parent updates project.assets first while sprite prop is still 'alice' for one tick
+    rerenderPropsFn({ sprite: 'alice', project: makeProject(renamedAssets) });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      resolveRename({ ok: true });
+      await Promise.resolve();
+    });
+    rerenderPropsFn({ sprite: 'alicia', project: makeProject(renamedAssets) });
+
+    await waitFor(() =>
+      expect(variantButton(getDialog('alicia'), 'happy')).toHaveAttribute('aria-pressed', 'true'),
+    );
+    expect(getDialog('alicia')).toHaveTextContent('PNG · 4 KB');
+
+    fireEvent.click(saveButton(getDialog('alicia')));
+    const changes = savedChanges(onSave);
+    expect(changes).toHaveLength(1);
+    expect(changes[0]?.asset.id).toBe('alicia.happy');
+    expect(changes[0]?.file).toBe(happyFile);
+  });
+
+  it('TC-04 regression (F3): drops pending edits and revokes blob URL when an untouched renamed variant is later edited then removed externally', async () => {
+    const origCreate = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const origRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    const createMock = vi.fn(() => 'blob:sad-replacement');
+    const revokeMock = vi.fn();
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      writable: true,
+      value: createMock,
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      writable: true,
+      value: revokeMock,
+    });
+
+    try {
+      const renamedAssets = plainAssets.map(a => {
+        if (a.category !== 'sprite') return a;
+        const parsed = parseAssetId(a.id);
+        if (parsed.sprite !== 'alice') return a;
+        return {
+          ...a,
+          id: parsed.variant !== undefined ? `alicia.${parsed.variant}` : 'alicia',
+        };
+      });
+
+      const onRenameSprite = vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true }));
+      const { getDialog, rerenderProps } = renderInlineCharacterModal({
+        sprite: 'alice',
+        assets: plainAssets,
+        onRenameSprite,
+      });
+
+      const dialog = getDialog('alice');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Rename sprite…' }));
+      fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'alicia' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+
+      await waitFor(() => expect(onRenameSprite).toHaveBeenCalledWith('alice', 'alicia'));
+      rerenderProps({ sprite: 'alicia', project: makeProject(renamedAssets) });
+
+      const renamedDialog = getDialog('alicia');
+      selectVariant(renamedDialog, 'sad');
+      changeFile(renamedDialog, makeFile('sad_new.png', 1024, 'image/png'));
+      expect(createMock).toHaveBeenCalledTimes(1);
+
+      // Remove alicia.sad externally
+      const withoutSad = renamedAssets.filter(a => a.id !== 'alicia.sad');
+      rerenderProps({ sprite: 'alicia', project: makeProject(withoutSad) });
+      expect(revokeMock).toHaveBeenCalledWith('blob:sad-replacement');
+
+      // Re-adding alicia.sad later must not resurrect the stale pending edit
+      rerenderProps({ sprite: 'alicia', project: makeProject(renamedAssets) });
+      expect(saveButton(getDialog('alicia'))).toBeDisabled();
+    } finally {
+      if (origCreate) {
+        Object.defineProperty(URL, 'createObjectURL', origCreate);
+      } else {
+        delete (URL as unknown as Record<string, unknown>).createObjectURL;
+      }
+      if (origRevoke) {
+        Object.defineProperty(URL, 'revokeObjectURL', origRevoke);
+      } else {
+        delete (URL as unknown as Record<string, unknown>).revokeObjectURL;
+      }
+    }
+  });
+
+  it('TC-04 regression (F4): stale pending rename settling after Cancel and reopen does not close or inject error into reopened inline rename', async () => {
+    let resolveFirst!: (result: RenameAssetResult) => void;
+    let resolveSecond!: (result: RenameAssetResult) => void;
+    const onRenameSprite = vi
+      .fn<(oldName: string, newName: string) => Promise<RenameAssetResult>>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<RenameAssetResult>(resolve => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<RenameAssetResult>(resolve => {
+            resolveSecond = resolve;
+          }),
+      );
+
+    const { getDialog } = renderInlineCharacterModal({
+      onRenameSprite,
+    });
+    const dialog = getDialog('alice');
+
+    // Stale error must not overwrite reopened inline rename
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename sprite…' }));
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'alicia' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+
+    fireEvent.click(findCharacterInlineCancelButton(dialog));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename variant…' }));
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'ecstatic' } });
+
+    await act(async () => {
+      resolveFirst({ ok: false, reason: 'storage_error' });
+      await Promise.resolve();
+    });
+
+    expect(within(dialog).getByRole('textbox')).toHaveValue('ecstatic');
+    expect(
+      within(dialog).queryByText('Could not save the rename. Try again.'),
+    ).not.toBeInTheDocument();
+
+    // Stale { ok: true } must not close reopened inline rename
+    fireEvent.click(findCharacterInlineCancelButton(dialog));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename sprite…' }));
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'aria' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+
+    fireEvent.click(findCharacterInlineCancelButton(dialog));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename sprite…' }));
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'amara' } });
+
+    await act(async () => {
+      resolveSecond({ ok: true });
+      await Promise.resolve();
+    });
+
+    expect(within(dialog).getByRole('textbox')).toHaveValue('amara');
   });
 });
