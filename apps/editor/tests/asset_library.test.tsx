@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom';
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor, act } from '@testing-library/react';
 import type { AssetRef, Project } from '@vn-engine/shared-types';
 import { AssetLibraryPane } from '../src/components/studio/AssetLibraryPane';
 import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
@@ -1393,6 +1393,110 @@ describe('TC-41 pane wiring', () => {
     } finally {
       clickSpy.mockRestore();
     }
+  });
+
+  it('TC-05 regression (F1): Edit Asset keeps unsaved Category when project.assets updates 1 tick after onRenameAsset resolves', async () => {
+    const renamedAssets = libraryAssets.map(a =>
+      a.id === 'bg_school' ? { ...a, id: 'bg_hall' } : a,
+    );
+    const onUpdateAsset = vi.fn();
+    let rerenderPane: ReturnType<typeof render>['rerender'] | null = null;
+    const onRenameAsset = vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true }));
+    const buildPane = (assets: AssetRef[]) => (
+      <AssetLibraryPane
+        project={makeLibraryProject(assets)}
+        assetUsage={makeUsage([])}
+        assetUsageStale={false}
+        onAddAsset={vi.fn()}
+        onUpdateAsset={onUpdateAsset}
+        onDeleteAsset={vi.fn()}
+        onDeleteSprite={vi.fn()}
+        onRenameAsset={onRenameAsset}
+        onRenameSprite={vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true }))}
+      />
+    );
+    const utils = render(buildPane(libraryAssets));
+    rerenderPane = utils.rerender;
+
+    const gallery = openGallery();
+    const menu = openAssetActions('bg_school', gallery);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Edit asset…' }));
+    const edit = screen.getByRole('dialog', { name: 'Edit Asset · bg_school' });
+
+    const catSelect = within(edit).getByRole('combobox', { name: 'Category' }) as HTMLSelectElement;
+    const uiOption = Array.from(catSelect.options).find(o => o.textContent?.trim() === 'UI');
+    if (!uiOption) throw new Error('Category option "UI" not found');
+    fireEvent.change(catSelect, { target: { value: uiOption.value } });
+
+    fireEvent.click(within(edit).getByRole('button', { name: 'Rename…' }));
+    fireEvent.change(within(edit).getByRole('textbox'), { target: { value: 'bg_hall' } });
+    fireEvent.click(within(edit).getByRole('button', { name: 'Apply' }));
+
+    // Render 1: onRenameAsset resolved before project.assets updates -> EditAssetModal receives fallback bg_hall
+    const updatedEdit = await screen.findByRole('dialog', { name: 'Edit Asset · bg_hall' });
+    // Render 2: parent delivers new project.assets with real bg_hall object reference
+    rerenderPane(buildPane(renamedAssets));
+
+    const postSyncEdit = screen.getByRole('dialog', { name: 'Edit Asset · bg_hall' });
+    expect(
+      (within(postSyncEdit).getByRole('combobox', { name: 'Category' }) as HTMLSelectElement).value,
+    ).toBe('ui');
+
+    fireEvent.click(within(updatedEdit).getByRole('button', { name: 'Save Changes' }));
+    expect(onUpdateAsset).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'bg_hall', category: 'ui' }),
+      undefined,
+    );
+  });
+
+  it('TC-05 regression (F2): in-flight variant rename in Edit Sprite does not overwrite another sprite opened before promise resolves', async () => {
+    const assetsWithBob: AssetRef[] = [
+      ...libraryAssets,
+      { id: 'bob', category: 'sprite', ext: 'png', storageUrl: 'blob:bob', sizeBytes: 30_000 },
+    ];
+    let resolveRename!: (result: RenameAssetResult) => void;
+    const onRenameAsset = vi.fn(
+      () =>
+        new Promise<RenameAssetResult>(resolve => {
+          resolveRename = resolve;
+        }),
+    );
+
+    render(
+      <AssetLibraryPane
+        project={makeLibraryProject(assetsWithBob)}
+        assetUsage={makeUsage([])}
+        assetUsageStale={false}
+        onAddAsset={vi.fn()}
+        onUpdateAsset={vi.fn()}
+        onDeleteAsset={vi.fn()}
+        onDeleteSprite={vi.fn()}
+        onRenameAsset={onRenameAsset}
+        onRenameSprite={vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true }))}
+      />,
+    );
+
+    const aliceDialog = openEditSpriteFromMenu('alice');
+    fireEvent.click(within(aliceDialog).getByRole('button', { name: 'happy' }));
+    fireEvent.click(within(aliceDialog).getByRole('button', { name: 'Rename variant…' }));
+    fireEvent.change(within(aliceDialog).getByRole('textbox'), { target: { value: 'joyful' } });
+    fireEvent.click(within(aliceDialog).getByRole('button', { name: 'Apply' }));
+
+    // Close alice while rename promise is pending, then open bob
+    fireEvent.click(within(aliceDialog).getByRole('button', { name: 'Close edit sprite dialog' }));
+    expect(screen.queryByRole('dialog', { name: 'Edit Sprite · alice' })).not.toBeInTheDocument();
+
+    openEditSpriteFromMenu('bob');
+    expect(screen.getByRole('dialog', { name: 'Edit Sprite · bob' })).toBeInTheDocument();
+
+    await act(async () => {
+      resolveRename({ ok: true });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(onRenameAsset).toHaveBeenCalledTimes(1));
+
+    expect(screen.getByRole('dialog', { name: 'Edit Sprite · bob' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Edit Sprite · alice' })).not.toBeInTheDocument();
   });
 });
 

@@ -76,12 +76,20 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
   const [renameSubmitError, setRenameSubmitError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const prevAssetIdRef = useRef(asset.id);
   const renamedToIdRef = useRef<string | null>(null);
   const renameRequestIdRef = useRef(0);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
   useEffect(() => {
+    if (asset.id === prevAssetIdRef.current) {
+      if (renamedToIdRef.current === asset.id) {
+        renamedToIdRef.current = null;
+      }
+      return;
+    }
+    prevAssetIdRef.current = asset.id;
     if (renamedToIdRef.current !== null && asset.id === renamedToIdRef.current) {
       renamedToIdRef.current = null;
       return;

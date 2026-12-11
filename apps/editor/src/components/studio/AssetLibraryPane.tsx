@@ -1001,10 +1001,18 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
           onRenameAsset={
             onRenameAsset
               ? async (oldId, newId) => {
+                  const callSessionKey = editingSprite.sessionKey;
+                  const oldSprite = parseAssetId(oldId).sprite;
                   const result = await onRenameAsset(oldId, newId);
                   if (result.ok) {
                     setEditingSprite(curr => {
-                      if (!curr) return curr;
+                      if (
+                        !curr ||
+                        curr.sessionKey !== callSessionKey ||
+                        curr.sprite !== oldSprite
+                      ) {
+                        return curr;
+                      }
                       return {
                         ...curr,
                         sprite: parseAssetId(newId).sprite,
@@ -1019,10 +1027,13 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
           onRenameSprite={
             onRenameSprite
               ? async (oldName, newName) => {
+                  const callSessionKey = editingSprite.sessionKey;
                   const result = await onRenameSprite(oldName, newName);
                   if (result.ok) {
                     setEditingSprite(curr => {
-                      if (!curr || curr.sprite !== oldName) return curr;
+                      if (!curr || curr.sessionKey !== callSessionKey || curr.sprite !== oldName) {
+                        return curr;
+                      }
                       let nextVariantId = curr.initialVariantId;
                       if (nextVariantId !== undefined) {
                         const { variant } = parseAssetId(nextVariantId);
@@ -1101,10 +1112,11 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
           onRenameAsset={
             onRenameAsset
               ? async (oldId, newId) => {
+                  const callSessionKey = editingAsset.sessionKey;
                   const result = await onRenameAsset(oldId, newId);
                   if (result.ok) {
                     setEditingAsset(curr =>
-                      curr && curr.asset.id === oldId
+                      curr && curr.sessionKey === callSessionKey && curr.asset.id === oldId
                         ? { ...curr, asset: { ...curr.asset, id: newId } }
                         : curr,
                     );
