@@ -351,4 +351,29 @@ describe('TC-27: Edit asset modal (AC-02, AC-23)', () => {
     expect(onRequestDelete).toHaveBeenCalledWith(target);
     expect(onSave).not.toHaveBeenCalled();
   });
+
+  it('uses wider preview-aligned max-w-[580px] panel and opens zoom lightbox on preview click with Escape priority', () => {
+    const target = asset('bg_room', 'background', 'png', 880_640);
+    const { dialog, onClose } = renderEdit(target);
+
+    const panel = dialog.firstElementChild as HTMLElement;
+    expect(panel.className).toContain('max-w-[580px]');
+
+    const previewBtn = within(dialog).getByRole('button', { name: 'Preview bg_room' });
+    expect(previewBtn.className).toContain('h-[176px]');
+    fireEvent.click(previewBtn);
+
+    const lightbox = screen.getByTestId('modal-edit-preview-lightbox');
+    expect(lightbox).toBeInTheDocument();
+    expect(within(lightbox).getByText('bg_room')).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('modal-edit-preview-lightbox')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(previewBtn);
+    expect(screen.getByTestId('modal-edit-preview-lightbox')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('btn-close-edit-preview'));
+    expect(screen.queryByTestId('modal-edit-preview-lightbox')).not.toBeInTheDocument();
+  });
 });

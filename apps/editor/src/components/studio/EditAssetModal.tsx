@@ -12,6 +12,7 @@ import {
 } from '../../core/utils/assetEditHelpers';
 import { formatAssetIdError } from '../../core/utils/assetIdMessages';
 import { AlertCircleIcon, CloseIcon, ImageIcon, MusicIcon } from '../common/Icons';
+import { ImagePreviewLightbox } from './ImagePreviewLightbox';
 
 export interface EditAssetModalProps {
   asset: AssetRef;
@@ -40,6 +41,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
   const [fileError, setFileError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>(asset.storageUrl);
   const [dimensions, setDimensions] = useState<{ width: number; height: number } | null>(null);
+  const [isPreviewZoomed, setIsPreviewZoomed] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const onCloseRef = useRef(onClose);
@@ -51,6 +53,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
     setFileError(null);
     setDimensions(null);
     setPreviewUrl(asset.storageUrl);
+    setIsPreviewZoomed(false);
   }, [asset]);
 
   useEffect(() => {
@@ -76,14 +79,18 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
     const handleDocKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
         e.preventDefault();
-        onCloseRef.current();
+        if (isPreviewZoomed) {
+          setIsPreviewZoomed(false);
+        } else {
+          onCloseRef.current();
+        }
       }
     };
     document.addEventListener('keydown', handleDocKeyDown);
     return () => {
       document.removeEventListener('keydown', handleDocKeyDown);
     };
-  }, [hasNestedModalOpen]);
+  }, [hasNestedModalOpen, isPreviewZoomed]);
 
   const mediaGroup = getMediaGroup(asset.category);
   const categoryOptions = getCategoryOptionsForGroup(mediaGroup);
@@ -161,14 +168,18 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
         if (e.key === 'Escape' && !hasNestedModalOpen && !e.defaultPrevented) {
           e.preventDefault();
           e.stopPropagation();
-          onClose();
+          if (isPreviewZoomed) {
+            setIsPreviewZoomed(false);
+          } else {
+            onClose();
+          }
         }
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-tf-backdrop backdrop-blur-[3px] p-4 select-none"
     >
       <div
         onClick={e => e.stopPropagation()}
-        className="relative flex w-full max-w-md max-h-[90vh] flex-col rounded-[14px] border border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float overflow-hidden font-sans"
+        className="relative flex w-full max-w-[580px] max-h-[90vh] flex-col rounded-[14px] border border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float overflow-hidden font-sans"
       >
         {/* Header */}
         <div
@@ -197,7 +208,16 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
           <div className="flex-1 overflow-y-auto bg-tf-canvas p-5 space-y-4">
             {/* Preview */}
             {mediaGroup === 'image' ? (
-              <div className="flex items-center justify-center min-h-[140px] max-h-56 rounded-[10px] border border-tf-border bg-tf-sidetab overflow-hidden p-2">
+              <button
+                type="button"
+                aria-label={`Preview ${asset.id}`}
+                title={previewUrl ? 'Click to preview image' : undefined}
+                disabled={!previewUrl}
+                onClick={() => {
+                  if (previewUrl) setIsPreviewZoomed(true);
+                }}
+                className="flex h-[176px] w-full items-center justify-center rounded-[8px] border border-tf-border bg-tf-sidetab overflow-hidden p-2 transition-colors hover:border-tf-apricot disabled:hover:border-tf-border cursor-pointer disabled:cursor-default"
+              >
                 {previewUrl ? (
                   <img
                     src={previewUrl}
@@ -208,17 +228,19 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
                         setDimensions({ width: naturalWidth, height: naturalHeight });
                       }
                     }}
-                    className="max-h-52 max-w-full object-contain rounded"
+                    className="max-h-[160px] max-w-full object-contain rounded"
                   />
                 ) : (
                   <ImageIcon size={28} className="text-tf-muted" role="img" aria-label={asset.id} />
                 )}
-              </div>
+              </button>
             ) : (
-              <div className="flex flex-col gap-2 rounded-[10px] border border-tf-border bg-tf-sidetab p-3">
+              <div className="flex flex-col gap-2 border-b border-tf-border pb-3">
                 <div className="flex items-center gap-2 text-xs text-tf-muted">
                   <MusicIcon size={14} className="shrink-0" aria-hidden="true" />
-                  <span className="truncate font-mono text-tf-ink-2">{asset.id}</span>
+                  <span className="truncate font-tf-mono text-tf-base font-bold text-tf-ink">
+                    {asset.id}
+                  </span>
                 </div>
                 <audio
                   controls
@@ -232,15 +254,15 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
             {/* Read-only ID */}
             <div className="space-y-1">
               <span className="block text-xs font-semibold text-tf-ink-2">ID</span>
-              <div className="flex items-center gap-2">
-                <div className="min-w-0 flex-1 rounded-[7px] border border-tf-border bg-tf-sidetab px-3 py-2 font-mono text-xs text-tf-ink-2 truncate">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0 font-tf-mono text-tf-base font-bold text-tf-ink break-all">
                   {asset.id}
-                </div>
+                </span>
                 {onRequestRename && (
                   <button
                     type="button"
                     onClick={() => onRequestRename(asset)}
-                    className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3 py-2 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition shrink-0 cursor-pointer"
+                    className="rounded-[7px] border border-tf-border-strong bg-tf-card px-2.5 py-1 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition shrink-0 cursor-pointer"
                   >
                     Rename…
                   </button>
@@ -279,10 +301,12 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
               )}
             </div>
 
+            <div className="h-px bg-tf-border" />
+
             {/* File Info & Change File */}
-            <div className="space-y-2 border-t border-tf-border pt-3">
-              <div className="flex items-center justify-between gap-3">
-                <span className="font-mono text-xs font-medium text-tf-ink-2 tabular-nums">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <span className="font-tf-mono text-tf-sm font-semibold text-tf-ink-2 tabular-nums">
                   {infoText}
                 </span>
                 <input
@@ -295,7 +319,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3 py-1.5 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition shrink-0 cursor-pointer"
+                  className="rounded-[7px] border border-tf-border-strong bg-tf-card px-2.5 py-1 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition shrink-0 cursor-pointer"
                 >
                   Change File
                 </button>
@@ -340,6 +364,14 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
           </div>
         </form>
       </div>
+      {isPreviewZoomed && mediaGroup === 'image' && previewUrl && (
+        <ImagePreviewLightbox
+          title={asset.id}
+          subtitle={infoText}
+          src={previewUrl}
+          onClose={() => setIsPreviewZoomed(false)}
+        />
+      )}
     </div>
   );
 };

@@ -632,5 +632,29 @@ describe('TC-41: Edit Sprite modal (AC-22, AC-33, AC-34)', () => {
       expect(variantButton(dialog, 'default')).toHaveAttribute('aria-pressed', 'true');
       expect(dialog).toHaveTextContent('show alice');
     });
+
+    it('uses wider preview-aligned max-w-[680px] panel with horizontal portrait strip and zoom lightbox', () => {
+      const { getDialog, onClose } = renderModal({ initialVariantId: 'alice.happy' });
+      const dialog = getDialog();
+
+      const panel = dialog.firstElementChild as HTMLElement;
+      expect(panel.className).toContain('max-w-[680px]');
+
+      const previewBtn = within(dialog).getByRole('button', { name: 'Preview alice.happy' });
+      expect(previewBtn.className).toContain('h-[120px]');
+      expect(previewBtn.className).toContain('w-[104px]');
+
+      fireEvent.click(previewBtn);
+      const lightbox = screen.getByTestId('modal-edit-preview-lightbox');
+      expect(lightbox).toBeInTheDocument();
+      expect(within(lightbox).getByText('alice.happy')).toBeInTheDocument();
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('modal-edit-preview-lightbox')).not.toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
   });
 });

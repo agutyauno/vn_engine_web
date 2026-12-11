@@ -17,6 +17,7 @@ import {
 import { formatAssetIdError } from '../../core/utils/assetIdMessages';
 import { generateDslSnippet } from '../../core/utils/dslSnippetGenerator';
 import { AlertCircleIcon, AlertTriangleIcon, CloseIcon, ImageIcon } from '../common/Icons';
+import { ImagePreviewLightbox } from './ImagePreviewLightbox';
 
 export interface SpriteVariantChange {
   asset: AssetRef;
@@ -126,6 +127,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
     Record<string, { width: number; height: number } | null>
   >({});
   const [previewUrlsById, setPreviewUrlsById] = useState<Record<string, string>>({});
+  const [isPreviewZoomed, setIsPreviewZoomed] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const objectUrlMapRef = useRef<Map<File, string>>(new Map());
@@ -146,6 +148,7 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
     setSelectedId(nextSelected);
     setPendingById({});
     setDimensionsById({});
+    setIsPreviewZoomed(false);
   }, [sprite, initialVariantId, variants, defaultVariantId]);
 
   // Drop stale pending edits and dimensions when a variant is removed externally.
@@ -228,14 +231,18 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
     const handleDocKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
         e.preventDefault();
-        onCloseRef.current();
+        if (isPreviewZoomed) {
+          setIsPreviewZoomed(false);
+        } else {
+          onCloseRef.current();
+        }
       }
     };
     document.addEventListener('keydown', handleDocKeyDown);
     return () => {
       document.removeEventListener('keydown', handleDocKeyDown);
     };
-  }, [hasNestedModalOpen]);
+  }, [hasNestedModalOpen, isPreviewZoomed]);
 
   const effectiveSelectedId = useMemo(() => {
     if (selectedId && variants.some(v => v.asset.id === selectedId)) {
@@ -405,14 +412,18 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
         if (e.key === 'Escape' && !hasNestedModalOpen && !e.defaultPrevented) {
           e.preventDefault();
           e.stopPropagation();
-          onClose();
+          if (isPreviewZoomed) {
+            setIsPreviewZoomed(false);
+          } else {
+            onClose();
+          }
         }
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-tf-backdrop backdrop-blur-[3px] p-4 select-none"
     >
       <div
         onClick={e => e.stopPropagation()}
-        className="relative flex w-full max-w-lg max-h-[90vh] flex-col rounded-[14px] border border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float overflow-hidden font-sans"
+        className="relative flex w-full max-w-[680px] max-h-[90vh] flex-col rounded-[14px] border border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float overflow-hidden font-sans"
       >
         {/* Header */}
         <div
@@ -440,16 +451,14 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
         <form onSubmit={handleSubmit} className="flex flex-1 flex-col min-h-0 overflow-hidden">
           <div className="flex-1 overflow-y-auto bg-tf-canvas p-5 space-y-4">
             {/* Sprite header row */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-tf-border bg-tf-sidetab px-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <span className="block text-[11px] font-semibold uppercase tracking-wider text-tf-muted">
-                  Sprite
-                </span>
-                <span className="block truncate font-mono text-xs font-semibold text-tf-ink">
+                <span className="block text-xs font-semibold text-tf-ink-2">Sprite</span>
+                <span className="block truncate font-tf-mono text-tf-base font-bold text-tf-ink">
                   {sprite}
                 </span>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => onRequestRenameSprite(sprite, activeAsset?.id ?? '')}
@@ -483,7 +492,10 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                       type="button"
                       aria-pressed={isSelected}
                       title={v.isShadowed ? shadowWarning : undefined}
-                      onClick={() => setSelectedId(v.asset.id)}
+                      onClick={() => {
+                        setIsPreviewZoomed(false);
+                        setSelectedId(v.asset.id);
+                      }}
                       className={`inline-flex items-center gap-1 rounded-[6px] border px-2 py-1 font-mono text-xs transition cursor-pointer ${
                         isSelected
                           ? 'border-tf-apricot-bd bg-tf-apricot-bg font-semibold text-tf-apricot-fg'
@@ -541,62 +553,68 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
               </div>
             )}
 
+            <div className="h-px bg-tf-border" />
+
             {/* Selected Variant Details */}
             {activeAsset && activeEval ? (
-              <div className="space-y-4 rounded-[10px] border border-tf-border bg-tf-sidetab/70 p-4">
-                {/* Preview */}
-                <div className="flex items-center justify-center min-h-[140px] max-h-56 rounded-[8px] border border-tf-border bg-tf-canvas overflow-hidden p-2">
-                  {activePreviewUrl ? (
-                    <img
-                      src={activePreviewUrl}
-                      alt={activeAsset.id}
-                      onLoad={e => {
-                        const { naturalWidth, naturalHeight } = e.currentTarget;
-                        if (naturalWidth > 0 && naturalHeight > 0) {
-                          setDimensionsById(prev => ({
-                            ...prev,
-                            [activeAsset.id]: { width: naturalWidth, height: naturalHeight },
-                          }));
-                        }
-                      }}
-                      className="max-h-52 max-w-full object-contain rounded"
-                    />
-                  ) : (
-                    <ImageIcon
-                      size={28}
-                      className="text-tf-muted"
-                      role="img"
-                      aria-label={activeAsset.id}
-                    />
-                  )}
-                </div>
+              <div className="space-y-4">
+                {/* Horizontal portrait + Variant ID & DSL Snippet */}
+                <div className="flex items-center gap-3.5">
+                  <button
+                    type="button"
+                    aria-label={`Preview ${activeAsset.id}`}
+                    title={activePreviewUrl ? 'Click to preview image' : undefined}
+                    disabled={!activePreviewUrl}
+                    onClick={() => {
+                      if (activePreviewUrl) setIsPreviewZoomed(true);
+                    }}
+                    className="flex h-[120px] w-[104px] shrink-0 items-center justify-center rounded-[8px] border border-tf-border bg-tf-sidetab p-1.5 overflow-hidden transition-colors hover:border-tf-apricot disabled:hover:border-tf-border cursor-pointer disabled:cursor-default"
+                  >
+                    {activePreviewUrl ? (
+                      <img
+                        src={activePreviewUrl}
+                        alt={activeAsset.id}
+                        onLoad={e => {
+                          const { naturalWidth, naturalHeight } = e.currentTarget;
+                          if (naturalWidth > 0 && naturalHeight > 0) {
+                            setDimensionsById(prev => ({
+                              ...prev,
+                              [activeAsset.id]: { width: naturalWidth, height: naturalHeight },
+                            }));
+                          }
+                        }}
+                        className="max-h-full max-w-full object-contain rounded"
+                      />
+                    ) : (
+                      <ImageIcon
+                        size={28}
+                        className="text-tf-muted"
+                        role="img"
+                        aria-label={activeAsset.id}
+                      />
+                    )}
+                  </button>
 
-                {/* Variant ID + Rename variant */}
-                <div className="space-y-1">
-                  <span className="block text-xs font-semibold text-tf-ink-2">ID</span>
-                  <div className="flex items-center gap-2">
-                    <div className="min-w-0 flex-1 rounded-[7px] border border-tf-border bg-tf-canvas px-3 py-2 font-mono text-xs text-tf-ink-2 truncate">
-                      {activeAsset.id}
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="min-w-0 font-tf-mono text-tf-base font-bold text-tf-ink break-all">
+                        {activeAsset.id}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onRequestRenameVariant(activeAsset.id)}
+                        className="rounded-[7px] border border-tf-border-strong bg-tf-card px-2.5 py-1 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition shrink-0 cursor-pointer"
+                      >
+                        Rename variant…
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onRequestRenameVariant(activeAsset.id)}
-                      className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3 py-2 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition shrink-0 cursor-pointer"
-                    >
-                      Rename variant…
-                    </button>
+                    {activeSnippet && (
+                      <div className="font-tf-mono text-tf-xs text-tf-muted break-all">
+                        {activeSnippet}
+                      </div>
+                    )}
                   </div>
                 </div>
-
-                {/* DSL Snippet (hidden for shadowed bare sprite per AC-34) */}
-                {activeSnippet && (
-                  <div className="space-y-1">
-                    <span className="block text-xs font-semibold text-tf-ink-2">Snippet</span>
-                    <div className="rounded-[7px] border border-tf-border bg-tf-canvas px-3 py-1.5 font-mono text-xs text-tf-ink-2">
-                      {activeSnippet}
-                    </div>
-                  </div>
-                )}
 
                 {/* Category */}
                 <div className="space-y-1">
@@ -638,13 +656,15 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                   )}
                 </div>
 
+                <div className="h-px bg-tf-border" />
+
                 {/* Info Line, Change File, Delete Variant */}
-                <div className="space-y-2 border-t border-tf-border pt-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-medium text-tf-ink-2 tabular-nums">
-                      {activeInfoText}
-                    </span>
-                    <div className="flex items-center gap-2 shrink-0">
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <span className="font-tf-mono text-tf-sm font-medium text-tf-ink-2 tabular-nums">
+                        {activeInfoText}
+                      </span>
                       <input
                         ref={fileInputRef}
                         type="file"
@@ -655,18 +675,18 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="rounded-[7px] border border-tf-border-strong bg-tf-card px-3 py-1.5 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition cursor-pointer"
+                        className="rounded-[7px] border border-tf-border-strong bg-tf-card px-2.5 py-1 text-xs font-semibold text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink transition cursor-pointer"
                       >
                         Change File
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => onRequestDeleteAsset(activeAsset.id)}
-                        className="rounded-[7px] px-2.5 py-1.5 text-xs font-semibold text-tf-danger-fg hover:bg-tf-danger-bg transition cursor-pointer"
-                      >
-                        Delete variant…
-                      </button>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => onRequestDeleteAsset(activeAsset.id)}
+                      className="rounded-[7px] px-2.5 py-1 text-xs font-semibold text-tf-danger-fg hover:bg-tf-danger-bg transition shrink-0 cursor-pointer"
+                    >
+                      Delete variant…
+                    </button>
                   </div>
                   {activeEval.fileError && (
                     <p
@@ -714,6 +734,14 @@ export const EditCharacterModal: React.FC<EditCharacterModalProps> = ({
           </div>
         </form>
       </div>
+      {isPreviewZoomed && activeAsset && activePreviewUrl && (
+        <ImagePreviewLightbox
+          title={activeAsset.id}
+          subtitle={activeInfoText}
+          src={activePreviewUrl}
+          onClose={() => setIsPreviewZoomed(false)}
+        />
+      )}
     </div>
   );
 };
