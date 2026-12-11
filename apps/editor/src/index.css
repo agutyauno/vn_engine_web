@@ -408,32 +408,6 @@
     padding-inline: 8px;
   }
 
-  .tf-bg-sidetab-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .tf-bg-sidetab-card {
-    flex-direction: row;
-    align-items: center;
-    padding: 6px;
-    gap: 8px;
-  }
-
-  .tf-bg-sidetab-thumb-wrap {
-    width: 52px;
-    height: 38px;
-    aspect-ratio: auto;
-    border-bottom: 0;
-    border: 1px solid var(--tf-chrome-border);
-    border-radius: 6px;
-    flex-shrink: 0;
-  }
-
-  .tf-bg-sidetab-body {
-    padding: 0;
-    gap: 2px;
-  }
-
   .tf-sprite-sidetab-card {
     flex-direction: column;
   }

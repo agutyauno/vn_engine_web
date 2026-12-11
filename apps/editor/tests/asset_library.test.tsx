@@ -1807,8 +1807,11 @@ describe('Asset actions menu and right-click context menu', () => {
     expect(unusedBtn.className).toContain('h-7');
 
     const sidetabBg = screen.getByTestId('asset-item-bg_used');
-    expect(sidetabBg.className).toContain('tf-bg-sidetab-card');
+    expect(sidetabBg.className).toContain('flex-col');
+    expect(sidetabBg.className).toContain('min-w-0');
+    expect(sidetabBg.className).not.toContain('tf-bg-sidetab-card');
     expect(sidetabBg.parentElement?.className).toContain('tf-bg-sidetab-grid');
+    expect(sidetabBg.parentElement?.className).toContain('grid-cols-2');
 
     const sidetabAudio = screen.getByTestId('asset-item-bgm_theme');
     expect(sidetabAudio.className).toContain('tf-audio-sidetab-card');
@@ -1816,7 +1819,6 @@ describe('Asset actions menu and right-click context menu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Expand asset gallery' }));
     const gallery = screen.getByRole('dialog', { name: 'Expanded Asset Studio' });
     const galleryBg = within(gallery).getByTestId('asset-item-bg_used');
-    expect(galleryBg.className).not.toContain('tf-bg-sidetab-card');
     expect(galleryBg.parentElement?.className).not.toContain('tf-bg-sidetab-grid');
 
     const galleryAudio = within(gallery).getByTestId('asset-item-bgm_theme');
