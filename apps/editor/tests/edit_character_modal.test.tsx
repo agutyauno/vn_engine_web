@@ -5,8 +5,11 @@
 // "Pha C3b › Làm rõ khi vào pha (2026-12-07)".
 import '@testing-library/jest-dom';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import type { AssetRef, Project } from '@vn-engine/shared-types';
+import { parseAssetId, type AssetReference } from '@vn-engine/dsl-compiler';
+import type { AssetUsageIndex } from '../src/core/services/assetUsage';
+import type { RenameAssetResult } from '../src/core/stores/projectStore';
 import {
   EditCharacterModal,
   type EditCharacterModalProps,
@@ -664,5 +667,337 @@ describe('TC-41: Edit Sprite modal (AC-22, AC-33, AC-34)', () => {
       fireEvent.keyDown(document, { key: 'Escape' });
       expect(onClose).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+// ==========================================================================
+// TC-04 (TASK-asset-edit-inline-workflows, Pha 1): Inline rename trong EditCharacterModal (AC-03)
+// ==========================================================================
+
+interface InlineEditCharacterModalProps extends Omit<
+  EditCharacterModalProps,
+  'onRequestRenameSprite' | 'onRequestRenameVariant' | 'onRequestAddVariants'
+> {
+  onRequestRenameSprite?: (sprite: string, selectedVariantId: string) => void;
+  onRequestRenameVariant?: (id: string) => void;
+  onRequestAddVariants?: (sprite: string) => void;
+  assetUsageStale?: boolean;
+  onRenameAsset?: (oldId: string, newId: string) => Promise<RenameAssetResult>;
+  onRenameSprite?: (oldName: string, newName: string) => Promise<RenameAssetResult>;
+}
+
+function makeSpriteUsage(spriteName = 'alice'): AssetUsageIndex {
+  const refSprite: AssetReference = {
+    assetId: `${spriteName}.happy`,
+    kind: 'sprite',
+    loc: { fileId: 'f1', line: 2, col: 1 },
+  };
+  return {
+    exactById: new Map([[`${spriteName}.happy`, [refSprite]]]),
+    resolvedById: new Map([[`${spriteName}.happy`, [refSprite]]]),
+    bySprite: new Map([[spriteName, [refSprite]]]),
+    unused: new Set(),
+  };
+}
+
+function findCharacterInlineCancelButton(dialog: HTMLElement): HTMLElement {
+  const applyBtn = within(dialog).getByRole('button', { name: 'Apply' });
+  let cur: HTMLElement | null = applyBtn.parentElement;
+  while (cur && cur !== dialog) {
+    const hasSave = within(cur).queryByRole('button', { name: 'Save Changes' }) !== null;
+    if (!hasSave) {
+      const cancels = within(cur).queryAllByRole('button', { name: /^Cancel/i });
+      if (cancels.length === 1 && cancels[0]) {
+        return cancels[0];
+      }
+    }
+    cur = cur.parentElement;
+  }
+  throw new Error('Inline Cancel button not found near Apply button');
+}
+
+function renderInlineCharacterModal(
+  options: {
+    assets?: AssetRef[];
+    sprite?: string;
+    initialVariantId?: string;
+    assetUsage?: AssetUsageIndex | null;
+    assetUsageStale?: boolean;
+    onRenameAsset?: (oldId: string, newId: string) => Promise<RenameAssetResult>;
+    onRenameSprite?: (oldName: string, newName: string) => Promise<RenameAssetResult>;
+  } = {},
+) {
+  const handlers = makeHandlers();
+  const initialSprite = options.sprite ?? 'alice';
+  const initialAssets = options.assets ?? plainAssets;
+
+  const onRenameAsset =
+    options.onRenameAsset ?? vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true }));
+  const onRenameSprite =
+    options.onRenameSprite ?? vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true }));
+
+  const buildProps = (
+    override: Partial<InlineEditCharacterModalProps> = {},
+  ): InlineEditCharacterModalProps => {
+    const spriteName = override.sprite ?? initialSprite;
+    const project = override.project ?? makeProject(initialAssets);
+    return {
+      sprite: spriteName,
+      initialVariantId: options.initialVariantId,
+      project,
+      assetUsage:
+        'assetUsage' in override
+          ? (override.assetUsage ?? null)
+          : 'assetUsage' in options
+            ? (options.assetUsage ?? null)
+            : makeSpriteUsage(spriteName),
+      assetUsageStale: override.assetUsageStale ?? options.assetUsageStale ?? false,
+      onRenameAsset,
+      onRenameSprite,
+      ...handlers,
+      ...override,
+    };
+  };
+
+  const utils = render(<EditCharacterModal {...(buildProps() as EditCharacterModalProps)} />);
+  const getDialog = (spriteName = initialSprite) =>
+    screen.getByRole('dialog', { name: `Edit Sprite · ${spriteName}` });
+  const rerenderProps = (override: Partial<InlineEditCharacterModalProps>) =>
+    utils.rerender(<EditCharacterModal {...(buildProps(override) as EditCharacterModalProps)} />);
+
+  return {
+    ...utils,
+    ...handlers,
+    onRenameAsset,
+    onRenameSprite,
+    getDialog,
+    rerenderProps,
+  };
+}
+
+describe('TC-04: EditCharacterModal inline rename (AC-03)', () => {
+  it('TC-04: Rename sprite via Enter preserves Category/Change File and selected variant, keeps modal open, and Save Changes uses new keys', async () => {
+    let currentAssets = [...plainAssets];
+    let rerenderFn: (nextSprite: string, nextAssets: AssetRef[]) => void = () => {};
+
+    const onRenameSprite = vi.fn(
+      async (oldName: string, newName: string): Promise<RenameAssetResult> => {
+        currentAssets = currentAssets.map(a => {
+          if (a.category !== 'sprite') return a;
+          const parsed = parseAssetId(a.id);
+          if (parsed.sprite !== oldName) return a;
+          return {
+            ...a,
+            id: parsed.variant !== undefined ? `${newName}.${parsed.variant}` : newName,
+          };
+        });
+        rerenderFn(newName, currentAssets);
+        return { ok: true };
+      },
+    );
+
+    const { getDialog, rerenderProps, onSave, onClose, onRequestRenameSprite } =
+      renderInlineCharacterModal({
+        assets: currentAssets,
+        onRenameSprite,
+      });
+
+    rerenderFn = (nextSprite: string, nextAssets: AssetRef[]) => {
+      rerenderProps({
+        sprite: nextSprite,
+        project: makeProject(nextAssets),
+        assetUsage: makeSpriteUsage(nextSprite),
+      });
+    };
+
+    const dialog = getDialog('alice');
+    // Unsaved Category change on bare alice ('default')
+    chooseCategory(dialog, 'Background');
+    expect(selectedCategoryLabel(dialog)).toBe('Background');
+
+    // Switch to 'happy' and Change File
+    selectVariant(dialog, 'happy');
+    const happyFile = makeFile('happy_new.webp', 3000, 'image/webp');
+    changeFile(dialog, happyFile);
+    expect(dialog).toHaveTextContent('WEBP · 3 KB');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename sprite…' }));
+    expect(screen.queryByTestId('modal-asset-rename')).not.toBeInTheDocument();
+    expect(onRequestRenameSprite).not.toHaveBeenCalled();
+
+    const textbox = within(dialog).getByRole('textbox');
+    expect(textbox).toHaveValue('alice');
+
+    fireEvent.change(textbox, { target: { value: 'alicia' } });
+    fireEvent.keyDown(textbox, { key: 'Enter' });
+
+    await waitFor(() => expect(onRenameSprite).toHaveBeenCalledWith('alice', 'alicia'));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    const updatedDialog = getDialog('alicia');
+    expect(within(updatedDialog).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(variantButton(updatedDialog, 'happy')).toHaveAttribute('aria-pressed', 'true');
+    expect(updatedDialog).toHaveTextContent('alicia.happy');
+    expect(updatedDialog).toHaveTextContent('WEBP · 3 KB');
+
+    selectVariant(updatedDialog, 'default');
+    expect(selectedCategoryLabel(updatedDialog)).toBe('Background');
+
+    fireEvent.click(saveButton(updatedDialog));
+    const changes = savedChanges(onSave);
+    expect(changes).toHaveLength(2);
+    const byId = new Map(changes.map(c => [c.asset.id, c]));
+    expect(byId.get('alicia')?.asset.category).toBe('background');
+    expect(byId.get('alicia.happy')?.file).toBe(happyFile);
+    expect(byId.get('alicia.happy')?.asset.ext).toBe('webp');
+    expect(byId.get('alicia.happy')?.asset.version).toBe(3);
+  });
+
+  it('TC-04: Rename variant via Enter preserves Change File and selection, keeps modal open, and Save Changes submits new key', async () => {
+    let currentAssets = [...plainAssets];
+    let rerenderFn: (nextAssets: AssetRef[]) => void = () => {};
+
+    const onRenameAsset = vi.fn(
+      async (oldId: string, newId: string): Promise<RenameAssetResult> => {
+        currentAssets = currentAssets.map(a => (a.id === oldId ? { ...a, id: newId } : a));
+        rerenderFn(currentAssets);
+        return { ok: true };
+      },
+    );
+
+    const { getDialog, rerenderProps, onSave, onClose, onRequestRenameVariant } =
+      renderInlineCharacterModal({
+        assets: currentAssets,
+        onRenameAsset,
+      });
+
+    rerenderFn = (nextAssets: AssetRef[]) => {
+      rerenderProps({
+        project: makeProject(nextAssets),
+      });
+    };
+
+    const dialog = getDialog('alice');
+    selectVariant(dialog, 'happy');
+    const happyFile = makeFile('joyful.webp', 4000, 'image/webp');
+    changeFile(dialog, happyFile);
+    expect(dialog).toHaveTextContent('WEBP · 4 KB');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename variant…' }));
+    expect(screen.queryByTestId('modal-asset-rename')).not.toBeInTheDocument();
+    expect(onRequestRenameVariant).not.toHaveBeenCalled();
+
+    const textbox = within(dialog).getByRole('textbox');
+    expect(textbox).toHaveValue('happy');
+
+    fireEvent.change(textbox, { target: { value: 'joyful' } });
+    fireEvent.keyDown(textbox, { key: 'Enter' });
+
+    await waitFor(() => expect(onRenameAsset).toHaveBeenCalledWith('alice.happy', 'alice.joyful'));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    const updatedDialog = getDialog('alice');
+    expect(within(updatedDialog).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(variantButton(updatedDialog, 'joyful')).toHaveAttribute('aria-pressed', 'true');
+    expect(updatedDialog).toHaveTextContent('alice.joyful');
+    expect(updatedDialog).toHaveTextContent('WEBP · 4 KB');
+
+    fireEvent.click(saveButton(updatedDialog));
+    const changes = savedChanges(onSave);
+    expect(changes).toHaveLength(1);
+    expect(changes[0]?.asset.id).toBe('alice.joyful');
+    expect(changes[0]?.asset.ext).toBe('webp');
+    expect(changes[0]?.asset.version).toBe(3);
+    expect(changes[0]?.file).toBe(happyFile);
+  });
+
+  it('TC-04: clicking another variant pill (sad) cancels active variant inline rename', () => {
+    const { getDialog, onRenameAsset, onClose } = renderInlineCharacterModal();
+    const dialog = getDialog('alice');
+
+    selectVariant(dialog, 'happy');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename variant…' }));
+    expect(within(dialog).getByRole('textbox')).toHaveValue('happy');
+
+    selectVariant(dialog, 'sad');
+
+    expect(variantButton(dialog, 'sad')).toHaveAttribute('aria-pressed', 'true');
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(onRenameAsset).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('TC-04: validates sprite dot error, duplicate ID, stale/null index, AC-33 warning, failed rename, and Escape priority', async () => {
+    const onRenameAsset = vi.fn(async (): Promise<RenameAssetResult> => ({
+      ok: false,
+      reason: 'storage_error',
+    }));
+    const onRenameSprite = vi.fn(async (): Promise<RenameAssetResult> => ({ ok: true }));
+
+    const { getDialog, rerenderProps, onClose } = renderInlineCharacterModal({
+      onRenameAsset,
+      onRenameSprite,
+    });
+    const dialog = getDialog('alice');
+
+    // 1. Dot in Rename sprite…
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename sprite…' }));
+    const spriteInput = within(dialog).getByRole('textbox');
+    fireEvent.change(spriteInput, { target: { value: 'alice.bob' } });
+    expect(within(dialog).getByText('Sprite names cannot contain a dot.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Apply' })).toBeDisabled();
+    fireEvent.keyDown(spriteInput, { key: 'Enter' });
+    expect(onRenameSprite).not.toHaveBeenCalled();
+
+    // 2. Duplicate ID in Rename sprite… (bob.happy already exists)
+    fireEvent.change(spriteInput, { target: { value: 'bob' } });
+    expect(within(dialog).getByText("'bob.happy' already exists.")).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Apply' })).toBeDisabled();
+
+    // 3. Cancel inline sprite rename via inline Cancel button
+    fireEvent.click(findCharacterInlineCancelButton(dialog));
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    // 4. Duplicate ID in Rename variant…
+    selectVariant(dialog, 'happy');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename variant…' }));
+    const variantInput = within(dialog).getByRole('textbox');
+    fireEvent.change(variantInput, { target: { value: 'sad' } });
+    expect(within(dialog).getByText("'alice.sad' already exists.")).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Apply' })).toBeDisabled();
+
+    // 5. AC-33 warning when renaming variant to default while bare alice exists (Apply stays enabled)
+    fireEvent.change(variantInput, { target: { value: 'default' } });
+    expect(within(dialog).getByText(SHADOW_WARNING)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Apply' })).not.toBeDisabled();
+
+    // 6. Failed rename { ok: false, reason: 'storage_error' } keeps inline rename open & shows alert
+    fireEvent.change(variantInput, { target: { value: 'joyful' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    expect(
+      await within(dialog).findByText('Could not save the rename. Try again.'),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('textbox')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    // 7. assetUsageStale={true} and assetUsage={null} disable Apply
+    rerenderProps({ assetUsageStale: true });
+    expect(within(dialog).getByText('Fix syntax errors before renaming.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Apply' })).toBeDisabled();
+
+    rerenderProps({ assetUsageStale: false, assetUsage: null });
+    expect(within(dialog).getByText('Fix syntax errors before renaming.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Apply' })).toBeDisabled();
+
+    // 8. Escape cancels inline rename first, second Escape closes modal
+    fireEvent.keyDown(within(dialog).getByRole('textbox'), { key: 'Escape' });
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

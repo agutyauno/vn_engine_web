@@ -522,3 +522,51 @@ describe('TC-28: RenameAssetDialog (AC-24)', () => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
   });
 });
+
+describe('TC-01: Enlarged RenameAssetDialog (AC-01)', () => {
+  it('TC-01: uses max-w-[540px] panel, h-8 w-8 close button, text-tf-sm input/alerts/refs, and enlarged Cancel/Apply buttons', async () => {
+    const { onRenameAsset, onClose } = renderDialog({
+      target: { mode: 'asset', id: 'bg_school' },
+      project: makeProject({ titleSettings: { backgroundAssetId: 'bg_school' } }),
+    });
+
+    const backdrop = screen.getByTestId('modal-asset-rename');
+    const panel = backdrop.firstElementChild as HTMLElement;
+    expect(panel).toHaveClass('max-w-[540px]');
+    expect(panel).not.toHaveClass('max-w-md');
+
+    const closeBtn = screen.getByRole('button', { name: 'Close rename dialog' });
+    expect(closeBtn).toHaveClass('h-8', 'w-8');
+
+    const input = screen.getByLabelText('New ID');
+    expect(input).toHaveClass('text-tf-sm', 'px-3.5', 'py-2.5');
+
+    const cancelBtn = screen.getByRole('button', { name: 'Cancel' });
+    expect(cancelBtn).toHaveClass('px-4', 'py-2', 'text-tf-sm');
+
+    const applyBtn = applyButton();
+    expect(applyBtn).toHaveClass('px-5', 'py-2', 'text-tf-sm', 'font-bold');
+
+    const titleBox = screen.getByText('Title screen: Background').closest('div');
+    expect(titleBox).toHaveClass('text-tf-sm');
+
+    const refSummary = screen.getByText('Will update 3 lines in 2 files');
+    expect(refSummary).toHaveClass('text-tf-sm');
+
+    const refRow = screen.getByText('chapter1.vns · L2');
+    expect(refRow).toHaveClass('text-tf-sm');
+
+    // Validation & apply logic still work end-to-end
+    typeInto('New ID', 'bg_park');
+    const errorAlert = screen.getByRole('alert');
+    expect(errorAlert).toHaveClass('text-tf-sm');
+    expect(applyBtn).toBeDisabled();
+
+    typeInto('New ID', 'bg_hall');
+    expect(applyBtn).not.toBeDisabled();
+    fireEvent.click(applyBtn);
+
+    expect(onRenameAsset).toHaveBeenCalledWith('bg_school', 'bg_hall');
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+});
