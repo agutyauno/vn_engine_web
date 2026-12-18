@@ -89,7 +89,7 @@ export class VNRuntimeKernel {
    * Hẹn giờ đến hạn khi modal đang mở. Khi modal đóng: Auto chờ thêm một nhịp `autoDelayMs`
    * để câu thoại không đổi ngay trước mắt người chơi; Wait/Skip chạy tiếp ngay.
    */
-  private heldTimedAdvance: 'auto' | 'other' | null = null;
+  private heldTimedAdvance: 'auto' | 'skip' | 'other' | null = null;
   private program: Instruction[];
   private entryScene?: string;
   /** Cài đặt dự án hiện tại (mặc định của player, TASK-APPLY-SETTINGS AC-07). */
@@ -409,7 +409,7 @@ export class VNRuntimeKernel {
     this.emit();
   }
 
-  private advanceFromTimer(source: 'auto' | 'other' = 'other'): void {
+  private advanceFromTimer(source: 'auto' | 'skip' | 'other' = 'other'): void {
     if (this.isInteractionBlocked()) {
       this.heldTimedAdvance = source;
       return;
@@ -702,7 +702,7 @@ export class VNRuntimeKernel {
       if (this.state.playbackMode === 'AUTO') {
         this.scheduleAutoAdvance();
       } else if (this.state.playbackMode === 'SKIP') {
-        this.skipTimer = setTimeout(() => this.advanceFromTimer(), 0);
+        this.scheduleSkipAdvance();
       }
     } else {
       this.state.isAwaitingPauseAdvance = false;
@@ -1033,7 +1033,7 @@ export class VNRuntimeKernel {
     }
     this.skipTimer = setTimeout(() => {
       this.skipTimer = null;
-      this.advanceFromTimer();
+      this.advanceFromTimer('skip');
     }, 0);
   }
 
@@ -1077,6 +1077,9 @@ export class VNRuntimeKernel {
   private exitSkipMode(): void {
     this.isAutoPaused = false;
     this.state.playbackMode = 'NORMAL';
+    if (this.heldTimedAdvance === 'skip') {
+      this.heldTimedAdvance = null;
+    }
     if (this.skipTimer) {
       clearTimeout(this.skipTimer);
       this.skipTimer = null;

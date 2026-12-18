@@ -233,4 +233,70 @@ describe('VNRuntimeKernel skip seen dialogue', () => {
     expect(text(kernel)).toBe('D1');
     expect(mode(kernel)).toBe('SKIP');
   });
+
+  it('SKIP-08: toggleSkip off while modal is open clears held skip and stays at D1 after closeModal', async () => {
+    const kernel = await prepareSeenD1ToD3();
+
+    kernel.toggleSkip();
+    kernel.openModal('settings');
+
+    // Cho skipTimer chạy khi modal đang mở để bước Skip bị giữ lại.
+    await vi.runAllTimersAsync();
+    expect(text(kernel)).toBe('D1');
+    expect(mode(kernel)).toBe('SKIP');
+
+    kernel.toggleSkip();
+    expect(mode(kernel)).toBe('NORMAL');
+
+    kernel.closeModal();
+    await vi.runAllTimersAsync();
+    expect(text(kernel)).toBe('D1');
+    expect(mode(kernel)).toBe('NORMAL');
+  });
+
+  it('SKIP-09: endHeldSkip while modal is open clears held skip and stays at D1 after closeModal', async () => {
+    const kernel = await prepareSeenD1ToD3();
+
+    kernel.startHeldSkip();
+    kernel.openModal('settings');
+
+    // Cho skipTimer chạy khi modal đang mở để bước Skip bị giữ lại.
+    await vi.runAllTimersAsync();
+    expect(text(kernel)).toBe('D1');
+    expect(mode(kernel)).toBe('SKIP');
+
+    kernel.endHeldSkip();
+    expect(mode(kernel)).toBe('NORMAL');
+
+    kernel.closeModal();
+    await vi.runAllTimersAsync();
+    expect(text(kernel)).toBe('D1');
+    expect(mode(kernel)).toBe('NORMAL');
+  });
+
+  it('SKIP-10: held Wait advance still runs after closeModal in NORMAL mode', async () => {
+    const program: Instruction[] = [
+      { type: 'SCENE', name: 'start', loc: loc(1) },
+      { type: 'DIALOGUE', character: 'narrator', text: 'D1', loc: loc(2) },
+      { type: 'WAIT', duration: 1, loc: loc(3) },
+      { type: 'DIALOGUE', character: 'narrator', text: 'D2', loc: loc(4) },
+      { type: 'HALT', loc: loc(5) },
+    ];
+    const kernel = await startGame(program);
+    expect(text(kernel)).toBe('D1');
+    expect(mode(kernel)).toBe('NORMAL');
+
+    await clickThrough(kernel);
+    expect(text(kernel)).toBe('D1');
+
+    kernel.openModal('settings');
+    // Hết thời gian WAIT khi modal đang mở: bước advance phải được giữ lại.
+    await vi.runAllTimersAsync();
+    expect(text(kernel)).toBe('D1');
+
+    kernel.closeModal();
+    await vi.runAllTimersAsync();
+    expect(text(kernel)).toBe('D2');
+    expect(mode(kernel)).toBe('NORMAL');
+  });
 });
