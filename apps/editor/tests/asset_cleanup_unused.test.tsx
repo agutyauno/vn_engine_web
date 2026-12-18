@@ -128,10 +128,11 @@ describe('TC-35: Clean up unused (AC-31)', () => {
     expect(screen.queryByTestId('btn-cleanup-unused')).not.toBeInTheDocument();
   });
 
-  it('TC-35: turning on the Unused filter button shows "<N> unused" and the cleanup button', () => {
+  it('TC-35: turning on the Unused filter in the filter menu shows "<N> unused" and the cleanup button', () => {
     renderPane();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Unused' }));
+    fireEvent.click(screen.getByTestId('select-asset-category-filter'));
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Unused only' }));
 
     const row = screen.getByTestId('unused-cleanup-row');
     // N chỉ đếm asset có trong project (không đếm `ghost`).
