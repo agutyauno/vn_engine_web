@@ -813,13 +813,14 @@ export class VNRuntimeKernel {
 
     const speakerName = this.resolveSpeakerName(instruction);
     const speakerColorHex = this.resolveSpeakerColor(instruction.character);
+    const isSkipping = this.state.playbackMode === 'SKIP';
 
     this.state.dialogue = {
       isVisible: true,
       rawText: instruction.text,
       speakerName,
       speakerColorHex,
-      isComplete: false,
+      isComplete: isSkipping,
       canAdvance: true,
       isSeen,
     };
@@ -834,6 +835,10 @@ export class VNRuntimeKernel {
     };
     this.state.backlog.push(backlogEntry);
     this.pendingVoiceAssetId = null;
+
+    if (isSkipping) {
+      this.scheduleSkipAdvance();
+    }
 
     this.emit();
   }
@@ -911,9 +916,7 @@ export class VNRuntimeKernel {
     this.state.dialogue.canAdvance = true;
 
     if (this.state.playbackMode === 'SKIP') {
-      this.skipTimer = setTimeout(() => {
-        this.advanceFromTimer();
-      }, 0);
+      this.scheduleSkipAdvance();
     } else if (this.state.playbackMode === 'AUTO') {
       this.scheduleAutoAdvance();
     }
@@ -1003,20 +1006,35 @@ export class VNRuntimeKernel {
     }
   }
 
-  /**
-   * Câu thoại đã hiện xong và kernel đang chờ người chơi bấm: không gõ chữ dở, không có
-   * choice/input mở, không có `wait` đang chạy, không đang advance.
-   */
-  private isIdleOnCompletedLine(): boolean {
+  /** Kernel đang đứng chờ ở một câu thoại hiển thị (không choice/input/wait/advance). */
+  private isIdleOnDialogue(): boolean {
     return (
       this.state.mode === 'GAMEPLAY' &&
       this.state.dialogue.isVisible &&
-      this.state.dialogue.isComplete &&
       !this.state.activeChoices &&
       !this.state.activeInput &&
       this.waitTimer === null &&
       !this.isAdvancing
     );
+  }
+
+  /**
+   * Câu thoại đã hiện xong và kernel đang chờ người chơi bấm: không gõ chữ dở, không có
+   * choice/input mở, không có `wait` đang chạy, không đang advance.
+   */
+  private isIdleOnCompletedLine(): boolean {
+    return this.isIdleOnDialogue() && this.state.dialogue.isComplete;
+  }
+
+  /** Hẹn skipTimer 0ms để tự chuyển câu kế tiếp, dọn timer cũ nếu đang tồn tại. */
+  private scheduleSkipAdvance(): void {
+    if (this.skipTimer) {
+      clearTimeout(this.skipTimer);
+    }
+    this.skipTimer = setTimeout(() => {
+      this.skipTimer = null;
+      this.advanceFromTimer();
+    }, 0);
   }
 
   public toggleAuto(): void {
@@ -1048,9 +1066,11 @@ export class VNRuntimeKernel {
     }
     this.state.playbackMode = 'SKIP';
     if (this.state.isAwaitingPauseAdvance) {
-      this.skipTimer = setTimeout(() => {
-        this.advanceFromTimer();
-      }, 0);
+      this.scheduleSkipAdvance();
+    } else if (this.isIdleOnDialogue() && this.state.dialogue.isSeen) {
+      // Câu đã đọc: đánh dấu xong ngay để UI không gõ lại nếu tắt Skip giữa chừng.
+      this.state.dialogue = { ...this.state.dialogue, isComplete: true };
+      this.scheduleSkipAdvance();
     }
   }
 
