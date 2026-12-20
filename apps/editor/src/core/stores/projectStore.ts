@@ -371,7 +371,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     if (fileIndex === -1) return;
 
     const existingFile = currentProject.files[fileIndex];
-    if (!existingFile) return;
+    if (!existingFile || existingFile.content === content) return;
 
     const updatedFile = {
       ...existingFile,

@@ -20,6 +20,7 @@ Centralized state management stores built with Zustand. Manages active project d
 ## Invariants
 
 - `isDirty` in `useProjectStore` accurately tracks whether unsaved modifications exist in scripts or metadata.
+- `updateFileContent` is a no-op when the new content equals the stored content: no `set`, no version bump, no dirty flag, no auto-save.
 - `deleteAsset` in `useProjectStore` purges deleted asset references from `project.titleSettings` via `removeAssetFromTitleSettings`, dropping the `titleSettings` property if no roles remain.
 - `updateDisplaySettings` / `updateGameplaySettings` merge the patch over the project's current settings, or over `DEFAULT_PROJECT_DISPLAY_SETTINGS` / `DEFAULT_PROJECT_GAMEPLAY_SETTINGS` (copied) when the project has none.
 - `saveProject` uses snapshot subtraction: on success a file ID is marked clean only if it was dirty at save start and the file object is still the one that was saved, so edits made during an in-flight save (to any file, including one already being saved) stay dirty. `isDirty` also stays `true` if the project object changed during the save (metadata, settings, assets), and a project loaded with `initProject`/`setProject` during the save keeps its fresh clean state and gets no `E_STORAGE_SAVE` diagnostic if that save fails (the error toast is still shown).
