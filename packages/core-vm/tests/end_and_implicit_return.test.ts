@@ -196,4 +196,71 @@ scene start {
     const s4 = vm.runUntilInteractive();
     expect(s4.stepResult.type).toBe('HALTED');
   });
+
+  describe('choice `call` to a scene without return (implicit return at SCENE_END)', () => {
+    // .c1 has no `return` and is followed by .c2 in bytecode: falling through would show "c2".
+    const script = `
+scene start {
+  define mood = "calm"
+  choice {
+    "Choice 1": call .c1
+  }
+  "next {mood}"
+  end
+
+  scene .c1 {
+    define mood = "inner"
+    "c1 {mood}"
+  }
+
+  scene .c2 {
+    "c2 must not run"
+    end
+  }
+}
+`;
+
+    function startAtChoice(): VisualNovelVM {
+      const res = compileString(script, 'test_choice_call_no_return.vns');
+      expect(res.success).toBe(true);
+      const vm = new VisualNovelVM(res.program!);
+      expect(vm.runUntilInteractive().stepResult.type).toBe('SUSPEND_CHOICE');
+      return vm;
+    }
+
+    it('returns to the instruction after CHOICE instead of falling through to the next scene', () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const vm = startAtChoice();
+
+      vm.choose(0);
+      expect(vm.getState().callStack[0]?.targetScene).toBe('start.c1');
+      expect(asDialogue(vm.runUntilInteractive().stepResult).text).toBe('c1 inner');
+
+      // Implicit return restores the caller's local variables and pops the frame
+      expect(asDialogue(vm.runUntilInteractive().stepResult).text).toBe('next calm');
+      expect(vm.getState().callStack).toHaveLength(0);
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining("Scene 'start.c1' reached end without an explicit 'return'"),
+      );
+      expect(vm.runUntilInteractive().stepResult.type).toBe('HALTED');
+
+      warnSpy.mockRestore();
+    });
+
+    it('still returns implicitly after save and restore inside the called scene', () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const vm = startAtChoice();
+      vm.choose(0);
+      expect(asDialogue(vm.runUntilInteractive().stepResult).text).toBe('c1 inner');
+      const saved = vm.serialize();
+
+      const res = compileString(script, 'test_choice_call_no_return.vns');
+      const restored = new VisualNovelVM(res.program!);
+      restored.restore(saved);
+      expect(restored.getState().callStack[0]?.targetScene).toBe('start.c1');
+      expect(asDialogue(restored.runUntilInteractive().stepResult).text).toBe('next calm');
+
+      warnSpy.mockRestore();
+    });
+  });
 });

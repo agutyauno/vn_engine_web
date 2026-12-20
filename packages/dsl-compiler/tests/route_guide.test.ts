@@ -295,9 +295,9 @@ scene main {
       expect(guide.distance(at(sceneIndex(program, 'main')))).toBe(1);
     });
 
-    // A choice option with action `call` pushes a frame WITHOUT targetScene (VM.choose), so
-    // the called scene's SCENE_END does not return implicitly: main.detour falls through into
-    // main.tail, which ends. The `goto` option reaches the target through main.direct.
+    // A choice option with action `call` pushes a frame WITH targetScene (like CALL), so the
+    // called scene's SCENE_END returns implicitly: main.detour returns to CHOICE+1 -> goto .goal
+    // instead of falling through into main.tail, which ends.
     // The target is placed in main.goal (and CHOICE+1 also jumps there) because a `goto`
     // option cannot land on CHOICE+1 itself.
     const choiceCallVns = `
@@ -329,15 +329,18 @@ scene main {
 }
 `;
 
-    it('TC-05b: position after a choice `call` to a scene without return has no route', () => {
+    it('TC-05b: position after a choice `call` to a scene without return reaches the target through the implicit return', () => {
       const program = compileProgram(choiceCallVns, 'tc05b_choice_call.vns');
       const guide = createRouteGuide(program, dialogueIndex(program, 'target goal'));
       const choice = firstIndexOfType(program, 'CHOICE');
-      // detour -> SCENE_END (frame has no targetScene: fall through) -> main.tail -> HALT.
-      // An implicit return here would wrongly reach CHOICE+1 -> goto .goal.
+      // detour -> SCENE_END (frame targetScene matches: implicit return) -> CHOICE+1 -> goto .goal.
       expect(
-        guide.distance(at(sceneIndex(program, 'main.detour'), [{ returnIndex: choice + 1 }])),
-      ).toBeNull();
+        guide.distance(
+          at(sceneIndex(program, 'main.detour'), [
+            { returnIndex: choice + 1, targetScene: 'main.detour' },
+          ]),
+        ),
+      ).toBe(0);
     });
 
     it('TC-05b: position after a choice `goto` has a route at cost 0', () => {
@@ -347,10 +350,11 @@ scene main {
       expect(guide.distance(at(sceneIndex(program, 'main.direct')))).toBe(0);
     });
 
-    it('TC-05b: from the CHOICE itself the only route is the `goto` option, cost 1', () => {
-      const program = compileProgram(choiceCallVns, 'tc05b_choice_call.vns');
+    it('TC-05b: from the CHOICE the `call` option alone reaches the target at cost 1', () => {
+      const tailOnly = choiceCallVns.replace('"direct": goto .direct', '"direct": goto .tail');
+      const program = compileProgram(tailOnly, 'tc05b_choice_call_only.vns');
       const guide = createRouteGuide(program, dialogueIndex(program, 'target goal'));
-      // `call` option: detour never RETURNs, so no summary edge; `goto` option: 1 + 0.
+      // Only the `call` option leads to the target now (via its implicit return): 1 + 0.
       expect(guide.distance(at(firstIndexOfType(program, 'CHOICE')))).toBe(1);
       expect(guide.distance(at(sceneIndex(program, 'main')))).toBe(1);
     });

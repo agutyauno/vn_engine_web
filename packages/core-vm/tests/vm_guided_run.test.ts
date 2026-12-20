@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { VisualNovelVM } from '../src/vm';
 import type { GuidedRunResult, GuidedRunTarget, GuidedRunWarning } from '../src/vm';
 import { SceneNotFoundError, VariableNotFoundError } from '../src/errors';
@@ -474,7 +474,7 @@ scene start {
       expect(reached.warnings[0]?.loc?.line).toBe(lineOf(dsl, 'choice {'));
     });
 
-    it('TC-16: a `call` option pushes a frame like choose() (no targetScene) and play returns after the choice', () => {
+    it('TC-16: a `call` option pushes a frame like choose() (with targetScene) and play returns after the choice', () => {
       const dsl = `
 scene start {
   choice {
@@ -499,10 +499,40 @@ scene start {
       const callStack = vm.getState().callStack;
       expect(callStack).toHaveLength(1);
       expect(callStack[0]?.ip).toBe(choice + 1);
-      expect(callStack[0]?.targetScene).toBeUndefined();
+      expect(callStack[0]?.targetScene).toBe('start.s');
 
       expect(asDialogue(vm.runUntilInteractive().stepResult).text).toBe('target in s');
       expect(asDialogue(vm.runUntilInteractive().stepResult).text).toBe('after choice');
+    });
+
+    it('TC-16: a `call` option to a scene without return reaches a target after the choice', () => {
+      const dsl = `
+scene start {
+  choice {
+    "visit": call .s
+  }
+  "target after choice"
+  end
+
+  scene .s {
+    "in s"
+  }
+
+  scene .fallthrough {
+    "fallthrough"
+    end
+  }
+}
+`;
+      const program = compileProgram(dsl, 'tc16_call_no_return.vns');
+      const target = dialogueIndex(program, 'target after choice');
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { vm, result } = guided(program, { line: lineOf(dsl, 'target after choice') });
+      warnSpy.mockRestore();
+
+      expect(asReached(result).targetIndex).toBe(target);
+      expectStandingAt(vm, target);
+      expect(vm.getState().callStack).toHaveLength(0);
     });
   });
 
