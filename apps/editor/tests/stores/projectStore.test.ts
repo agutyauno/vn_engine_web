@@ -125,6 +125,24 @@ describe('projectStore', () => {
     expect(updatedFile?.version).toBe(2);
   });
 
+  it('skips the store update when updateFileContent receives the content already stored', async () => {
+    const project = createMockProject();
+    useProjectStore.getState().initProject(project, mockRepo);
+    const before = useProjectStore.getState();
+    const storedContent = before.project?.files.find(f => f.id === 'file-main')?.content ?? '';
+    const listener = vi.fn();
+    const unsubscribe = useProjectStore.subscribe(listener);
+
+    useProjectStore.getState().updateFileContent('file-main', storedContent);
+    unsubscribe();
+
+    expect(listener).not.toHaveBeenCalled();
+    expect(useProjectStore.getState().project).toBe(before.project);
+    expect(useProjectStore.getState().isDirty).toBe(false);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(mockRepo.updateProject).not.toHaveBeenCalled();
+  });
+
   it('triggers debounced auto-save upon updateFileContent when autoSave is enabled', async () => {
     const project = createMockProject();
     useProjectStore.getState().initProject(project, mockRepo);
