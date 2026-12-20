@@ -215,4 +215,46 @@ describe('VNRuntimeKernel corrupt save handling', () => {
     await expect(kernel.loadSlot(3)).rejects.toThrow('Save slot 3 is empty');
     expect(kernel.getState().activeToast).toBeNull();
   });
+
+  it('LCS-06: a corrupt save loaded from TITLE (Load, Quick Load, Continue) keeps the title music playing', async () => {
+    await adapters.storage.saveSlot(buildCorruptSlot(2, 'not json', 2000));
+    await adapters.storage.saveSlot(buildCorruptSlot(0, 'not json', 1000));
+
+    const loadKernel = createKernel(adapters, 'TITLE');
+    await loadKernel.loadSlot(2);
+    expect(loadKernel.getState().mode).toBe('TITLE');
+
+    const quickKernel = createKernel(adapters, 'TITLE');
+    await quickKernel.quickLoad();
+    expect(quickKernel.getState().mode).toBe('TITLE');
+
+    const continueKernel = createKernel(adapters, 'TITLE');
+    await continueKernel.continueGame();
+    expect(continueKernel.getState().mode).toBe('TITLE');
+
+    expect(adapters.audio.stopMusic).not.toHaveBeenCalled();
+  });
+
+  it('LCS-07: a valid save loaded from TITLE (Load, Quick Load, Continue) still stops the title music', async () => {
+    const saver = createKernel(adapters, 'TITLE');
+    await saver.startNewGame();
+    await saver.saveSlot(1);
+    await saver.quickSave();
+    adapters.audio.stopMusic.mockClear();
+
+    const loadKernel = createKernel(adapters, 'TITLE');
+    await loadKernel.loadSlot(1);
+    expect(loadKernel.getState().mode).toBe('GAMEPLAY');
+    expect(adapters.audio.stopMusic).toHaveBeenCalledTimes(1);
+
+    const quickKernel = createKernel(adapters, 'TITLE');
+    await quickKernel.quickLoad();
+    expect(quickKernel.getState().mode).toBe('GAMEPLAY');
+    expect(adapters.audio.stopMusic).toHaveBeenCalledTimes(2);
+
+    const continueKernel = createKernel(adapters, 'TITLE');
+    await continueKernel.continueGame();
+    expect(continueKernel.getState().mode).toBe('GAMEPLAY');
+    expect(adapters.audio.stopMusic).toHaveBeenCalledTimes(3);
+  });
 });
