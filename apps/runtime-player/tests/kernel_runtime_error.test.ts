@@ -345,16 +345,18 @@ describe('VNRuntimeKernel: runtime error surface (TASK-vm-runtime-error-surface,
     });
   });
 
-  it('TC-07b: loadProgram({ scene: "missing" }) from STANDBY enters the error state in GAMEPLAY and main.ts does not start a new game', async () => {
+  // Scene đích không tồn tại giờ chạy từ entryScene kèm W_ROUTE_NOT_FOUND (kernel_route_jump.test.ts),
+  // nên lỗi lúc loadProgram được gây bằng scene có dòng lỗi.
+  it('TC-07b: loadProgram({ scene: "bad" }) with a failing line from STANDBY enters the error state in GAMEPLAY and main.ts does not start a new game', async () => {
     const onRuntimeError = vi.fn();
-    const kernel = createKernel(buildFixedProgram(), { initialMode: 'STANDBY', onRuntimeError });
+    const kernel = createKernel(buildBadSceneProgram(), { initialMode: 'STANDBY', onRuntimeError });
 
     await expect(
-      kernel.loadProgram(buildFixedProgram(), { scene: 'missing' }),
+      kernel.loadProgram(buildBadSceneProgram(), { scene: 'bad' }),
     ).resolves.toBeUndefined();
 
     expectErrorState(kernel);
-    expect(errorOf(kernel)?.code).toBe('SceneNotFoundError');
+    expect(errorOf(kernel)?.code).toBe('VariableNotFoundError');
     expect(onRuntimeError).toHaveBeenCalledTimes(1);
 
     // Nhánh của main.ts: chỉ bắt đầu game khi kernel còn STANDBY.
@@ -363,7 +365,7 @@ describe('VNRuntimeKernel: runtime error surface (TASK-vm-runtime-error-surface,
       await kernel.startNewGame();
     }
     expect(startSpy).not.toHaveBeenCalled();
-    expect(errorOf(kernel)?.code).toBe('SceneNotFoundError');
+    expect(errorOf(kernel)?.code).toBe('VariableNotFoundError');
     expect(viewOf(kernel).activeModal).toBe('runtime_error');
     expect(onRuntimeError).toHaveBeenCalledTimes(1);
   });
@@ -606,19 +608,19 @@ describe('VNRuntimeKernel: runtime error surface (TASK-vm-runtime-error-surface,
   });
 
   // Bổ sung sau goldfish-diff Pha 2 (F1): lỗi khi đang ở title phải dừng nhạc title.
-  it('TC-07: loadProgram({ startGameplay, scene: "missing" }) from TITLE enters the error state and stops the title music', async () => {
+  it('TC-07: loadProgram({ startGameplay, scene: "bad" }) with a failing line from TITLE enters the error state and stops the title music', async () => {
     const adapters = createAdapters();
     const stopMusic = vi.fn().mockResolvedValue(undefined);
     adapters.audio.stopMusic = stopMusic;
-    const kernel = createKernel(buildFixedProgram(), {}, adapters);
+    const kernel = createKernel(buildBadSceneProgram(), {}, adapters);
     expect(kernel.getState().mode).toBe('TITLE');
 
     await expect(
-      kernel.loadProgram(buildFixedProgram(), { scene: 'missing', startGameplay: true }),
+      kernel.loadProgram(buildBadSceneProgram(), { scene: 'bad', startGameplay: true }),
     ).resolves.toBeUndefined();
 
     expectErrorState(kernel);
-    expect(errorOf(kernel)?.code).toBe('SceneNotFoundError');
+    expect(errorOf(kernel)?.code).toBe('VariableNotFoundError');
     expect(stopMusic).toHaveBeenCalled();
   });
 

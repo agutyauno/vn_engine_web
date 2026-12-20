@@ -9,6 +9,7 @@ import type {
 } from '@vn-engine/shared-types';
 import {
   VisualNovelVM,
+  SceneNotFoundError,
   decodeLiteralBraces,
   type GuidedRunResult,
   type GuidedRunTarget,
@@ -948,15 +949,23 @@ export class VNRuntimeKernel {
     });
   }
 
-  private emitRouteNotFoundWarning(reason: string, line?: number, fileId?: string): void {
+  private emitRouteNotFoundWarning(
+    reason: string,
+    line?: number,
+    fileId?: string,
+    targetMissing = false,
+  ): void {
     const now = Date.now();
+    const fallbackDetail = targetMissing
+      ? 'the target does not exist, started from the entry scene instead.'
+      : 'jumped directly instead.';
     this.options?.onWarning?.({
       id: `route_${now}_${++this.routeWarningCounter}`,
       timestamp: now,
       category: 'runtime',
       severity: 'warning',
       code: 'W_ROUTE_NOT_FOUND',
-      message: `Route to the target not found (${reason}); jumped directly instead.`,
+      message: `Route to the target not found (${reason}); ${fallbackDetail}`,
       fileId: line !== undefined ? fileId : undefined,
       line,
     });
@@ -1535,6 +1544,10 @@ export class VNRuntimeKernel {
       this.pendingRestoreSnapshot = null;
       this.pendingDesyncSlot = null;
       this.emit();
+      if (this.state.mode === 'TITLE' && this.state.titleConfig.bgmTrack) {
+        // loadSlotData đã dừng nhạc Title và syncStateCatchUp vừa cắt nhạc theo VM ở Title.
+        void this.adapters.audio?.playMusic?.(this.state.titleConfig.bgmTrack, { loop: true });
+      }
     } else if (choice === 'continue') {
       this.clearTimers();
       this.isAutoPaused = false;
@@ -1771,20 +1784,45 @@ export class VNRuntimeKernel {
         }
         this.state.backlog = [];
       } else {
-        // Không tới được đích: tạo lại VM sạch và nhảy thẳng theo cách cũ.
+        // Không tới được đích: tạo lại VM sạch và thử nhảy thẳng theo cách cũ.
         this.vm = new VisualNovelVM(program);
+        let targetMissing = false;
         try {
           if (targetLine !== undefined) {
-            this.vm.jumpToLine(targetLine, options?.fileId, { seedCatchUp: true });
+            if (!this.vm.jumpToLine(targetLine, options?.fileId, { seedCatchUp: true })) {
+              targetMissing = true;
+            }
           } else if (targetScene) {
             this.vm.jumpToScene(targetScene, { seedCatchUp: true });
           }
         } catch (error) {
-          this.enterRuntimeError(error);
-          return;
+          if (error instanceof SceneNotFoundError) {
+            targetMissing = true;
+          } else {
+            this.enterRuntimeError(error);
+            return;
+          }
         }
+
+        if (targetMissing) {
+          // Đích không tồn tại: tạo lại VM sạch và bắt đầu từ entryScene (hoặc đầu kịch bản).
+          this.vm = new VisualNovelVM(program);
+          if (this.entryScene) {
+            try {
+              this.vm.jumpToScene(this.entryScene);
+            } catch {
+              /* scene không tồn tại -> chạy từ đầu */
+            }
+          }
+        }
+
         this.state.backlog = [];
-        this.emitRouteNotFoundWarning(guidedResult.reason, targetLine, options?.fileId);
+        this.emitRouteNotFoundWarning(
+          guidedResult.reason,
+          targetLine,
+          options?.fileId,
+          targetMissing,
+        );
       }
 
       if (
