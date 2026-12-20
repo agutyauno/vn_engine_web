@@ -133,3 +133,66 @@ describe('VNRuntimeKernel: turning Auto on', () => {
     expect(text(kernel)).toBe('D1');
   });
 });
+
+/** PAUSE -> D2 -> D3 -> HALT: dừng ở PAUSE nên Skip hẹn bước 0ms mà không cần câu đã đọc. */
+function buildPauseProgram(): Instruction[] {
+  return [
+    { type: 'SCENE', name: 'start', loc: loc(1) },
+    { type: 'PAUSE', loc: loc(2) },
+    { type: 'DIALOGUE', character: 'narrator', text: 'D2', loc: loc(3) },
+    { type: 'DIALOGUE', character: 'narrator', text: 'D3', loc: loc(4) },
+    { type: 'HALT', loc: loc(5) },
+  ];
+}
+
+async function startAtPause(): Promise<VNRuntimeKernel> {
+  const kernel = new VNRuntimeKernel(buildPauseProgram(), createAdapters(), {
+    initialMode: 'TITLE',
+  });
+  await kernel.startNewGame();
+  expect(kernel.getState().isAwaitingPauseAdvance).toBe(true);
+  return kernel;
+}
+
+describe('VNRuntimeKernel: switching straight from Skip to Auto', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('SKA-01: cancels the pending 0ms skip step and waits for the auto delay', async () => {
+    const kernel = await startAtPause();
+
+    kernel.toggleSkip(); // hẹn bước Skip 0ms
+    kernel.toggleAuto(); // chuyển thẳng sang Auto trước khi bước Skip chạy
+    expect(kernel.getState().playbackMode).toBe('AUTO');
+
+    await vi.advanceTimersByTimeAsync(delayOf(kernel) - 10);
+    expect(kernel.getState().isAwaitingPauseAdvance).toBe(true);
+    expect(text(kernel)).toBe('');
+
+    await vi.advanceTimersByTimeAsync(20);
+    expect(text(kernel)).toBe('D2');
+  });
+
+  it('SKA-02: drops a skip step held by an open modal, so closing it waits for the auto delay', async () => {
+    const kernel = await startAtPause();
+
+    kernel.toggleSkip();
+    kernel.openModal('settings');
+    await vi.advanceTimersByTimeAsync(0); // bước Skip chạy khi modal mở nên bị giữ lại
+
+    kernel.toggleAuto();
+    kernel.closeModal();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kernel.getState().isAwaitingPauseAdvance).toBe(true);
+    expect(text(kernel)).toBe('');
+
+    await vi.advanceTimersByTimeAsync(delayOf(kernel) + 10);
+    expect(text(kernel)).toBe('D2');
+  });
+});
