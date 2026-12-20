@@ -1139,7 +1139,9 @@ export class VisualNovelVM {
             if (candIdx === null) continue;
 
             const extraFrame: RouteCallFrame | undefined =
-              choice.action === 'call' ? { returnIndex: ip + 1 } : undefined;
+              choice.action === 'call'
+                ? { returnIndex: ip + 1, targetScene: choice.targetScene }
+                : undefined;
             const dist = guide.distance(this.toRoutePosition(candIdx, extraFrame));
             if (dist === null) continue;
 
@@ -1254,6 +1256,7 @@ export class VisualNovelVM {
     if (choice.action === 'call') {
       this.state.callStack.push({
         scene: this.state.currentScene,
+        targetScene: choice.targetScene,
         ip: this.state.instructionPointer + 1,
         savedLocalVariables: { ...this.state.localVariables },
       });

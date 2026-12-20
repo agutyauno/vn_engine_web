@@ -6,7 +6,7 @@
 export interface RouteCallFrame {
   /** Chỉ số lệnh sẽ chạy tiếp khi quay về (CallFrame.ip của VM). */
   returnIndex: number;
-  /** Scene được gọi bằng lệnh CALL; không có với lựa chọn dạng call (khớp VM). */
+  /** Scene được gọi bằng lệnh CALL hoặc lựa chọn dạng call. */
   targetScene?: string;
 }
 
