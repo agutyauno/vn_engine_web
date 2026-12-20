@@ -341,6 +341,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       assetUsage: null,
       assetUsageStale: true,
     });
+    useDiagnosticsStore.getState().clearDiagnostics();
   },
 
   setProject: project => {
@@ -355,6 +356,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       assetUsage: null,
       assetUsageStale: true,
     });
+    useDiagnosticsStore.getState().clearDiagnostics();
   },
 
   setRepository: repo => {
@@ -442,19 +444,19 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       return true;
     } catch (error) {
       // Only retain dirty state if no newer project was loaded while the save was in flight.
+      // The save diagnostic belongs to that project too, so skip it after a switch.
       if (projectLoadGeneration === generationAtSave) {
         set({ isDirty: true });
+        const errorMessage = error instanceof Error ? error.message : 'Failed to save project';
+        useDiagnosticsStore.getState().addRuntimeDiagnostic({
+          id: `diag-save-${Date.now()}`,
+          code: 'E_STORAGE_SAVE',
+          message: `Storage Save Failed: ${errorMessage}`,
+          severity: 'error',
+          category: 'runtime',
+          timestamp: Date.now(),
+        });
       }
-
-      const errorMessage = error instanceof Error ? error.message : 'Failed to save project';
-      useDiagnosticsStore.getState().addRuntimeDiagnostic({
-        id: `diag-save-${Date.now()}`,
-        code: 'E_STORAGE_SAVE',
-        message: `Storage Save Failed: ${errorMessage}`,
-        severity: 'error',
-        category: 'runtime',
-        timestamp: Date.now(),
-      });
       useToastStore.getState().show({
         variant: 'error',
         message: 'Failed to save project.',
@@ -938,6 +940,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       ...initialProjectState,
       dirtyFileIds: [],
     });
+    useDiagnosticsStore.getState().clearDiagnostics();
   },
 
   applyAssetUsage: (index, compiledFiles) => {
