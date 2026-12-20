@@ -870,7 +870,7 @@ describe('VNRuntimeKernel: hot reload fixes from the Pha 3 diff review (spec 7.3
       dialogueCounter: 0,
       serializedState: 'not json',
     });
-    await expect(kernel.loadSlot(2)).rejects.toThrow();
+    await kernel.loadSlot(2);
     expect(kernel.getState().activeModal).not.toBe('desync');
 
     await advanceLine(kernel);

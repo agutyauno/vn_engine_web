@@ -1440,11 +1440,12 @@ export class VNRuntimeKernel {
     let restoreResult: ReturnType<VisualNovelVM['restore']>;
     try {
       restoreResult = this.vm.restore(slot.serializedState);
-    } catch (error) {
+    } catch {
       // Xoá snapshot tạm để không sót lại sang lần hot reload sau nếu slot hỏng.
       this.pendingRestoreSnapshot = null;
       this.pendingDesyncSlot = null;
-      throw error;
+      this.showToast('Could not load save: the save data is damaged.', 'error');
+      return;
     }
 
     if (restoreResult.desyncWarning) {
