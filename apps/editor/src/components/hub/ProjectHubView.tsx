@@ -121,7 +121,7 @@ export const ProjectHubView: React.FC<ProjectHubViewProps> = ({
 
   const loadProjects = useCallback(async () => {
     try {
-      setLoading(true);
+      // `loading` chỉ true ở lần nạp đầu (giá trị khởi tạo); làm mới giữ nguyên lưới thẻ.
       const list = await repository.listProjects();
       setProjects(list);
       // getPersistentStorageStatus never throws, so it cannot break the project list.
