@@ -1047,6 +1047,14 @@ export class VNRuntimeKernel {
       this.isAutoPaused = false;
       this.clearTimers();
     } else {
+      // Huỷ bước Skip đang chờ (0ms hoặc bị giữ khi mở modal) để Auto tự đếm đúng autoDelayMs.
+      if (this.heldTimedAdvance === 'skip') {
+        this.heldTimedAdvance = null;
+      }
+      if (this.skipTimer) {
+        clearTimeout(this.skipTimer);
+        this.skipTimer = null;
+      }
       this.state.playbackMode = 'AUTO';
       if (this.state.isAwaitingPauseAdvance || this.isIdleOnCompletedLine()) {
         this.scheduleAutoAdvance();
@@ -1315,10 +1323,6 @@ export class VNRuntimeKernel {
       throw new Error(`Save slot ${slotIndex} is empty`);
     }
 
-    if (this.state.mode === 'TITLE') {
-      await this.adapters.audio?.stopMusic?.();
-    }
-
     await this.loadSlotData(slot);
   }
 
@@ -1356,9 +1360,6 @@ export class VNRuntimeKernel {
   }
 
   private async performQuickLoad(slot: SaveSlotData): Promise<void> {
-    if (this.state.mode === 'TITLE') {
-      await this.adapters.audio?.stopMusic?.();
-    }
     await this.loadSlotData(slot);
   }
 
@@ -1397,7 +1398,6 @@ export class VNRuntimeKernel {
 
     if (!mostRecent) return;
 
-    await this.adapters.audio?.stopMusic?.();
     await this.loadSlotData(mostRecent);
   }
 
@@ -1446,6 +1446,11 @@ export class VNRuntimeKernel {
       this.pendingDesyncSlot = null;
       this.showToast('Could not load save: the save data is damaged.', 'error');
       return;
+    }
+
+    // Chỉ tắt nhạc Title sau khi restore thành công để save hỏng không làm mất nhạc Title.
+    if (this.state.mode === 'TITLE') {
+      await this.adapters.audio?.stopMusic?.();
     }
 
     if (restoreResult.desyncWarning) {
