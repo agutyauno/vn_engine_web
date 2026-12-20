@@ -924,5 +924,51 @@ describe('VNRuntimeKernel: jump to a target by guided run (TASK-route-map-seek, 
       expect(warningCodes(h)).toEqual(['W_ROUTE_NOT_FOUND']);
       expect(h.onWarning.mock.calls[0]?.[0]?.message).toContain('jumped directly instead');
     });
+
+    it('T11: nonexistent entryScene + missing scene starts from the first scene without runtime error', async () => {
+      const program = compileProgram(missingTargetDsl, missingTargetFile);
+      const h = createHarness([], 'STANDBY', { entryScene: 'ghost' });
+
+      await h.kernel.loadProgram(program, { scene: 'no_such_scene' });
+
+      const state = h.kernel.getState();
+      expect(state.mode).toBe('GAMEPLAY');
+      expect(state.activeModal).not.toBe('runtime_error');
+      expect(state.activeModal).toBe('none');
+      expect(h.onRuntimeError).not.toHaveBeenCalled();
+
+      expect(text(h.kernel)).toBe('first one');
+      expect(h.onWarning).toHaveBeenCalledTimes(1);
+      expect(warningCodes(h)).toEqual(['W_ROUTE_NOT_FOUND']);
+      const diagnostic = h.onWarning.mock.calls[0]?.[0];
+      expectWarningDiagnostic(diagnostic, { code: 'W_ROUTE_NOT_FOUND' });
+      expect(diagnostic?.message).toContain('started from the entry scene instead');
+      expect(diagnostic?.message).not.toContain('jumped directly');
+    });
+
+    it('T12: nonexistent entryScene + missing line (9999) starts from the first scene without runtime error', async () => {
+      const program = compileProgram(missingTargetDsl, missingTargetFile);
+      const h = createHarness([], 'STANDBY', { entryScene: 'ghost' });
+
+      await h.kernel.loadProgram(program, { line: 9999, fileId: missingTargetFile });
+
+      const state = h.kernel.getState();
+      expect(state.mode).toBe('GAMEPLAY');
+      expect(state.activeModal).not.toBe('runtime_error');
+      expect(state.activeModal).toBe('none');
+      expect(h.onRuntimeError).not.toHaveBeenCalled();
+
+      expect(text(h.kernel)).toBe('first one');
+      expect(h.onWarning).toHaveBeenCalledTimes(1);
+      expect(warningCodes(h)).toEqual(['W_ROUTE_NOT_FOUND']);
+      const diagnostic = h.onWarning.mock.calls[0]?.[0];
+      expectWarningDiagnostic(diagnostic, {
+        code: 'W_ROUTE_NOT_FOUND',
+        fileId: missingTargetFile,
+        line: 9999,
+      });
+      expect(diagnostic?.message).toContain('started from the entry scene instead');
+      expect(diagnostic?.message).not.toContain('jumped directly');
+    });
   });
 });

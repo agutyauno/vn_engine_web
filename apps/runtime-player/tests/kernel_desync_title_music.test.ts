@@ -60,6 +60,28 @@ async function seedSavedSlot(): Promise<void> {
   await saver.saveSlot(1);
 }
 
+function buildAudioProgram(variant: string): Instruction[] {
+  return [
+    { type: 'SCENE', name: 'start', loc: loc(1) },
+    { type: 'PLAY', channel: 'ambience', assetId: 'rain_loop', loop: true, loc: loc(2) },
+    { type: 'PLAY', channel: 'music', assetId: 'field_bgm', loop: true, loc: loc(3) },
+    { type: 'DIALOGUE', character: null, speaker: null, text: `Line 1 ${variant}`, loc: loc(4) },
+    { type: 'DIALOGUE', character: null, speaker: null, text: 'Line 2', loc: loc(5) },
+    { type: 'HALT', loc: loc(6) },
+  ];
+}
+
+async function seedAudioSavedSlot(): Promise<void> {
+  const saverAdapters = createAdapters();
+  const saver = new VNRuntimeKernel(
+    buildAudioProgram('original'),
+    saverAdapters satisfies KernelAdapters,
+    { initialMode: 'TITLE' },
+  );
+  await saver.startNewGame();
+  await saver.saveSlot(1);
+}
+
 describe('VNRuntimeKernel: title music on resolveDesync("cancel")', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -157,6 +179,146 @@ describe('VNRuntimeKernel: title music on resolveDesync("cancel")', () => {
     const state = kernel.getState();
     expect(state.mode).toBe('GAMEPLAY');
     expect(state.activeModal).toBe('none');
+    expect(adapters.audio.playMusic).not.toHaveBeenCalled();
+  });
+
+  it('T8: stops leftover gameplay ambience after syncStateCatchUp and before replaying title music on TITLE cancel', async () => {
+    await seedAudioSavedSlot();
+    const adapters = createAdapters();
+    const kernel = new VNRuntimeKernel(
+      buildAudioProgram('edited'),
+      adapters satisfies KernelAdapters,
+      {
+        initialMode: 'TITLE',
+        titleConfig: { title: 'Test VN', bgmTrack: TITLE_BGM },
+      },
+    );
+
+    await kernel.startNewGame();
+    expect(kernel.getState().mode).toBe('GAMEPLAY');
+
+    kernel.returnToTitle();
+    expect(kernel.getState().mode).toBe('TITLE');
+
+    await kernel.loadSlot(1);
+    expect(kernel.getState().mode).toBe('TITLE');
+    expect(kernel.getState().activeModal).toBe('desync');
+
+    adapters.audio.syncStateCatchUp.mockClear();
+    adapters.audio.stopAll.mockClear();
+    adapters.audio.playMusic.mockClear();
+
+    kernel.resolveDesync('cancel');
+
+    const state = kernel.getState();
+    expect(state.mode).toBe('TITLE');
+    expect(state.activeModal).toBe('none');
+
+    const syncCalls = adapters.audio.syncStateCatchUp.mock.calls;
+    expect(syncCalls.length).toBeGreaterThan(0);
+    const lastSyncMap = syncCalls[syncCalls.length - 1]?.[0];
+    expect(lastSyncMap).toBeDefined();
+    expect(lastSyncMap?.has('ambience')).toBe(true);
+
+    expect(adapters.audio.stopAll).toHaveBeenCalledTimes(1);
+    expect(adapters.audio.playMusic).toHaveBeenCalledTimes(1);
+    expect(adapters.audio.playMusic).toHaveBeenCalledWith(TITLE_BGM, { loop: true });
+
+    const syncOrders = adapters.audio.syncStateCatchUp.mock.invocationCallOrder;
+    const stopAllOrders = adapters.audio.stopAll.mock.invocationCallOrder;
+    const playOrders = adapters.audio.playMusic.mock.invocationCallOrder;
+    const lastSyncOrder = syncOrders[syncOrders.length - 1];
+    const stopAllOrder = stopAllOrders[0];
+    const firstPlayOrder = playOrders[0];
+    expect(lastSyncOrder).toBeDefined();
+    expect(stopAllOrder).toBeDefined();
+    expect(firstPlayOrder).toBeDefined();
+    if (lastSyncOrder !== undefined && stopAllOrder !== undefined && firstPlayOrder !== undefined) {
+      expect(stopAllOrder).toBeGreaterThan(lastSyncOrder);
+      expect(firstPlayOrder).toBeGreaterThan(stopAllOrder);
+    }
+  });
+
+  it('T9: calls stopAll after syncStateCatchUp without calling playMusic on TITLE cancel when bgmTrack is unset', async () => {
+    await seedAudioSavedSlot();
+    const adapters = createAdapters();
+    const kernel = new VNRuntimeKernel(
+      buildAudioProgram('edited'),
+      adapters satisfies KernelAdapters,
+      {
+        initialMode: 'TITLE',
+        titleConfig: { title: 'Silent VN' },
+      },
+    );
+
+    await kernel.startNewGame();
+    kernel.returnToTitle();
+    expect(kernel.getState().mode).toBe('TITLE');
+
+    await kernel.loadSlot(1);
+    expect(kernel.getState().mode).toBe('TITLE');
+    expect(kernel.getState().activeModal).toBe('desync');
+
+    adapters.audio.syncStateCatchUp.mockClear();
+    adapters.audio.stopAll.mockClear();
+    adapters.audio.playMusic.mockClear();
+
+    kernel.resolveDesync('cancel');
+
+    const state = kernel.getState();
+    expect(state.mode).toBe('TITLE');
+    expect(state.activeModal).toBe('none');
+
+    const syncCalls = adapters.audio.syncStateCatchUp.mock.calls;
+    expect(syncCalls.length).toBeGreaterThan(0);
+    const lastSyncMap = syncCalls[syncCalls.length - 1]?.[0];
+    expect(lastSyncMap).toBeDefined();
+    expect(lastSyncMap?.has('ambience')).toBe(true);
+
+    expect(adapters.audio.stopAll).toHaveBeenCalledTimes(1);
+    expect(adapters.audio.playMusic).not.toHaveBeenCalled();
+
+    const syncOrders = adapters.audio.syncStateCatchUp.mock.invocationCallOrder;
+    const stopAllOrders = adapters.audio.stopAll.mock.invocationCallOrder;
+    const lastSyncOrder = syncOrders[syncOrders.length - 1];
+    const stopAllOrder = stopAllOrders[0];
+    expect(lastSyncOrder).toBeDefined();
+    expect(stopAllOrder).toBeDefined();
+    if (lastSyncOrder !== undefined && stopAllOrder !== undefined) {
+      expect(stopAllOrder).toBeGreaterThan(lastSyncOrder);
+    }
+  });
+
+  it('T10: does not call stopAll when cancelling desync opened during GAMEPLAY', async () => {
+    await seedAudioSavedSlot();
+    const adapters = createAdapters();
+    const kernel = new VNRuntimeKernel(
+      buildAudioProgram('edited'),
+      adapters satisfies KernelAdapters,
+      {
+        initialMode: 'TITLE',
+        titleConfig: { title: 'Test VN', bgmTrack: TITLE_BGM },
+      },
+    );
+
+    await kernel.startNewGame();
+    expect(kernel.getState().mode).toBe('GAMEPLAY');
+
+    kernel.openModal('load');
+    await kernel.loadSlot(1);
+    expect(kernel.getState().mode).toBe('GAMEPLAY');
+    expect(kernel.getState().activeModal).toBe('desync');
+
+    adapters.audio.syncStateCatchUp.mockClear();
+    adapters.audio.stopAll.mockClear();
+    adapters.audio.playMusic.mockClear();
+
+    kernel.resolveDesync('cancel');
+
+    const state = kernel.getState();
+    expect(state.mode).toBe('GAMEPLAY');
+    expect(state.activeModal).toBe('none');
+    expect(adapters.audio.stopAll).not.toHaveBeenCalled();
     expect(adapters.audio.playMusic).not.toHaveBeenCalled();
   });
 });
