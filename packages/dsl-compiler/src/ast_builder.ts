@@ -130,15 +130,46 @@ export function tokensToString(tokens: IToken[]): string {
 
 export class VNSAstBuilder extends BaseVNSVisitor {
   private currentFileId: string;
+  private readonly tolerant: boolean;
 
-  constructor(fileId: string = 'main.vns') {
+  constructor(fileId: string = 'main.vns', options?: { tolerant?: boolean }) {
     super();
     this.currentFileId = fileId;
+    this.tolerant = options?.tolerant ?? false;
     this.validateVisitor();
   }
 
   public setFileId(fileId: string) {
     this.currentFileId = fileId;
+  }
+
+  /**
+   * Visit một CST node đơn lẻ; khi `tolerant` bật thì nuốt lỗi của node hỏng để giữ phần còn lại.
+   */
+  private visitNodeTolerant<T>(cstNode: any): T | undefined {
+    if (!this.tolerant) {
+      return this.visit(cstNode) as T;
+    }
+    try {
+      return this.visit(cstNode) as T;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Gom danh sách statement từ CST; ở chế độ `tolerant`, bỏ qua statement ném lỗi.
+   */
+  private visitStatementList(cstNodes: any[] | undefined): StatementAST[] {
+    const statements: StatementAST[] = [];
+    if (!cstNodes) return statements;
+    for (const stmtCst of cstNodes) {
+      const stmt = this.visitNodeTolerant<StatementAST>(stmtCst);
+      if (stmt) {
+        statements.push(stmt);
+      }
+    }
+    return statements;
   }
 
   variableIdentifier(ctx: any): IToken {
@@ -160,15 +191,7 @@ export class VNSAstBuilder extends BaseVNSVisitor {
   }
 
   program(ctx: any): ProgramAST {
-    const topLevelStatements: StatementAST[] = [];
-    if (ctx.varDefineStatement) {
-      for (const defCst of ctx.varDefineStatement) {
-        const stmt = this.visit(defCst);
-        if (stmt) {
-          topLevelStatements.push(stmt);
-        }
-      }
-    }
+    const topLevelStatements = this.visitStatementList(ctx.varDefineStatement);
     const scenes: SceneASTNode[] = [];
     if (ctx.sceneDeclaration) {
       for (const sceneCst of ctx.sceneDeclaration) {
@@ -189,16 +212,7 @@ export class VNSAstBuilder extends BaseVNSVisitor {
       ctx.NumberLiteral?.[0] ??
       ctx.AlphanumericIdentifier?.[0];
     const uiScreenId = ctx.StringLiteral ? cleanString(ctx.StringLiteral[0].image) : undefined;
-    const body: StatementAST[] = [];
-
-    if (ctx.statement) {
-      for (const stmtCst of ctx.statement) {
-        const stmt = this.visit(stmtCst);
-        if (stmt) {
-          body.push(stmt);
-        }
-      }
-    }
+    const body = this.visitStatementList(ctx.statement);
 
     return {
       type: 'Scene',
@@ -212,16 +226,7 @@ export class VNSAstBuilder extends BaseVNSVisitor {
   subSceneStatement(ctx: any): SceneASTNode {
     const nameToken = ctx.DotIdentifier[0];
     const uiScreenId = ctx.StringLiteral ? cleanString(ctx.StringLiteral[0].image) : undefined;
-    const body: StatementAST[] = [];
-
-    if (ctx.statement) {
-      for (const stmtCst of ctx.statement) {
-        const stmt = this.visit(stmtCst);
-        if (stmt) {
-          body.push(stmt);
-        }
-      }
-    }
+    const body = this.visitStatementList(ctx.statement);
 
     return {
       type: 'Scene',
@@ -542,7 +547,7 @@ export class VNSAstBuilder extends BaseVNSVisitor {
     if (ctx.Title && ctx.StringLiteral) {
       title = cleanString(ctx.StringLiteral[0].image);
     }
-    const body: StatementAST[] = ctx.statement ? ctx.statement.map((s: any) => this.visit(s)) : [];
+    const body = this.visitStatementList(ctx.statement);
     const assetLoc = extractLocation(assetToken, this.currentFileId);
     return {
       type: 'InspectStatement',
@@ -726,7 +731,7 @@ export class VNSAstBuilder extends BaseVNSVisitor {
 
     if (ctx.choiceOption) {
       for (const optCst of ctx.choiceOption) {
-        const res = this.visit(optCst);
+        const res = this.visitNodeTolerant<ChoiceOption | ChoiceOption[]>(optCst);
         if (Array.isArray(res)) {
           choices.push(...res);
         } else if (res) {
@@ -754,14 +759,24 @@ export class VNSAstBuilder extends BaseVNSVisitor {
     if (ctx.choiceDirectOption) {
       const results: ChoiceOption[] = [];
       for (const directCst of ctx.choiceDirectOption) {
-        const direct = this.visit(directCst);
-        results.push({
-          text: direct.text,
-          action: direct.action,
-          targetScene: direct.targetScene,
-          condition,
-          loc: direct.loc,
-        });
+        const direct = this.visitNodeTolerant<{
+          text: string;
+          action: 'goto' | 'call';
+          targetScene: string;
+          loc?: SourceLocation;
+        }>(directCst);
+        if (direct) {
+          results.push({
+            text: direct.text,
+            action: direct.action,
+            targetScene: direct.targetScene,
+            condition,
+            loc: direct.loc,
+          });
+        }
+      }
+      if (results.length === 0 && this.tolerant) {
+        return [];
       }
       return results.length === 1 ? results[0]! : results;
     }
@@ -805,13 +820,7 @@ export class VNSAstBuilder extends BaseVNSVisitor {
     const loc = extractLocation(whileToken, this.currentFileId);
     const condition = parseExpression(exprStr, loc);
 
-    const body: StatementAST[] = [];
-    if (ctx.statement) {
-      for (const stmtCst of ctx.statement) {
-        const stmt = this.visit(stmtCst);
-        if (stmt) body.push(stmt);
-      }
-    }
+    const body = this.visitStatementList(ctx.statement);
 
     return {
       type: 'WhileStatement',
@@ -827,23 +836,13 @@ export class VNSAstBuilder extends BaseVNSVisitor {
     const loc = extractLocation(ifToken, this.currentFileId);
     const condition = parseExpression(exprStr, loc);
 
-    const consequent: StatementAST[] = [];
-    if (ctx.consequent) {
-      for (const stmtCst of ctx.consequent) {
-        const stmt = this.visit(stmtCst);
-        if (stmt) consequent.push(stmt);
-      }
-    }
+    const consequent = this.visitStatementList(ctx.consequent);
 
     let alternate: StatementAST[] | IfStatement | undefined;
     if (ctx.elseIf) {
-      alternate = this.visit(ctx.elseIf[0]);
+      alternate = this.visitNodeTolerant<IfStatement>(ctx.elseIf[0]);
     } else if (ctx.alternate) {
-      alternate = [];
-      for (const stmtCst of ctx.alternate) {
-        const stmt = this.visit(stmtCst);
-        if (stmt) alternate.push(stmt);
-      }
+      alternate = this.visitStatementList(ctx.alternate);
     }
 
     return {

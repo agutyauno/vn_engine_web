@@ -6,13 +6,13 @@ Multi-stage DSL compilation pipeline converting high-level Visual Novel Script (
 
 ## Interface
 
-- `Compiler`: Main pipeline coordinator (`compile(files, options)`, `compileString(content, fileName, options)`). `CompilerOptions.assets?: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>` enables asset reference checks; `CompileResult.assetReferences?: AssetReference[]` is set whenever an AST was built (also when semantic or scene-structure errors occur)
+- `Compiler`: Main pipeline coordinator (`compile(files, options)`, `compileString(content, fileName, options)`). `CompilerOptions.assets?: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>` enables asset reference checks; `CompileResult.assetReferences?: AssetReference[]` is set whenever an AST was built (also when semantic or scene-structure errors occur). When lexer/parser errors are present, files with parser errors (but no lexer errors) still undergo a tolerant partial AST pass (`tolerant: true`, uncached) so safe diagnostics (`ERR_SEMANTIC_RESERVED_VAR_NAME`, `E_ASSET_WRONG_CATEGORY`, `W_ASSET_MISSING` with non-empty `targetId`) are reported alongside syntax errors, while `ast`, `assetReferences`, and `program` remain `undefined`
 - `defaultCompiler`: Default singleton instance of `Compiler`
 - `compile(files, options)`: Functional compilation entrypoint
 - `compileString(content, fileName, options)`: Convenience single-string compilation helper
 - `VNSLexer`: Chevrotain-based lexical analyzer tokenizing `.vns` source text
 - `parserInstance`, `VNSParser`: Chevrotain CST parser defining language grammar
-- `VNSAstBuilder`: CST visitor converting concrete syntax tree into structured `ProgramAST`
+- `VNSAstBuilder(fileId?, options?)`: CST visitor converting concrete syntax tree into structured `ProgramAST`. Accepts optional `options?: { tolerant?: boolean }` (default `false`): when `true`, statement-level visitor errors drop only the failing statement and preserve the rest of the block; when `false`, visitor errors propagate normally
 - `parseExpression(exprString, loc)`: jsep-based sandboxed expression parser
 - `runMergePass(ast)`: Stage 0 pass resolving local sub-scenes (`.sub`) into flat canonical scenes and inheriting UI screens
 - `resolveLocalSceneName(parentScene, localName)`: Helper resolving local dot-prefixed scene names
@@ -34,6 +34,7 @@ Multi-stage DSL compilation pipeline converting high-level Visual Novel Script (
 - `input` statement contract: Requires a pre-declared target variable (global or scene-local, validated by `validateSemantics`) and emits `INPUT` with resolved `scope` (`global` | `local`), raw `{var}` prompt for runtime interpolation, and optional literal `defaultValue`.
 - Route guide parity: `createRouteGuide` mirrors `VisualNovelVM` control-flow and relative `.sub` resolution semantics (`CALL` pushes raw `targetScene` for `SCENE_END` matching; `CHOICE` `call` pushes no `targetScene`) without importing `core-vm`.
 - Asset identity (ADR-029): ids are exact, lowercase, and the only asset key; the default-sprite rule lives only in `resolveDefaultSpriteId`, which the runtime player and editor import instead of re-implementing. Audio statements take identifiers (`play music bgm_rain`, `intro: bgm_intro`); string forms are parse errors.
+- Partial diagnostics on syntax errors: When lexer/parser errors occur, `Compiler.compile` never caches partial ASTs from files with parser errors, leaves `ast`/`assetReferences`/`program` `undefined`, skips semantic checks if `validateSceneStructure` reports errors on the partial AST (without emitting structure errors) or if partial validation throws, and only surfaces semantic errors/warnings whose `code` is in the safe allowlist (`ERR_SEMANTIC_RESERVED_VAR_NAME`, `E_ASSET_WRONG_CATEGORY`, `W_ASSET_MISSING`) with a non-empty `targetId`.
 - Strict dependency: Only depends on `@vn-engine/shared-types`, `chevrotain`, and `jsep`.
 
 ## Side Effects

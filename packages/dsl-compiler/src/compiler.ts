@@ -18,6 +18,7 @@ import { runMergePass } from './merge_pass';
 import {
   validateSemantics,
   validateSceneStructure,
+  type CompileDiagnostic,
   type CompileError,
   type CompileWarning,
 } from './semantic';
@@ -28,6 +29,38 @@ import {
   cleanMessage,
   VNS_ERROR_CODES,
 } from './error_formatter';
+
+const SAFE_PARTIAL_CODES: ReadonlySet<string> = new Set<string>([
+  VNS_ERROR_CODES.ERR_SEMANTIC_RESERVED_VAR_NAME,
+  VNS_ERROR_CODES.E_ASSET_WRONG_CATEGORY,
+  VNS_ERROR_CODES.W_ASSET_MISSING,
+]);
+
+function appendProgramAstParts(
+  ast: ProgramAST | undefined,
+  allTopLevelStatements: StatementAST[],
+  allScenes: SceneASTNode[],
+): void {
+  if (!ast) return;
+  if (ast.topLevelStatements) {
+    allTopLevelStatements.push(...ast.topLevelStatements);
+  }
+  if (ast.scenes) {
+    allScenes.push(...ast.scenes);
+  }
+}
+
+function filterSafePartialDiagnostics(
+  diagnostics: ReadonlyArray<CompileDiagnostic>,
+): CompileDiagnostic[] {
+  return diagnostics.filter(
+    d =>
+      d.code !== undefined &&
+      SAFE_PARTIAL_CODES.has(d.code) &&
+      typeof d.targetId === 'string' &&
+      d.targetId.length > 0,
+  );
+}
 
 export interface CompilerOptions {
   assets?: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>;
@@ -93,12 +126,7 @@ export class Compiler {
       const cached = this.fileCache.get(file.id);
 
       if (cached && cached.hash === fileHash) {
-        if (cached.ast.topLevelStatements) {
-          allTopLevelStatements.push(...cached.ast.topLevelStatements);
-        }
-        if (cached.ast.scenes) {
-          allScenes.push(...cached.ast.scenes);
-        }
+        appendProgramAstParts(cached.ast, allTopLevelStatements, allScenes);
         continue;
       }
 
@@ -123,6 +151,15 @@ export class Compiler {
           for (const err of parserInstance.errors) {
             errors.push(formatParserError(err, file.content, file.id));
           }
+          // Thử dựng AST một phần với chế độ tolerant (không ghi vào cache)
+          try {
+            const partialAst = new VNSAstBuilder(file.id, { tolerant: true }).visit(
+              cst,
+            ) as ProgramAST;
+            appendProgramAstParts(partialAst, allTopLevelStatements, allScenes);
+          } catch {
+            // Bỏ qua file nếu dựng AST thất bại ở mức ngoài statement
+          }
           continue;
         }
 
@@ -132,12 +169,7 @@ export class Compiler {
 
         if (fileAst) {
           this.fileCache.set(file.id, { hash: fileHash, ast: fileAst });
-          if (fileAst.topLevelStatements) {
-            allTopLevelStatements.push(...fileAst.topLevelStatements);
-          }
-          if (fileAst.scenes) {
-            allScenes.push(...fileAst.scenes);
-          }
+          appendProgramAstParts(fileAst, allTopLevelStatements, allScenes);
         }
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -157,7 +189,34 @@ export class Compiler {
     }
 
     if (errors.length > 0) {
-      return { success: false, errors };
+      try {
+        const partialAst: ProgramAST = {
+          type: 'Program',
+          topLevelStatements: allTopLevelStatements.length > 0 ? allTopLevelStatements : undefined,
+          scenes: allScenes,
+        };
+
+        // Cấu trúc AST recovery không đáng tin: có lỗi cấu trúc thì bỏ qua bước ngữ nghĩa
+        if (validateSceneStructure(partialAst).length > 0) {
+          return { success: false, errors };
+        }
+
+        const mergedPartialAst = runMergePass(partialAst);
+        const { errors: semanticErrors, warnings: semanticWarnings } = validateSemantics(
+          mergedPartialAst,
+          options,
+        );
+        const safeErrors = filterSafePartialDiagnostics(semanticErrors);
+        const safeWarnings = filterSafePartialDiagnostics(semanticWarnings);
+
+        return {
+          success: false,
+          errors: safeErrors.length > 0 ? [...errors, ...safeErrors] : errors,
+          ...(safeWarnings.length > 0 ? { warnings: safeWarnings } : {}),
+        };
+      } catch {
+        return { success: false, errors };
+      }
     }
 
     try {
