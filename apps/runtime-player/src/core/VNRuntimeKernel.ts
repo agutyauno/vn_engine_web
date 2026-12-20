@@ -1544,9 +1544,13 @@ export class VNRuntimeKernel {
       this.pendingRestoreSnapshot = null;
       this.pendingDesyncSlot = null;
       this.emit();
-      if (this.state.mode === 'TITLE' && this.state.titleConfig.bgmTrack) {
-        // loadSlotData đã dừng nhạc Title và syncStateCatchUp vừa cắt nhạc theo VM ở Title.
-        void this.adapters.audio?.playMusic?.(this.state.titleConfig.bgmTrack, { loop: true });
+      if (this.state.mode === 'TITLE') {
+        // VM ở Title có thể còn nhớ âm thanh của lượt chơi trước (returnToTitle không tạo lại VM),
+        // nên syncStateCatchUp vừa phát lại chúng: dừng hết rồi mới phát lại nhạc Title.
+        this.adapters.audio?.stopAll?.();
+        if (this.state.titleConfig.bgmTrack) {
+          void this.adapters.audio?.playMusic?.(this.state.titleConfig.bgmTrack, { loop: true });
+        }
       }
     } else if (choice === 'continue') {
       this.clearTimers();
