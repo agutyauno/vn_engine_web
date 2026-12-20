@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom';
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import type { EditorDiagnostic } from '../src/core/services/reconciliation';
 import type { Project, EngineDiagnostic } from '@vn-engine/shared-types';
 import { DockProblemsTable } from '../src/components/studio/DockProblemsTable';
@@ -127,8 +127,6 @@ describe('Integration Tests: Dock Problems Table QuickFix (TC-DRAWER-QF-01 & 02)
       },
     };
 
-    useDiagnosticsStore.getState().setCompilerDiagnostics([varDiag]);
-
     const mockRepo = {
       listProjects: vi.fn().mockResolvedValue([]),
       getProject: vi.fn().mockResolvedValue(sampleProject),
@@ -151,6 +149,11 @@ describe('Integration Tests: Dock Problems Table QuickFix (TC-DRAWER-QF-01 & 02)
         initialProject={sampleProject}
       />,
     );
+
+    // Load diagnostics after mount: StudioWorkspacePage's initProject resets the diagnostics store.
+    act(() => {
+      useDiagnosticsStore.getState().setCompilerDiagnostics([varDiag]);
+    });
 
     const fixBtn = screen.getByTestId('btn-quickfix-diag-var-scene-score');
     expect(fixBtn).toBeInTheDocument();

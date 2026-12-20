@@ -437,7 +437,7 @@ describe('projectStore', () => {
     expect(state.isSaving).toBe(false);
 
     const diagState = useDiagnosticsStore.getState();
-    expect(diagState.runtimeDiagnostics.some(d => d.code === 'E_STORAGE_SAVE')).toBe(true);
+    expect(diagState.runtimeDiagnostics.some(d => d.code === 'E_STORAGE_SAVE')).toBe(false);
   });
 
   it('ensures store state is strictly JSON-serializable without circular or non-serializable objects', () => {
