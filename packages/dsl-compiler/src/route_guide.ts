@@ -379,7 +379,7 @@ export function createRouteGuide(program: Instruction[], targetIndex: number): R
             const target = resolveAt(choice.targetScene, i);
             if (target === null) continue;
             if (choice.action === 'call') {
-              addSummaryDep(u, target, NONE_CTX_ID, i + 1, uCtxId, 1);
+              addSummaryDep(u, target, getCtxId(choice.targetScene), i + 1, uCtxId, 1);
             } else {
               addNormalEdge(u, target, uCtxId, 1);
             }
@@ -548,9 +548,10 @@ export function createRouteGuide(program: Instruction[], targetIndex: number): R
             const target = resolveAt(choice.targetScene, i);
             if (target === null) continue;
             if (choice.action === 'call') {
-              addDistEdge(u, target, NONE_CTX_ID, 1);
+              const calledCtxId = getCtxId(choice.targetScene);
+              addDistEdge(u, target, calledCtxId, 1);
               if (i + 1 < n) {
-                const retCost = getRet(target, NONE_CTX_ID);
+                const retCost = getRet(target, calledCtxId);
                 if (retCost !== null) {
                   addDistEdge(u, i + 1, uCtxId, 1 + retCost);
                 }
