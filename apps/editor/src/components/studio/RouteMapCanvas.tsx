@@ -145,7 +145,7 @@ const RouteMapCanvasComponent: React.FC<RouteMapCanvasProps> = ({
                   fill="none"
                   stroke="transparent"
                   strokeWidth={12}
-                  className="pointer-events-stroke"
+                  pointerEvents="stroke"
                 />
                 <path
                   d={d}

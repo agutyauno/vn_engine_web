@@ -62,6 +62,8 @@ interface PartLayoutResult {
   graph: DagrePartGraph;
   nodes: RouteMapNode[];
   edges: RouteMapEdge[];
+  offsetX: number;
+  offsetY: number;
   width: number;
   height: number;
 }
@@ -266,14 +268,57 @@ function layoutPartWithDagre(
   }
 
   dagre.layout(g);
-  const graphLabel = g.graph();
+
+  // dagre `translateGraph` chỉ tính biên theo nút thật và nhãn cạnh, bỏ qua điểm giả
+  // của cạnh dài (`edge.points`), nên cần tự tính min/max toàn phần để không tràn khung.
+  let minX = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+
+  const halfNodeW = NODE_WIDTH / 2;
+  const halfNodeH = NODE_HEIGHT / 2;
+  for (const node of partNodes) {
+    const dagreNode = g.node(node.name);
+    const cx = dagreNode.x ?? halfNodeW;
+    const cy = dagreNode.y ?? halfNodeH;
+    if (cx - halfNodeW < minX) minX = cx - halfNodeW;
+    if (cx + halfNodeW > maxX) maxX = cx + halfNodeW;
+    if (cy - halfNodeH < minY) minY = cy - halfNodeH;
+    if (cy + halfNodeH > maxY) maxY = cy + halfNodeH;
+  }
+
+  const halfLabelH = EDGE_LABEL_HEIGHT / 2;
+  for (const edge of partEdges) {
+    const dagreEdge = g.edge(edge.from, edge.to, edge.id);
+    const labelWidth = labelWidthByEdgeId.get(edge.id);
+    if (labelWidth !== undefined && dagreEdge?.x !== undefined && dagreEdge?.y !== undefined) {
+      const halfLabelW = labelWidth / 2;
+      if (dagreEdge.x - halfLabelW < minX) minX = dagreEdge.x - halfLabelW;
+      if (dagreEdge.x + halfLabelW > maxX) maxX = dagreEdge.x + halfLabelW;
+      if (dagreEdge.y - halfLabelH < minY) minY = dagreEdge.y - halfLabelH;
+      if (dagreEdge.y + halfLabelH > maxY) maxY = dagreEdge.y + halfLabelH;
+    }
+
+    const pts = dagreEdge?.points;
+    if (pts) {
+      for (const pt of pts) {
+        if (pt.x < minX) minX = pt.x;
+        if (pt.x > maxX) maxX = pt.x;
+        if (pt.y < minY) minY = pt.y;
+        if (pt.y > maxY) maxY = pt.y;
+      }
+    }
+  }
 
   return {
     graph: g,
     nodes: partNodes,
     edges: partEdges,
-    width: graphLabel.width ?? 0,
-    height: graphLabel.height ?? 0,
+    offsetX: minX,
+    offsetY: minY,
+    width: maxX - minX,
+    height: maxY - minY,
   };
 }
 
@@ -373,6 +418,32 @@ function routeInPartEdges(
   }
 }
 
+function placePart(
+  part: PartLayoutResult,
+  originX: number,
+  originY: number,
+  nodes: Record<string, RouteLayoutBox>,
+  edges: Record<string, { points: Point[]; labelAt?: Point }>,
+  labelWidthByEdgeId: ReadonlyMap<string, number>,
+): void {
+  const shiftedOriginX = originX - part.offsetX;
+  const shiftedOriginY = originY - part.offsetY;
+
+  for (const node of part.nodes) {
+    const dagreNode = part.graph.node(node.name);
+    const cx = dagreNode.x ?? NODE_WIDTH / 2;
+    const cy = dagreNode.y ?? NODE_HEIGHT / 2;
+    nodes[node.name] = {
+      x: shiftedOriginX + cx - NODE_WIDTH / 2,
+      y: shiftedOriginY + cy - NODE_HEIGHT / 2,
+      width: NODE_WIDTH,
+      height: NODE_HEIGHT,
+    };
+  }
+
+  routeInPartEdges(part, shiftedOriginX, shiftedOriginY, nodes, edges, labelWidthByEdgeId);
+}
+
 /**
  * Bố trí sơ đồ `RouteMap`: gom cụm theo `fileId` xếp dọc; mỗi khung chia thành phần tới được
  * (trên) và không tới được (dưới), mỗi phần xếp bằng `@dagrejs/dagre` (multigraph, không compound);
@@ -438,34 +509,12 @@ export function layoutRouteMap(map: RouteMap): RouteLayout {
     const upperOriginY = clusterBox.y + CLUSTER_TOP_OFFSET;
 
     if (upper) {
-      for (const node of upper.nodes) {
-        const dagreNode = upper.graph.node(node.name);
-        const cx = dagreNode.x ?? NODE_WIDTH / 2;
-        const cy = dagreNode.y ?? NODE_HEIGHT / 2;
-        nodes[node.name] = {
-          x: originX + cx - NODE_WIDTH / 2,
-          y: upperOriginY + cy - NODE_HEIGHT / 2,
-          width: NODE_WIDTH,
-          height: NODE_HEIGHT,
-        };
-      }
-      routeInPartEdges(upper, originX, upperOriginY, nodes, edges, graph.labelWidthByEdgeId);
+      placePart(upper, originX, upperOriginY, nodes, edges, graph.labelWidthByEdgeId);
     }
 
     if (lower) {
       const lowerOriginY = upper ? upperOriginY + upper.height + PART_GAP : upperOriginY;
-      for (const node of lower.nodes) {
-        const dagreNode = lower.graph.node(node.name);
-        const cx = dagreNode.x ?? NODE_WIDTH / 2;
-        const cy = dagreNode.y ?? NODE_HEIGHT / 2;
-        nodes[node.name] = {
-          x: originX + cx - NODE_WIDTH / 2,
-          y: lowerOriginY + cy - NODE_HEIGHT / 2,
-          width: NODE_WIDTH,
-          height: NODE_HEIGHT,
-        };
-      }
-      routeInPartEdges(lower, originX, lowerOriginY, nodes, edges, graph.labelWidthByEdgeId);
+      placePart(lower, originX, lowerOriginY, nodes, edges, graph.labelWidthByEdgeId);
     }
 
     currentY += clusterHeight + CLUSTER_GAP;
