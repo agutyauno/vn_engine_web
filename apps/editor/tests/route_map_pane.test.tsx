@@ -261,7 +261,8 @@ describe('TC-34: RouteMapPane draws clusters, nodes, edges and the legend (AC-09
     expect(visibleSvgTexts(svg).sort()).toEqual([LONG_CHOICE_SHORT, 'Leave', 'if flag'].sort());
     expect(LONG_CHOICE_SHORT).toBe(`${LONG_CHOICE.slice(0, 24)}…`);
     expect(within(pane).getByText(LONG_CHOICE_SHORT)).toBeInTheDocument();
-    expect(within(pane).queryByText(LONG_CHOICE)).toBeNull();
+    // Chữ đầy đủ chỉ được nằm trong <title> (dòng 268), nên bỏ qua <title> khi tìm chữ hiển thị.
+    expect(within(pane).queryByText(LONG_CHOICE, { ignore: 'script, style, title' })).toBeNull();
 
     // Full text in <title> of the labelled edges only (goto/call/return/next have none).
     const titles = Array.from(svg.querySelectorAll('title')).map(t => t.textContent ?? '');
