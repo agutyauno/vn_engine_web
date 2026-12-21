@@ -46,6 +46,7 @@ scene unused {
 `;
 
 // Only unreachable scenes; sits between main and chapter in bytecode order.
+// Nine scenes give three rows (4 + 4 + 1); orphan_c -> orphan_i skips the middle row.
 const EXTRA_VNS = `scene orphan_a {
   "a"
   goto orphan_b
@@ -56,7 +57,8 @@ scene orphan_b {
 }
 
 scene orphan_c {
-  end
+  "c"
+  goto orphan_i
 }
 
 scene orphan_d {
@@ -64,6 +66,22 @@ scene orphan_d {
 }
 
 scene orphan_e {
+  end
+}
+
+scene orphan_f {
+  end
+}
+
+scene orphan_g {
+  end
+}
+
+scene orphan_h {
+  end
+}
+
+scene orphan_i {
   end
 }
 `;
@@ -82,6 +100,11 @@ scene finale {
   end
 }
 `;
+
+/** Edge between two nodes on the same row (orphan_a and orphan_b share the first row of f-extra). */
+const SAME_ROW_EDGE = 'orphan_a|goto|orphan_b|0';
+/** Downward edge in f-extra from the first row to the third row, skipping the second. */
+const SKIP_ROW_EDGE = 'orphan_c|goto|orphan_i|0';
 
 function compileFixture(): Instruction[] {
   const scriptFiles: ScriptFile[] = [
@@ -111,6 +134,10 @@ function fixtureMap(): RouteMap {
     ['orphan_c', 'f-extra', false],
     ['orphan_d', 'f-extra', false],
     ['orphan_e', 'f-extra', false],
+    ['orphan_f', 'f-extra', false],
+    ['orphan_g', 'f-extra', false],
+    ['orphan_h', 'f-extra', false],
+    ['orphan_i', 'f-extra', false],
     ['hub', 'f-chapter', true],
     ['finale', 'f-chapter', true],
   ]);
@@ -118,6 +145,8 @@ function fixtureMap(): RouteMap {
   expect(ids).toContain('prologue.sub|return|prologue|0');
   expect(ids).toContain('hub|if|prologue|0');
   expect(ids).toContain('prologue|call|prologue.sub|0');
+  expect(ids).toContain(SAME_ROW_EDGE);
+  expect(ids).toContain(SKIP_ROW_EDGE);
   return map;
 }
 
@@ -152,6 +181,50 @@ function onBorder(point: [number, number], box: RouteLayoutBox): boolean {
     Math.abs(py - box.y) <= EPS ||
     Math.abs(py - (box.y + box.height)) <= EPS
   );
+}
+
+type Point = [number, number];
+
+/** True when the segment p-q (horizontal or vertical) passes through the strict interior of box. */
+function segmentEntersInterior(p: Point, q: Point, box: RouteLayoutBox): boolean {
+  const left = box.x;
+  const right = box.x + box.width;
+  const top = box.y;
+  const bottom = box.y + box.height;
+  if (Math.abs(p[1] - q[1]) <= EPS) {
+    // Horizontal: y strictly inside, and the x range overlaps the interior with positive length.
+    const y = p[1];
+    if (y <= top + EPS || y >= bottom - EPS) return false;
+    const lo = Math.max(Math.min(p[0], q[0]), left);
+    const hi = Math.min(Math.max(p[0], q[0]), right);
+    return hi - lo > EPS;
+  }
+  // Vertical.
+  const x = p[0];
+  if (x <= left + EPS || x >= right - EPS) return false;
+  const lo = Math.max(Math.min(p[1], q[1]), top);
+  const hi = Math.min(Math.max(p[1], q[1]), bottom);
+  return hi - lo > EPS;
+}
+
+/** True when two orthogonal segments lie on the same line and share a stretch of positive length. */
+function segmentsOverlap(a: [Point, Point], b: [Point, Point]): boolean {
+  const aHorizontal = Math.abs(a[0][1] - a[1][1]) <= EPS;
+  const bHorizontal = Math.abs(b[0][1] - b[1][1]) <= EPS;
+  const aVertical = Math.abs(a[0][0] - a[1][0]) <= EPS;
+  const bVertical = Math.abs(b[0][0] - b[1][0]) <= EPS;
+  const sharedStretch = (axis: 0 | 1): boolean => {
+    const lo = Math.max(Math.min(a[0][axis], a[1][axis]), Math.min(b[0][axis], b[1][axis]));
+    const hi = Math.min(Math.max(a[0][axis], a[1][axis]), Math.max(b[0][axis], b[1][axis]));
+    return hi - lo > EPS;
+  };
+  if (aHorizontal && bHorizontal && !(aVertical || bVertical)) {
+    return Math.abs(a[0][1] - b[0][1]) <= EPS && sharedStretch(0);
+  }
+  if (aVertical && bVertical && !(aHorizontal || bHorizontal)) {
+    return Math.abs(a[0][0] - b[0][0]) <= EPS && sharedStretch(1);
+  }
+  return false;
 }
 
 function nodeBox(layout: RouteLayout, name: string): RouteLayoutBox {
@@ -251,6 +324,42 @@ function expectLayoutInvariants(map: RouteMap, layout: RouteLayout): void {
     }
     if (!onBorder(last, nodeBox(layout, edge.to))) {
       throw new Error(`edge ${edge.id} does not end on the border of ${edge.to}`);
+    }
+  }
+
+  // No segment of any edge enters the interior of any node (source and target included;
+  // touching a border is fine), and no two segments of one edge overlap along a positive length.
+  const boxes = map.nodes.map(n => [n.name, nodeBox(layout, n.name)] as const);
+  for (const edge of map.edges) {
+    const routed = layout.edges[edge.id];
+    if (!routed) continue;
+    const segments: Array<[Point, Point]> = [];
+    for (let k = 1; k < routed.points.length; k++) {
+      const p = routed.points[k - 1];
+      const q = routed.points[k];
+      if (!p || !q) continue;
+      segments.push([p, q]);
+    }
+    for (const [p, q] of segments) {
+      for (const [name, box] of boxes) {
+        if (segmentEntersInterior(p, q, box)) {
+          throw new Error(
+            `edge ${edge.id} segment ${JSON.stringify([p, q])} enters the interior of ${name}`,
+          );
+        }
+      }
+    }
+    for (let i = 0; i < segments.length; i++) {
+      for (let j = i + 1; j < segments.length; j++) {
+        const a = segments[i];
+        const b = segments[j];
+        if (!a || !b) continue;
+        if (segmentsOverlap(a, b)) {
+          throw new Error(
+            `edge ${edge.id} has overlapping segments ${JSON.stringify(a)} and ${JSON.stringify(b)}`,
+          );
+        }
+      }
     }
   }
 }
@@ -411,6 +520,35 @@ describe('layoutRouteMap / routeStructureKey (TASK-route-map-ui, Phase E)', () =
       expect(x('orphan_b')).toBeLessThan(x('orphan_c'));
       expect(x('orphan_c')).toBeLessThan(x('orphan_d'));
       expect(y('orphan_e')).toBeGreaterThan(y('orphan_a'));
+      expect(y('orphan_e')).toBe(y('orphan_h'));
+      expect(y('orphan_i')).toBeGreaterThan(y('orphan_e'));
+    });
+
+    it('TC-25: a same-row edge and a row-skipping downward edge each run a vertical segment in the lane right of every cluster', () => {
+      const map = fixtureMap();
+      const layout = layoutRouteMap(map);
+      const rightmost = Math.max(...layout.clusters.map(c => c.x + c.width));
+      // Guard the fixture: orphan_c is two rows above orphan_i in the same cluster.
+      expect(nodeBox(layout, 'orphan_a').y).toBe(nodeBox(layout, 'orphan_b').y);
+      expect(nodeBox(layout, 'orphan_i').y).toBeGreaterThan(nodeBox(layout, 'orphan_g').y);
+      expect(nodeBox(layout, 'orphan_g').y).toBeGreaterThan(nodeBox(layout, 'orphan_c').y);
+      const missing: string[] = [];
+      for (const id of [SAME_ROW_EDGE, SKIP_ROW_EDGE]) {
+        const routed = layout.edges[id];
+        if (!routed) throw new Error(`no route for edge ${id}`);
+        const laneSegments: Array<[Point, Point]> = [];
+        for (let k = 1; k < routed.points.length; k++) {
+          const p = routed.points[k - 1];
+          const q = routed.points[k];
+          if (!p || !q) continue;
+          const vertical = Math.abs(p[0] - q[0]) <= EPS && Math.abs(p[1] - q[1]) > EPS;
+          if (vertical && p[0] > rightmost + EPS) laneSegments.push([p, q]);
+        }
+        if (laneSegments.length === 0) {
+          missing.push(`${id} ${JSON.stringify(routed.points)}`);
+        }
+      }
+      expect(missing, `edges with no vertical segment right of x=${rightmost}`).toEqual([]);
     });
 
     it('TC-25: the same map gives an equal layout on every call', () => {
