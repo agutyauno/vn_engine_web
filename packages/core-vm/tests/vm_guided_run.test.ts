@@ -293,9 +293,10 @@ scene start {
     it('TC-15: target only in the true branch of if, condition false', () => {
       const dsl = `
 define gold = 0
+define need = 10
 
 scene start {
-  if gold >= 10 {
+  if gold >= need {
     "target true"
   }
   "after if"
@@ -314,17 +315,19 @@ scene start {
       const warning = reached.warnings[0];
       expect(warning?.kind).toBe('forced_condition');
       expect(warning?.instructionIndex).toBe(condGoto);
-      expect(warning?.loc?.line).toBe(lineOf(dsl, 'if gold >= 10'));
+      expect(warning?.loc?.line).toBe(lineOf(dsl, 'if gold >= need'));
       // Forcing a branch does not change variables.
       expect(vm.getState().variables['gold']).toBe(0);
+      expect(vm.getState().variables['need']).toBe(10);
     });
 
     it('TC-15: target inside a while body whose condition is false on the first check', () => {
       const dsl = `
 define n = 0
+define floor = 0
 
 scene start {
-  while n > 0 {
+  while n > floor {
     "target body"
     ~ n = n - 1
   }
@@ -344,7 +347,7 @@ scene start {
       expect(reached.warnings).toHaveLength(1);
       expect(reached.warnings[0]?.kind).toBe('forced_condition');
       expect(reached.warnings[0]?.instructionIndex).toBe(loopStart);
-      expect(reached.warnings[0]?.loc?.line).toBe(lineOf(dsl, 'while n > 0'));
+      expect(reached.warnings[0]?.loc?.line).toBe(lineOf(dsl, 'while n > floor'));
     });
   });
 
@@ -440,10 +443,11 @@ scene start {
     it('TC-16: only the disabled option reaches the target: it is forced with one forced_choice', () => {
       const dsl = `
 define gold = 0
+define need = 5
 
 scene start {
   choice {
-    if gold > 5 {
+    if gold > need {
       "locked": goto .a
     }
     "open": goto .b
