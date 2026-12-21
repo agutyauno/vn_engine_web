@@ -21,6 +21,23 @@ export const PlusIcon: React.FC<IconProps> = ({ size = 16, className, ...props }
   </svg>
 );
 
+export const MinusIcon: React.FC<IconProps> = ({ size = 16, className, ...props }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    {...props}
+  >
+    <path d="M5 12h14" />
+  </svg>
+);
+
 export const TrashIcon: React.FC<IconProps> = ({ size = 16, className, ...props }) => (
   <svg
     width={size}

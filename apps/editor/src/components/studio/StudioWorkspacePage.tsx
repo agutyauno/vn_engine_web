@@ -33,6 +33,7 @@ import {
   type ExportTarget,
 } from './ExportWizardModal';
 import { ColumnSplitter } from './ColumnSplitter';
+import { RouteMapPane } from './RouteMapPane';
 import { UnsavedChangesModal } from './UnsavedChangesModal';
 import { SafeDeleteScriptModal } from './SafeDeleteScriptModal';
 import { DraftRecoveryModal } from './DraftRecoveryModal';
@@ -1457,7 +1458,6 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
                 {(stageMode === 'split' || stageMode === 'route') && (
                   <div
                     ref={routePaneRef}
-                    data-testid="route-map-pane"
                     className={
                       stageMode === 'split'
                         ? 'flex shrink-0 flex-col min-h-0 overflow-hidden bg-tf-sidetab'
@@ -1473,9 +1473,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
                         : undefined
                     }
                   >
-                    <div className="flex flex-1 items-center justify-center p-4 font-tf-mono text-tf-xs text-tf-muted select-none">
-                      Route Map
-                    </div>
+                    <RouteMapPane />
                   </div>
                 )}
               </div>

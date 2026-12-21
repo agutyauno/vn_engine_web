@@ -9,7 +9,7 @@ Shared visual foundation for TaleForge Studio: the modal frame, the toast host, 
 - `Modal`: Shared modal frame (`ModalProps`: `isOpen`, `title`, `onClose?`, `canClose?`, `initialFocus?`, `size?: 'sm' | 'md' | 'lg'`, `footer?`, `testId?`, `closeButtonTestId?`) built on `useModalDialog`; renders nothing when closed, header with title and X button (hidden without `onClose`, disabled while `canClose` is false)
 - `ToastHost`: Renders `useToastStore` toasts (at most `TOAST_MAX_VISIBLE`); error toasts use `role="alert"`, others `role="status"`; optional action button and dismiss button
 - `IconProps`: SVG element props extending `React.SVGProps<SVGSVGElement>` with optional `size?: number | string`
-- SVG Icon Components: `PlusIcon`, `TrashIcon`, `CopyIcon`, `SaveIcon`, `FolderIcon`, `FileTextIcon`, `ImageIcon`, `SearchIcon`, `CloseIcon`, `XIcon`, `SettingsIcon`, `PlayIcon`, `ExternalLinkIcon`, `ChevronLeftIcon`, `EditIcon`, `AlertTriangleIcon`, `AlertCircleIcon`, `MusicIcon`, `TerminalIcon`, `SlidersIcon`, `InfoIcon`, `ChevronUpIcon`, `ChevronDownIcon`, `ZapIcon`, `CheckIcon`, `PauseIcon`, `RotateCcwIcon`, `DownloadIcon`, `UploadIcon`, `HelpCircleIcon`, `FlagIcon`
+- SVG Icon Components: `PlusIcon`, `MinusIcon`, `TrashIcon`, `CopyIcon`, `SaveIcon`, `FolderIcon`, `FileTextIcon`, `ImageIcon`, `SearchIcon`, `CloseIcon`, `XIcon`, `SettingsIcon`, `PlayIcon`, `ExternalLinkIcon`, `ChevronLeftIcon`, `EditIcon`, `AlertTriangleIcon`, `AlertCircleIcon`, `MusicIcon`, `TerminalIcon`, `SlidersIcon`, `InfoIcon`, `ChevronUpIcon`, `ChevronDownIcon`, `ZapIcon`, `CheckIcon`, `PauseIcon`, `RotateCcwIcon`, `DownloadIcon`, `UploadIcon`, `HelpCircleIcon`, `FlagIcon`
 
 ## Invariants
 
