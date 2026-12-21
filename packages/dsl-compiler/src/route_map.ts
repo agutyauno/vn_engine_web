@@ -331,47 +331,74 @@ function collectReachableSceneFlow(
   return { hasEnd, reachableSources };
 }
 
+interface EdgeTarget {
+  to: string;
+  isNext: boolean;
+  isCall: boolean;
+}
+
 /**
- * BFS từ `entryScene` qua mọi cạnh trừ `return` để đánh dấu các scene tới được.
+ * BFS từ `entryScene` để đánh dấu các scene tới được (bỏ qua cạnh `return`).
+ * Mỗi scene có hai trạng thái: `'normal'` (entry hoặc tới qua `goto`, `if`, `next`, `choice`
+ * có `action: 'goto'`) và `'call-only'` (tới qua `call` hoặc `choice` có `action: 'call'`).
+ * Cạnh `next` chỉ được đi từ scene ở trạng thái `'normal'`; nếu scene đang ở `'call-only'` mà
+ * sau đó tới được qua đường thường thì được xét lại ở trạng thái `'normal'`.
  */
 function computeReachableScenes(
   entryScene: string,
   edges: ReadonlyArray<RouteMapEdge>,
 ): Set<string> {
-  const adjacency = new Map<string, string[]>();
+  const adjacency = new Map<string, EdgeTarget[]>();
   for (const edge of edges) {
     // RETURN chỉ quay về nơi đã gọi thật, nên cạnh `return` không làm scene gọi tới được.
     if (edge.kind === 'return') continue;
+    const target: EdgeTarget = {
+      to: edge.to,
+      isNext: edge.kind === 'next',
+      isCall: edge.kind === 'call' || (edge.kind === 'choice' && edge.action === 'call'),
+    };
     const list = adjacency.get(edge.from);
     if (list) {
-      list.push(edge.to);
+      list.push(target);
     } else {
-      adjacency.set(edge.from, [edge.to]);
+      adjacency.set(edge.from, [target]);
     }
   }
 
-  const reachable = new Set<string>([entryScene]);
-  const queue: string[] = [entryScene];
+  const visitState = new Map<string, 'call-only' | 'normal'>([[entryScene, 'normal']]);
+  const queue: Array<{ scene: string; normal: boolean }> = [{ scene: entryScene, normal: true }];
   let head = 0;
 
   while (head < queue.length) {
     const current = queue[head++];
-    if (current === undefined) continue;
-    const neighbors = adjacency.get(current);
+    if (!current) continue;
+    const neighbors = adjacency.get(current.scene);
     if (!neighbors) continue;
-    for (const next of neighbors) {
-      if (!reachable.has(next)) {
-        reachable.add(next);
-        queue.push(next);
+
+    for (const edge of neighbors) {
+      if (edge.isNext && !current.normal) continue;
+
+      const prevState = visitState.get(edge.to);
+      if (edge.isCall) {
+        if (prevState === undefined) {
+          visitState.set(edge.to, 'call-only');
+          queue.push({ scene: edge.to, normal: false });
+        }
+      } else if (prevState !== 'normal') {
+        visitState.set(edge.to, 'normal');
+        queue.push({ scene: edge.to, normal: true });
       }
     }
   }
 
-  return reachable;
+  return new Set(visitState.keys());
 }
 
 /**
- * Dựng đồ thị dạng scene (`RouteMap`) từ mảng lệnh bytecode đã biên dịch.
+ * Dựng đồ thị dạng scene (`RouteMap`) từ mảng lệnh bytecode đã biên dịch:
+ * - Cạnh `choice` mang `action` (`'call'` hoặc mặc định `'goto'`); các loại cạnh khác không có `action`.
+ * - `reachable` tính bằng BFS từ entry (bỏ qua `return`), chỉ đi qua cạnh `next` từ các scene
+ *   tới được qua đường không phải lời gọi (entry, `goto`, `if`, `next`, hoặc `choice` dạng `goto`).
  */
 export function buildRouteMap(program: Instruction[], options?: { entryScene?: string }): RouteMap {
   const sceneEntries: SceneEntry[] = [];
@@ -504,6 +531,7 @@ export function buildRouteMap(program: Instruction[], options?: { entryScene?: s
             const targetIdx = resolveTargetName(choice.targetScene, entry.name, sceneIndexMap);
             const targetInstr = targetIdx !== null ? program[targetIdx] : undefined;
             if (targetIdx !== null && targetInstr?.type === 'SCENE') {
+              const action: 'goto' | 'call' = choice.action === 'call' ? 'call' : 'goto';
               const edge: RouteMapEdge = {
                 id: nextEdgeId(entry.name, 'choice', targetInstr.name),
                 from: entry.name,
@@ -513,11 +541,12 @@ export function buildRouteMap(program: Instruction[], options?: { entryScene?: s
                 branchCost: 1,
                 sourceIndex: srcIdx,
                 optionIndex: optIdx,
+                action,
                 pinnable: true,
               };
               if (instr.loc) edge.loc = instr.loc;
               edges.push(edge);
-              if (choice.action === 'call') {
+              if (action === 'call') {
                 recordCallPair(entry.name, targetInstr.name, targetIdx, srcIdx, instr.loc);
               }
             }
