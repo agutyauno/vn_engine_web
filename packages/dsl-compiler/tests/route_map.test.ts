@@ -729,6 +729,136 @@ scene orphan {
     });
   });
 
+  describe('TC-07b: next edges of scenes reached only through a call', () => {
+    it('TC-07b: `call .sub` then `end`: next edge main.sub -> main.after is drawn but main.after is unreachable', () => {
+      const program = compileProgram(
+        `
+scene main {
+  call .sub
+  end
+  scene .sub {
+    "in sub"
+  }
+  scene .after {
+    "nobody names this"
+  }
+}
+`,
+        'tc07b_call.vns',
+      );
+      // Codegen puts main.after right after main.sub's SCENE_END.
+      expect(sceneIndex(program, 'main.after')).toBe(sceneEndIndex(program, 'main.sub') + 1);
+      const map = buildRouteMap(program);
+
+      expect(map.edges.map(e => e.id)).toContain('main.sub|next|main.after|0');
+      expect(nodeOf(map, 'main').reachable).toBe(true);
+      expect(nodeOf(map, 'main.sub').reachable).toBe(true);
+      expect(nodeOf(map, 'main.after').reachable).toBe(false);
+    });
+
+    it('TC-07b: same fixture plus a `goto .sub` option: main.after is reachable', () => {
+      const program = compileProgram(
+        `
+scene main {
+  call .sub
+  choice {
+    "Again": goto .sub
+    "Stop": goto finale
+  }
+  end
+  scene .sub {
+    "in sub"
+  }
+  scene .after {
+    "nobody names this"
+  }
+}
+
+scene finale {
+  end
+}
+`,
+        'tc07b_goto_option.vns',
+      );
+      expect(sceneIndex(program, 'main.after')).toBe(sceneEndIndex(program, 'main.sub') + 1);
+      const map = buildRouteMap(program);
+
+      expect(map.edges.map(e => e.id)).toContain('main.sub|next|main.after|0');
+      const again = oneEdge(map, 'main', 'choice', 'main.sub');
+      expect(again.action).toBe('goto');
+      const stop = oneEdge(map, 'main', 'choice', 'finale');
+      expect(stop.action).toBe('goto');
+      expect(nodeOf(map, 'main.after').reachable).toBe(true);
+    });
+
+    it('TC-07b: choice option of kind call instead of `call .sub`: main.after unreachable, choice edges carry action', () => {
+      const program = compileProgram(
+        `
+scene main {
+  choice {
+    "Detour": call .sub
+    "Leave": goto finale
+  }
+  end
+  scene .sub {
+    "in sub"
+  }
+  scene .after {
+    "nobody names this"
+  }
+}
+
+scene finale {
+  end
+}
+`,
+        'tc07b_call_option.vns',
+      );
+      expect(sceneIndex(program, 'main.after')).toBe(sceneEndIndex(program, 'main.sub') + 1);
+      const map = buildRouteMap(program);
+
+      const detour = oneEdge(map, 'main', 'choice', 'main.sub');
+      expect(detour.optionIndex).toBe(0);
+      expect(detour.action).toBe('call');
+      const leave = oneEdge(map, 'main', 'choice', 'finale');
+      expect(leave.optionIndex).toBe(1);
+      expect(leave.action).toBe('goto');
+
+      expect(map.edges.map(e => e.id)).toContain('main.sub|next|main.after|0');
+      expect(nodeOf(map, 'main.sub').reachable).toBe(true);
+      expect(nodeOf(map, 'main.after').reachable).toBe(false);
+    });
+
+    it('TC-07b: called scene that gotos .mid: .mid runs on into .tail, so .tail is reachable', () => {
+      const program = compileProgram(
+        `
+scene main {
+  call .sub
+  end
+  scene .sub {
+    goto main.mid
+  }
+  scene .mid {
+    "mid"
+  }
+  scene .tail {
+    "tail"
+  }
+}
+`,
+        'tc07b_call_then_goto.vns',
+      );
+      expect(sceneIndex(program, 'main.tail')).toBe(sceneEndIndex(program, 'main.mid') + 1);
+      const map = buildRouteMap(program);
+
+      oneEdge(map, 'main', 'call', 'main.sub');
+      oneEdge(map, 'main.sub', 'goto', 'main.mid');
+      oneEdge(map, 'main.mid', 'next', 'main.tail');
+      expect(nodeOf(map, 'main.mid').reachable).toBe(true);
+      expect(nodeOf(map, 'main.tail').reachable).toBe(true);
+    });
+  });
+
   describe('TC-08: condition and choice labels', () => {
     const vns = `
 define a = false

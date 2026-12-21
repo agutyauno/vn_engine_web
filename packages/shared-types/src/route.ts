@@ -64,6 +64,8 @@ export interface RouteMapEdge {
   sourceIndex: number;
   /** Chỉ có với `choice`. */
   optionIndex?: number;
+  /** Chỉ có với `choice`: lựa chọn dạng `goto` hay `call`. */
+  action?: 'goto' | 'call';
   /** false với `return`. */
   pinnable: boolean;
   loc?: SourceLocation;
