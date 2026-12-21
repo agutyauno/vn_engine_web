@@ -12,6 +12,9 @@ const CLUSTER_HEADER_HEIGHT = 28;
 const CLUSTER_TOP_OFFSET = CLUSTER_HEADER_HEIGHT + CLUSTER_PADDING;
 const CLUSTER_GAP = 40;
 const OUTER_PADDING = 24;
+const MAX_ISOLATED_PER_ROW = 4;
+const GRID_H_GAP = 48;
+const GRID_V_GAP = 72;
 const LANE_START_OFFSET = 24;
 const LANE_GAP = 8;
 const LANE_OUT_OFFSET = 9;
@@ -53,17 +56,25 @@ interface FileParts {
 interface IndexedGraph {
   nodeByName: Map<string, RouteMapNode>;
   fileParts: Map<string, FileParts>;
+  inPartNodeNames: Set<string>;
   outgoing: Map<string, RouteMapEdge[]>;
   laneEdges: RouteMapEdge[];
   labelWidthByEdgeId: Map<string, number>;
 }
 
-interface PartLayoutResult {
+interface DagreBlockResult {
   graph: DagrePartGraph;
   nodes: RouteMapNode[];
   edges: RouteMapEdge[];
   offsetX: number;
   offsetY: number;
+  width: number;
+  height: number;
+}
+
+interface PartLayoutResult {
+  dagreBlock: DagreBlockResult | null;
+  isolatedNodes: RouteMapNode[];
   width: number;
   height: number;
 }
@@ -93,6 +104,7 @@ function getOrCreateFileParts(fileParts: Map<string, FileParts>, fileId: string)
 function indexGraph(map: RouteMap): IndexedGraph {
   const nodeByName = new Map<string, RouteMapNode>();
   const fileParts = new Map<string, FileParts>();
+  const inPartNodeNames = new Set<string>();
   const outgoing = new Map<string, RouteMapEdge[]>();
   const laneEdges: RouteMapEdge[] = [];
   const labelWidthByEdgeId = new Map<string, number>();
@@ -132,6 +144,8 @@ function indexGraph(map: RouteMap): IndexedGraph {
       fromNode.reachable === toNode.reachable;
 
     if (isInPart) {
+      inPartNodeNames.add(edge.from);
+      inPartNodeNames.add(edge.to);
       const parts = fileParts.get(fromNode.fileId);
       if (parts) {
         if (fromNode.reachable) {
@@ -145,7 +159,7 @@ function indexGraph(map: RouteMap): IndexedGraph {
     }
   }
 
-  return { nodeByName, fileParts, outgoing, laneEdges, labelWidthByEdgeId };
+  return { nodeByName, fileParts, inPartNodeNames, outgoing, laneEdges, labelWidthByEdgeId };
 }
 
 /**
@@ -231,12 +245,12 @@ function resolveClusterOrder(
   return clusterOrder;
 }
 
-function layoutPartWithDagre(
-  partNodes: RouteMapNode[],
+function layoutBlockWithDagre(
+  dagreNodes: RouteMapNode[],
   partEdges: RouteMapEdge[],
   labelWidthByEdgeId: ReadonlyMap<string, number>,
-): PartLayoutResult | null {
-  if (partNodes.length === 0) return null;
+): DagreBlockResult | null {
+  if (dagreNodes.length === 0) return null;
 
   const g = new dagre.graphlib.Graph<GraphLabel, NodeLabel, EdgeLabel>({ multigraph: true });
   g.setGraph({
@@ -249,7 +263,7 @@ function layoutPartWithDagre(
   });
   g.setDefaultEdgeLabel(() => ({}));
 
-  for (const node of partNodes) {
+  for (const node of dagreNodes) {
     g.setNode(node.name, { width: NODE_WIDTH, height: NODE_HEIGHT });
   }
 
@@ -278,7 +292,7 @@ function layoutPartWithDagre(
 
   const halfNodeW = NODE_WIDTH / 2;
   const halfNodeH = NODE_HEIGHT / 2;
-  for (const node of partNodes) {
+  for (const node of dagreNodes) {
     const dagreNode = g.node(node.name);
     const cx = dagreNode.x ?? halfNodeW;
     const cy = dagreNode.y ?? halfNodeH;
@@ -313,12 +327,53 @@ function layoutPartWithDagre(
 
   return {
     graph: g,
-    nodes: partNodes,
+    nodes: dagreNodes,
     edges: partEdges,
     offsetX: minX,
     offsetY: minY,
     width: maxX - minX,
     height: maxY - minY,
+  };
+}
+
+function layoutPart(
+  partNodes: RouteMapNode[],
+  partEdges: RouteMapEdge[],
+  inPartNodeNames: ReadonlySet<string>,
+  labelWidthByEdgeId: ReadonlyMap<string, number>,
+): PartLayoutResult | null {
+  if (partNodes.length === 0) return null;
+
+  const dagreNodes: RouteMapNode[] = [];
+  const isolatedNodes: RouteMapNode[] = [];
+  for (const node of partNodes) {
+    if (inPartNodeNames.has(node.name)) {
+      dagreNodes.push(node);
+    } else {
+      isolatedNodes.push(node);
+    }
+  }
+
+  const dagreBlock = layoutBlockWithDagre(dagreNodes, partEdges, labelWidthByEdgeId);
+
+  let gridWidth = 0;
+  let gridHeight = 0;
+  if (isolatedNodes.length > 0) {
+    const cols = Math.min(MAX_ISOLATED_PER_ROW, isolatedNodes.length);
+    const rows = Math.ceil(isolatedNodes.length / MAX_ISOLATED_PER_ROW);
+    gridWidth = cols * NODE_WIDTH + (cols - 1) * GRID_H_GAP;
+    gridHeight = rows * NODE_HEIGHT + (rows - 1) * GRID_V_GAP;
+  }
+
+  const dagreWidth = dagreBlock?.width ?? 0;
+  const dagreHeight = dagreBlock?.height ?? 0;
+  const hasBoth = dagreBlock !== null && isolatedNodes.length > 0;
+
+  return {
+    dagreBlock,
+    isolatedNodes,
+    width: Math.max(dagreWidth, gridWidth),
+    height: dagreHeight + gridHeight + (hasBoth ? PART_GAP : 0),
   };
 }
 
@@ -362,19 +417,19 @@ function simplifyOrthogonalPoints(raw: ReadonlyArray<Point>): Point[] {
 }
 
 function routeInPartEdges(
-  part: PartLayoutResult,
+  block: DagreBlockResult,
   originX: number,
   originY: number,
   nodes: Readonly<Record<string, RouteLayoutBox>>,
   edges: Record<string, { points: Point[]; labelAt?: Point }>,
   labelWidthByEdgeId: ReadonlyMap<string, number>,
 ): void {
-  for (const edge of part.edges) {
+  for (const edge of block.edges) {
     const fromBox = nodes[edge.from];
     const toBox = nodes[edge.to];
     if (!fromBox || !toBox) continue;
 
-    const dagreEdge = part.graph.edge(edge.from, edge.to, edge.id);
+    const dagreEdge = block.graph.edge(edge.from, edge.to, edge.id);
     const isDownward = toBox.y + NODE_HEIGHT / 2 > fromBox.y + NODE_HEIGHT / 2;
 
     const startPoint: Point = [
@@ -426,22 +481,47 @@ function placePart(
   edges: Record<string, { points: Point[]; labelAt?: Point }>,
   labelWidthByEdgeId: ReadonlyMap<string, number>,
 ): void {
-  const shiftedOriginX = originX - part.offsetX;
-  const shiftedOriginY = originY - part.offsetY;
+  if (part.dagreBlock) {
+    const shiftedOriginX = originX - part.dagreBlock.offsetX;
+    const shiftedOriginY = originY - part.dagreBlock.offsetY;
 
-  for (const node of part.nodes) {
-    const dagreNode = part.graph.node(node.name);
-    const cx = dagreNode.x ?? NODE_WIDTH / 2;
-    const cy = dagreNode.y ?? NODE_HEIGHT / 2;
-    nodes[node.name] = {
-      x: shiftedOriginX + cx - NODE_WIDTH / 2,
-      y: shiftedOriginY + cy - NODE_HEIGHT / 2,
-      width: NODE_WIDTH,
-      height: NODE_HEIGHT,
-    };
+    for (const node of part.dagreBlock.nodes) {
+      const dagreNode = part.dagreBlock.graph.node(node.name);
+      const cx = dagreNode.x ?? NODE_WIDTH / 2;
+      const cy = dagreNode.y ?? NODE_HEIGHT / 2;
+      nodes[node.name] = {
+        x: shiftedOriginX + cx - NODE_WIDTH / 2,
+        y: shiftedOriginY + cy - NODE_HEIGHT / 2,
+        width: NODE_WIDTH,
+        height: NODE_HEIGHT,
+      };
+    }
+
+    routeInPartEdges(
+      part.dagreBlock,
+      shiftedOriginX,
+      shiftedOriginY,
+      nodes,
+      edges,
+      labelWidthByEdgeId,
+    );
   }
 
-  routeInPartEdges(part, shiftedOriginX, shiftedOriginY, nodes, edges, labelWidthByEdgeId);
+  if (part.isolatedNodes.length > 0) {
+    const gridOriginY = part.dagreBlock ? originY + part.dagreBlock.height + PART_GAP : originY;
+    for (let i = 0; i < part.isolatedNodes.length; i++) {
+      const node = part.isolatedNodes[i];
+      if (!node) continue;
+      const row = Math.floor(i / MAX_ISOLATED_PER_ROW);
+      const col = i % MAX_ISOLATED_PER_ROW;
+      nodes[node.name] = {
+        x: originX + col * (NODE_WIDTH + GRID_H_GAP),
+        y: gridOriginY + row * (NODE_HEIGHT + GRID_V_GAP),
+        width: NODE_WIDTH,
+        height: NODE_HEIGHT,
+      };
+    }
+  }
 }
 
 /**
@@ -471,14 +551,16 @@ export function layoutRouteMap(map: RouteMap): RouteLayout {
     const parts = graph.fileParts.get(fileId);
     if (!parts) continue;
 
-    const upper = layoutPartWithDagre(
+    const upper = layoutPart(
       parts.reachableNodes,
       parts.reachableEdges,
+      graph.inPartNodeNames,
       graph.labelWidthByEdgeId,
     );
-    const lower = layoutPartWithDagre(
+    const lower = layoutPart(
       parts.unreachableNodes,
       parts.unreachableEdges,
+      graph.inPartNodeNames,
       graph.labelWidthByEdgeId,
     );
     if (!upper && !lower) continue;
