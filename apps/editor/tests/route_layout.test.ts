@@ -701,6 +701,85 @@ describe('layoutRouteMap / routeStructureKey (TASK-route-map-ui, Phase E, Phase 
       const problems = labelViolations(map, layoutRouteMap(map));
       expect(problems.slice(0, 20), `${problems.length} label violations`).toEqual([]);
     });
+
+    it('TC-25b: lane labels of one source stay apart when its first labeled lane edge goes down and the next ones go up', () => {
+      // f-a (entry) holds a0..a4, f-b holds src, f-c holds c0. src has one labeled lane edge
+      // down to c0 first, then four labeled lane edges up to a1..a4.
+      const node = (name: string, fileId: string, index: number): RouteMapNode => ({
+        name,
+        displayName: name,
+        fileId,
+        line: index * 6 + 1,
+        sceneIndex: index * 10,
+        isEntry: name === 'a0',
+        hasEnd: false,
+        reachable: true,
+      });
+      let sourceIndex = 0;
+      const edge = (from: string, to: string, kind: 'goto' | 'choice'): RouteMapEdge => {
+        sourceIndex += 1;
+        const e: RouteMapEdge = {
+          id: `${from}|${kind}|${to}|0`,
+          from,
+          to,
+          kind,
+          branchCost: kind === 'choice' ? 1 : 0,
+          sourceIndex,
+          pinnable: true,
+        };
+        if (kind === 'choice') {
+          e.label = `Go ${to}`;
+          e.optionIndex = 0;
+          e.action = 'goto';
+        }
+        return e;
+      };
+      const upTargets = ['a1', 'a2', 'a3', 'a4'];
+      const map: RouteMap = {
+        entryScene: 'a0',
+        nodes: [
+          node('a0', 'f-a', 0),
+          ...upTargets.map((name, i) => node(name, 'f-a', i + 1)),
+          node('src', 'f-b', 5),
+          node('c0', 'f-c', 6),
+        ],
+        edges: [
+          ...upTargets.map(name => edge('a0', name, 'goto')),
+          edge('a0', 'src', 'goto'),
+          edge('src', 'c0', 'choice'),
+          ...upTargets.map(name => edge('src', name, 'choice')),
+        ],
+      };
+      const layout = layoutRouteMap(map);
+
+      // The map really mixes directions: first lane edge down, the next four up.
+      const srcBox = nodeBox(layout, 'src');
+      expect(nodeBox(layout, 'c0').y).toBeGreaterThan(srcBox.y + NODE_HEIGHT);
+      for (const name of upTargets) {
+        expect(nodeBox(layout, name).y + NODE_HEIGHT).toBeLessThan(srcBox.y);
+      }
+
+      expect(labelViolations(map, layout)).toEqual([]);
+
+      const srcLabeled = map.edges.filter(e => e.from === 'src');
+      expect(srcLabeled.map(e => e.to)).toEqual(['c0', ...upTargets]);
+      const boxes = srcLabeled.map(e => {
+        const at = layout.edges[e.id]?.labelAt;
+        if (!e.label || !at) throw new Error(`no label position for ${e.id}`);
+        return { id: e.id, box: labelBox(e.label, at) };
+      });
+      const widths = new Set(boxes.map(b => b.box.width));
+      expect(widths.size).toBe(1);
+      const overlapping: string[] = [];
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i];
+          const b = boxes[j];
+          if (a && b && overlaps(a.box, b.box)) overlapping.push(`${a.id} x ${b.id}`);
+        }
+      }
+      expect(overlapping).toEqual([]);
+    });
   });
 
   describe('TC-25: routeStructureKey', () => {
