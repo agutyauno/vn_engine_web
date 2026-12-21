@@ -25,7 +25,7 @@ Multi-stage DSL compilation pipeline converting high-level Visual Novel Script (
 - `formatVns(source, options)`: Automated code formatter for `.vns` scripts normalizing statement spacing (including `input <var> "<prompt>" [default: "<val>"]`) while preserving indentation, string contents, and trailing comments
 - `createRouteGuide(program, targetIndex)`: Builds a bytecode route guide returning the minimum number of branch points (`CHOICE`, `CONDITIONAL_GOTO`, `LOOP_START`) from any `RoutePosition` to `targetIndex` (or `null` if unreachable)
 - `indexProgramScenes`, `resolveTargetName`, `createReturnCostLookup` (`route_guide.ts`): Shared bytecode scene/label indexing, relative `.sub` target resolution, and memoized call-returnability lookup
-- `buildRouteMap(program, options?)`: Builds a scene-level `RouteMap` (`entryScene`, `nodes`, `edges` of kinds `goto` | `if` | `call` | `return` | `choice` | `next`) from compiled `Instruction[]`, filtering edges to instructions reachable within each scene and computing node `hasEnd` and BFS `reachable`
+- `buildRouteMap(program, options?)`: Builds a scene-level `RouteMap` (`entryScene`, `nodes`, `edges` of kinds `goto` | `if` | `call` | `return` | `choice` | `next`) from compiled `Instruction[]`, filtering edges to instructions reachable within each scene and computing node `hasEnd` and BFS `reachable` (over all edges except `return`)
 - `findSceneAtLine(program, line, fileId?)`: Returns the name of the nearest `SCENE` preceding or at the instruction that `VisualNovelVM.jumpToLine` selects for `(line, fileId)`, or `null` if none matches
 
 ## Invariants

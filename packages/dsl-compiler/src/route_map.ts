@@ -332,7 +332,7 @@ function collectReachableSceneFlow(
 }
 
 /**
- * BFS từ `entryScene` qua mọi cạnh để đánh dấu các scene tới được.
+ * BFS từ `entryScene` qua mọi cạnh trừ `return` để đánh dấu các scene tới được.
  */
 function computeReachableScenes(
   entryScene: string,
@@ -340,6 +340,8 @@ function computeReachableScenes(
 ): Set<string> {
   const adjacency = new Map<string, string[]>();
   for (const edge of edges) {
+    // RETURN chỉ quay về nơi đã gọi thật, nên cạnh `return` không làm scene gọi tới được.
+    if (edge.kind === 'return') continue;
     const list = adjacency.get(edge.from);
     if (list) {
       list.push(edge.to);
