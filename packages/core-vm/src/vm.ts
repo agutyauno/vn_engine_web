@@ -23,9 +23,11 @@ import type {
   RouteGuide,
   RoutePosition,
   RouteCallFrame,
+  ExpressionAST,
 } from '@vn-engine/shared-types';
 import { CURRENT_SAVE_VERSION } from '@vn-engine/shared-types';
 import { SandboxEvaluator, isForbiddenVariableName, type AllowedFunction } from './evaluator';
+import { solveCondition, type ConditionAssignment } from './condition_solver';
 import { SnapshotRingBuffer } from './ring_buffer';
 import {
   InstructionBudgetExceededError,
@@ -71,9 +73,11 @@ export type GuidedRunTarget = { line: number; fileId?: string } | { scene: strin
  * Cảnh báo phát sinh tại điểm ép nhánh hoặc dùng giá trị mặc định trong `runGuided`.
  */
 export interface GuidedRunWarning {
-  kind: 'forced_condition' | 'forced_choice' | 'input_default';
+  kind: 'forced_condition' | 'forced_choice' | 'input_default' | 'adjusted_condition';
   instructionIndex: number;
   loc?: SourceLocation;
+  /** Chỉ có với `adjusted_condition`. */
+  assignments?: ConditionAssignment[];
 }
 
 /**
@@ -925,12 +929,30 @@ export class VisualNovelVM {
   }
 
   /**
+   * Ghi các biến được bộ giải điều kiện tìm ra (vào local nếu đang tồn tại biến local cùng tên, ngược lại vào global).
+   */
+  private applyConditionAssignments(assignments: readonly ConditionAssignment[]): void {
+    for (const { name, value } of assignments) {
+      const scope: 'global' | 'local' = Object.prototype.hasOwnProperty.call(
+        this.state.localVariables,
+        name,
+      )
+        ? 'local'
+        : 'global';
+      this.writeVariable(name, value, scope);
+    }
+  }
+
+  /**
    * Quyết định nhánh đi tại lệnh rẽ điều kiện (`CONDITIONAL_GOTO` hoặc `LOOP_START`) dựa trên `RouteGuide`.
+   * Khi nhánh thật bị chặn, thử giải biến cho `condition` đạt `wantForOther` trước khi ép nhánh.
    * Trả về `false` nếu cả hai nhánh đều không dẫn tới đích.
    */
   private stepGuidedBranch(
     ip: number,
     loc: SourceLocation | undefined,
+    condition: ExpressionAST,
+    wantForOther: boolean,
     realBranchIsJump: boolean,
     jumpSceneName: string,
     guide: RouteGuide,
@@ -938,8 +960,12 @@ export class VisualNovelVM {
       kind: GuidedRunWarning['kind'],
       instructionIndex: number,
       warningLoc: SourceLocation | undefined,
+      assignments?: ConditionAssignment[],
     ) => void,
   ): boolean {
+    let otherPosIdx: number | null = null;
+    let otherIsJump = false;
+
     if (realBranchIsJump) {
       const realIdx = this.resolveSceneIndex(jumpSceneName);
       if (guide.distance(this.toRoutePosition(realIdx)) !== null) {
@@ -947,28 +973,42 @@ export class VisualNovelVM {
         this.jumpTo(realIdx);
         return true;
       }
+      otherPosIdx = ip + 1;
+      otherIsJump = false;
+    } else {
       if (guide.distance(this.toRoutePosition(ip + 1)) !== null) {
         this.state.activeExecutingPc = ip;
         this.state.instructionPointer++;
-        addWarning('forced_condition', ip, loc);
         return true;
       }
+      otherPosIdx = this.tryResolveSceneIndex(jumpSceneName);
+      otherIsJump = true;
+    }
+
+    if (otherPosIdx === null || guide.distance(this.toRoutePosition(otherPosIdx)) === null) {
       return false;
     }
 
-    if (guide.distance(this.toRoutePosition(ip + 1)) !== null) {
-      this.state.activeExecutingPc = ip;
-      this.state.instructionPointer++;
-      return true;
-    }
-    const otherIdx = this.tryResolveSceneIndex(jumpSceneName);
-    if (otherIdx !== null && guide.distance(this.toRoutePosition(otherIdx)) !== null) {
-      this.state.activeExecutingPc = ip;
-      this.jumpTo(otherIdx);
+    const assignments = solveCondition(
+      condition,
+      wantForOther,
+      this.getEvalContext(),
+      this.evaluator,
+    );
+    if (assignments !== null) {
+      this.applyConditionAssignments(assignments);
+      addWarning('adjusted_condition', ip, loc, assignments);
+    } else {
       addWarning('forced_condition', ip, loc);
-      return true;
     }
-    return false;
+
+    this.state.activeExecutingPc = ip;
+    if (otherIsJump) {
+      this.jumpTo(otherPosIdx);
+    } else {
+      this.state.instructionPointer++;
+    }
+    return true;
   }
 
   /**
@@ -1053,11 +1093,19 @@ export class VisualNovelVM {
       kind: GuidedRunWarning['kind'],
       instructionIndex: number,
       loc: SourceLocation | undefined,
+      assignments?: ConditionAssignment[],
     ): void => {
       const key = `${kind}:${instructionIndex}`;
       if (seenWarnings.has(key)) return;
       seenWarnings.add(key);
-      warnings.push(loc ? { kind, instructionIndex, loc } : { kind, instructionIndex });
+      const warning: GuidedRunWarning = { kind, instructionIndex };
+      if (loc) {
+        warning.loc = loc;
+      }
+      if (assignments !== undefined) {
+        warning.assignments = assignments;
+      }
+      warnings.push(warning);
     };
 
     let steps = 0;
@@ -1095,7 +1143,18 @@ export class VisualNovelVM {
       switch (instr.type) {
         case 'CONDITIONAL_GOTO': {
           const cond = Boolean(this.evaluator.evaluate(instr.condition, this.getEvalContext()));
-          if (!this.stepGuidedBranch(ip, instr.loc, cond, instr.targetScene, guide, addWarning)) {
+          if (
+            !this.stepGuidedBranch(
+              ip,
+              instr.loc,
+              instr.condition,
+              !cond,
+              cond,
+              instr.targetScene,
+              guide,
+              addWarning,
+            )
+          ) {
             return { reached: false, reason: 'no_route', targetIndex, warnings };
           }
           break;
@@ -1107,6 +1166,8 @@ export class VisualNovelVM {
             !this.stepGuidedBranch(
               ip,
               instr.loc,
+              instr.condition,
+              !cond,
               !cond,
               instr.loopEndTargetScene,
               guide,
@@ -1160,9 +1221,19 @@ export class VisualNovelVM {
             this.state.activeExecutingPc = ip;
             this.applyChoice(bestEnabled.choice);
           } else if (bestDisabled) {
-            this.state.activeExecutingPc = ip;
-            this.applyChoice(bestDisabled.choice);
-            addWarning('forced_choice', ip, instr.loc);
+            const adjustedAssignments = bestDisabled.choice.condition
+              ? solveCondition(bestDisabled.choice.condition, true, evalContext, this.evaluator)
+              : null;
+            if (adjustedAssignments !== null) {
+              this.applyConditionAssignments(adjustedAssignments);
+              this.state.activeExecutingPc = ip;
+              this.applyChoice(bestDisabled.choice);
+              addWarning('adjusted_condition', ip, instr.loc, adjustedAssignments);
+            } else {
+              this.state.activeExecutingPc = ip;
+              this.applyChoice(bestDisabled.choice);
+              addWarning('forced_choice', ip, instr.loc);
+            }
           } else {
             return { reached: false, reason: 'no_route', targetIndex, warnings };
           }
