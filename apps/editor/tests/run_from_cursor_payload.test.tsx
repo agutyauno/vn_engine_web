@@ -13,6 +13,7 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { render, screen, waitFor, cleanup, act, fireEvent, within } from '@testing-library/react';
 import type { Instruction, Project, ScriptFile } from '@vn-engine/shared-types';
+import { buildRouteMap } from '@vn-engine/dsl-compiler';
 import type { ProjectRepository } from '../src/core/contracts/repository';
 import { StudioWorkspacePage } from '../src/components/studio/StudioWorkspacePage';
 import { PreviewBridge } from '../src/core/services/previewBridge';
@@ -20,6 +21,7 @@ import { useProjectStore } from '../src/core/stores/projectStore';
 import { useEditorUIStore } from '../src/core/stores/uiStore';
 import type { HotReloadPayload } from '../src/core/stores/livePreviewStore';
 import { useRouteMapStore, type RoutePin } from '../src/core/stores/routeMapStore';
+import { toRouteWaypoints } from '../src/core/services/routePins';
 import { setupTestStore } from './testStoreHelpers';
 
 // TC-31b: buildRouteMap is wrapped so one test can make every call throw (no routeMap in the
@@ -551,5 +553,93 @@ describe('TC-31b: no routeMap in the compile result -> run without routeWaypoint
     expect(payload).toHaveProperty('startMode', 'scene');
     expect(payload).not.toHaveProperty('routeWaypoints');
     expectSelectionWithoutMap('left', [PIN_CHOICE_LEFT]);
+  });
+});
+
+// ============================================================================
+// TASK-route-map-ui, Phase I2, TC-38 (AC-14): "Run to Scene" in the Route Map inspector runs to
+// the selected scene (payload `scene`) and sends the waypoints of the pins, computed from the
+// route map of the very program that is sent.
+// ============================================================================
+
+describe('TC-38: Route Map "Run to Scene" sends the selected scene and the pin waypoints (TASK-route-map-ui)', () => {
+  let hotReloadSpy: MockInstance<(payload: HotReloadPayload) => void>;
+
+  beforeEach(() => {
+    Object.defineProperty(window, 'innerWidth', {
+      value: 1920,
+      configurable: true,
+      writable: true,
+    });
+    setupTestStore();
+    window.HTMLElement.prototype.setPointerCapture = vi.fn();
+    window.HTMLElement.prototype.releasePointerCapture = vi.fn();
+    vi.spyOn(window, 'open').mockImplementation(() => null);
+    hotReloadSpy = vi.spyOn(PreviewBridge.prototype, 'hotReload');
+  });
+
+  afterEach(() => {
+    cleanup();
+    setupTestStore();
+    vi.restoreAllMocks();
+  });
+
+  function launchPayloads(): HotReloadPayload[] {
+    return hotReloadSpy.mock.calls
+      .map(([payload]) => payload)
+      .filter(payload => payload.startMode !== undefined);
+  }
+
+  async function openRouteMap(): Promise<HTMLElement> {
+    const project = makeRouteProject();
+    render(
+      <StudioWorkspacePage
+        projectId={ROUTE_PROJECT_ID}
+        repository={createMockRepository(project)}
+        initialProject={project}
+      />,
+    );
+    await waitFor(() => {
+      expect(useProjectStore.getState().project).not.toBeNull();
+    });
+    const modes = screen.getByRole('group', { name: 'Workspace layout mode' });
+    fireEvent.click(within(modes).getByRole('button', { name: 'Route Map' }));
+    const pane = await screen.findByTestId('route-map-pane');
+    await waitFor(() => {
+      expect(pane.querySelector('[data-scene="left"]')).not.toBeNull();
+    });
+    return pane;
+  }
+
+  it('TC-38: Run to Scene with a pin -> payload scene = selected scene, routeWaypoints = toRouteWaypoints(map, pins)', async () => {
+    const pane = await openRouteMap();
+
+    const left = pane.querySelector<HTMLElement>('[data-scene="left"]');
+    if (!left) throw new Error('no left node');
+    fireEvent.click(left);
+    expect(useRouteMapStore.getState().selectedScene).toBe('left');
+    act(() => {
+      useRouteMapStore.getState().togglePin(PIN_CHOICE_LEFT);
+    });
+    expect(useRouteMapStore.getState().pins).toEqual([PIN_CHOICE_LEFT]);
+
+    fireEvent.click(within(pane).getByRole('button', { name: 'Run to Scene' }));
+
+    await waitFor(() => {
+      expect(launchPayloads()).toHaveLength(1);
+    });
+    const payload = launchPayloads()[0];
+    if (!payload) throw new Error('no launch payload was sent');
+
+    expect(payload).toHaveProperty('scene', 'left');
+    expect(payload).toHaveProperty('startMode', 'scene');
+    const expected = toRouteWaypoints(buildRouteMap(payload.program), [PIN_CHOICE_LEFT]);
+    expect(expected).toEqual([
+      { instructionIndex: choiceIndexIn(payload.program, 'left'), optionIndex: 0 },
+    ]);
+    expect(payload).toHaveProperty('routeWaypoints', expected);
+    // The launch compile kept the selection and the pin (AC-12).
+    expect(useRouteMapStore.getState().selectedScene).toBe('left');
+    expect(useRouteMapStore.getState().pins).toEqual([PIN_CHOICE_LEFT]);
   });
 });

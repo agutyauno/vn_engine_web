@@ -15,12 +15,16 @@
 // ready. `monaco-editor` is replaced by a fake editor (below). The TC-33 tests keep the jsdom user
 // agent, so the container never loads Monaco there and keeps its fallback textarea; the TC-41b
 // tests pretend to be a browser so the fake editor is created.
+//
+// TC-35 (Jump to Code part, AC-10) and TC-42 (AC-10b), Phase I2: in Route Map mode, Jump to Code
+// in the Route Map inspector, a Problems row and an Outline item switch the stage to Split and the
+// (fake) Monaco cursor lands on the target line. In Code mode a Problems click keeps Code.
 // ============================================================================
 import '@testing-library/jest-dom/vitest';
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, cleanup, fireEvent, within, act } from '@testing-library/react';
-import type { AssetRef, Project, ScriptFile } from '@vn-engine/shared-types';
+import type { AssetRef, EngineDiagnostic, Project, ScriptFile } from '@vn-engine/shared-types';
 import type { ProjectRepository } from '../src/core/contracts/repository';
 interface FakePosition {
   lineNumber: number;
@@ -121,6 +125,7 @@ vi.mock('../src/core/services/vnsContextProvider', () => ({
 vi.mock('../src/core/services/monacoMarkerBridge', () => ({ syncMonacoMarkers: () => undefined }));
 
 import { StudioWorkspacePage } from '../src/components/studio/StudioWorkspacePage';
+import { useDiagnosticsStore } from '../src/core/stores/diagnosticsStore';
 import { useProjectStore } from '../src/core/stores/projectStore';
 import { useEditorUIStore } from '../src/core/stores/uiStore';
 import { setupTestStore } from './testStoreHelpers';
@@ -435,5 +440,197 @@ describe('TC-41b: cursor and Insert at cursor across stage modes (TASK-route-map
     await waitFor(() => {
       expect(mainFileContent()).toContain('background bg_school');
     });
+  });
+});
+
+// ---------- TC-35 / TC-42: jump targets from Route Map mode (AC-10, AC-10b) ----------
+
+const JUMP_PROJECT_ID = 'proj-route-map-jump';
+
+/** side is at main.vns line 6; chapter2 is at chapter2.vns line 3 (two blank lines first). */
+function makeJumpProject(): Project {
+  const base = makeProject();
+  return {
+    ...base,
+    id: JUMP_PROJECT_ID,
+    files: [
+      {
+        id: 'file-1',
+        name: 'main.vns',
+        order: 0,
+        version: 1,
+        content: [
+          'scene intro {', // 1
+          '  "Intro line"', // 2
+          '  goto side', // 3
+          '}', // 4
+          '', // 5
+          'scene side {', // 6
+          '  "Side line"', // 7
+          '  goto chapter2', // 8
+          '}', // 9
+          '',
+        ].join('\n'),
+      },
+      {
+        id: 'file-2',
+        name: 'chapter2.vns',
+        order: 1,
+        version: 1,
+        content: '\n\nscene chapter2 {\n  "Chapter two line"\n  end\n}\n',
+      },
+    ],
+  };
+}
+
+describe('TC-35 / TC-42: jump targets in Route Map mode switch to Split (TASK-route-map-ui, AC-10, AC-10b)', () => {
+  const originalUserAgent = window.navigator.userAgent;
+
+  beforeEach(() => {
+    localStorage.clear();
+    Object.defineProperty(window, 'innerWidth', {
+      value: 1920,
+      configurable: true,
+      writable: true,
+    });
+    setupTestStore();
+    window.HTMLElement.prototype.setPointerCapture = vi.fn();
+    window.HTMLElement.prototype.releasePointerCapture = vi.fn();
+    vi.spyOn(window, 'open').mockImplementation(() => null);
+    fakeMonaco.editors.length = 0;
+    // Pretend to be a real browser so MonacoEditorContainer creates the fake Monaco editor.
+    Object.defineProperty(window.navigator, 'userAgent', {
+      value: 'test-browser',
+      configurable: true,
+    });
+    Object.defineProperty(window, 'matchMedia', {
+      value: vi.fn(() => ({
+        matches: false,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    Object.defineProperty(window.navigator, 'userAgent', {
+      value: originalUserAgent,
+      configurable: true,
+    });
+    Reflect.deleteProperty(window, 'matchMedia');
+    setupTestStore();
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  async function renderJumpStudio(): Promise<void> {
+    const project = makeJumpProject();
+    render(
+      <StudioWorkspacePage
+        projectId={JUMP_PROJECT_ID}
+        repository={createMockRepository(project)}
+        initialProject={project}
+      />,
+    );
+    await waitFor(() => {
+      expect(useProjectStore.getState().project).not.toBeNull();
+    });
+    await waitFor(() => expect(fakeMonaco.editors).toHaveLength(1));
+  }
+
+  /** Route Map mode with the compiled map drawn (the node of `scene` is in the pane). */
+  async function enterRouteMode(scene: string): Promise<HTMLElement> {
+    fireEvent.click(modeButton('Route Map'));
+    const pane = await screen.findByTestId('route-map-pane');
+    await waitFor(() => {
+      expect(pane.querySelector(`[data-scene="${scene}"]`)).not.toBeNull();
+    });
+    expect(screen.queryByTestId('monaco-editor-container')).not.toBeInTheDocument();
+    return pane;
+  }
+
+  /** The newest fake editor ends with its cursor on `line`. */
+  async function expectCursorOnLine(line: number): Promise<void> {
+    await waitFor(() => {
+      const editor = fakeMonaco.editors[fakeMonaco.editors.length - 1];
+      expect(editor?.position?.lineNumber).toBe(line);
+    });
+  }
+
+  function addRuntimeDiagnosticAt(fileId: string, line: number): void {
+    const diag: EngineDiagnostic = {
+      id: 'diag-tc42',
+      timestamp: 1,
+      category: 'runtime',
+      severity: 'error',
+      code: 'E_TC42',
+      message: 'TC-42 runtime problem',
+      fileId,
+      line,
+      col: 1,
+    };
+    act(() => {
+      useDiagnosticsStore.getState().addRuntimeDiagnostic(diag);
+    });
+  }
+
+  it('TC-35: Jump to Code in Route Map mode switches to Split, opens the file and puts the cursor on the scene line', async () => {
+    await renderJumpStudio();
+    expect(useEditorUIStore.getState().activeFileId).toBe('file-1');
+    const pane = await enterRouteMode('chapter2');
+
+    const node = pane.querySelector<HTMLElement>('[data-scene="chapter2"]');
+    if (!node) throw new Error('no chapter2 node');
+    fireEvent.click(node);
+    fireEvent.click(within(pane).getByRole('button', { name: 'Jump to Code' }));
+
+    await waitFor(() => expectPressed('Split'));
+    expect(await screen.findByTestId('monaco-editor-container')).toBeInTheDocument();
+    expect(useEditorUIStore.getState().activeFileId).toBe('file-2');
+    await expectCursorOnLine(3);
+  });
+
+  it('TC-42: a Problems row clicked in Route Map mode switches to Split with the cursor on the diagnostic line', async () => {
+    await renderJumpStudio();
+    await enterRouteMode('side');
+    addRuntimeDiagnosticAt('file-1', 7);
+
+    fireEvent.click(await screen.findByTitle('Jump to main.vns line 7'));
+
+    await waitFor(() => expectPressed('Split'));
+    expect(await screen.findByTestId('monaco-editor-container')).toBeInTheDocument();
+    await expectCursorOnLine(7);
+  });
+
+  it('TC-42: an Outline item clicked in Route Map mode switches to Split with the cursor on the scene line', async () => {
+    await renderJumpStudio();
+    await enterRouteMode('side');
+
+    const region = screen.getByRole('region', { name: 'Scene Outline' });
+    const row = await within(region).findByTestId('outline-row-side');
+    fireEvent.click(within(row).getByTitle('side'));
+
+    await waitFor(() => expectPressed('Split'));
+    expect(await screen.findByTestId('monaco-editor-container')).toBeInTheDocument();
+    await expectCursorOnLine(6);
+  });
+
+  it('TC-42: a Problems row clicked in Code mode keeps Code and moves the cursor', async () => {
+    await renderJumpStudio();
+    await waitFor(() => {
+      expect(useProjectStore.getState().project).not.toBeNull();
+    });
+    addRuntimeDiagnosticAt('file-1', 7);
+
+    fireEvent.click(await screen.findByTitle('Jump to main.vns line 7'));
+
+    await expectCursorOnLine(7);
+    expectPressed('Code');
+    expect(screen.queryByTestId('route-map-pane')).not.toBeInTheDocument();
   });
 });

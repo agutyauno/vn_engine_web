@@ -8,15 +8,19 @@
 // the fileId). The map and layout come from the real compiler (buildRouteMap) and the real
 // layoutRouteMap on a two-file project.
 //
-// Out of scope here (Phase I2): selecting a scene, pins, Run to Scene, the file filter.
+// Phase I2 (bottom of the file): TC-35, TC-36, the file filter of TC-37 and the rest of TC-39
+// (AC-10, AC-11, AC-13 filter, AC-14, AC-20, AC-21). RouteMapPane takes two required props,
+// onRunToScene(sceneName) and onJumpToScene(fileId, line); the page wires them.
 // ============================================================================
 import '@testing-library/jest-dom/vitest';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, cleanup, fireEvent, within } from '@testing-library/react';
+import type React from 'react';
 import type { Project, RouteMap, ScriptFile } from '@vn-engine/shared-types';
 import { Compiler, buildRouteMap } from '@vn-engine/dsl-compiler';
 import { layoutRouteMap, type RouteLayout } from '../src/core/services/routeLayout';
-import { useRouteMapStore } from '../src/core/stores/routeMapStore';
+import { useRouteMapStore, type RoutePin } from '../src/core/stores/routeMapStore';
+import * as Icons from '../src/components/common/Icons';
 import { MinusIcon } from '../src/components/common/Icons';
 import { RouteMapPane } from '../src/components/studio/RouteMapPane';
 import { setupTestStore } from './testStoreHelpers';
@@ -142,8 +146,21 @@ function loadMap(status: 'ready' | 'stale' = 'ready'): { map: RouteMap; layout: 
   return { map, layout };
 }
 
+interface PaneHandlers {
+  onRunToScene: ReturnType<typeof vi.fn<(sceneName: string) => void>>;
+  onJumpToScene: ReturnType<typeof vi.fn<(fileId: string, line: number) => void>>;
+}
+
+let handlers: PaneHandlers;
+
 function renderPane(): HTMLElement {
-  render(<RouteMapPane />);
+  handlers = {
+    onRunToScene: vi.fn<(sceneName: string) => void>(),
+    onJumpToScene: vi.fn<(fileId: string, line: number) => void>(),
+  };
+  render(
+    <RouteMapPane onRunToScene={handlers.onRunToScene} onJumpToScene={handlers.onJumpToScene} />,
+  );
   return screen.getByTestId('route-map-pane');
 }
 
@@ -455,6 +472,461 @@ describe('TC-39: RouteMapPane accessibility, drawing part (AC-20)', () => {
 
   it('TC-39: MinusIcon renders an svg with stroke="currentColor"', () => {
     const { container } = render(<MinusIcon />);
+    const svg = container.querySelector('svg');
+    expect(svg).not.toBeNull();
+    expect(svg).toHaveAttribute('stroke', 'currentColor');
+    expect(svg).toHaveAttribute('fill', 'none');
+    expect(svg).toHaveAttribute('viewBox', '0 0 24 24');
+  });
+});
+
+// ============================================================================
+// Phase I2: selecting a scene, the path, pins, Run to Scene, Jump to Code, the file filter.
+//
+// Fixture paths (computeRoutePath on the fixture map, no pins):
+//   start -> ending : start, ending via "Wait for the rain…" (1 branch)
+//   start -> side   : start, side via "Leave" (1 branch)
+//   orphan          : unreachable from start
+// With the "Leave" edge pinned, start -> ending goes start, side, bridge, ending (goto + next).
+// With the orphan scene pinned, no target has a path.
+// ============================================================================
+
+const SCENE_PIN = (scene: string): RoutePin => ({ type: 'scene', scene });
+const EDGE_PIN = (edgeId: string): RoutePin => ({ type: 'edge', edgeId });
+
+function selectScene(pane: HTMLElement, name: string): void {
+  fireEvent.click(sceneButton(pane, name));
+}
+
+function inspectorButton(pane: HTMLElement, name: string): HTMLElement {
+  return within(pane).getByRole('button', { name });
+}
+
+/** The transparent 12 px hit path of an edge (clicks on it bubble to the [data-edge-id] group). */
+function edgeHitPath(pane: HTMLElement, id: string): Element {
+  const group = pane.querySelector(`[data-edge-id="${id}"]`);
+  if (!group) throw new Error(`no [data-edge-id="${id}"] in the pane`);
+  const hit = Array.from(group.querySelectorAll('path')).find(
+    p => p.getAttribute('stroke') === 'transparent',
+  );
+  return hit ?? group;
+}
+
+function nodeOnPath(pane: HTMLElement, name: string): boolean {
+  return sceneButton(pane, name).getAttribute('data-on-path') === 'true';
+}
+
+/** The stroke element of an edge (inside its [data-edge-id] group, or the group itself) is on the path. */
+function edgeOnPath(pane: HTMLElement, id: string): boolean {
+  const group = pane.querySelector(`[data-edge-id="${id}"]`);
+  if (!group) throw new Error(`no [data-edge-id="${id}"] in the pane`);
+  return (
+    group.getAttribute('data-on-path') === 'true' ||
+    group.querySelector('[data-on-path="true"]') !== null
+  );
+}
+
+/** Pane text with whitespace collapsed, for the pin list entries ("1. side", ...). */
+function paneText(pane: HTMLElement): string {
+  return (pane.textContent ?? '').replace(/\s+/g, ' ');
+}
+
+/** Dimmed by the file filter: an inline opacity below 1 or an `opacity-<n>` class (n < 100) on the element or an ancestor inside the pane. */
+function isDimmed(el: Element, pane: HTMLElement): boolean {
+  for (let cur: Element | null = el; cur && cur !== pane; cur = cur.parentElement) {
+    const inline = (cur as HTMLElement).style?.opacity;
+    if (inline !== undefined && inline !== '' && Number(inline) < 1) return true;
+    const match = /(?:^|\s)opacity-(\d+)(?:\s|$)/.exec(cur.getAttribute('class') ?? '');
+    if (match && Number(match[1]) < 100) return true;
+  }
+  return false;
+}
+
+function pins(): RoutePin[] {
+  return useRouteMapStore.getState().pins;
+}
+
+// ---------- TC-35 (AC-10, AC-14, AC-21): select a scene, path, inspector ----------
+
+describe('TC-35: selecting a scene shows its route and the inspector (AC-10, AC-14)', () => {
+  it('TC-35: clicking a scene button selects it (aria-current="true", only one selected)', () => {
+    loadMap();
+    const pane = renderPane();
+    selectScene(pane, 'side');
+
+    expect(useRouteMapStore.getState().selectedScene).toBe('side');
+    expect(sceneButton(pane, 'side')).toHaveAttribute('aria-current', 'true');
+    for (const other of ['start', 'start.sub', 'bridge', 'ending', 'orphan']) {
+      expect(sceneButton(pane, other)).not.toHaveAttribute('aria-current', 'true');
+    }
+    expect(within(pane).queryByText('Select a scene to see its route.')).toBeNull();
+
+    selectScene(pane, 'ending');
+    expect(sceneButton(pane, 'ending')).toHaveAttribute('aria-current', 'true');
+    expect(sceneButton(pane, 'side')).not.toHaveAttribute('aria-current', 'true');
+  });
+
+  it('TC-35: the inspector shows the name, "<file>:L<line>" and "Path: 1 branch(es)"', () => {
+    loadMap();
+    const pane = renderPane();
+    selectScene(pane, 'side');
+
+    expect(within(pane).getByRole('heading', { name: 'side' })).toBeInTheDocument();
+    expect(within(pane).getByText('main.vns:L16')).toBeInTheDocument();
+    expect(within(pane).getByText('Path: 1 branch(es)')).toBeInTheDocument();
+
+    selectScene(pane, 'start.sub');
+    expect(within(pane).getByRole('heading', { name: '.sub' })).toBeInTheDocument();
+    expect(within(pane).getByText('main.vns:L10')).toBeInTheDocument();
+    expect(within(pane).getByText('Path: 0 branch(es)')).toBeInTheDocument();
+  });
+
+  it('TC-35: an unreachable scene shows "Unreachable from start" and a disabled Run to Scene with a title', () => {
+    loadMap();
+    const pane = renderPane();
+    selectScene(pane, 'orphan');
+
+    expect(within(pane).getByRole('heading', { name: 'orphan' })).toBeInTheDocument();
+    expect(within(pane).getByText('chapter.vns:L10')).toBeInTheDocument();
+    expect(within(pane).getByText('Unreachable from start')).toBeInTheDocument();
+    expect(within(pane).queryByText(/^Path: /)).toBeNull();
+
+    const run = inspectorButton(pane, 'Run to Scene');
+    expect(run).toBeDisabled();
+    expect(run).toHaveAttribute('title', 'This scene is unreachable from start');
+    fireEvent.click(run);
+    expect(handlers.onRunToScene).not.toHaveBeenCalled();
+  });
+
+  it('TC-35: nodes and edge strokes on the path have data-on-path="true", the others do not', () => {
+    loadMap();
+    const pane = renderPane();
+    selectScene(pane, 'ending');
+
+    expect(nodeOnPath(pane, 'start')).toBe(true);
+    expect(nodeOnPath(pane, 'ending')).toBe(true);
+    for (const off of ['start.sub', 'side', 'bridge', 'orphan']) {
+      expect(nodeOnPath(pane, off)).toBe(false);
+    }
+    expect(edgeOnPath(pane, EDGE_IDS.choiceLong)).toBe(true);
+    for (const off of [
+      EDGE_IDS.call,
+      EDGE_IDS.choiceLeave,
+      EDGE_IDS.ifFlag,
+      EDGE_IDS.goto,
+      EDGE_IDS.next,
+      EDGE_IDS.ret,
+    ]) {
+      expect(edgeOnPath(pane, off)).toBe(false);
+    }
+  });
+
+  it('TC-35: Show Path is pressed by default; turning it off removes every data-on-path', () => {
+    loadMap();
+    const pane = renderPane();
+    selectScene(pane, 'ending');
+
+    const toggle = inspectorButton(pane, 'Show Path');
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(pane.querySelectorAll('[data-on-path]').length).toBeGreaterThan(0);
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(useRouteMapStore.getState().showPath).toBe(false);
+    expect(pane.querySelectorAll('[data-on-path]')).toHaveLength(0);
+    // The inspector still describes the route.
+    expect(within(pane).getByText('Path: 1 branch(es)')).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(nodeOnPath(pane, 'ending')).toBe(true);
+  });
+
+  it('TC-35: Run to Scene calls onRunToScene with the selected scene', () => {
+    loadMap();
+    const pane = renderPane();
+    selectScene(pane, 'side');
+
+    const run = inspectorButton(pane, 'Run to Scene');
+    expect(run).toBeEnabled();
+    fireEvent.click(run);
+    expect(handlers.onRunToScene).toHaveBeenCalledTimes(1);
+    expect(handlers.onRunToScene).toHaveBeenCalledWith('side');
+  });
+
+  it('TC-35: Jump to Code calls onJumpToScene with the fileId and line of the selected scene', () => {
+    loadMap();
+    const pane = renderPane();
+    selectScene(pane, 'ending');
+
+    fireEvent.click(inspectorButton(pane, 'Jump to Code'));
+    expect(handlers.onJumpToScene).toHaveBeenCalledTimes(1);
+    expect(handlers.onJumpToScene).toHaveBeenCalledWith('f-ch', 5);
+  });
+});
+
+// ---------- TC-36 (AC-11, AC-20): pins ----------
+
+describe('TC-36: pinning scenes and edges (AC-11, AC-20)', () => {
+  it('TC-36: Shift+click on a node pins the scene; the node shows its pin number and the pin list has it', () => {
+    loadMap();
+    const pane = renderPane();
+
+    fireEvent.click(sceneButton(pane, 'side'), { shiftKey: true });
+    expect(pins()).toEqual([SCENE_PIN('side')]);
+    expect(within(sceneButton(pane, 'side')).getByText('1')).toBeInTheDocument();
+    expect(paneText(pane)).toMatch(/1\.\s*side/);
+
+    // Shift+click again unpins.
+    fireEvent.click(sceneButton(pane, 'side'), { shiftKey: true });
+    expect(pins()).toEqual([]);
+    expect(within(sceneButton(pane, 'side')).queryByText('1')).toBeNull();
+  });
+
+  it('TC-36: a scene pin is listed by displayName ("1. .sub")', () => {
+    loadMap();
+    const pane = renderPane();
+    fireEvent.click(sceneButton(pane, 'start.sub'), { shiftKey: true });
+    expect(pins()).toEqual([SCENE_PIN('start.sub')]);
+    expect(paneText(pane)).toMatch(/1\.\s*\.sub/);
+  });
+
+  it('TC-36: clicking an edge [data-edge-id] pins it; a second click unpins it', () => {
+    loadMap();
+    const pane = renderPane();
+
+    fireEvent.click(edgeHitPath(pane, EDGE_IDS.choiceLeave));
+    expect(pins()).toEqual([EDGE_PIN(EDGE_IDS.choiceLeave)]);
+    expect(paneText(pane)).toMatch(/1\.\s*start\s*→\s*side\s*"Leave"/);
+
+    fireEvent.click(edgeHitPath(pane, EDGE_IDS.choiceLeave));
+    expect(pins()).toEqual([]);
+  });
+
+  it('TC-36: clicking a return edge changes nothing', () => {
+    loadMap();
+    const pane = renderPane();
+    fireEvent.click(edgeHitPath(pane, EDGE_IDS.ret));
+    expect(pins()).toEqual([]);
+    fireEvent.click(edgeHitPath(pane, EDGE_IDS.choiceLeave));
+    fireEvent.click(edgeHitPath(pane, EDGE_IDS.ret));
+    expect(pins()).toEqual([EDGE_PIN(EDGE_IDS.choiceLeave)]);
+  });
+
+  it('TC-36: pins are listed in pin order with "Remove pin <n>" buttons', () => {
+    loadMap();
+    const pane = renderPane();
+    fireEvent.click(sceneButton(pane, 'side'), { shiftKey: true });
+    fireEvent.click(edgeHitPath(pane, EDGE_IDS.choiceLeave));
+    expect(pins()).toEqual([SCENE_PIN('side'), EDGE_PIN(EDGE_IDS.choiceLeave)]);
+
+    const text = paneText(pane);
+    expect(text).toMatch(/1\.\s*side/);
+    expect(text).toMatch(/2\.\s*start\s*→\s*side\s*"Leave"/);
+    expect(text.search(/1\.\s*side/)).toBeLessThan(text.search(/2\.\s*start\s*→/));
+    expect(inspectorButton(pane, 'Remove pin 1')).toBeInTheDocument();
+    expect(inspectorButton(pane, 'Remove pin 2')).toBeInTheDocument();
+  });
+
+  it('TC-36: "Remove pin 1" removes the first pin and keeps the rest in order; "Clear pins" empties the list', () => {
+    loadMap();
+    const pane = renderPane();
+    fireEvent.click(sceneButton(pane, 'side'), { shiftKey: true });
+    fireEvent.click(edgeHitPath(pane, EDGE_IDS.choiceLeave));
+    fireEvent.click(sceneButton(pane, 'bridge'), { shiftKey: true });
+    expect(pins()).toHaveLength(3);
+
+    fireEvent.click(inspectorButton(pane, 'Remove pin 1'));
+    expect(pins()).toEqual([EDGE_PIN(EDGE_IDS.choiceLeave), SCENE_PIN('bridge')]);
+    expect(paneText(pane)).toMatch(/1\.\s*start\s*→\s*side\s*"Leave"/);
+    expect(paneText(pane)).toMatch(/2\.\s*bridge/);
+    expect(within(pane).queryByRole('button', { name: 'Remove pin 3' })).toBeNull();
+
+    fireEvent.click(inspectorButton(pane, 'Clear pins'));
+    expect(pins()).toEqual([]);
+    expect(within(pane).queryByRole('button', { name: 'Remove pin 1' })).toBeNull();
+  });
+
+  it('TC-36: Pin scene / Unpin scene in the inspector toggles the selected scene pin (aria-pressed)', () => {
+    loadMap();
+    const pane = renderPane();
+    selectScene(pane, 'side');
+
+    const pin = inspectorButton(pane, 'Pin scene');
+    expect(pin).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(pin);
+    expect(pins()).toEqual([SCENE_PIN('side')]);
+
+    const unpin = inspectorButton(pane, 'Unpin scene');
+    expect(unpin).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(unpin);
+    expect(pins()).toEqual([]);
+    expect(inspectorButton(pane, 'Pin scene')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('TC-36: keyboard: the "Outgoing" list has a Pin button per outgoing edge; Enter on Pin pins the edge', () => {
+    loadMap();
+    const pane = renderPane();
+    // Keyboard selection: the scene button is a native <button>, Enter activates it (click).
+    const start = sceneButton(pane, 'start');
+    start.focus();
+    expect(document.activeElement).toBe(start);
+    fireEvent.click(start);
+    expect(useRouteMapStore.getState().selectedScene).toBe('start');
+
+    const outgoing = within(pane).getByRole('list', { name: 'Outgoing' });
+    // start has call, choice -> ending, choice -> side (the return edge leaves start.sub).
+    expect(within(outgoing).getAllByRole('button', { name: 'Pin' })).toHaveLength(3);
+
+    const leaveItem = within(outgoing)
+      .getAllByRole('listitem')
+      .find(li => /Leave/.test(li.textContent ?? ''));
+    if (!leaveItem) throw new Error('no Outgoing item for the "Leave" choice');
+    const pinLeave = within(leaveItem).getByRole('button', { name: 'Pin' });
+    // A native, tabbable button: Tab reaches it and Enter activates it (click).
+    expect(pinLeave.tagName).toBe('BUTTON');
+    expect(pinLeave).not.toHaveAttribute('tabindex', '-1');
+    pinLeave.focus();
+    expect(document.activeElement).toBe(pinLeave);
+    fireEvent.click(pinLeave);
+
+    expect(pins()).toEqual([EDGE_PIN(EDGE_IDS.choiceLeave)]);
+    const unpinLeave = within(leaveItem).getByRole('button', { name: 'Unpin' });
+    fireEvent.click(unpinLeave);
+    expect(pins()).toEqual([]);
+  });
+
+  it('TC-36: the Outgoing list leaves out return edges (start.sub has only a return edge)', () => {
+    loadMap();
+    const pane = renderPane();
+    selectScene(pane, 'start.sub');
+    // The inspector is shown for start.sub...
+    expect(inspectorButton(pane, 'Pin scene')).toBeInTheDocument();
+    // ...but its only outgoing edge is a return edge, which cannot be pinned.
+    expect(within(pane).queryAllByRole('button', { name: 'Pin' })).toHaveLength(0);
+    expect(within(pane).queryAllByRole('button', { name: 'Unpin' })).toHaveLength(0);
+  });
+
+  it('TC-36: the path goes through the pins (Leave pinned -> ending via side, bridge)', () => {
+    loadMap();
+    const pane = renderPane();
+    fireEvent.click(edgeHitPath(pane, EDGE_IDS.choiceLeave));
+    selectScene(pane, 'ending');
+
+    expect(within(pane).getByText('Path: 1 branch(es)')).toBeInTheDocument();
+    for (const on of ['start', 'side', 'bridge', 'ending']) {
+      expect(nodeOnPath(pane, on)).toBe(true);
+    }
+    expect(edgeOnPath(pane, EDGE_IDS.choiceLeave)).toBe(true);
+    expect(edgeOnPath(pane, EDGE_IDS.goto)).toBe(true);
+    expect(edgeOnPath(pane, EDGE_IDS.next)).toBe(true);
+    expect(edgeOnPath(pane, EDGE_IDS.choiceLong)).toBe(false);
+  });
+
+  it('TC-36: a pin that breaks the path shows "No path through pinned steps" and no path', () => {
+    loadMap();
+    const pane = renderPane();
+    fireEvent.click(sceneButton(pane, 'orphan'), { shiftKey: true });
+    selectScene(pane, 'ending');
+
+    expect(within(pane).getByText('No path through pinned steps')).toBeInTheDocument();
+    expect(within(pane).queryByText(/^Path: /)).toBeNull();
+    expect(pane.querySelectorAll('[data-on-path="true"]')).toHaveLength(0);
+    // ending itself is reachable: Run to Scene stays enabled (AC-14 blocks only unreachable scenes).
+    expect(inspectorButton(pane, 'Run to Scene')).toBeEnabled();
+  });
+});
+
+// ---------- TC-37 (AC-13): file filter ----------
+
+describe('TC-37: file filter dims clusters and nodes of other files (AC-13)', () => {
+  function filterSelect(pane: HTMLElement): HTMLSelectElement {
+    return within(pane).getByRole('combobox', { name: 'Filter by script' }) as HTMLSelectElement;
+  }
+
+  function chooseFilter(pane: HTMLElement, optionText: string): void {
+    const select = filterSelect(pane);
+    const option = within(select).getByRole('option', { name: optionText }) as HTMLOptionElement;
+    fireEvent.change(select, { target: { value: option.value } });
+  }
+
+  it('TC-37: the filter has "Cluster: All" (default) and one option per file name', () => {
+    loadMap();
+    const pane = renderPane();
+    const select = filterSelect(pane);
+    const options = within(select)
+      .getAllByRole('option')
+      .map(o => o.textContent);
+    expect(options).toEqual(['Cluster: All', 'main.vns', 'chapter.vns']);
+    expect(select.selectedOptions[0]?.textContent).toBe('Cluster: All');
+    expect(useRouteMapStore.getState().fileFilter).toBe('all');
+  });
+
+  it('TC-37: choosing a file dims the other cluster and its nodes but keeps them in the DOM', () => {
+    const { map } = loadMap();
+    const pane = renderPane();
+
+    // Nothing is dimmed with "Cluster: All".
+    for (const node of map.nodes) expect(isDimmed(sceneButton(pane, node.name), pane)).toBe(false);
+
+    chooseFilter(pane, 'main.vns');
+    expect(useRouteMapStore.getState().fileFilter).toBe('f-main');
+
+    for (const node of map.nodes) {
+      const btn = sceneButton(pane, node.name);
+      expect(btn).toBeInTheDocument();
+      expect(isDimmed(btn, pane)).toBe(node.fileId !== 'f-main');
+    }
+    const [chapterLabel] = labelsWithText(pane, 'chapter.vns');
+    const [mainLabel] = labelsWithText(pane, 'main.vns');
+    if (!chapterLabel || !mainLabel) throw new Error('cluster labels are missing');
+    expect(isDimmed(chapterLabel, pane)).toBe(true);
+    expect(isDimmed(mainLabel, pane)).toBe(false);
+
+    chooseFilter(pane, 'Cluster: All');
+    expect(useRouteMapStore.getState().fileFilter).toBe('all');
+    for (const node of map.nodes) expect(isDimmed(sceneButton(pane, node.name), pane)).toBe(false);
+  });
+});
+
+// ---------- TC-39 (AC-20): rest of the accessibility checks ----------
+
+describe('TC-39: RouteMapPane accessibility, interaction part (AC-20)', () => {
+  it('TC-39: a scene pinned second has ", pinned 2" at the end of its aria-label', () => {
+    loadMap();
+    const pane = renderPane();
+    fireEvent.click(sceneButton(pane, 'side'), { shiftKey: true });
+    fireEvent.click(sceneButton(pane, 'ending'), { shiftKey: true });
+
+    expect(sceneButton(pane, 'side')).toHaveAttribute(
+      'aria-label',
+      'side, main.vns line 16, pinned 1',
+    );
+    expect(sceneButton(pane, 'ending')).toHaveAttribute(
+      'aria-label',
+      'ending, chapter.vns line 5, ends, pinned 2',
+    );
+    expect(sceneButton(pane, 'start')).toHaveAttribute(
+      'aria-label',
+      'start, main.vns line 3, entry',
+    );
+  });
+
+  it('TC-39: zoom and remove-pin buttons carry an aria-label', () => {
+    loadMap();
+    const pane = renderPane();
+    fireEvent.click(sceneButton(pane, 'side'), { shiftKey: true });
+
+    expect(inspectorButton(pane, 'Zoom in')).toHaveAttribute('aria-label', 'Zoom in');
+    expect(inspectorButton(pane, 'Zoom out')).toHaveAttribute('aria-label', 'Zoom out');
+    expect(inspectorButton(pane, 'Remove pin 1')).toHaveAttribute('aria-label', 'Remove pin 1');
+  });
+
+  it('TC-39: PinIcon renders an svg with stroke="currentColor"', () => {
+    const PinIcon = (Icons as unknown as Record<string, React.FC | undefined>).PinIcon;
+    expect(PinIcon).toBeTypeOf('function');
+    if (!PinIcon) return;
+    const { container } = render(<PinIcon />);
     const svg = container.querySelector('svg');
     expect(svg).not.toBeNull();
     expect(svg).toHaveAttribute('stroke', 'currentColor');
