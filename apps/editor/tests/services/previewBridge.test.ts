@@ -314,26 +314,53 @@ describe('PreviewBridge (Phase 3 Two-Way Live Preview Bus)', () => {
       expect(mockTargetWindow.postMessage).not.toHaveBeenCalled();
     });
 
-    // TASK-route-map-ui, Phase G, TC-32 (AC-19, 4.2.6 step 2): routeWaypoints survive the merge
-    // of the pending payload, like scene / line / fileId.
-    it('TC-32: an auto-recompile after a pinned "Run to <scene>" keeps the pending routeWaypoints', () => {
-      type PayloadWithWaypoints = HotReloadPayload & { routeWaypoints?: RouteWaypoint[] };
-      const activeBridge = createBridge();
-      expect(usePreviewStore.getState().connectionStatus).toBe('standby');
+    // TASK-route-map-ui, Phase G, TC-32 (AC-19, 4.2.6 step 2): on the merge of the pending
+    // payload, routeWaypoints are kept only when the new program has the same content as the
+    // pending one (compared with JSON.stringify); scene / startMode are always kept.
+    type PayloadWithWaypoints = HotReloadPayload & { routeWaypoints?: RouteWaypoint[] };
 
-      const waypoints: RouteWaypoint[] = [
-        { instructionIndex: 4, optionIndex: 1 },
-        { instructionIndex: 9 },
-      ];
-      const pinnedRunPayload: PayloadWithWaypoints = {
+    function pinnedRunPayload(): PayloadWithWaypoints {
+      return {
         ...samplePayload1,
         scene: 'ending',
         startMode: 'scene',
-        routeWaypoints: waypoints,
+        routeWaypoints: [{ instructionIndex: 4, optionIndex: 1 }, { instructionIndex: 9 }],
       };
-      activeBridge.hotReload(pinnedRunPayload);
+    }
 
-      // Auto-recompile: no navigation field at all.
+    it('TC-32 (a): an auto-recompile with the same program content keeps the pending routeWaypoints', () => {
+      const activeBridge = createBridge();
+      expect(usePreviewStore.getState().connectionStatus).toBe('standby');
+
+      activeBridge.hotReload(pinnedRunPayload());
+
+      // Auto-recompile: no navigation field, a deep copy of the same program.
+      const sameContentPayload: HotReloadPayload = {
+        ...samplePayload1,
+        program: structuredClone(samplePayload1.program),
+      };
+      expect(sameContentPayload.program).not.toBe(samplePayload1.program);
+      activeBridge.hotReload(sameContentPayload);
+
+      const pending = usePreviewStore.getState().pendingProgram;
+      expect(pending).not.toBeNull();
+      expect(pending?.program).toBe(sameContentPayload.program);
+      expect(pending).toHaveProperty('scene', 'ending');
+      expect(pending).toHaveProperty('startMode', 'scene');
+      expect(pending).toHaveProperty('routeWaypoints', [
+        { instructionIndex: 4, optionIndex: 1 },
+        { instructionIndex: 9 },
+      ]);
+      expect(mockTargetWindow.postMessage).not.toHaveBeenCalled();
+    });
+
+    it('TC-32 (b): an auto-recompile with a different program keeps scene/startMode but drops routeWaypoints', () => {
+      const activeBridge = createBridge();
+      expect(usePreviewStore.getState().connectionStatus).toBe('standby');
+
+      activeBridge.hotReload(pinnedRunPayload());
+
+      // Auto-recompile: no navigation field, a program with different content.
       activeBridge.hotReload(samplePayload2);
 
       const pending = usePreviewStore.getState().pendingProgram;
@@ -341,10 +368,7 @@ describe('PreviewBridge (Phase 3 Two-Way Live Preview Bus)', () => {
       expect(pending?.program).toBe(samplePayload2.program);
       expect(pending).toHaveProperty('scene', 'ending');
       expect(pending).toHaveProperty('startMode', 'scene');
-      expect(pending).toHaveProperty('routeWaypoints', [
-        { instructionIndex: 4, optionIndex: 1 },
-        { instructionIndex: 9 },
-      ]);
+      expect(pending).not.toHaveProperty('routeWaypoints');
       expect(mockTargetWindow.postMessage).not.toHaveBeenCalled();
     });
 
