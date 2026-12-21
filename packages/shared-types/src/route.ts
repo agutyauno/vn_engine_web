@@ -1,3 +1,5 @@
+import type { SourceLocation } from './common';
+
 // ==========================================
 // BỘ TÌM ĐƯỜNG TRÊN BYTECODE (ROUTE GUIDE)
 // ==========================================
@@ -21,4 +23,64 @@ export interface RouteGuide {
   readonly targetIndex: number;
   /** Số điểm rẽ tối thiểu để từ `position` tới lệnh đích; null nếu không có đường. */
   distance(position: RoutePosition): number | null;
+}
+
+// ==========================================
+// ĐỒ THỊ DẠNG SCENE (ROUTE MAP)
+// ==========================================
+
+/** Loại cạnh trên Route Map. */
+export type RouteMapEdgeKind = 'goto' | 'if' | 'call' | 'return' | 'choice' | 'next';
+
+/** Một nút (scene) trên Route Map. */
+export interface RouteMapNode {
+  /** Tên scene đầy đủ (ví dụ `main.sub`). */
+  name: string;
+  /** Tên hiển thị: `.sub` với sub-scene, ngược lại bằng `name`. */
+  displayName: string;
+  fileId: string;
+  line: number;
+  /** Chỉ số lệnh SCENE trong bytecode. */
+  sceneIndex: number;
+  isEntry: boolean;
+  /** Có lệnh `end` (HALT) tới được trong scene. */
+  hasEnd: boolean;
+  /** Tới được từ entry qua các cạnh. */
+  reachable: boolean;
+}
+
+/** Một cạnh trên Route Map. */
+export interface RouteMapEdge {
+  /** Khoá ổn định qua các lần biên dịch: `${from}|${kind}|${to}|${n}`. */
+  id: string;
+  from: string;
+  to: string;
+  kind: RouteMapEdgeKind;
+  /** Chỉ có với `choice` (nội dung lựa chọn) và `if` (`if <điều kiện>` hoặc `else`). */
+  label?: string;
+  /** 1 với choice và cạnh nằm trong nhánh if/else hoặc thân while, ngược lại 0. */
+  branchCost: 0 | 1;
+  /** Chỉ số lệnh nguồn: GOTO, CALL, CHOICE, SCENE_END; với `return` là lệnh gọi đầu tiên trong `to`. */
+  sourceIndex: number;
+  /** Chỉ có với `choice`. */
+  optionIndex?: number;
+  /** false với `return`. */
+  pinnable: boolean;
+  loc?: SourceLocation;
+}
+
+/** Đồ thị dạng scene dựng từ bytecode. */
+export interface RouteMap {
+  /** Scene bắt đầu đã phân giải; null khi chương trình không có SCENE. */
+  entryScene: string | null;
+  nodes: RouteMapNode[];
+  edges: RouteMapEdge[];
+}
+
+/** Điểm dừng của một lượt chạy có dẫn đường. */
+export interface RouteWaypoint {
+  /** Chỉ số lệnh SCENE, CHOICE, GOTO, CALL hoặc SCENE_END. */
+  instructionIndex: number;
+  /** Bắt buộc với CHOICE, cấm với lệnh khác. */
+  optionIndex?: number;
 }
