@@ -59,6 +59,7 @@ vi.mock('../src/core/services/vnsContextProvider', () => ({
 vi.mock('../src/core/services/monacoMarkerBridge', () => ({ syncMonacoMarkers: vi.fn() }));
 
 import { MonacoEditorContainer } from '../src/components/studio/MonacoEditorContainer';
+import { useEditorUIStore } from '../src/core/stores/uiStore';
 
 const FILE: ScriptFile = {
   id: 'f1',
@@ -81,6 +82,17 @@ const PROJECT: Project = {
 };
 
 const JUMP_TARGET = { line: 5, col: 1 };
+
+/**
+ * Passes the store's cursorJumpTarget to the container, as StudioWorkspacePage does, so that
+ * clearing the target in the store is what stops a remounted editor from jumping again.
+ */
+function StoreBackedEditor() {
+  const cursorJumpTarget = useEditorUIStore(s => s.cursorJumpTarget);
+  return (
+    <MonacoEditorContainer file={FILE} project={PROJECT} cursorJumpTarget={cursorJumpTarget} />
+  );
+}
 const originalUserAgent = window.navigator.userAgent;
 
 describe('TC-41: cursorJumpTarget set before Monaco finishes mounting (TASK-route-map-ui, Phase H)', () => {
@@ -127,5 +139,41 @@ describe('TC-41: cursorJumpTarget set before Monaco finishes mounting (TASK-rout
       );
     });
     expect(editor.revealLineInCenter).toHaveBeenCalledWith(JUMP_TARGET.line);
+  });
+
+  // TC-41b (a), AC-08b: the jump target is applied once. After Monaco applies it the store is
+  // cleared, so a remount (mode switch, tab close/reopen) does not jump back to the old line.
+  it('TC-41b: the applied jump target is cleared from the store and a remount does not jump again', async () => {
+    useEditorUIStore.getState().setCursorJumpTarget(JUMP_TARGET);
+    try {
+      const first = render(<StoreBackedEditor />);
+      await act(async () => {
+        gate.release();
+      });
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+      const firstEditor = editors[0];
+      if (!firstEditor) throw new Error('Monaco editor was not created');
+      await waitFor(() => {
+        expect(firstEditor.setPosition).toHaveBeenCalledWith(
+          expect.objectContaining({ lineNumber: JUMP_TARGET.line }),
+        );
+      });
+
+      await waitFor(() => {
+        expect(useEditorUIStore.getState().cursorJumpTarget).toBeNull();
+      });
+
+      first.unmount();
+      render(<StoreBackedEditor />);
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
+      const secondEditor = editors[1];
+      if (!secondEditor) throw new Error('Monaco editor was not created again');
+      // Let the mount effects settle before checking that no jump happened.
+      await new Promise(r => setTimeout(r, 20));
+      expect(secondEditor.setPosition).not.toHaveBeenCalled();
+      expect(firstEditor.setPosition).toHaveBeenCalledTimes(1);
+    } finally {
+      useEditorUIStore.getState().setCursorJumpTarget(null);
+    }
   });
 });
