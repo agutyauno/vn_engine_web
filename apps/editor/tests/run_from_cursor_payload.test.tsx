@@ -11,14 +11,15 @@
 import '@testing-library/jest-dom/vitest';
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
-import { render, screen, waitFor, cleanup, act, fireEvent } from '@testing-library/react';
-import type { Project, ScriptFile } from '@vn-engine/shared-types';
+import { render, screen, waitFor, cleanup, act, fireEvent, within } from '@testing-library/react';
+import type { Instruction, Project, ScriptFile } from '@vn-engine/shared-types';
 import type { ProjectRepository } from '../src/core/contracts/repository';
 import { StudioWorkspacePage } from '../src/components/studio/StudioWorkspacePage';
 import { PreviewBridge } from '../src/core/services/previewBridge';
 import { useProjectStore } from '../src/core/stores/projectStore';
 import { useEditorUIStore } from '../src/core/stores/uiStore';
 import type { HotReloadPayload } from '../src/core/stores/livePreviewStore';
+import { useRouteMapStore, type RoutePin } from '../src/core/stores/routeMapStore';
 import { setupTestStore } from './testStoreHelpers';
 
 const PROJECT_ID = 'proj-run-from-cursor';
@@ -175,5 +176,242 @@ describe('TC-29: "Run from cursor" payload carries line + fileId, no preserveSta
     expect(payload).toHaveProperty('fileId', 'file-1');
     expect(payload).toHaveProperty('startMode', 'scene');
     expect(payload).not.toHaveProperty('preserveState');
+  });
+});
+
+// ============================================================================
+// TASK-route-map-ui, Phase G, TC-31 (AC-14, 4.2.6 step 1): "Run from cursor" and the Outline
+// "Run to <scene>" button send routeWaypoints only when the scene of the target
+// (findSceneAtLine for the cursor, the scene name for the Outline) is the scene selected on the
+// Route Map and at least one pin exists. The waypoints are recomputed from a RouteMap built on
+// the very program that is sent, so they are checked against instruction indices of
+// payload.program.
+// ============================================================================
+
+function makeRouteProject(): Project {
+  const project = makeProject();
+  return {
+    ...project,
+    id: ROUTE_PROJECT_ID,
+    files: [
+      {
+        id: 'file-1',
+        name: 'main.vns',
+        order: 0,
+        version: 1,
+        content: [
+          'scene intro {', // 1
+          '  "Intro line"', // 2
+          '  choice {', // 3
+          '    "Left": goto left', // 4
+          '    "Right": goto chapter2', // 5
+          '  }', // 6
+          '}', // 7
+          '', // 8
+          'scene left {', // 9
+          '  "Left line"', // 10
+          '  goto chapter2', // 11
+          '}', // 12
+          '',
+        ].join('\n'),
+      },
+      {
+        id: 'file-2',
+        name: 'chapter2.vns',
+        order: 1,
+        version: 1,
+        content: 'scene chapter2 {\n  "Chapter two line"\n  end\n}\n',
+      },
+    ],
+  };
+}
+
+const ROUTE_PROJECT_ID = 'proj-run-route-waypoints';
+const PIN_CHOICE_LEFT: RoutePin = { type: 'edge', edgeId: 'intro|choice|left|0' };
+const PIN_SCENE_LEFT: RoutePin = { type: 'scene', scene: 'left' };
+
+/** Index of the CHOICE whose options include `targetScene`, read from the program that was sent. */
+function choiceIndexIn(program: Instruction[], targetScene: string): number {
+  const index = program.findIndex(
+    ins => ins.type === 'CHOICE' && ins.choices.some(c => c.targetScene === targetScene),
+  );
+  if (index < 0) throw new Error(`CHOICE to ${targetScene} not found in the sent program`);
+  return index;
+}
+
+function sceneIndexIn(program: Instruction[], name: string): number {
+  const index = program.findIndex(ins => ins.type === 'SCENE' && ins.name === name);
+  if (index < 0) throw new Error(`SCENE ${name} not found in the sent program`);
+  return index;
+}
+
+describe('TC-31: route waypoints in "Run from cursor" and Outline "Run to <scene>" (TASK-route-map-ui)', () => {
+  let hotReloadSpy: MockInstance<(payload: HotReloadPayload) => void>;
+
+  beforeEach(() => {
+    Object.defineProperty(window, 'innerWidth', {
+      value: 1920,
+      configurable: true,
+      writable: true,
+    });
+    setupTestStore();
+    window.HTMLElement.prototype.setPointerCapture = vi.fn();
+    window.HTMLElement.prototype.releasePointerCapture = vi.fn();
+    vi.spyOn(window, 'open').mockImplementation(() => null);
+    hotReloadSpy = vi.spyOn(PreviewBridge.prototype, 'hotReload');
+  });
+
+  afterEach(() => {
+    cleanup();
+    setupTestStore();
+    vi.restoreAllMocks();
+  });
+
+  function launchPayloads(): HotReloadPayload[] {
+    return hotReloadSpy.mock.calls
+      .map(([payload]) => payload)
+      .filter(payload => payload.startMode !== undefined);
+  }
+
+  async function renderRouteStudio(): Promise<void> {
+    const project = makeRouteProject();
+    render(
+      <StudioWorkspacePage
+        projectId={ROUTE_PROJECT_ID}
+        repository={createMockRepository(project)}
+        initialProject={project}
+      />,
+    );
+    await waitFor(() => {
+      expect(useProjectStore.getState().project).not.toBeNull();
+    });
+  }
+
+  /** Selects a scene and sets the pins after the project is open (opening a project resets them). */
+  let expectedSelection: { scene: string | null; pins: RoutePin[] } = { scene: null, pins: [] };
+
+  function setRouteSelection(selectedScene: string, pins: RoutePin[]): void {
+    expectedSelection = { scene: selectedScene, pins };
+    act(() => {
+      const store = useRouteMapStore.getState();
+      store.select(selectedScene);
+      store.clearPins();
+      for (const pin of pins) store.togglePin(pin);
+    });
+    expect(useRouteMapStore.getState().selectedScene).toBe(selectedScene);
+    expect(useRouteMapStore.getState().pins).toEqual(pins);
+  }
+
+  async function waitForLaunch(): Promise<HotReloadPayload> {
+    await waitFor(() => {
+      expect(launchPayloads()).toHaveLength(1);
+    });
+    const payload = launchPayloads()[0];
+    if (!payload) throw new Error('no launch payload was sent');
+    // The compile done by the launch must not have dropped the selection or the pins (AC-12),
+    // otherwise the routeWaypoints checks below would test nothing.
+    expect(useRouteMapStore.getState().map).not.toBeNull();
+    expect(useRouteMapStore.getState().selectedScene).toBe(expectedSelection.scene);
+    expect(useRouteMapStore.getState().pins).toEqual(expectedSelection.pins);
+    return payload;
+  }
+
+  async function runFromCursorOn(fileId: string): Promise<HotReloadPayload> {
+    act(() => {
+      useEditorUIStore.getState().selectTab(fileId);
+    });
+    fireEvent.click(screen.getByTestId('btn-header-run-cursor'));
+    return waitForLaunch();
+  }
+
+  async function runOutlineScene(fileId: string, sceneName: string): Promise<HotReloadPayload> {
+    act(() => {
+      useEditorUIStore.getState().selectTab(fileId);
+    });
+    const region = screen.getByRole('region', { name: 'Scene Outline' });
+    await waitFor(() => {
+      expect(within(region).getByTestId(`outline-row-${sceneName}`)).toBeInTheDocument();
+    });
+    fireEvent.click(
+      within(within(region).getByTestId(`outline-row-${sceneName}`)).getByRole('button', {
+        name: /Run/,
+      }),
+    );
+    return waitForLaunch();
+  }
+
+  it('TC-31: cursor inside the selected scene with pins -> routeWaypoints match the sent program', async () => {
+    await renderRouteStudio();
+    // Cursor line 1 of chapter2.vns -> findSceneAtLine gives chapter2.
+    setRouteSelection('chapter2', [PIN_CHOICE_LEFT, PIN_SCENE_LEFT]);
+
+    const payload = await runFromCursorOn('file-2');
+
+    expect(payload).toHaveProperty('line', 1);
+    expect(payload).toHaveProperty('fileId', 'file-2');
+    expect(payload).toHaveProperty('startMode', 'scene');
+    const program = payload.program;
+    const choiceAt = choiceIndexIn(program, 'left');
+    const leftAt = sceneIndexIn(program, 'left');
+    expect(payload).toHaveProperty('routeWaypoints', [
+      { instructionIndex: choiceAt, optionIndex: 0 },
+      { instructionIndex: leftAt },
+    ]);
+  });
+
+  it('TC-31: cursor in a scene other than the selected one -> no routeWaypoints field', async () => {
+    await renderRouteStudio();
+    setRouteSelection('left', [PIN_CHOICE_LEFT]);
+
+    const payload = await runFromCursorOn('file-2');
+
+    expect(payload).toHaveProperty('line', 1);
+    expect(payload).toHaveProperty('startMode', 'scene');
+    expect(payload).not.toHaveProperty('routeWaypoints');
+  });
+
+  it('TC-31: cursor inside the selected scene but no pins -> no routeWaypoints field', async () => {
+    await renderRouteStudio();
+    setRouteSelection('chapter2', []);
+
+    const payload = await runFromCursorOn('file-2');
+
+    expect(payload).toHaveProperty('line', 1);
+    expect(payload).not.toHaveProperty('routeWaypoints');
+  });
+
+  it('TC-31: Outline "Run to <scene>" on the selected scene with pins -> routeWaypoints match the sent program', async () => {
+    await renderRouteStudio();
+    setRouteSelection('left', [PIN_CHOICE_LEFT]);
+
+    const payload = await runOutlineScene('file-1', 'left');
+
+    expect(payload).toHaveProperty('scene', 'left');
+    expect(payload).toHaveProperty('startMode', 'scene');
+    const choiceAt = choiceIndexIn(payload.program, 'left');
+    expect(payload.program[choiceAt]?.type).toBe('CHOICE');
+    expect(payload).toHaveProperty('routeWaypoints', [
+      { instructionIndex: choiceAt, optionIndex: 0 },
+    ]);
+  });
+
+  it('TC-31: Outline "Run to <scene>" on another scene -> no routeWaypoints field', async () => {
+    await renderRouteStudio();
+    setRouteSelection('left', [PIN_CHOICE_LEFT]);
+
+    const payload = await runOutlineScene('file-1', 'intro');
+
+    expect(payload).toHaveProperty('scene', 'intro');
+    expect(payload).not.toHaveProperty('routeWaypoints');
+  });
+
+  it('TC-31: Outline "Run to <scene>" on the selected scene without pins -> no routeWaypoints field', async () => {
+    await renderRouteStudio();
+    setRouteSelection('left', []);
+
+    const payload = await runOutlineScene('file-1', 'left');
+
+    expect(payload).toHaveProperty('scene', 'left');
+    expect(payload).not.toHaveProperty('routeWaypoints');
   });
 });

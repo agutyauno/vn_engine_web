@@ -11,7 +11,7 @@ import { usePreviewStore, type HotReloadPayload } from '../../src/core/stores/li
 import { useDiagnosticsStore } from '../../src/core/stores/diagnosticsStore';
 import { setupTestStore } from '../testStoreHelpers';
 import type { ProjectRepository } from '../../src/core/contracts/repository';
-import type { EngineDiagnostic, Instruction } from '@vn-engine/shared-types';
+import type { EngineDiagnostic, Instruction, RouteWaypoint } from '@vn-engine/shared-types';
 
 describe('PreviewBridge (Phase 3 Two-Way Live Preview Bus)', () => {
   let mockTargetWindow: { postMessage: ReturnType<typeof vi.fn> };
@@ -311,6 +311,40 @@ describe('PreviewBridge (Phase 3 Two-Way Live Preview Bus)', () => {
       expect(pending).toHaveProperty('line', 12);
       expect(pending).toHaveProperty('startMode', 'scene');
       expect(pending).toHaveProperty('fileId', 'file-2');
+      expect(mockTargetWindow.postMessage).not.toHaveBeenCalled();
+    });
+
+    // TASK-route-map-ui, Phase G, TC-32 (AC-19, 4.2.6 step 2): routeWaypoints survive the merge
+    // of the pending payload, like scene / line / fileId.
+    it('TC-32: an auto-recompile after a pinned "Run to <scene>" keeps the pending routeWaypoints', () => {
+      type PayloadWithWaypoints = HotReloadPayload & { routeWaypoints?: RouteWaypoint[] };
+      const activeBridge = createBridge();
+      expect(usePreviewStore.getState().connectionStatus).toBe('standby');
+
+      const waypoints: RouteWaypoint[] = [
+        { instructionIndex: 4, optionIndex: 1 },
+        { instructionIndex: 9 },
+      ];
+      const pinnedRunPayload: PayloadWithWaypoints = {
+        ...samplePayload1,
+        scene: 'ending',
+        startMode: 'scene',
+        routeWaypoints: waypoints,
+      };
+      activeBridge.hotReload(pinnedRunPayload);
+
+      // Auto-recompile: no navigation field at all.
+      activeBridge.hotReload(samplePayload2);
+
+      const pending = usePreviewStore.getState().pendingProgram;
+      expect(pending).not.toBeNull();
+      expect(pending?.program).toBe(samplePayload2.program);
+      expect(pending).toHaveProperty('scene', 'ending');
+      expect(pending).toHaveProperty('startMode', 'scene');
+      expect(pending).toHaveProperty('routeWaypoints', [
+        { instructionIndex: 4, optionIndex: 1 },
+        { instructionIndex: 9 },
+      ]);
       expect(mockTargetWindow.postMessage).not.toHaveBeenCalled();
     });
 
