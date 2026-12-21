@@ -329,7 +329,7 @@ export const MonacoEditorContainer = React.forwardRef<
 
   // Support cursorJumpTarget (IT-EDT-01)
   useEffect(() => {
-    if (cursorJumpTarget && editorRef.current) {
+    if (isMonacoMounted && cursorJumpTarget && editorRef.current) {
       editorRef.current.revealLineInCenter(cursorJumpTarget.line);
       editorRef.current.setPosition({
         lineNumber: cursorJumpTarget.line,
@@ -337,7 +337,7 @@ export const MonacoEditorContainer = React.forwardRef<
       });
       editorRef.current.focus();
     }
-  }, [cursorJumpTarget]);
+  }, [isMonacoMounted, cursorJumpTarget]);
 
   // Register Monaco Editor Commands for QuickFix actions
   useEffect(() => {

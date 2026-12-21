@@ -1,7 +1,7 @@
 import React, { useRef, useEffect, useCallback } from 'react';
 
 export interface ColumnSplitterProps {
-  type: 'nav' | 'preview' | 'drawer';
+  type: 'nav' | 'preview' | 'drawer' | 'route';
   onResize: (delta: number) => void;
   onReset: () => void;
   className?: string;
@@ -50,8 +50,8 @@ export const ColumnSplitter: React.FC<ColumnSplitterProps> = ({
       if (type === 'nav') {
         // Drag right: delta > 0 (expanding nav)
         delta = e.clientX - lastPosRef.current.x;
-      } else if (type === 'preview') {
-        // Drag left: delta > 0 (expanding preview)
+      } else if (type === 'preview' || type === 'route') {
+        // Kéo sang trái: delta dương (mở rộng preview hoặc route map)
         delta = -(e.clientX - lastPosRef.current.x);
       } else if (type === 'drawer') {
         // Drag up: delta > 0 (expanding drawer)
@@ -85,16 +85,22 @@ export const ColumnSplitter: React.FC<ColumnSplitterProps> = ({
     };
   }, [type, onResize]);
 
-  const isVertical = type === 'nav' || type === 'preview';
+  const isVertical = type === 'nav' || type === 'preview' || type === 'route';
   const orientation = isVertical ? 'vertical' : 'horizontal';
 
-  const defaultClasses = isVertical
-    ? 'group flex w-2.5 shrink-0 cursor-col-resize items-center justify-center bg-transparent select-none'
-    : 'group flex h-2.5 shrink-0 cursor-row-resize items-center justify-center bg-transparent select-none';
+  const defaultClasses =
+    type === 'route'
+      ? 'group flex w-2 shrink-0 cursor-col-resize items-center justify-center border-x border-tf-border bg-tf-dock-header select-none'
+      : isVertical
+        ? 'group flex w-2.5 shrink-0 cursor-col-resize items-center justify-center bg-transparent select-none'
+        : 'group flex h-2.5 shrink-0 cursor-row-resize items-center justify-center bg-transparent select-none';
 
-  const handleBarClasses = isVertical
-    ? 'h-11 w-[3px] rounded-full bg-tf-header-border transition-all group-hover:h-[84px] group-hover:bg-tf-apricot-header'
-    : 'h-[3px] w-11 rounded-full bg-tf-header-border transition-all group-hover:w-[84px] group-hover:bg-tf-apricot-header';
+  const handleBarClasses =
+    type === 'route'
+      ? 'h-11 w-[3px] rounded-full bg-tf-border-strong transition-all group-hover:h-[84px] group-hover:bg-tf-apricot'
+      : isVertical
+        ? 'h-11 w-[3px] rounded-full bg-tf-header-border transition-all group-hover:h-[84px] group-hover:bg-tf-apricot-header'
+        : 'h-[3px] w-11 rounded-full bg-tf-header-border transition-all group-hover:w-[84px] group-hover:bg-tf-apricot-header';
 
   return (
     <div

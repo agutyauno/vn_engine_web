@@ -17,11 +17,15 @@ export interface AssetLibraryFilter {
 
 export type SidebarTab = 'scripts' | 'assets';
 
+export type StageMode = 'code' | 'split' | 'route';
+
 export interface EditorUIStoreState {
   // Layout Dimensions (Persisted in localStorage)
   navWidth: number; // Default: 260px (Range: 200px - 450px)
   previewWidth: number; // Default: 440px (Range: 320px - 720px)
   drawerHeight: number; // Default: 200px (Range: 120px - 480px)
+  stageMode: StageMode; // Default: 'code'
+  routePaneWidth: number; // Default: 480px (Min: 320px)
 
   // Workspace Navigation
   activeTab: SidebarTab | null;
@@ -44,6 +48,8 @@ export interface EditorUIStoreState {
   setNavWidth: (width: number) => void;
   setPreviewWidth: (width: number) => void;
   setDrawerHeight: (height: number) => void;
+  setStageMode: (mode: StageMode) => void;
+  setRoutePaneWidth: (width: number) => void;
   clampCompositeBounds: () => void;
   resetDimensions: () => void;
 
@@ -77,10 +83,16 @@ interface PersistedLayout {
   drawerHeight: number;
   sidebarCollapsed: boolean;
   lastSidebarTab: SidebarTab;
+  stageMode: StageMode;
+  routePaneWidth: number;
 }
 
 function isSidebarTab(value: unknown): value is SidebarTab {
   return value === 'scripts' || value === 'assets';
+}
+
+function isStageMode(value: unknown): value is StageMode {
+  return value === 'code' || value === 'split' || value === 'route';
 }
 
 function getInitialLayout(): PersistedLayout {
@@ -90,6 +102,8 @@ function getInitialLayout(): PersistedLayout {
     drawerHeight: 200,
     sidebarCollapsed: false,
     lastSidebarTab: 'scripts',
+    stageMode: 'code',
+    routePaneWidth: 480,
   };
   if (typeof window === 'undefined' || !window.localStorage) {
     return defaults;
@@ -113,6 +127,13 @@ function getInitialLayout(): PersistedLayout {
       lastSidebarTab: isSidebarTab(obj.lastSidebarTab)
         ? obj.lastSidebarTab
         : defaults.lastSidebarTab,
+      stageMode: isStageMode(obj.stageMode) ? obj.stageMode : defaults.stageMode,
+      routePaneWidth:
+        typeof obj.routePaneWidth === 'number' &&
+        Number.isFinite(obj.routePaneWidth) &&
+        obj.routePaneWidth >= 320
+          ? obj.routePaneWidth
+          : defaults.routePaneWidth,
     };
   } catch {
     return defaults;
@@ -129,6 +150,18 @@ function persistLayout(layout: PersistedLayout): void {
   }
 }
 
+function persistCurrentLayout(state: EditorUIStoreState): void {
+  persistLayout({
+    navWidth: state.navWidth,
+    previewWidth: state.previewWidth,
+    drawerHeight: state.drawerHeight,
+    sidebarCollapsed: state.activeTab === null,
+    lastSidebarTab: state.lastSidebarTab,
+    stageMode: state.stageMode,
+    routePaneWidth: state.routePaneWidth,
+  });
+}
+
 const initialLayout = getInitialLayout();
 
 export const initialUIState: Omit<
@@ -136,6 +169,8 @@ export const initialUIState: Omit<
   | 'setNavWidth'
   | 'setPreviewWidth'
   | 'setDrawerHeight'
+  | 'setStageMode'
+  | 'setRoutePaneWidth'
   | 'clampCompositeBounds'
   | 'resetDimensions'
   | 'setActiveTab'
@@ -158,6 +193,8 @@ export const initialUIState: Omit<
   navWidth: initialLayout.navWidth,
   previewWidth: initialLayout.previewWidth,
   drawerHeight: initialLayout.drawerHeight,
+  stageMode: initialLayout.stageMode,
+  routePaneWidth: initialLayout.routePaneWidth,
   assetLibraryFilter: {
     query: '',
     category: 'all',
@@ -204,13 +241,7 @@ export const useEditorUIStore = create<EditorUIStoreState>((set, get) => ({
     }
 
     set({ navWidth: clampedNav, previewWidth: adjustedPreview });
-    persistLayout({
-      navWidth: clampedNav,
-      previewWidth: adjustedPreview,
-      drawerHeight: get().drawerHeight,
-      sidebarCollapsed: get().activeTab === null,
-      lastSidebarTab: get().lastSidebarTab,
-    });
+    persistCurrentLayout(get());
   },
 
   setPreviewWidth: width => {
@@ -225,25 +256,24 @@ export const useEditorUIStore = create<EditorUIStoreState>((set, get) => ({
     }
 
     set({ previewWidth: clampedPreview, navWidth: adjustedNav });
-    persistLayout({
-      navWidth: adjustedNav,
-      previewWidth: clampedPreview,
-      drawerHeight: get().drawerHeight,
-      sidebarCollapsed: get().activeTab === null,
-      lastSidebarTab: get().lastSidebarTab,
-    });
+    persistCurrentLayout(get());
   },
 
   setDrawerHeight: height => {
     const clamped = clamp(height, 120, 480);
     set({ drawerHeight: clamped });
-    persistLayout({
-      navWidth: get().navWidth,
-      previewWidth: get().previewWidth,
-      drawerHeight: clamped,
-      sidebarCollapsed: get().activeTab === null,
-      lastSidebarTab: get().lastSidebarTab,
-    });
+    persistCurrentLayout(get());
+  },
+
+  setStageMode: mode => {
+    set({ stageMode: mode });
+    persistCurrentLayout(get());
+  },
+
+  setRoutePaneWidth: width => {
+    const clamped = Number.isFinite(width) ? Math.max(320, width) : 480;
+    set({ routePaneWidth: clamped });
+    persistCurrentLayout(get());
   },
 
   clampCompositeBounds: () => {
@@ -255,24 +285,14 @@ export const useEditorUIStore = create<EditorUIStoreState>((set, get) => ({
       const clampedNav = clamp(currentNav, 200, Math.min(450, maxCombined - 320));
       const clampedPreview = clamp(maxCombined - clampedNav, 320, 720);
       set({ navWidth: clampedNav, previewWidth: clampedPreview });
-      persistLayout({
-        navWidth: clampedNav,
-        previewWidth: clampedPreview,
-        drawerHeight: get().drawerHeight,
-        sidebarCollapsed: get().activeTab === null,
-        lastSidebarTab: get().lastSidebarTab,
-      });
+      persistCurrentLayout(get());
     }
   },
 
   resetDimensions: () => {
-    const defaults = { navWidth: 260, previewWidth: 440, drawerHeight: 200 };
+    const defaults = { navWidth: 260, previewWidth: 440, drawerHeight: 200, routePaneWidth: 480 };
     set(defaults);
-    persistLayout({
-      ...defaults,
-      sidebarCollapsed: get().activeTab === null,
-      lastSidebarTab: get().lastSidebarTab,
-    });
+    persistCurrentLayout(get());
   },
 
   setPreviewStartMode: mode => set({ previewStartMode: mode }),
@@ -280,23 +300,10 @@ export const useEditorUIStore = create<EditorUIStoreState>((set, get) => ({
   setActiveTab: tab => {
     if (tab !== null) {
       set({ activeTab: tab, lastSidebarTab: tab });
-      persistLayout({
-        navWidth: get().navWidth,
-        previewWidth: get().previewWidth,
-        drawerHeight: get().drawerHeight,
-        sidebarCollapsed: false,
-        lastSidebarTab: tab,
-      });
+      persistCurrentLayout(get());
     } else {
-      const lastTab = get().lastSidebarTab;
       set({ activeTab: null });
-      persistLayout({
-        navWidth: get().navWidth,
-        previewWidth: get().previewWidth,
-        drawerHeight: get().drawerHeight,
-        sidebarCollapsed: true,
-        lastSidebarTab: lastTab,
-      });
+      persistCurrentLayout(get());
     }
   },
 
@@ -304,23 +311,11 @@ export const useEditorUIStore = create<EditorUIStoreState>((set, get) => ({
     const current = get().activeTab;
     if (current !== null) {
       set({ activeTab: null, lastSidebarTab: current });
-      persistLayout({
-        navWidth: get().navWidth,
-        previewWidth: get().previewWidth,
-        drawerHeight: get().drawerHeight,
-        sidebarCollapsed: true,
-        lastSidebarTab: current,
-      });
+      persistCurrentLayout(get());
     } else {
       const nextTab = get().lastSidebarTab;
       set({ activeTab: nextTab });
-      persistLayout({
-        navWidth: get().navWidth,
-        previewWidth: get().previewWidth,
-        drawerHeight: get().drawerHeight,
-        sidebarCollapsed: false,
-        lastSidebarTab: nextTab,
-      });
+      persistCurrentLayout(get());
     }
   },
 

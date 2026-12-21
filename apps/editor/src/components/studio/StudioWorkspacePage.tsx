@@ -38,7 +38,7 @@ import { SafeDeleteScriptModal } from './SafeDeleteScriptModal';
 import { DraftRecoveryModal } from './DraftRecoveryModal';
 import { ShortcutsHelpModal } from './ShortcutsHelpModal';
 import { useProjectStore } from '../../core/stores/projectStore';
-import { useEditorUIStore } from '../../core/stores/uiStore';
+import { useEditorUIStore, type StageMode } from '../../core/stores/uiStore';
 import { useDiagnosticsStore } from '../../core/stores/diagnosticsStore';
 import { usePreviewStore } from '../../core/stores/livePreviewStore';
 import { useSceneIndexStore } from '../../core/stores/sceneIndexStore';
@@ -73,6 +73,12 @@ const ASSET_CATEGORIES: ReadonlyArray<AssetCategory> = [
   'sfx',
   'voice',
   'ui',
+];
+
+const STAGE_MODE_OPTIONS: ReadonlyArray<{ mode: StageMode; label: string }> = [
+  { mode: 'code', label: 'Code' },
+  { mode: 'split', label: 'Split' },
+  { mode: 'route', label: 'Route Map' },
 ];
 
 function toAssetCategory(value: unknown): AssetCategory | undefined {
@@ -172,8 +178,12 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   // --- UI Store Hook Injection ---
   const navWidth = useEditorUIStore(s => s.navWidth);
   const drawerHeight = useEditorUIStore(s => s.drawerHeight);
+  const stageMode = useEditorUIStore(s => s.stageMode);
+  const routePaneWidth = useEditorUIStore(s => s.routePaneWidth);
   const setNavWidth = useEditorUIStore(s => s.setNavWidth);
   const setDrawerHeight = useEditorUIStore(s => s.setDrawerHeight);
+  const setStageMode = useEditorUIStore(s => s.setStageMode);
+  const setRoutePaneWidth = useEditorUIStore(s => s.setRoutePaneWidth);
 
   const activeTab = useEditorUIStore(s => s.activeTab);
   const setActiveTab = useEditorUIStore(s => s.setActiveTab);
@@ -250,6 +260,8 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
 
   // Monaco Editor Container Handle
   const editorContainerRef = useRef<MonacoEditorHandle>(null);
+  const stageBodyRef = useRef<HTMLDivElement>(null);
+  const routePaneRef = useRef<HTMLDivElement>(null);
   const handleInsertSnippet = useCallback((snippet: string) => {
     editorContainerRef.current?.insertSnippet(snippet);
   }, []);
@@ -1315,34 +1327,118 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
           <div data-testid="col-workspace" className="flex flex-1 flex-col min-w-0 h-full">
             {/* Main Stage Card */}
             <div className="flex flex-1 flex-col min-h-0 rounded-[10px] border border-tf-border-strong bg-tf-canvas overflow-hidden">
-              {/* Header Tab Bar */}
-              <EditorTabBar
-                files={currentProject.files || []}
-                openFileIds={openFileIds}
-                activeFileId={currentActiveFileId}
-                dirtyFileIds={memoizedDirtyFileIds}
-                onSelectTab={handleSelectTab}
-                onCloseTab={handleCloseTab}
-                onNewFile={handleNewScriptRequest}
-              />
+              {/* Thanh tab kịch bản và nhóm nút chọn chế độ hiển thị */}
+              <div className="flex h-10 w-full shrink-0 items-stretch bg-tf-dock-header">
+                <div className="min-w-0 flex-1">
+                  <EditorTabBar
+                    files={currentProject.files || []}
+                    openFileIds={openFileIds}
+                    activeFileId={currentActiveFileId}
+                    dirtyFileIds={memoizedDirtyFileIds}
+                    onSelectTab={handleSelectTab}
+                    onCloseTab={handleCloseTab}
+                    onNewFile={handleNewScriptRequest}
+                  />
+                </div>
+                <div className="flex h-10 shrink-0 items-center border-b border-tf-border-strong bg-tf-dock-header pr-2.5">
+                  <div
+                    role="group"
+                    aria-label="Workspace layout mode"
+                    className="inline-flex shrink-0 items-center gap-0.5 rounded-[8px] border border-tf-border-strong bg-tf-tray p-[2px]"
+                  >
+                    {STAGE_MODE_OPTIONS.map(option => {
+                      const isActive = stageMode === option.mode;
+                      return (
+                        <button
+                          key={option.mode}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => setStageMode(option.mode)}
+                          className={`inline-flex h-[25px] items-center gap-1 rounded-[6px] border px-[9px] text-tf-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                            isActive
+                              ? 'border-tf-apricot-bd bg-tf-apricot-bg text-tf-apricot-fg'
+                              : 'border-transparent bg-transparent text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink'
+                          }`}
+                        >
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
 
-              {/* Script & Scene Breadcrumb */}
-              <EditorBreadcrumb
-                file={activeFile}
-                sceneIndex={sceneIndex}
-                cursorLine={currentCursorLine}
-                onJumpToScene={handleOutlineJumpToScene}
-              />
+              {/* Phần thân chính: Code | Split | Route Map */}
+              <div ref={stageBodyRef} className="flex flex-1 min-h-0 overflow-hidden">
+                {stageMode !== 'route' && (
+                  <div
+                    className={`flex flex-1 flex-col min-h-0 overflow-hidden ${
+                      stageMode === 'split' ? 'min-w-[320px]' : 'min-w-0'
+                    }`}
+                  >
+                    {/* Script & Scene Breadcrumb */}
+                    <EditorBreadcrumb
+                      file={activeFile}
+                      sceneIndex={sceneIndex}
+                      cursorLine={currentCursorLine}
+                      onJumpToScene={handleOutlineJumpToScene}
+                    />
 
-              {/* Center Monaco Script Editor */}
-              <MonacoEditorContainer
-                ref={editorContainerRef}
-                file={activeFile}
-                project={currentProject}
-                cursorJumpTarget={cursorJumpTarget}
-                onCursorChange={line => setCurrentCursorLine(line)}
-                onRequestCreateAsset={handleRequestCreateAsset}
-              />
+                    {/* Center Monaco Script Editor */}
+                    <MonacoEditorContainer
+                      ref={editorContainerRef}
+                      file={activeFile}
+                      project={currentProject}
+                      cursorJumpTarget={cursorJumpTarget}
+                      onCursorChange={line => setCurrentCursorLine(line)}
+                      onRequestCreateAsset={handleRequestCreateAsset}
+                    />
+                  </div>
+                )}
+
+                {stageMode === 'split' && (
+                  <ColumnSplitter
+                    type="route"
+                    onResize={delta => {
+                      const currentWidth =
+                        routePaneRef.current && routePaneRef.current.clientWidth > 0
+                          ? routePaneRef.current.clientWidth
+                          : routePaneWidth;
+                      const stageWidth = stageBodyRef.current?.clientWidth ?? 0;
+                      const maxWidth =
+                        stageWidth >= 648 ? stageWidth - 328 : Number.POSITIVE_INFINITY;
+                      const nextWidth = Math.min(Math.max(320, currentWidth + delta), maxWidth);
+                      setRoutePaneWidth(nextWidth);
+                    }}
+                    onReset={() => setRoutePaneWidth(480)}
+                  />
+                )}
+
+                {(stageMode === 'split' || stageMode === 'route') && (
+                  <div
+                    ref={routePaneRef}
+                    data-testid="route-map-pane"
+                    className={
+                      stageMode === 'split'
+                        ? 'flex shrink-0 flex-col min-h-0 overflow-hidden bg-tf-sidetab'
+                        : 'flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden bg-tf-sidetab'
+                    }
+                    style={
+                      stageMode === 'split'
+                        ? {
+                            width: `${Math.max(320, routePaneWidth)}px`,
+                            minWidth: '320px',
+                            maxWidth: 'calc(100% - 328px)',
+                          }
+                        : undefined
+                    }
+                  >
+                    <div className="flex flex-1 items-center justify-center p-4 font-tf-mono text-tf-xs text-tf-muted select-none">
+                      Route Map
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Resizable Drawer Splitter */}
