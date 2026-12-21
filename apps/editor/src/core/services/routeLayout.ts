@@ -1,4 +1,4 @@
-import dagre, { type EdgeLabel, type GraphLabel, type NodeLabel } from '@dagrejs/dagre';
+import dagre, { type EdgeLabel, type Graph, type GraphLabel, type NodeLabel } from '@dagrejs/dagre';
 import type { RouteMap, RouteMapEdge, RouteMapNode } from '@vn-engine/shared-types';
 
 const NODE_WIDTH = 190;
@@ -41,7 +41,7 @@ export interface RouteLayout {
 }
 
 type Point = [number, number];
-type DagrePartGraph = dagre.graphlib.Graph<GraphLabel, NodeLabel, EdgeLabel>;
+type DagrePartGraph = Graph<GraphLabel, NodeLabel, EdgeLabel>;
 
 interface FileParts {
   reachableNodes: RouteMapNode[];
