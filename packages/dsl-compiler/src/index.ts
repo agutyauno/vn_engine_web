@@ -11,4 +11,5 @@ export * from './error_formatter';
 export * from './formatter';
 export * from './references';
 export * from './route_guide';
+export * from './route_map';
 export * from './asset_id';
