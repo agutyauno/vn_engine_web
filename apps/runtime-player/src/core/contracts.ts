@@ -4,6 +4,7 @@ import type {
   PlayInstruction,
   ProjectDisplaySettings,
   ProjectGameplaySettings,
+  RouteWaypoint,
 } from '@vn-engine/shared-types';
 import type { CatchUpVisualState } from '@vn-engine/renderer';
 
@@ -346,6 +347,8 @@ export interface LoadProgramOptions {
   line?: number;
   /** File chứa `line`; có thì chỉ tìm lệnh đích trong file đó. */
   fileId?: string;
+  /** Các điểm dừng cần đi qua theo thứ tự khi chạy tới đích. */
+  routeWaypoints?: RouteWaypoint[];
   preserveState?: boolean;
   /** Play/F5 - chơi lại từ đầu. */
   restart?: boolean;

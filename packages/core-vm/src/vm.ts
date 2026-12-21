@@ -1208,7 +1208,7 @@ export class VisualNovelVM {
 
     // 7. Chạy thật qua từng đoạn cho tới khi qua hết điểm dừng và con trỏ chạm targetIndex
     const maxSteps = options.maxSteps ?? 100000;
-    const seenWarnings = new Set<string>();
+    const seenWarnings = new Map<string, GuidedRunWarning>();
     const addWarning = (
       kind: GuidedRunWarning['kind'],
       instructionIndex: number,
@@ -1216,8 +1216,13 @@ export class VisualNovelVM {
       assignments?: ConditionAssignment[],
     ): void => {
       const key = `${kind}:${instructionIndex}`;
-      if (seenWarnings.has(key)) return;
-      seenWarnings.add(key);
+      const existing = seenWarnings.get(key);
+      if (existing) {
+        if (kind === 'adjusted_condition') {
+          existing.assignments = assignments;
+        }
+        return;
+      }
       const warning: GuidedRunWarning = { kind, instructionIndex };
       if (loc) {
         warning.loc = loc;
@@ -1225,6 +1230,7 @@ export class VisualNovelVM {
       if (assignments !== undefined) {
         warning.assignments = assignments;
       }
+      seenWarnings.set(key, warning);
       warnings.push(warning);
     };
 
