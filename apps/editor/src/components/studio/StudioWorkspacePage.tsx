@@ -260,11 +260,50 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
 
   // Monaco Editor Container Handle
   const editorContainerRef = useRef<MonacoEditorHandle>(null);
+  const pendingInsertSnippetRef = useRef<string | null>(null);
+  const [isMonacoMounted, setIsMonacoMounted] = useState<boolean>(false);
   const stageBodyRef = useRef<HTMLDivElement>(null);
   const routePaneRef = useRef<HTMLDivElement>(null);
-  const handleInsertSnippet = useCallback((snippet: string) => {
-    editorContainerRef.current?.insertSnippet(snippet);
-  }, []);
+
+  const handleStageModeChange = useCallback(
+    (nextMode: StageMode) => {
+      if (nextMode === 'route') {
+        pendingInsertSnippetRef.current = null;
+      } else if (stageMode === 'route') {
+        // Khi rời chế độ Route Map, khôi phục con trỏ Monaco về dòng đang nhớ
+        setCursorJumpTarget({ line: currentCursorLine, col: 1 });
+      }
+      setStageMode(nextMode);
+    },
+    [stageMode, currentCursorLine, setCursorJumpTarget, setStageMode],
+  );
+
+  const handleInsertSnippet = useCallback(
+    (snippet: string) => {
+      if (stageMode === 'route') {
+        // Editor chưa mount ở chế độ Route Map: chuyển sang Split và chèn khi Monaco sẵn sàng
+        pendingInsertSnippetRef.current = snippet;
+        setCursorJumpTarget({ line: currentCursorLine, col: 1 });
+        setStageMode('split');
+        return;
+      }
+      editorContainerRef.current?.insertSnippet(snippet);
+    },
+    [stageMode, currentCursorLine, setCursorJumpTarget, setStageMode],
+  );
+
+  useEffect(() => {
+    if (
+      stageMode !== 'route' &&
+      isMonacoMounted &&
+      pendingInsertSnippetRef.current !== null &&
+      editorContainerRef.current
+    ) {
+      const snippet = pendingInsertSnippetRef.current;
+      pendingInsertSnippetRef.current = null;
+      editorContainerRef.current.insertSnippet(snippet);
+    }
+  }, [stageMode, isMonacoMounted]);
 
   // --- Compiler Service & Preview Bridge Instances ---
   const compilerService = useMemo(() => new CompilerService(), []);
@@ -1353,7 +1392,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
                           key={option.mode}
                           type="button"
                           aria-pressed={isActive}
-                          onClick={() => setStageMode(option.mode)}
+                          onClick={() => handleStageModeChange(option.mode)}
                           className={`inline-flex h-[25px] items-center gap-1 rounded-[6px] border px-[9px] text-tf-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
                             isActive
                               ? 'border-tf-apricot-bd bg-tf-apricot-bg text-tf-apricot-fg'
@@ -1391,6 +1430,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
                       project={currentProject}
                       cursorJumpTarget={cursorJumpTarget}
                       onCursorChange={line => setCurrentCursorLine(line)}
+                      onMonacoMountedChange={setIsMonacoMounted}
                       onRequestCreateAsset={handleRequestCreateAsset}
                     />
                   </div>

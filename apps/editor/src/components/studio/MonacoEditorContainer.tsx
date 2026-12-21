@@ -3,6 +3,7 @@ import type { AssetCategory, Project, ScriptFile } from '@vn-engine/shared-types
 import type * as monacoType from 'monaco-editor';
 import { useProjectStore } from '../../core/stores/projectStore';
 import { useDiagnosticsStore } from '../../core/stores/diagnosticsStore';
+import { useEditorUIStore } from '../../core/stores/uiStore';
 import { syncMonacoMarkers } from '../../core/services/monacoMarkerBridge';
 import { setupMonacoEnvironment } from '../../monacoEnvironment';
 
@@ -147,6 +148,7 @@ export interface MonacoEditorContainerProps {
   cursorJumpTarget?: { line: number; col: number } | null;
   onChange?: (newContent: string) => void;
   onCursorChange?: (line: number, col: number) => void;
+  onMonacoMountedChange?: (mounted: boolean) => void;
   onRequestCreateAsset?: (
     targetId: string,
     category?: AssetCategory,
@@ -170,6 +172,7 @@ export const MonacoEditorContainer = React.forwardRef<
     cursorJumpTarget,
     onChange,
     onCursorChange,
+    onMonacoMountedChange,
     onRequestCreateAsset,
     onRequestCreateCharacter,
     onRequestCreateExpression,
@@ -203,6 +206,9 @@ export const MonacoEditorContainer = React.forwardRef<
 
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+
+  const onMonacoMountedChangeRef = useRef(onMonacoMountedChange);
+  onMonacoMountedChangeRef.current = onMonacoMountedChange;
 
   const isApplyingExternalValueRef = useRef(false);
 
@@ -336,8 +342,20 @@ export const MonacoEditorContainer = React.forwardRef<
         column: cursorJumpTarget.col || 1,
       });
       editorRef.current.focus();
+      // Xoá đích sau khi đã áp để lần mount lại không nhảy lại dòng cũ
+      useEditorUIStore.getState().setCursorJumpTarget(null);
     }
   }, [isMonacoMounted, cursorJumpTarget]);
+
+  // Báo trạng thái mount của Monaco ra ngoài (chạy sau effect cursorJumpTarget)
+  useEffect(() => {
+    onMonacoMountedChangeRef.current?.(isMonacoMounted);
+    return () => {
+      if (isMonacoMounted) {
+        onMonacoMountedChangeRef.current?.(false);
+      }
+    };
+  }, [isMonacoMounted]);
 
   // Register Monaco Editor Commands for QuickFix actions
   useEffect(() => {
