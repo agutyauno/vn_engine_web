@@ -4,7 +4,7 @@ import { useRouteMapStore } from '../../core/stores/routeMapStore';
 import { MinusIcon, PlusIcon } from '../common/Icons';
 import { RouteMapCanvas } from './RouteMapCanvas';
 
-const MIN_ZOOM = 0.6;
+const MIN_ZOOM = 0.4;
 const MAX_ZOOM = 1.5;
 const ZOOM_STEP = 0.1;
 
@@ -72,7 +72,7 @@ export const RouteMapPane: React.FC = () => {
   }, [files]);
 
   const zoomPercent = Math.round(zoom * 100);
-  const isMinZoom = zoomPercent <= 60;
+  const isMinZoom = zoomPercent <= 40;
   const isMaxZoom = zoomPercent >= 150;
 
   const handleZoomOut = useCallback(() => {

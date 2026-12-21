@@ -1,21 +1,29 @@
+import dagre, { type EdgeLabel, type GraphLabel, type NodeLabel } from '@dagrejs/dagre';
 import type { RouteMap, RouteMapEdge, RouteMapNode } from '@vn-engine/shared-types';
 
 const NODE_WIDTH = 190;
 const NODE_HEIGHT = 60;
-const H_GAP = 48;
-const V_GAP = 72;
+const DAGRE_NODESEP = 48;
+const DAGRE_EDGESEP = 16;
+const DAGRE_RANKSEP = 72;
+const PART_GAP = 72;
 const CLUSTER_PADDING = 24;
 const CLUSTER_HEADER_HEIGHT = 28;
 const CLUSTER_TOP_OFFSET = CLUSTER_HEADER_HEIGHT + CLUSTER_PADDING;
 const CLUSTER_GAP = 40;
 const OUTER_PADDING = 24;
-const DOWN_EDGE_APPROACH = 24;
 const LANE_START_OFFSET = 24;
 const LANE_GAP = 8;
 const LANE_OUT_OFFSET = 9;
 const LANE_IN_OFFSET = 18;
-const MAX_UNREACHABLE_PER_ROW = 4;
-const BARYCENTER_PASSES = 2;
+const LANE_LABEL_OFFSET_X = 6;
+const LANE_LABEL_FIRST_OFFSET_Y = 14;
+const LANE_LABEL_STEP_Y = 20;
+const MAX_EDGE_LABEL_CHARS = 24;
+const EDGE_LABEL_HEIGHT = 18;
+const EDGE_LABEL_MIN_WIDTH = 44;
+const EDGE_LABEL_CHAR_WIDTH = 6.8;
+const EDGE_LABEL_PADDING_X = 14;
 
 export interface RouteLayoutBox {
   x: number;
@@ -32,47 +40,68 @@ export interface RouteLayout {
   edges: Record<string, { points: Array<[number, number]>; labelAt?: [number, number] }>;
 }
 
+type Point = [number, number];
+type DagrePartGraph = dagre.graphlib.Graph<GraphLabel, NodeLabel, EdgeLabel>;
+
+interface FileParts {
+  reachableNodes: RouteMapNode[];
+  unreachableNodes: RouteMapNode[];
+  reachableEdges: RouteMapEdge[];
+  unreachableEdges: RouteMapEdge[];
+}
+
 interface IndexedGraph {
   nodeByName: Map<string, RouteMapNode>;
-  nodeOrder: Map<string, number>;
-  nodesByFile: Map<string, RouteMapNode[]>;
+  fileParts: Map<string, FileParts>;
   outgoing: Map<string, RouteMapEdge[]>;
-  incomingNonReturn: Map<string, RouteMapEdge[]>;
+  laneEdges: RouteMapEdge[];
+  labelWidthByEdgeId: Map<string, number>;
 }
 
-interface ReachabilityTrace {
-  depthByName: Map<string, number>;
-  discoveryOrder: string[];
-}
-
-interface ReachableRow {
+interface PartLayoutResult {
+  graph: DagrePartGraph;
   nodes: RouteMapNode[];
+  edges: RouteMapEdge[];
+  width: number;
+  height: number;
 }
 
-interface NodePlacement {
-  clusterIdx: number;
-  rowIdx: number;
-  box: RouteLayoutBox;
+function getLabeledEdgeWidth(edge: RouteMapEdge): number | undefined {
+  if (edge.kind !== 'choice' && edge.kind !== 'if') return undefined;
+  if (edge.label === undefined || edge.label === '') return undefined;
+  const visibleLen =
+    edge.label.length > MAX_EDGE_LABEL_CHARS ? MAX_EDGE_LABEL_CHARS + 1 : edge.label.length;
+  return Math.max(EDGE_LABEL_MIN_WIDTH, visibleLen * EDGE_LABEL_CHAR_WIDTH + EDGE_LABEL_PADDING_X);
+}
+
+function getOrCreateFileParts(fileParts: Map<string, FileParts>, fileId: string): FileParts {
+  let entry = fileParts.get(fileId);
+  if (!entry) {
+    entry = {
+      reachableNodes: [],
+      unreachableNodes: [],
+      reachableEdges: [],
+      unreachableEdges: [],
+    };
+    fileParts.set(fileId, entry);
+  }
+  return entry;
 }
 
 function indexGraph(map: RouteMap): IndexedGraph {
   const nodeByName = new Map<string, RouteMapNode>();
-  const nodeOrder = new Map<string, number>();
-  const nodesByFile = new Map<string, RouteMapNode[]>();
+  const fileParts = new Map<string, FileParts>();
   const outgoing = new Map<string, RouteMapEdge[]>();
-  const incomingNonReturn = new Map<string, RouteMapEdge[]>();
+  const laneEdges: RouteMapEdge[] = [];
+  const labelWidthByEdgeId = new Map<string, number>();
 
-  for (let i = 0; i < map.nodes.length; i++) {
-    const node = map.nodes[i];
-    if (!node) continue;
+  for (const node of map.nodes) {
     nodeByName.set(node.name, node);
-    nodeOrder.set(node.name, i);
-
-    const fileNodes = nodesByFile.get(node.fileId);
-    if (fileNodes) {
-      fileNodes.push(node);
+    const parts = getOrCreateFileParts(fileParts, node.fileId);
+    if (node.reachable) {
+      parts.reachableNodes.push(node);
     } else {
-      nodesByFile.set(node.fileId, [node]);
+      parts.unreachableNodes.push(node);
     }
   }
 
@@ -84,36 +113,51 @@ function indexGraph(map: RouteMap): IndexedGraph {
       outgoing.set(edge.from, [edge]);
     }
 
-    if (edge.kind !== 'return') {
-      const inList = incomingNonReturn.get(edge.to);
-      if (inList) {
-        inList.push(edge);
-      } else {
-        incomingNonReturn.set(edge.to, [edge]);
+    const labelWidth = getLabeledEdgeWidth(edge);
+    if (labelWidth !== undefined) {
+      labelWidthByEdgeId.set(edge.id, labelWidth);
+    }
+
+    const fromNode = nodeByName.get(edge.from);
+    const toNode = nodeByName.get(edge.to);
+    if (!fromNode || !toNode) continue;
+
+    // Cạnh trong phần: không phải `return`, không tự trỏ, hai đầu cùng file và cùng phần tới được.
+    const isInPart =
+      edge.kind !== 'return' &&
+      edge.from !== edge.to &&
+      fromNode.fileId === toNode.fileId &&
+      fromNode.reachable === toNode.reachable;
+
+    if (isInPart) {
+      const parts = fileParts.get(fromNode.fileId);
+      if (parts) {
+        if (fromNode.reachable) {
+          parts.reachableEdges.push(edge);
+        } else {
+          parts.unreachableEdges.push(edge);
+        }
       }
+    } else {
+      laneEdges.push(edge);
     }
   }
 
-  return { nodeByName, nodeOrder, nodesByFile, outgoing, incomingNonReturn };
+  return { nodeByName, fileParts, outgoing, laneEdges, labelWidthByEdgeId };
 }
 
 /**
  * BFS từ entry theo cùng quy tắc `reachable` (bỏ cạnh `return`, chỉ đi `next` từ scene
- * tới được qua đường không phải lời gọi) để lấy độ sâu tầng và thứ tự gặp nút.
+ * tới được qua đường không phải lời gọi) để lấy thứ tự duyệt các file.
  */
-function traceBfsFromEntry(entryScene: string | null, graph: IndexedGraph): ReachabilityTrace {
-  const depthByName = new Map<string, number>();
+function traceBfsDiscovery(entryScene: string | null, graph: IndexedGraph): string[] {
   const discoveryOrder: string[] = [];
-
   if (entryScene === null || !graph.nodeByName.has(entryScene)) {
-    return { depthByName, discoveryOrder };
+    return discoveryOrder;
   }
 
   const visitState = new Map<string, 'call-only' | 'normal'>([[entryScene, 'normal']]);
-  const queue: Array<{ name: string; normal: boolean; depth: number }> = [
-    { name: entryScene, normal: true, depth: 0 },
-  ];
-  depthByName.set(entryScene, 0);
+  const queue: Array<{ name: string; normal: boolean }> = [{ name: entryScene, normal: true }];
   discoveryOrder.push(entryScene);
 
   let head = 0;
@@ -133,22 +177,20 @@ function traceBfsFromEntry(entryScene: string | null, graph: IndexedGraph): Reac
       if (isCall) {
         if (prevState === undefined) {
           visitState.set(edge.to, 'call-only');
-          depthByName.set(edge.to, current.depth + 1);
           discoveryOrder.push(edge.to);
-          queue.push({ name: edge.to, normal: false, depth: current.depth + 1 });
+          queue.push({ name: edge.to, normal: false });
         }
       } else if (prevState !== 'normal') {
         visitState.set(edge.to, 'normal');
         if (prevState === undefined) {
-          depthByName.set(edge.to, current.depth + 1);
           discoveryOrder.push(edge.to);
         }
-        queue.push({ name: edge.to, normal: true, depth: current.depth + 1 });
+        queue.push({ name: edge.to, normal: true });
       }
     }
   }
 
-  return { depthByName, discoveryOrder };
+  return discoveryOrder;
 }
 
 function resolveClusterOrder(
@@ -187,101 +229,155 @@ function resolveClusterOrder(
   return clusterOrder;
 }
 
-function compareByLineThenOrder(
-  a: RouteMapNode,
-  b: RouteMapNode,
-  nodeOrder: ReadonlyMap<string, number>,
-): number {
-  if (a.line !== b.line) return a.line - b.line;
-  return (nodeOrder.get(a.name) ?? 0) - (nodeOrder.get(b.name) ?? 0);
+function layoutPartWithDagre(
+  partNodes: RouteMapNode[],
+  partEdges: RouteMapEdge[],
+  labelWidthByEdgeId: ReadonlyMap<string, number>,
+): PartLayoutResult | null {
+  if (partNodes.length === 0) return null;
+
+  const g = new dagre.graphlib.Graph<GraphLabel, NodeLabel, EdgeLabel>({ multigraph: true });
+  g.setGraph({
+    rankdir: 'TB',
+    nodesep: DAGRE_NODESEP,
+    edgesep: DAGRE_EDGESEP,
+    ranksep: DAGRE_RANKSEP,
+    marginx: 0,
+    marginy: 0,
+  });
+  g.setDefaultEdgeLabel(() => ({}));
+
+  for (const node of partNodes) {
+    g.setNode(node.name, { width: NODE_WIDTH, height: NODE_HEIGHT });
+  }
+
+  for (const edge of partEdges) {
+    const labelWidth = labelWidthByEdgeId.get(edge.id);
+    if (labelWidth !== undefined) {
+      g.setEdge(
+        edge.from,
+        edge.to,
+        { width: labelWidth, height: EDGE_LABEL_HEIGHT, labelpos: 'c' },
+        edge.id,
+      );
+    } else {
+      g.setEdge(edge.from, edge.to, {}, edge.id);
+    }
+  }
+
+  dagre.layout(g);
+  const graphLabel = g.graph();
+
+  return {
+    graph: g,
+    nodes: partNodes,
+    edges: partEdges,
+    width: graphLabel.width ?? 0,
+    height: graphLabel.height ?? 0,
+  };
+}
+
+function appendOrthogonalStep(raw: Point[], a: Point, b: Point): void {
+  if (a[0] === b[0]) {
+    raw.push(b);
+    return;
+  }
+  const midY = (a[1] + b[1]) / 2;
+  raw.push([a[0], midY], [b[0], midY], b);
+}
+
+function simplifyOrthogonalPoints(raw: ReadonlyArray<Point>): Point[] {
+  const deduped: Point[] = [];
+  for (const pt of raw) {
+    const prev = deduped[deduped.length - 1];
+    if (prev && prev[0] === pt[0] && prev[1] === pt[1]) {
+      continue;
+    }
+    deduped.push(pt);
+  }
+
+  const out: Point[] = [];
+  for (const pt of deduped) {
+    while (out.length >= 2) {
+      const p0 = out[out.length - 2];
+      const p1 = out[out.length - 1];
+      if (!p0 || !p1) break;
+      const sameX = p0[0] === p1[0] && p1[0] === pt[0] && (p1[1] - p0[1]) * (pt[1] - p1[1]) >= 0;
+      const sameY = p0[1] === p1[1] && p1[1] === pt[1] && (p1[0] - p0[0]) * (pt[0] - p1[0]) >= 0;
+      if (sameX || sameY) {
+        out.pop();
+      } else {
+        break;
+      }
+    }
+    out.push(pt);
+  }
+
+  return out;
+}
+
+function routeInPartEdges(
+  part: PartLayoutResult,
+  originX: number,
+  originY: number,
+  nodes: Readonly<Record<string, RouteLayoutBox>>,
+  edges: Record<string, { points: Point[]; labelAt?: Point }>,
+  labelWidthByEdgeId: ReadonlyMap<string, number>,
+): void {
+  for (const edge of part.edges) {
+    const fromBox = nodes[edge.from];
+    const toBox = nodes[edge.to];
+    if (!fromBox || !toBox) continue;
+
+    const dagreEdge = part.graph.edge(edge.from, edge.to, edge.id);
+    const isDownward = toBox.y + NODE_HEIGHT / 2 > fromBox.y + NODE_HEIGHT / 2;
+
+    const startPoint: Point = [
+      fromBox.x + NODE_WIDTH * 0.4,
+      isDownward ? fromBox.y + NODE_HEIGHT : fromBox.y,
+    ];
+    const endPoint: Point = [
+      toBox.x + NODE_WIDTH * 0.6,
+      isDownward ? toBox.y : toBox.y + NODE_HEIGHT,
+    ];
+
+    const waypoints: Point[] = [startPoint];
+    const dagrePoints = dagreEdge?.points;
+    if (dagrePoints && dagrePoints.length > 2) {
+      for (let i = 1; i < dagrePoints.length - 1; i++) {
+        const pt = dagrePoints[i];
+        if (!pt) continue;
+        waypoints.push([originX + pt.x, originY + pt.y]);
+      }
+    }
+    waypoints.push(endPoint);
+
+    const raw: Point[] = [startPoint];
+    for (let i = 1; i < waypoints.length; i++) {
+      const a = waypoints[i - 1];
+      const b = waypoints[i];
+      if (!a || !b) continue;
+      appendOrthogonalStep(raw, a, b);
+    }
+
+    const points = simplifyOrthogonalPoints(raw);
+    const hasLabel = labelWidthByEdgeId.has(edge.id);
+    if (hasLabel && dagreEdge?.x !== undefined && dagreEdge?.y !== undefined) {
+      edges[edge.id] = {
+        points,
+        labelAt: [originX + dagreEdge.x, originY + dagreEdge.y],
+      };
+    } else {
+      edges[edge.id] = { points };
+    }
+  }
 }
 
 /**
- * Sắp thứ tự ngang các nút trong từng hàng tới được qua 2 lượt xuôi theo trung bình
- * vị trí ngang của các nút đứng trước; hoà thì theo `line` rồi thứ tự trong bytecode.
- */
-function orderReachableRows(reachableRows: ReachableRow[], graph: IndexedGraph): void {
-  const globalRowIndex = new Map<string, number>();
-  const colIndex = new Map<string, number>();
-
-  for (let r = 0; r < reachableRows.length; r++) {
-    const row = reachableRows[r];
-    if (!row) continue;
-    for (let c = 0; c < row.nodes.length; c++) {
-      const node = row.nodes[c];
-      if (!node) continue;
-      globalRowIndex.set(node.name, r);
-      colIndex.set(node.name, c);
-    }
-  }
-
-  for (let pass = 0; pass < BARYCENTER_PASSES; pass++) {
-    for (let r = 0; r < reachableRows.length; r++) {
-      const row = reachableRows[r];
-      if (!row || row.nodes.length <= 1) continue;
-
-      const scores = new Map<string, number>();
-      for (const node of row.nodes) {
-        const inEdges = graph.incomingNonReturn.get(node.name);
-        let sum = 0;
-        let count = 0;
-        if (inEdges) {
-          for (const edge of inEdges) {
-            const predRow = globalRowIndex.get(edge.from);
-            if (predRow !== undefined && predRow < r) {
-              const predCol = colIndex.get(edge.from);
-              if (predCol !== undefined) {
-                sum += predCol;
-                count += 1;
-              }
-            }
-          }
-        }
-        scores.set(node.name, count > 0 ? sum / count : (colIndex.get(node.name) ?? 0));
-      }
-
-      row.nodes.sort((a, b) => {
-        const sa = scores.get(a.name) ?? 0;
-        const sb = scores.get(b.name) ?? 0;
-        if (sa !== sb) return sa - sb;
-        return compareByLineThenOrder(a, b, graph.nodeOrder);
-      });
-
-      for (let c = 0; c < row.nodes.length; c++) {
-        const node = row.nodes[c];
-        if (node) colIndex.set(node.name, c);
-      }
-    }
-  }
-}
-
-function findLabelPosition(
-  points: ReadonlyArray<[number, number]>,
-  fallback: [number, number],
-): [number, number] {
-  let bestLen = -1;
-  let bestPoint: [number, number] = fallback;
-
-  for (let i = 1; i < points.length; i++) {
-    const p = points[i - 1];
-    const q = points[i];
-    if (!p || !q) continue;
-    if (p[1] === q[1]) {
-      const len = Math.abs(q[0] - p[0]);
-      if (len > bestLen) {
-        bestLen = len;
-        bestPoint = [(p[0] + q[0]) / 2, p[1]];
-      }
-    }
-  }
-
-  return bestLen > 0 ? bestPoint : fallback;
-}
-
-/**
- * Bố trí sơ đồ `RouteMap`: gom cụm theo `fileId` xếp dọc, nút tới được xếp theo tầng BFS
- * nén theo từng khung, nút không tới được xếp ở các hàng cuối tối đa 4 nút một hàng, và
- * định tuyến cạnh vuông góc. Kết quả tất định và không sửa `map` đầu vào.
+ * Bố trí sơ đồ `RouteMap`: gom cụm theo `fileId` xếp dọc; mỗi khung chia thành phần tới được
+ * (trên) và không tới được (dưới), mỗi phần xếp bằng `@dagrejs/dagre` (multigraph, không compound);
+ * cạnh trong phần định tuyến vuông góc qua các điểm giữa dagre, cạnh còn lại đi qua làn bên phải.
+ * Kết quả tất định và không sửa `map` đầu vào.
  */
 export function layoutRouteMap(map: RouteMap): RouteLayout {
   if (map.nodes.length === 0) {
@@ -289,75 +385,38 @@ export function layoutRouteMap(map: RouteMap): RouteLayout {
   }
 
   const graph = indexGraph(map);
-  const { depthByName, discoveryOrder } = traceBfsFromEntry(map.entryScene, graph);
+  const discoveryOrder = traceBfsDiscovery(map.entryScene, graph);
   const clusterOrder = resolveClusterOrder(map, graph, discoveryOrder);
-
-  const clusterRows: RouteMapNode[][][] = [];
-  const allReachableRows: ReachableRow[] = [];
-
-  for (const fileId of clusterOrder) {
-    const fileNodes = graph.nodesByFile.get(fileId) ?? [];
-    const byDepth = new Map<number, RouteMapNode[]>();
-    const unreachableNodes: RouteMapNode[] = [];
-
-    for (const node of fileNodes) {
-      const depth = depthByName.get(node.name);
-      if (node.reachable && depth !== undefined) {
-        const list = byDepth.get(depth);
-        if (list) {
-          list.push(node);
-        } else {
-          byDepth.set(depth, [node]);
-        }
-      } else {
-        unreachableNodes.push(node);
-      }
-    }
-
-    const sortedDepths = [...byDepth.keys()].sort((a, b) => a - b);
-    const rows: RouteMapNode[][] = [];
-
-    for (const depth of sortedDepths) {
-      const layerNodes = byDepth.get(depth);
-      if (!layerNodes || layerNodes.length === 0) continue;
-      layerNodes.sort((a, b) => compareByLineThenOrder(a, b, graph.nodeOrder));
-      const row: ReachableRow = { nodes: layerNodes };
-      rows.push(layerNodes);
-      allReachableRows.push(row);
-    }
-
-    unreachableNodes.sort((a, b) => compareByLineThenOrder(a, b, graph.nodeOrder));
-    for (let i = 0; i < unreachableNodes.length; i += MAX_UNREACHABLE_PER_ROW) {
-      rows.push(unreachableNodes.slice(i, i + MAX_UNREACHABLE_PER_ROW));
-    }
-
-    clusterRows.push(rows);
-  }
-
-  orderReachableRows(allReachableRows, graph);
 
   const clusters: Array<RouteLayoutBox & { fileId: string }> = [];
   const nodes: Record<string, RouteLayoutBox> = {};
-  const nodePlacement = new Map<string, NodePlacement>();
+  const edges: Record<string, { points: Point[]; labelAt?: Point }> = {};
 
   let currentY = OUTER_PADDING;
   let maxClusterRight = 0;
+  let maxClusterBottom = 0;
 
-  for (let cIdx = 0; cIdx < clusterOrder.length; cIdx++) {
-    const fileId = clusterOrder[cIdx];
-    const rows = clusterRows[cIdx];
-    if (fileId === undefined || !rows) continue;
+  for (const fileId of clusterOrder) {
+    const parts = graph.fileParts.get(fileId);
+    if (!parts) continue;
 
-    let maxCols = 1;
-    for (const row of rows) {
-      if (row.length > maxCols) maxCols = row.length;
-    }
+    const upper = layoutPartWithDagre(
+      parts.reachableNodes,
+      parts.reachableEdges,
+      graph.labelWidthByEdgeId,
+    );
+    const lower = layoutPartWithDagre(
+      parts.unreachableNodes,
+      parts.unreachableEdges,
+      graph.labelWidthByEdgeId,
+    );
+    if (!upper && !lower) continue;
 
-    const contentWidth = maxCols * NODE_WIDTH + Math.max(0, maxCols - 1) * H_GAP;
-    const clusterWidth = CLUSTER_PADDING * 2 + contentWidth;
-    const numRows = Math.max(1, rows.length);
-    const contentHeight = numRows * NODE_HEIGHT + (numRows - 1) * V_GAP;
-    const clusterHeight = CLUSTER_TOP_OFFSET + contentHeight + CLUSTER_PADDING;
+    const widestPart = Math.max(upper?.width ?? 0, lower?.width ?? 0);
+    const clusterWidth = widestPart + CLUSTER_PADDING * 2;
+    const partsHeight =
+      (upper?.height ?? 0) + (lower?.height ?? 0) + (upper && lower ? PART_GAP : 0);
+    const clusterHeight = CLUSTER_TOP_OFFSET + partsHeight + CLUSTER_PADDING;
 
     const clusterBox: RouteLayoutBox & { fileId: string } = {
       fileId,
@@ -367,111 +426,111 @@ export function layoutRouteMap(map: RouteMap): RouteLayout {
       height: clusterHeight,
     };
     clusters.push(clusterBox);
+
     if (clusterBox.x + clusterBox.width > maxClusterRight) {
       maxClusterRight = clusterBox.x + clusterBox.width;
     }
+    if (clusterBox.y + clusterBox.height > maxClusterBottom) {
+      maxClusterBottom = clusterBox.y + clusterBox.height;
+    }
 
-    for (let rIdx = 0; rIdx < rows.length; rIdx++) {
-      const row = rows[rIdx];
-      if (!row) continue;
-      const nodeY = clusterBox.y + CLUSTER_TOP_OFFSET + rIdx * (NODE_HEIGHT + V_GAP);
-      for (let col = 0; col < row.length; col++) {
-        const node = row[col];
-        if (!node) continue;
-        const nodeX = clusterBox.x + CLUSTER_PADDING + col * (NODE_WIDTH + H_GAP);
-        const box: RouteLayoutBox = {
-          x: nodeX,
-          y: nodeY,
+    const originX = clusterBox.x + CLUSTER_PADDING;
+    const upperOriginY = clusterBox.y + CLUSTER_TOP_OFFSET;
+
+    if (upper) {
+      for (const node of upper.nodes) {
+        const dagreNode = upper.graph.node(node.name);
+        const cx = dagreNode.x ?? NODE_WIDTH / 2;
+        const cy = dagreNode.y ?? NODE_HEIGHT / 2;
+        nodes[node.name] = {
+          x: originX + cx - NODE_WIDTH / 2,
+          y: upperOriginY + cy - NODE_HEIGHT / 2,
           width: NODE_WIDTH,
           height: NODE_HEIGHT,
         };
-        nodes[node.name] = box;
-        nodePlacement.set(node.name, { clusterIdx: cIdx, rowIdx: rIdx, box });
       }
+      routeInPartEdges(upper, originX, upperOriginY, nodes, edges, graph.labelWidthByEdgeId);
+    }
+
+    if (lower) {
+      const lowerOriginY = upper ? upperOriginY + upper.height + PART_GAP : upperOriginY;
+      for (const node of lower.nodes) {
+        const dagreNode = lower.graph.node(node.name);
+        const cx = dagreNode.x ?? NODE_WIDTH / 2;
+        const cy = dagreNode.y ?? NODE_HEIGHT / 2;
+        nodes[node.name] = {
+          x: originX + cx - NODE_WIDTH / 2,
+          y: lowerOriginY + cy - NODE_HEIGHT / 2,
+          width: NODE_WIDTH,
+          height: NODE_HEIGHT,
+        };
+      }
+      routeInPartEdges(lower, originX, lowerOriginY, nodes, edges, graph.labelWidthByEdgeId);
     }
 
     currentY += clusterHeight + CLUSTER_GAP;
   }
 
-  const edges: Record<string, { points: Array<[number, number]>; labelAt?: [number, number] }> = {};
   let nextLaneX = maxClusterRight + LANE_START_OFFSET;
   let maxRightX = maxClusterRight;
+  let maxBottomY = maxClusterBottom;
+  const laneLabelCountBySource = new Map<string, number>();
 
-  for (const edge of map.edges) {
-    const fromPos = nodePlacement.get(edge.from);
-    const toPos = nodePlacement.get(edge.to);
-    if (!fromPos || !toPos) continue;
+  for (const edge of graph.laneEdges) {
+    const fromBox = nodes[edge.from];
+    const toBox = nodes[edge.to];
+    if (!fromBox || !toBox) continue;
 
-    const fromBox = fromPos.box;
-    const toBox = toPos.box;
-    // Chỉ cạnh kề (cùng khung, đích ở đúng hàng hiển thị ngay dưới hàng nguồn, trừ `return`)
-    // đi thẳng xuống qua khe giữa hai hàng; mọi cạnh khác đi qua làn riêng bên phải.
-    const isAdjacentDownward =
-      edge.kind !== 'return' &&
-      fromPos.clusterIdx === toPos.clusterIdx &&
-      toPos.rowIdx === fromPos.rowIdx + 1;
+    const laneX = nextLaneX;
+    nextLaneX += LANE_GAP;
+    if (laneX > maxRightX) maxRightX = laneX;
 
-    if (isAdjacentDownward) {
-      const startX = fromBox.x + NODE_WIDTH / 2;
-      const startY = fromBox.y + NODE_HEIGHT;
-      const endX = toBox.x + NODE_WIDTH / 2;
-      const endY = toBox.y;
-      const midY = endY - DOWN_EDGE_APPROACH;
+    const isTargetBelow = toBox.y + NODE_HEIGHT / 2 > fromBox.y + NODE_HEIGHT / 2;
 
-      const points: Array<[number, number]> =
-        startX === endX
-          ? [
-              [startX, startY],
-              [endX, endY],
-            ]
-          : [
-              [startX, startY],
-              [startX, midY],
-              [endX, midY],
-              [endX, endY],
-            ];
-      edges[edge.id] = {
-        points,
-        labelAt: findLabelPosition(points, [startX, midY]),
-      };
+    const outX = fromBox.x + (NODE_WIDTH * 3) / 4;
+    const startY = isTargetBelow ? fromBox.y + NODE_HEIGHT : fromBox.y;
+    const outY = isTargetBelow ? startY + LANE_OUT_OFFSET : startY - LANE_OUT_OFFSET;
+
+    const inX = toBox.x + (NODE_WIDTH * 7) / 8;
+    const endY = toBox.y;
+    const inY = endY - LANE_IN_OFFSET;
+
+    const points: Point[] = [
+      [outX, startY],
+      [outX, outY],
+      [laneX, outY],
+      [laneX, inY],
+      [inX, inY],
+      [inX, endY],
+    ];
+
+    const labelWidth = graph.labelWidthByEdgeId.get(edge.id);
+    if (labelWidth !== undefined) {
+      const labelIndex = laneLabelCountBySource.get(edge.from) ?? 0;
+      laneLabelCountBySource.set(edge.from, labelIndex + 1);
+
+      const labelLeft = laneX + LANE_LABEL_OFFSET_X;
+      const labelX = labelLeft + labelWidth / 2;
+      // Mốc chung là đáy nút nguồn + 9 (không theo hướng đi ra) để nhãn cùng nguồn luôn lệch nhau đúng một bước.
+      const labelBaseY = fromBox.y + NODE_HEIGHT + LANE_OUT_OFFSET;
+      const labelY = labelBaseY + LANE_LABEL_FIRST_OFFSET_Y + LANE_LABEL_STEP_Y * labelIndex;
+
+      if (labelLeft + labelWidth > maxRightX) {
+        maxRightX = labelLeft + labelWidth;
+      }
+      if (labelY + EDGE_LABEL_HEIGHT / 2 > maxBottomY) {
+        maxBottomY = labelY + EDGE_LABEL_HEIGHT / 2;
+      }
+
+      edges[edge.id] = { points, labelAt: [labelX, labelY] };
     } else {
-      const laneX = nextLaneX;
-      nextLaneX += LANE_GAP;
-      if (laneX > maxRightX) maxRightX = laneX;
-
-      const isTargetBelow =
-        toPos.clusterIdx > fromPos.clusterIdx ||
-        (toPos.clusterIdx === fromPos.clusterIdx && toPos.rowIdx > fromPos.rowIdx);
-
-      const outX = fromBox.x + (NODE_WIDTH * 3) / 4;
-      const startY = isTargetBelow ? fromBox.y + NODE_HEIGHT : fromBox.y;
-      const outY = isTargetBelow ? startY + LANE_OUT_OFFSET : startY - LANE_OUT_OFFSET;
-
-      const inX = toBox.x + (NODE_WIDTH * 7) / 8;
-      const endY = toBox.y;
-      const inY = endY - LANE_IN_OFFSET;
-
-      const points: Array<[number, number]> = [
-        [outX, startY],
-        [outX, outY],
-        [laneX, outY],
-        [laneX, inY],
-        [inX, inY],
-        [inX, endY],
-      ];
-      edges[edge.id] = {
-        points,
-        labelAt: findLabelPosition(points, [laneX, (outY + inY) / 2]),
-      };
+      edges[edge.id] = { points };
     }
   }
 
-  const lastCluster = clusters[clusters.length - 1];
-  const maxClusterBottom = lastCluster ? lastCluster.y + lastCluster.height : 0;
-
   return {
     width: maxRightX + OUTER_PADDING,
-    height: maxClusterBottom + OUTER_PADDING,
+    height: maxBottomY + OUTER_PADDING,
     clusters,
     nodes,
     edges,
