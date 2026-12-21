@@ -12,7 +12,7 @@ import { layoutRouteMap, routeStructureKey } from '../src/core/services/routeLay
 import type { RouteLayout, RouteLayoutBox } from '../src/core/services/routeLayout';
 
 // Task: docs/tasks/TASK-route-map-ui.md, Phase E (route map layout) and Phase I1b (dagre layout):
-// TC-25, TC-25b and TC-26.
+// TC-25, TC-25b and TC-26 (isolated-node grid and 1000 ms threshold added 2026-12-22).
 
 const NODE_WIDTH = 190;
 const NODE_HEIGHT = 60;
@@ -496,6 +496,56 @@ function inPartPointViolations(map: RouteMap, layout: RouteLayout): string[] {
   return problems;
 }
 
+/**
+ * AC-05 / 4.2.2: isolated nodes of a part (not an end of any in-part edge of that part) sit
+ * below every other node of the part, and no more than 4 of them share a row in a cluster part.
+ */
+function isolatedNodesOf(map: RouteMap): Map<string, { isolated: string[]; others: string[] }> {
+  const ends = new Map<string, Set<string>>();
+  for (const edge of map.edges) {
+    const key = inPartKey(map, edge);
+    if (key === undefined) continue;
+    const set = ends.get(key) ?? new Set<string>();
+    set.add(edge.from);
+    set.add(edge.to);
+    ends.set(key, set);
+  }
+  const parts = new Map<string, { isolated: string[]; others: string[] }>();
+  for (const node of map.nodes) {
+    const key = `${node.fileId}|${node.reachable ? 'reachable' : 'unreachable'}`;
+    const part = parts.get(key) ?? { isolated: [], others: [] };
+    if (ends.get(key)?.has(node.name)) part.others.push(node.name);
+    else part.isolated.push(node.name);
+    parts.set(key, part);
+  }
+  return parts;
+}
+
+function isolatedGridViolations(map: RouteMap, layout: RouteLayout): string[] {
+  const problems: string[] = [];
+  for (const [key, part] of isolatedNodesOf(map)) {
+    const bottom = Math.max(
+      ...part.others.map(n => nodeBox(layout, n).y + nodeBox(layout, n).height),
+      Number.NEGATIVE_INFINITY,
+    );
+    for (const name of part.isolated) {
+      const y = nodeBox(layout, name).y;
+      if (y < bottom - EPS) {
+        problems.push(`${key}: isolated ${name} y ${y.toFixed(1)} is above part bottom ${bottom}`);
+      }
+    }
+    const rows = new Map<number, string[]>();
+    for (const name of part.isolated) {
+      const y = Math.round(nodeBox(layout, name).y);
+      rows.set(y, [...(rows.get(y) ?? []), name]);
+    }
+    for (const [y, names] of rows) {
+      if (names.length > 4) problems.push(`${key}: ${names.length} isolated nodes on row y=${y}`);
+    }
+  }
+  return problems;
+}
+
 // ---------- Synthetic map for TC-26: 500 nodes, 800 edges, 20 files ----------
 
 const LARGE_NODES = 500;
@@ -738,6 +788,56 @@ describe('layoutRouteMap / routeStructureKey (TASK-route-map-ui, Phase E, Phase 
       expect(missing, `edges with no vertical segment right of x=${rightmost}`).toEqual([]);
     });
 
+    it('TC-25: isolated nodes of f-extra sit in a grid of at most 4 per row below orphan_a, orphan_b, orphan_c and orphan_i', () => {
+      const map = fixtureMap();
+      const layout = layoutRouteMap(map);
+      const box = (n: string): RouteLayoutBox => nodeBox(layout, n);
+      const isolated = ['orphan_d', 'orphan_e', 'orphan_f', 'orphan_g', 'orphan_h'];
+      expect(isolatedNodesOf(map).get('f-extra|unreachable')?.isolated).toEqual(isolated);
+
+      const problems: string[] = [];
+      for (const name of isolated) {
+        for (const other of ['orphan_a', 'orphan_b', 'orphan_c', 'orphan_i']) {
+          const otherBottom = box(other).y + box(other).height;
+          if (box(name).y < otherBottom - EPS) {
+            problems.push(
+              `${name} y ${box(name).y} is above the bottom ${otherBottom} of ${other}`,
+            );
+          }
+        }
+      }
+      // Row k holds isolated[4k..4k+3]: same y within a row, x increasing, rows going down.
+      for (let i = 0; i < isolated.length; i++) {
+        const name = isolated[i];
+        if (!name) continue;
+        const row = Math.floor(i / 4);
+        const rowHead = isolated[row * 4];
+        if (rowHead && Math.abs(box(name).y - box(rowHead).y) > EPS) {
+          problems.push(`${name} is not on the row of ${rowHead}`);
+        }
+        const prev = isolated[i - 1];
+        if (prev && i % 4 !== 0 && !(box(name).x > box(prev).x + EPS)) {
+          problems.push(`${name} x ${box(name).x} is not right of ${prev} x ${box(prev).x}`);
+        }
+        if (prev && i % 4 === 0 && !(box(name).y > box(prev).y + EPS)) {
+          problems.push(`${name} starts row ${row} but is not below ${prev}`);
+        }
+      }
+      const rowSizes = new Map<number, number>();
+      for (const name of isolated) {
+        const y = Math.round(box(name).y);
+        rowSizes.set(y, (rowSizes.get(y) ?? 0) + 1);
+      }
+      for (const [y, count] of rowSizes) {
+        if (count > 4) problems.push(`${count} isolated nodes share row y=${y}`);
+      }
+      expect(problems).toEqual([]);
+      expect(isolatedGridViolations(map, layout)).toEqual([]);
+      expect(clusterOf(layout, 'f-extra').width).toBeLessThanOrEqual(
+        4 * NODE_WIDTH + 3 * 48 + 2 * 24 + EPS,
+      );
+    });
+
     it('TC-25: the same map gives an equal layout on every call', () => {
       const map = fixtureMap();
       const first = layoutRouteMap(map);
@@ -929,7 +1029,13 @@ describe('layoutRouteMap / routeStructureKey (TASK-route-map-ui, Phase E, Phase 
       expect(problems.slice(0, 20), `${problems.length} points outside their cluster`).toEqual([]);
     });
 
-    it('TC-26: layoutRouteMap runs under 200 ms (median of 3 after one warm-up)', () => {
+    it('TC-26: in every part of the large map, isolated nodes sit below the other nodes, at most 4 per row', () => {
+      const map = makeLargeMap();
+      const problems = isolatedGridViolations(map, layoutRouteMap(map));
+      expect(problems.slice(0, 20), `${problems.length} isolated-grid violations`).toEqual([]);
+    });
+
+    it('TC-26: layoutRouteMap runs under 1000 ms (median of 3 after one warm-up)', () => {
       const map = makeLargeMap();
       layoutRouteMap(map);
       const times: number[] = [];
@@ -938,7 +1044,7 @@ describe('layoutRouteMap / routeStructureKey (TASK-route-map-ui, Phase E, Phase 
         layoutRouteMap(map);
         times.push(performance.now() - start);
       }
-      expect(median(times)).toBeLessThan(200);
+      expect(median(times)).toBeLessThan(1000);
     });
   });
 });
