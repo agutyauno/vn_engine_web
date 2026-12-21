@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { buildRouteMap, findSceneAtLine } from '@vn-engine/dsl-compiler';
+import { findSceneAtLine } from '@vn-engine/dsl-compiler';
 import type {
   AssetRef,
   AssetCategory,
@@ -65,7 +65,6 @@ import { requestPersistentStorage } from '../../core/services/storagePersistence
 import { shouldOfferDraft } from '../../core/services/draftSnapshot';
 import { backupFileName, fileSlug, triggerFileDownload } from '../../core/utils/download';
 import { resolveEntryFileId } from '../../core/utils/entryFile';
-import { resolveEntrySceneName } from '../../core/utils/entryScene';
 
 const ASSET_CATEGORIES: ReadonlyArray<AssetCategory> = [
   'background',
@@ -425,7 +424,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
             : undefined;
 
         let routeWaypoints: RouteWaypoint[] | undefined;
-        if (isRunFromCursor) {
+        if (isRunFromCursor && compileResult.routeMap) {
           const { selectedScene, pins } = useRouteMapStore.getState();
           if (selectedScene !== null && pins.length > 0) {
             const targetScene =
@@ -435,9 +434,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
                   ? findSceneAtLine(activeProgram, targetOptions.line, targetFileId)
                   : null;
             if (targetScene === selectedScene) {
-              const entryScene = resolveEntrySceneName(currentProject, activeProgram);
-              const routeMap = buildRouteMap(activeProgram, { entryScene });
-              const computed = toRouteWaypoints(routeMap, pins);
+              const computed = toRouteWaypoints(compileResult.routeMap, pins);
               if (computed.length > 0) {
                 routeWaypoints = computed;
               }
