@@ -55,6 +55,11 @@ const ROUTE_WARNING_META: Record<GuidedRunWarning['kind'], { code: string; messa
     code: 'W_ROUTE_INPUT_DEFAULT',
     message: 'Route seek used the default value for an input prompt.',
   },
+  // Tạm thời (bước bổ sung Pha B); message kèm danh sách biến theo AC-17 làm ở Pha D.
+  adjusted_condition: {
+    code: 'W_ROUTE_ADJUSTED_CONDITION',
+    message: 'Route seek adjusted variables to satisfy a condition.',
+  },
 };
 
 /** Tạo bản sao nông mảng backlog để lượt chơi sau không làm đổi dữ liệu đã lưu trong slot. */
