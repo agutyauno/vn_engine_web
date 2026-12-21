@@ -348,7 +348,7 @@ describe('TC-37: RouteMapPane status lines and zoom (AC-07, AC-13)', () => {
     expect(within(pane).getByText('150%')).toBeInTheDocument();
   });
 
-  it('TC-37: Zoom out steps by 10% down to 60% and then is disabled', () => {
+  it('TC-37: Zoom out steps by 10% down to 40% and then is disabled', () => {
     loadMap();
     const pane = renderPane();
     const zoomIn = within(pane).getByRole('button', { name: 'Zoom in' });
@@ -360,12 +360,17 @@ describe('TC-37: RouteMapPane status lines and zoom (AC-07, AC-13)', () => {
     expect(within(pane).getByText('70%')).toBeInTheDocument();
     fireEvent.click(zoomOut);
     expect(within(pane).getByText('60%')).toBeInTheDocument();
-    expect(useRouteMapStore.getState().zoom).toBeCloseTo(0.6);
+    expect(zoomOut).toBeEnabled();
+    fireEvent.click(zoomOut);
+    expect(within(pane).getByText('50%')).toBeInTheDocument();
+    fireEvent.click(zoomOut);
+    expect(within(pane).getByText('40%')).toBeInTheDocument();
+    expect(useRouteMapStore.getState().zoom).toBeCloseTo(0.4);
     expect(zoomOut).toBeDisabled();
     expect(zoomIn).toBeEnabled();
 
     fireEvent.click(zoomOut);
-    expect(within(pane).getByText('60%')).toBeInTheDocument();
+    expect(within(pane).getByText('40%')).toBeInTheDocument();
   });
 
   it('TC-37: the zoom label follows the store value (setZoom from elsewhere)', () => {

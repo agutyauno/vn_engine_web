@@ -11,13 +11,15 @@ import { Compiler, buildRouteMap } from '@vn-engine/dsl-compiler';
 import { layoutRouteMap, routeStructureKey } from '../src/core/services/routeLayout';
 import type { RouteLayout, RouteLayoutBox } from '../src/core/services/routeLayout';
 
-// Task: docs/tasks/TASK-route-map-ui.md, Phase E (route map layout), TC-25 and TC-26.
+// Task: docs/tasks/TASK-route-map-ui.md, Phase E (route map layout) and Phase I1b (dagre layout):
+// TC-25, TC-25b and TC-26.
 
 const NODE_WIDTH = 190;
 const NODE_HEIGHT = 60;
 const EPS = 1e-6;
 
 // ---------- Fixture for TC-25: three files, a return edge, an upward edge, unreachable scenes ----------
+// prologue has two labeled in-part edges to side and two labeled lane edges (to hub and finale).
 
 const MAIN_VNS = `define flag = false
 
@@ -27,6 +29,8 @@ scene prologue {
   choice {
     "Left": goto hub
     "Right": goto side
+    "Wait": goto side
+    "Skip": goto finale
   }
   scene .sub {
     "in sub"
@@ -46,7 +50,7 @@ scene unused {
 `;
 
 // Only unreachable scenes; sits between main and chapter in bytecode order.
-// Nine scenes give three rows (4 + 4 + 1); orphan_c -> orphan_i skips the middle row.
+// orphan_a -> orphan_b and orphan_c -> orphan_i are in-part edges of the unreachable part.
 const EXTRA_VNS = `scene orphan_a {
   "a"
   goto orphan_b
@@ -101,10 +105,25 @@ scene finale {
 }
 `;
 
-/** Edge between two nodes on the same row (orphan_a and orphan_b share the first row of f-extra). */
-const SAME_ROW_EDGE = 'orphan_a|goto|orphan_b|0';
-/** Downward edge in f-extra from the first row to the third row, skipping the second. */
-const SKIP_ROW_EDGE = 'orphan_c|goto|orphan_i|0';
+/** TC-25: edges with both ends in the same part of one cluster; they go down and stay in the cluster. */
+const IN_PART_EDGES = [
+  'prologue|call|prologue.sub|0',
+  'prologue|choice|side|0',
+  'prologue|choice|side|1',
+  'hub|if|finale|0',
+  'orphan_a|goto|orphan_b|0',
+  'orphan_c|goto|orphan_i|0',
+] as const;
+
+/** TC-25: cross-cluster, cross-part, return and upward edges; each runs a vertical segment in the lane. */
+const LANE_EDGES = [
+  'prologue|choice|hub|0',
+  'prologue|choice|finale|0',
+  'side|goto|hub|0',
+  'hub|if|prologue|0',
+  'prologue.sub|return|prologue|0',
+  'unused|goto|side|0',
+] as const;
 
 function compileFixture(): Instruction[] {
   const scriptFiles: ScriptFile[] = [
@@ -142,11 +161,15 @@ function fixtureMap(): RouteMap {
     ['finale', 'f-chapter', true],
   ]);
   const ids = map.edges.map(e => e.id);
-  expect(ids).toContain('prologue.sub|return|prologue|0');
-  expect(ids).toContain('hub|if|prologue|0');
-  expect(ids).toContain('prologue|call|prologue.sub|0');
-  expect(ids).toContain(SAME_ROW_EDGE);
-  expect(ids).toContain(SKIP_ROW_EDGE);
+  for (const id of [...IN_PART_EDGES, ...LANE_EDGES]) expect(ids).toContain(id);
+  // prologue has two labeled in-part edges (both to side) and two labeled lane edges.
+  const labeled = map.edges.filter(e => e.from === 'prologue' && e.kind === 'choice');
+  expect(labeled.map(e => [e.id, e.label])).toEqual([
+    ['prologue|choice|hub|0', 'Left'],
+    ['prologue|choice|side|0', 'Right'],
+    ['prologue|choice|side|1', 'Wait'],
+    ['prologue|choice|finale|0', 'Skip'],
+  ]);
   return map;
 }
 
@@ -364,6 +387,86 @@ function expectLayoutInvariants(map: RouteMap, layout: RouteLayout): void {
   }
 }
 
+// ---------- AC-05b label boxes (TC-25b) ----------
+
+const MAX_EDGE_LABEL_CHARS = 24;
+const LABEL_HEIGHT = 18;
+
+/** Label text as the Canvas draws it (AC-09): longer than 24 chars becomes 24 chars + "…". */
+function shortLabel(label: string): string {
+  return label.length > MAX_EDGE_LABEL_CHARS ? `${label.slice(0, MAX_EDGE_LABEL_CHARS)}…` : label;
+}
+
+function labelBox(label: string, at: [number, number]): RouteLayoutBox {
+  const width = Math.max(44, shortLabel(label).length * 6.8 + 14);
+  return { x: at[0] - width / 2, y: at[1] - LABEL_HEIGHT / 2, width, height: LABEL_HEIGHT };
+}
+
+/** AC-05 in-part edge: not return, not a self edge, both ends in the same file and reachability. */
+function inPartKey(map: RouteMap, edge: RouteMapEdge): string | undefined {
+  if (edge.kind === 'return' || edge.from === edge.to) return undefined;
+  const from = map.nodes.find(n => n.name === edge.from);
+  const to = map.nodes.find(n => n.name === edge.to);
+  if (!from || !to) return undefined;
+  if (from.fileId !== to.fileId || from.reachable !== to.reachable) return undefined;
+  return `${from.fileId}|${from.reachable ? 'reachable' : 'unreachable'}`;
+}
+
+/** AC-05b (a)-(d) for every choice/if edge with a non-empty label. Collects every violation. */
+function labelViolations(map: RouteMap, layout: RouteLayout): string[] {
+  const problems: string[] = [];
+  const labeled: Array<{ edge: RouteMapEdge; box: RouteLayoutBox; part: string | undefined }> = [];
+  for (const edge of map.edges) {
+    if (edge.kind !== 'choice' && edge.kind !== 'if') continue;
+    if (edge.label === undefined || edge.label === '') continue;
+    const labelAt = layout.edges[edge.id]?.labelAt;
+    if (!labelAt) {
+      problems.push(`${edge.id}: labeled edge has no labelAt`);
+      continue;
+    }
+    const part = inPartKey(map, edge);
+    labeled.push({ edge, box: labelBox(edge.label, labelAt), part });
+  }
+  const show = (b: RouteLayoutBox): string =>
+    `[${b.x.toFixed(1)},${b.y.toFixed(1)} ${b.width.toFixed(1)}x${b.height.toFixed(1)}]`;
+
+  for (let i = 0; i < labeled.length; i++) {
+    const a = labeled[i];
+    if (!a) continue;
+    // (d) inside the layout.
+    if (
+      a.box.x < -EPS ||
+      a.box.y < -EPS ||
+      a.box.x + a.box.width > layout.width + EPS ||
+      a.box.y + a.box.height > layout.height + EPS
+    ) {
+      problems.push(
+        `(d) ${a.edge.id} label ${show(a.box)} outside ${layout.width}x${layout.height}`,
+      );
+    }
+    // (b) no node box.
+    for (const node of map.nodes) {
+      const box = layout.nodes[node.name];
+      if (box && overlaps(a.box, box)) {
+        problems.push(`(b) ${a.edge.id} label ${show(a.box)} overlaps node ${node.name}`);
+      }
+    }
+    for (let j = i + 1; j < labeled.length; j++) {
+      const b = labeled[j];
+      if (!b || !overlaps(a.box, b.box)) continue;
+      // (a) same source.
+      if (a.edge.from === b.edge.from) {
+        problems.push(`(a) ${a.edge.id} ${show(a.box)} overlaps ${b.edge.id} ${show(b.box)}`);
+      }
+      // (c) both in-part edges of the same part.
+      if (a.part !== undefined && a.part === b.part) {
+        problems.push(`(c) ${a.edge.id} ${show(a.box)} overlaps ${b.edge.id} ${show(b.box)}`);
+      }
+    }
+  }
+  return problems;
+}
+
 // ---------- Synthetic map for TC-26: 500 nodes, 800 edges, 20 files ----------
 
 const LARGE_NODES = 500;
@@ -481,7 +584,7 @@ function median(values: number[]): number {
 
 // ---------- Tests ----------
 
-describe('layoutRouteMap / routeStructureKey (TASK-route-map-ui, Phase E)', () => {
+describe('layoutRouteMap / routeStructureKey (TASK-route-map-ui, Phase E, Phase I1b)', () => {
   describe('TC-25: layout of a three-file map', () => {
     it('TC-25: every node and edge is laid out; nodes in own cluster, no overlaps, orthogonal edges on borders', () => {
       const map = fixtureMap();
@@ -498,55 +601,60 @@ describe('layoutRouteMap / routeStructureKey (TASK-route-map-ui, Phase E)', () =
       expect(top.fileId).toBe('f-main');
     });
 
-    it('TC-25: reachable nodes are placed in rows by BFS depth, unreachable nodes in the last rows', () => {
+    it('TC-25: prologue is above prologue.sub and side, hub above finale, unused below every reachable node of f-main', () => {
       const map = fixtureMap();
       const layout = layoutRouteMap(map);
-      const y = (n: string): number => nodeBox(layout, n).y;
-      const x = (n: string): number => nodeBox(layout, n).x;
+      const box = (n: string): RouteLayoutBox => nodeBox(layout, n);
 
-      // f-main: prologue (depth 0) above prologue.sub and side (depth 1, same row); unused below.
-      expect(y('prologue')).toBeLessThan(y('prologue.sub'));
-      expect(y('prologue.sub')).toBe(y('side'));
-      expect(y('unused')).toBeGreaterThan(y('side'));
-
-      // f-chapter: hub (depth 1) above finale (depth 2); the return edge does not change depths.
-      expect(y('hub')).toBeLessThan(y('finale'));
-
-      // f-extra: at most 4 unreachable nodes per row, ordered by line.
-      expect(y('orphan_a')).toBe(y('orphan_b'));
-      expect(y('orphan_a')).toBe(y('orphan_c'));
-      expect(y('orphan_a')).toBe(y('orphan_d'));
-      expect(x('orphan_a')).toBeLessThan(x('orphan_b'));
-      expect(x('orphan_b')).toBeLessThan(x('orphan_c'));
-      expect(x('orphan_c')).toBeLessThan(x('orphan_d'));
-      expect(y('orphan_e')).toBeGreaterThan(y('orphan_a'));
-      expect(y('orphan_e')).toBe(y('orphan_h'));
-      expect(y('orphan_i')).toBeGreaterThan(y('orphan_e'));
+      expect(box('prologue').y).toBeLessThan(box('prologue.sub').y);
+      expect(box('prologue').y).toBeLessThan(box('side').y);
+      expect(box('hub').y).toBeLessThan(box('finale').y);
+      for (const reachable of ['prologue', 'prologue.sub', 'side']) {
+        expect(box('unused').y).toBeGreaterThanOrEqual(box(reachable).y + box(reachable).height);
+      }
     });
 
-    it('TC-25: a same-row edge and a row-skipping downward edge each run a vertical segment in the lane right of every cluster', () => {
+    it('TC-25: in-part edges go down and every point stays inside their own cluster', () => {
+      const map = fixtureMap();
+      const layout = layoutRouteMap(map);
+      const problems: string[] = [];
+      for (const id of IN_PART_EDGES) {
+        const edge = map.edges.find(e => e.id === id);
+        const routed = layout.edges[id];
+        if (!edge || !routed) throw new Error(`no route for edge ${id}`);
+        const from = nodeBox(layout, edge.from);
+        const to = nodeBox(layout, edge.to);
+        if (!(to.y > from.y + EPS))
+          problems.push(`${id}: target y ${to.y} is not below source y ${from.y}`);
+        const fileId = map.nodes.find(n => n.name === edge.from)?.fileId;
+        if (!fileId) throw new Error(`no file for ${edge.from}`);
+        const cluster = clusterOf(layout, fileId);
+        for (const [px, py] of routed.points) {
+          if (!contains(cluster, { x: px, y: py, width: 0, height: 0 })) {
+            problems.push(`${id}: point ${JSON.stringify([px, py])} is outside cluster ${fileId}`);
+          }
+        }
+      }
+      expect(problems).toEqual([]);
+    });
+
+    it('TC-25: lane edges (cross-cluster, cross-part, return, upward) each run a vertical segment right of every cluster', () => {
       const map = fixtureMap();
       const layout = layoutRouteMap(map);
       const rightmost = Math.max(...layout.clusters.map(c => c.x + c.width));
-      // Guard the fixture: orphan_c is two rows above orphan_i in the same cluster.
-      expect(nodeBox(layout, 'orphan_a').y).toBe(nodeBox(layout, 'orphan_b').y);
-      expect(nodeBox(layout, 'orphan_i').y).toBeGreaterThan(nodeBox(layout, 'orphan_g').y);
-      expect(nodeBox(layout, 'orphan_g').y).toBeGreaterThan(nodeBox(layout, 'orphan_c').y);
       const missing: string[] = [];
-      for (const id of [SAME_ROW_EDGE, SKIP_ROW_EDGE]) {
+      for (const id of LANE_EDGES) {
         const routed = layout.edges[id];
         if (!routed) throw new Error(`no route for edge ${id}`);
-        const laneSegments: Array<[Point, Point]> = [];
+        let found = false;
         for (let k = 1; k < routed.points.length; k++) {
           const p = routed.points[k - 1];
           const q = routed.points[k];
           if (!p || !q) continue;
           const vertical = Math.abs(p[0] - q[0]) <= EPS && Math.abs(p[1] - q[1]) > EPS;
-          if (vertical && p[0] > rightmost + EPS) laneSegments.push([p, q]);
+          if (vertical && p[0] > rightmost + EPS) found = true;
         }
-        if (laneSegments.length === 0) {
-          missing.push(`${id} ${JSON.stringify(routed.points)}`);
-        }
+        if (!found) missing.push(`${id} ${JSON.stringify(routed.points)}`);
       }
       expect(missing, `edges with no vertical segment right of x=${rightmost}`).toEqual([]);
     });
@@ -565,6 +673,33 @@ describe('layoutRouteMap / routeStructureKey (TASK-route-map-ui, Phase E)', () =
       const before = structuredClone(map);
       layoutRouteMap(map);
       expect(map).toEqual(before);
+    });
+  });
+
+  describe('TC-25b: edge labels (AC-05b)', () => {
+    it('TC-25b: every labeled choice/if edge has labelAt; label boxes do not overlap same-source labels, nodes or same-part labels, and fit the layout', () => {
+      const map = fixtureMap();
+      const layout = layoutRouteMap(map);
+      expect(labelViolations(map, layout)).toEqual([]);
+    });
+
+    it('TC-25b: the two labeled in-part edges prologue -> side and the two labeled lane edges of prologue have separate label boxes', () => {
+      const map = fixtureMap();
+      const layout = layoutRouteMap(map);
+      const box = (id: string): RouteLayoutBox => {
+        const edge = map.edges.find(e => e.id === id);
+        const at = layout.edges[id]?.labelAt;
+        if (!edge?.label || !at) throw new Error(`no label position for ${id}`);
+        return labelBox(edge.label, at);
+      };
+      expect(overlaps(box('prologue|choice|side|0'), box('prologue|choice|side|1'))).toBe(false);
+      expect(overlaps(box('prologue|choice|hub|0'), box('prologue|choice|finale|0'))).toBe(false);
+    });
+
+    it('TC-25b: label boxes keep AC-05b on the large map of TC-26', () => {
+      const map = makeLargeMap();
+      const problems = labelViolations(map, layoutRouteMap(map));
+      expect(problems.slice(0, 20), `${problems.length} label violations`).toEqual([]);
     });
   });
 
