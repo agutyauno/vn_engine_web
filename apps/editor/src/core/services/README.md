@@ -29,7 +29,7 @@ Core application services powering compilation, sandboxed runtime communication,
 - `draftSnapshot.ts`: Pure emergency draft snapshot helpers: `DRAFT_SNAPSHOT_DEBOUNCE_MS` (`1000`), `buildDraftSnapshot(project, now?)`, `shouldOfferDraft(saved, snapshot)`, and `changedDraftFileIds(savedFiles, draftFiles)`.
 
 - `sceneIndex.ts`: `buildSceneIndex(ast: ProgramAST): SceneIndex` lists scenes (`SceneEntry`: `name`, `displayName`, `isLocal`, `fileId`, `line`) and jump/call targets (`SceneReference`); used by Scene Outline, the Entry label and Safe Delete script
-- `routeLayout.ts`: `RouteLayoutBox`, `RouteLayout`, `layoutRouteMap(map: RouteMap): RouteLayout`, `routeStructureKey(map: RouteMap): string` — pure deterministic orthogonal layout of `RouteMap` clusters (grouped by `fileId`, entry file first, then BFS discovery order, unreachable-only files last), BFS-depth rows compressed per cluster with 2-pass barycenter horizontal ordering and max-4-per-row unreachable tail, downward and right-lane orthogonal edge routing, and structural cache key (`entryScene`, node `name`/`fileId`, edge `id`)
+- `routeLayout.ts`: `RouteLayoutBox`, `RouteLayout`, `layoutRouteMap(map: RouteMap): RouteLayout`, `routeStructureKey(map: RouteMap): string` — pure deterministic orthogonal layout of `RouteMap` clusters (grouped by `fileId`, entry file first, then BFS discovery order, unreachable-only files last), BFS-depth rows compressed per cluster with 2-pass barycenter horizontal ordering and max-4-per-row unreachable tail, adjacent-row same-cluster downward routing and right-lane routing for all other edges, and structural cache key (`entryScene`, node `name`/`fileId`, edge `id`)
 
 ## Invariants
 
@@ -52,7 +52,7 @@ Core application services powering compilation, sandboxed runtime communication,
 - `buildDraftSnapshot` copies `project.files` element-by-element (`{ ...f }`) and falls back `projectUpdatedAt` to `now` when `project.updatedAt` is absent.
 - `shouldOfferDraft` returns `true` only when `snapshot.projectId === saved.id`, `snapshot.projectUpdatedAt > (saved.updatedAt ?? 0)`, and the file sets differ by `id`, `name`, or `content` (ignoring array order, `version`, and `order`).
 - `changedDraftFileIds` returns IDs of files in `draftFiles` that are new or have different `name` or `content` compared to `savedFiles`.
-- `layoutRouteMap` is pure and deterministic without mutating `map`: clusters are left-aligned and stacked vertically without overlap, every node (`190x60`) sits inside its file cluster without overlap, and every edge is an orthogonal polyline starting/ending on source/target node borders. `routeStructureKey` ignores `line` and `label` so dialogue/blank-line edits reuse the cached layout.
+- `layoutRouteMap` is pure and deterministic without mutating `map`: clusters are left-aligned and stacked vertically without overlap, every node (`190x60`) sits inside its file cluster without overlap, and every edge is an orthogonal polyline starting/ending on source/target node borders without entering any node's interior or having self-overlapping segments. `routeStructureKey` ignores `line` and `label` so dialogue/blank-line edits reuse the cached layout.
 
 ## Side Effects
 

@@ -12,6 +12,8 @@ const OUTER_PADDING = 24;
 const DOWN_EDGE_APPROACH = 24;
 const LANE_START_OFFSET = 24;
 const LANE_GAP = 8;
+const LANE_OUT_OFFSET = 9;
+const LANE_IN_OFFSET = 18;
 const MAX_UNREACHABLE_PER_ROW = 4;
 const BARYCENTER_PASSES = 2;
 
@@ -402,12 +404,14 @@ export function layoutRouteMap(map: RouteMap): RouteLayout {
 
     const fromBox = fromPos.box;
     const toBox = toPos.box;
-    const isDownward =
+    // Chỉ cạnh kề (cùng khung, đích ở đúng hàng hiển thị ngay dưới hàng nguồn, trừ `return`)
+    // đi thẳng xuống qua khe giữa hai hàng; mọi cạnh khác đi qua làn riêng bên phải.
+    const isAdjacentDownward =
       edge.kind !== 'return' &&
-      (toPos.clusterIdx > fromPos.clusterIdx ||
-        (toPos.clusterIdx === fromPos.clusterIdx && toPos.rowIdx > fromPos.rowIdx));
+      fromPos.clusterIdx === toPos.clusterIdx &&
+      toPos.rowIdx === fromPos.rowIdx + 1;
 
-    if (isDownward) {
+    if (isAdjacentDownward) {
       const startX = fromBox.x + NODE_WIDTH / 2;
       const startY = fromBox.y + NODE_HEIGHT;
       const endX = toBox.x + NODE_WIDTH / 2;
@@ -435,29 +439,29 @@ export function layoutRouteMap(map: RouteMap): RouteLayout {
       nextLaneX += LANE_GAP;
       if (laneX > maxRightX) maxRightX = laneX;
 
-      const startX = fromBox.x + NODE_WIDTH;
-      const endX = toBox.x + NODE_WIDTH;
-      const startY =
-        edge.from === edge.to ? fromBox.y + NODE_HEIGHT / 3 : fromBox.y + NODE_HEIGHT / 2;
-      const endY =
-        edge.from === edge.to ? toBox.y + (NODE_HEIGHT * 2) / 3 : toBox.y + NODE_HEIGHT / 2;
+      const isTargetBelow =
+        toPos.clusterIdx > fromPos.clusterIdx ||
+        (toPos.clusterIdx === fromPos.clusterIdx && toPos.rowIdx > fromPos.rowIdx);
 
-      const points: Array<[number, number]> =
-        startY === endY
-          ? [
-              [startX, startY],
-              [laneX, startY],
-              [endX, endY],
-            ]
-          : [
-              [startX, startY],
-              [laneX, startY],
-              [laneX, endY],
-              [endX, endY],
-            ];
+      const outX = fromBox.x + (NODE_WIDTH * 3) / 4;
+      const startY = isTargetBelow ? fromBox.y + NODE_HEIGHT : fromBox.y;
+      const outY = isTargetBelow ? startY + LANE_OUT_OFFSET : startY - LANE_OUT_OFFSET;
+
+      const inX = toBox.x + (NODE_WIDTH * 7) / 8;
+      const endY = toBox.y;
+      const inY = endY - LANE_IN_OFFSET;
+
+      const points: Array<[number, number]> = [
+        [outX, startY],
+        [outX, outY],
+        [laneX, outY],
+        [laneX, inY],
+        [inX, inY],
+        [inX, endY],
+      ];
       edges[edge.id] = {
         points,
-        labelAt: findLabelPosition(points, [laneX, (startY + endY) / 2]),
+        labelAt: findLabelPosition(points, [laneX, (outY + inY) / 2]),
       };
     }
   }
