@@ -315,9 +315,10 @@ describe('VNRuntimeKernel: jump to a target by guided run (TASK-route-map-seek, 
       const file = 'tc24.vns';
       const dsl = [
         'define gold = 0',
+        'define need = 10',
         'define name = "x"',
         'scene start {',
-        '  if gold >= 10 {',
+        '  if gold >= need {',
         '    "rich"',
         '    input name "Name?" default: "Ren"',
         '    "rich target"',
@@ -333,14 +334,15 @@ describe('VNRuntimeKernel: jump to a target by guided run (TASK-route-map-seek, 
       await h.kernel.loadProgram(program, { line: lineOf(dsl, '"rich target"'), fileId: file });
 
       expect(text(h.kernel)).toBe('rich target');
-      // gold = 0 -> the real branch skips the if body; the target is only inside it -> forced.
+      // gold = 0 -> the real branch skips the if body; the target is only inside it.
+      // `gold >= need` compares two variables -> not solvable by adjusting -> forced.
       // input on the way -> default "Ren".
       expect(h.kernel.getVariables().name).toBe('Ren');
       expect(warningCodes(h)).toEqual(['W_ROUTE_FORCED_CONDITION', 'W_ROUTE_INPUT_DEFAULT']);
       expectWarningDiagnostic(h.onWarning.mock.calls[0]?.[0], {
         code: 'W_ROUTE_FORCED_CONDITION',
         fileId: file,
-        line: lineOf(dsl, 'if gold >= 10'),
+        line: lineOf(dsl, 'if gold >= need'),
       });
       expectWarningDiagnostic(h.onWarning.mock.calls[1]?.[0], {
         code: 'W_ROUTE_INPUT_DEFAULT',
@@ -354,10 +356,11 @@ describe('VNRuntimeKernel: jump to a target by guided run (TASK-route-map-seek, 
       const file = 'tc24_choice.vns';
       const dsl = [
         'define gold = 0',
+        'define need = 5',
         'scene start {',
         '  "pick"',
         '  choice {',
-        '    if gold > 5 {',
+        '    if gold > need {',
         '      "locked": goto .goal',
         '    }',
         '    "open": goto .other',
