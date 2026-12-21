@@ -467,6 +467,35 @@ function labelViolations(map: RouteMap, layout: RouteLayout): string[] {
   return problems;
 }
 
+/** AC-05: every point of every in-part edge lies inside its own file's cluster. */
+function inPartPointViolations(map: RouteMap, layout: RouteLayout): string[] {
+  const problems: string[] = [];
+  for (const edge of map.edges) {
+    if (inPartKey(map, edge) === undefined) continue;
+    const fileId = map.nodes.find(n => n.name === edge.from)?.fileId;
+    const routed = layout.edges[edge.id];
+    if (!fileId || !routed) {
+      problems.push(`${edge.id}: no route`);
+      continue;
+    }
+    const c = clusterOf(layout, fileId);
+    for (const [px, py] of routed.points) {
+      const inside =
+        px >= c.x - EPS &&
+        px <= c.x + c.width + EPS &&
+        py >= c.y - EPS &&
+        py <= c.y + c.height + EPS;
+      if (!inside) {
+        problems.push(
+          `${edge.id}: point [${px.toFixed(1)},${py.toFixed(1)}] outside cluster ${fileId} ` +
+            `[${c.x.toFixed(1)},${c.y.toFixed(1)} ${c.width.toFixed(1)}x${c.height.toFixed(1)}]`,
+        );
+      }
+    }
+  }
+  return problems;
+}
+
 // ---------- Synthetic map for TC-26: 500 nodes, 800 edges, 20 files ----------
 
 const LARGE_NODES = 500;
@@ -636,6 +665,56 @@ describe('layoutRouteMap / routeStructureKey (TASK-route-map-ui, Phase E, Phase 
         }
       }
       expect(problems).toEqual([]);
+    });
+
+    it('TC-25: a long in-part edge whose dummy points sit at the outer side of the widest rank stays inside the cluster', () => {
+      // One file. a has three labeled choices to b, c, d (the widest rank), plain gotos that
+      // skip ranks to e and f, and b -> e -> f below. dagre puts the dummy nodes of a -> e and
+      // a -> f beside b/c/d, outside the bounds it uses for the part.
+      const node = (name: string, index: number): RouteMapNode => ({
+        name,
+        displayName: name,
+        fileId: 'f-one',
+        line: index * 6 + 1,
+        sceneIndex: index * 10,
+        isEntry: name === 'a',
+        hasEnd: false,
+        reachable: true,
+      });
+      let sourceIndex = 0;
+      const edge = (from: string, to: string, kind: 'goto' | 'choice'): RouteMapEdge => {
+        sourceIndex += 1;
+        const e: RouteMapEdge = {
+          id: `${from}|${kind}|${to}|0`,
+          from,
+          to,
+          kind,
+          branchCost: kind === 'choice' ? 1 : 0,
+          sourceIndex,
+          pinnable: true,
+        };
+        if (kind === 'choice') {
+          e.label = `Go ${to}`;
+          e.optionIndex = 0;
+          e.action = 'goto';
+        }
+        return e;
+      };
+      const map: RouteMap = {
+        entryScene: 'a',
+        nodes: ['a', 'b', 'c', 'd', 'e', 'f'].map((n, i) => node(n, i)),
+        edges: [
+          edge('a', 'b', 'choice'),
+          edge('a', 'c', 'choice'),
+          edge('a', 'd', 'choice'),
+          edge('a', 'e', 'goto'),
+          edge('a', 'f', 'goto'),
+          edge('b', 'e', 'goto'),
+          edge('e', 'f', 'goto'),
+        ],
+      };
+      const layout = layoutRouteMap(map);
+      expect(inPartPointViolations(map, layout)).toEqual([]);
     });
 
     it('TC-25: lane edges (cross-cluster, cross-part, return, upward) each run a vertical segment right of every cluster', () => {
@@ -842,6 +921,12 @@ describe('layoutRouteMap / routeStructureKey (TASK-route-map-ui, Phase E, Phase 
     it('TC-26: layoutRouteMap keeps the AC-05 invariants on the large map', () => {
       const map = makeLargeMap();
       expectLayoutInvariants(map, layoutRouteMap(map));
+    });
+
+    it('TC-26: every point of every in-part edge stays inside its own cluster on the large map', () => {
+      const map = makeLargeMap();
+      const problems = inPartPointViolations(map, layoutRouteMap(map));
+      expect(problems.slice(0, 20), `${problems.length} points outside their cluster`).toEqual([]);
     });
 
     it('TC-26: layoutRouteMap runs under 200 ms (median of 3 after one warm-up)', () => {

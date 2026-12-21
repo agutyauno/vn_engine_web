@@ -252,6 +252,28 @@ describe('TC-34: RouteMapPane draws clusters, nodes, edges and the legend (AC-09
     expect([...ids].sort()).toEqual(map.edges.map(e => e.id).sort());
   });
 
+  it('TC-34: the transparent 12 px hit path of every edge takes clicks on its stroke (pointer-events="stroke") (AC-21)', () => {
+    const { map } = loadMap();
+    const pane = renderPane();
+    const groups = Array.from(pane.querySelectorAll('[data-edge-id]'));
+    expect(groups).toHaveLength(map.edges.length);
+    const wrong: string[] = [];
+    for (const group of groups) {
+      const hit = Array.from(group.querySelectorAll('path')).find(
+        p => p.getAttribute('stroke') === 'transparent' && p.getAttribute('stroke-width') === '12',
+      );
+      const id = group.getAttribute('data-edge-id') ?? '?';
+      if (!hit) {
+        wrong.push(`${id}: no transparent 12 px hit path`);
+        continue;
+      }
+      if (hit.getAttribute('pointer-events') !== 'stroke') {
+        wrong.push(`${id}: pointer-events=${String(hit.getAttribute('pointer-events'))}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
   it('TC-34: only choice and if edges show text; a 30-character label is cut to 24 + "…" with the full text in <title>', () => {
     loadMap();
     const pane = renderPane();
