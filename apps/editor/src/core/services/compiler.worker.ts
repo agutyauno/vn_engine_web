@@ -8,7 +8,7 @@ import type {
 } from '@vn-engine/shared-types';
 import { toEngineDiagnostics } from './compilerDiagnostics';
 import type { RouteLayout } from './routeLayout';
-import { buildRouteOutput, type RouteLayoutCache } from './routeOutput';
+import { tryBuildRouteOutput, type RouteLayoutCache } from './routeOutput';
 import { buildSceneIndex, type SceneIndex } from './sceneIndex';
 
 export interface CompilerWorkerRequest {
@@ -46,13 +46,15 @@ self.onmessage = (event: MessageEvent<CompilerWorkerRequest>) => {
     const sceneIndex = result.ast !== undefined ? buildSceneIndex(result.ast) : undefined;
 
     if (result.success && result.program) {
-      const routeOutput = buildRouteOutput(
+      const routeOutput = tryBuildRouteOutput(
         result.program,
         files,
         options?.entryScene,
         routeLayoutCache,
       );
-      routeLayoutCache = routeOutput.cache;
+      if (routeOutput !== null) {
+        routeLayoutCache = routeOutput.cache;
+      }
       const response: CompilerWorkerResponse = {
         requestId,
         success: true,
@@ -62,8 +64,9 @@ self.onmessage = (event: MessageEvent<CompilerWorkerRequest>) => {
           ? { assetReferences: result.assetReferences }
           : {}),
         ...(sceneIndex !== undefined ? { sceneIndex } : {}),
-        routeMap: routeOutput.routeMap,
-        routeLayout: routeOutput.routeLayout,
+        ...(routeOutput !== null
+          ? { routeMap: routeOutput.routeMap, routeLayout: routeOutput.routeLayout }
+          : {}),
       };
       self.postMessage(response);
     } else {

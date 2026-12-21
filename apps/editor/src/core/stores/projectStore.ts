@@ -15,6 +15,7 @@ import type { ProjectRepository } from '../contracts/repository';
 import { useDiagnosticsStore } from './diagnosticsStore';
 import { useToastStore } from './toastStore';
 import { useSceneIndexStore } from './sceneIndexStore';
+import { useRouteMapStore } from './routeMapStore';
 import { resolveEntryFileId } from '../utils/entryFile';
 import { removeAssetFromTitleSettings } from '../utils/titleSettings';
 import {
@@ -342,6 +343,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       assetUsageStale: true,
     });
     useDiagnosticsStore.getState().clearDiagnostics();
+    useRouteMapStore.getState().reset();
   },
 
   setProject: project => {
@@ -941,6 +943,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       dirtyFileIds: [],
     });
     useDiagnosticsStore.getState().clearDiagnostics();
+    useRouteMapStore.getState().reset();
   },
 
   applyAssetUsage: (index, compiledFiles) => {

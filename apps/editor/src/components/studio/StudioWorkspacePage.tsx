@@ -391,6 +391,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         compileResult = await compilerService.compile(currentProject.files, {
           assets: currentProject.assets,
           forceSync: true,
+          entryScene: currentProject.entryScene,
         });
       } catch (err) {
         console.error('[openOrFocusPopout] On-demand compilation error:', err);
@@ -1023,6 +1024,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
           const compileResult = await compilerService.compile(activeProject.files, {
             assets: activeProject.assets,
             forceSync: true,
+            entryScene: activeProject.entryScene,
           });
           commitCompileOutput(activeProject, compileResult);
 

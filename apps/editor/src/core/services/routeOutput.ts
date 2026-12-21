@@ -43,3 +43,21 @@ export function buildRouteOutput(
     cache: { key, layout: routeLayout },
   };
 }
+
+/**
+ * Phiên bản an toàn của `buildRouteOutput`: bắt mọi lỗi khi dựng sơ đồ hoặc bố trí,
+ * ghi log ra `console.error` với tiền tố `[route map]` và trả `null` (không đụng cache).
+ */
+export function tryBuildRouteOutput(
+  program: Instruction[],
+  files: ScriptFile[],
+  entryScene: string | undefined,
+  previousCache: RouteLayoutCache | null,
+): RouteOutputResult | null {
+  try {
+    return buildRouteOutput(program, files, entryScene, previousCache);
+  } catch (error) {
+    console.error('[route map] Failed to build the route map:', error);
+    return null;
+  }
+}

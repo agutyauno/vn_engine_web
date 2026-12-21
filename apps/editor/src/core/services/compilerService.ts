@@ -9,7 +9,7 @@ import type {
 import type { CompilerWorkerRequest, CompilerWorkerResponse } from './compiler.worker';
 import { toEngineDiagnostics } from './compilerDiagnostics';
 import type { RouteLayout } from './routeLayout';
-import { buildRouteOutput, type RouteLayoutCache } from './routeOutput';
+import { tryBuildRouteOutput, type RouteLayoutCache } from './routeOutput';
 import { buildSceneIndex, type SceneIndex } from './sceneIndex';
 
 export interface CompileExecutionOptions {
@@ -91,13 +91,15 @@ export class CompilerService {
 
     if (result.success && result.program) {
       this.latestProgram = result.program;
-      const routeOutput = buildRouteOutput(
+      const routeOutput = tryBuildRouteOutput(
         result.program,
         files,
         options?.entryScene,
         this.syncRouteLayoutCache,
       );
-      this.syncRouteLayoutCache = routeOutput.cache;
+      if (routeOutput !== null) {
+        this.syncRouteLayoutCache = routeOutput.cache;
+      }
       return {
         requestId,
         success: true,
@@ -107,8 +109,9 @@ export class CompilerService {
           ? { assetReferences: result.assetReferences }
           : {}),
         ...(sceneIndex !== undefined ? { sceneIndex } : {}),
-        routeMap: routeOutput.routeMap,
-        routeLayout: routeOutput.routeLayout,
+        ...(routeOutput !== null
+          ? { routeMap: routeOutput.routeMap, routeLayout: routeOutput.routeLayout }
+          : {}),
       };
     }
 
