@@ -1,6 +1,8 @@
-import React, { useId } from 'react';
+import React, { useId, useMemo } from 'react';
 import type { RouteMap, RouteMapEdgeKind, RouteMapNode } from '@vn-engine/shared-types';
 import type { RouteLayout } from '../../core/services/routeLayout';
+import type { RoutePathResult } from '../../core/services/routePins';
+import type { RoutePin } from '../../core/stores/routeMapStore';
 import { AlertTriangleIcon } from '../common/Icons';
 
 export interface RouteMapCanvasProps {
@@ -8,6 +10,14 @@ export interface RouteMapCanvasProps {
   layout: RouteLayout;
   zoom: number;
   fileNames: Record<string, string>;
+  selectedScene?: string | null;
+  pins?: ReadonlyArray<RoutePin>;
+  showPath?: boolean;
+  path?: RoutePathResult | null;
+  fileFilter?: string;
+  onSelectScene?: (sceneName: string) => void;
+  onToggleScenePin?: (sceneName: string) => void;
+  onToggleEdgePin?: (edgeId: string) => void;
 }
 
 type EdgeColorKind = 'choice' | 'goto' | 'call' | 'if' | 'next';
@@ -30,16 +40,49 @@ function buildPolylinePath(points: ReadonlyArray<readonly [number, number]>): st
   return points.map(([x, y], index) => `${index === 0 ? 'M' : 'L'} ${x} ${y}`).join(' ');
 }
 
+function computePolylineMidpoint(
+  points: ReadonlyArray<readonly [number, number]>,
+): readonly [number, number] {
+  if (points.length === 0) return [0, 0];
+  const first = points[0];
+  if (!first || points.length === 1) return first ?? [0, 0];
+
+  let totalLength = 0;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    const b = points[i];
+    if (!a || !b) continue;
+    totalLength += Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  if (totalLength === 0) return first;
+
+  const target = totalLength / 2;
+  let walked = 0;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    const b = points[i];
+    if (!a || !b) continue;
+    const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (walked + segLen >= target && segLen > 0) {
+      const ratio = (target - walked) / segLen;
+      return [a[0] + (b[0] - a[0]) * ratio, a[1] + (b[1] - a[1]) * ratio];
+    }
+    walked += segLen;
+  }
+  return points[points.length - 1] ?? first;
+}
+
 function truncateEdgeLabel(label: string): string {
   if (label.length <= MAX_EDGE_LABEL_CHARS) return label;
   return `${label.slice(0, MAX_EDGE_LABEL_CHARS)}…`;
 }
 
-function buildNodeAriaLabel(node: RouteMapNode, fileName: string): string {
+function buildNodeAriaLabel(node: RouteMapNode, fileName: string, pinNumber?: number): string {
   const parts = [node.displayName, `${fileName} line ${node.line}`];
   if (node.isEntry) parts.push('entry');
   if (node.hasEnd) parts.push('ends');
   if (!node.reachable) parts.push('unreachable');
+  if (pinNumber !== undefined) parts.push(`pinned ${pinNumber}`);
   return parts.join(', ');
 }
 
@@ -51,10 +94,50 @@ const RouteMapCanvasComponent: React.FC<RouteMapCanvasProps> = ({
   layout,
   zoom,
   fileNames,
+  selectedScene = null,
+  pins = [],
+  showPath = false,
+  path = null,
+  fileFilter = 'all',
+  onSelectScene,
+  onToggleScenePin,
+  onToggleEdgePin,
 }) => {
   const markerPrefix = useId().replace(/:/g, '');
   const scaledWidth = layout.width * zoom;
   const scaledHeight = layout.height * zoom;
+
+  const { scenePinNumbers, edgePinNumbers } = useMemo(() => {
+    const sceneMap = new Map<string, number>();
+    const edgeMap = new Map<string, number>();
+    pins.forEach((pin, idx) => {
+      const order = idx + 1;
+      if (pin.type === 'scene') {
+        sceneMap.set(pin.scene, order);
+      } else {
+        edgeMap.set(pin.edgeId, order);
+      }
+    });
+    return { scenePinNumbers: sceneMap, edgePinNumbers: edgeMap };
+  }, [pins]);
+
+  const nodeFileByName = useMemo(() => {
+    const record = new Map<string, string>();
+    for (const node of map.nodes) {
+      record.set(node.name, node.fileId);
+    }
+    return record;
+  }, [map.nodes]);
+
+  const hasHighlightedPath = showPath && path !== null && path.reachable;
+  const pathNodeSet = useMemo(
+    () => (hasHighlightedPath && path ? new Set(path.nodes) : new Set<string>()),
+    [hasHighlightedPath, path],
+  );
+  const pathEdgeSet = useMemo(
+    () => (hasHighlightedPath && path ? new Set(path.edgeIds) : new Set<string>()),
+    [hasHighlightedPath, path],
+  );
 
   return (
     <div
@@ -78,6 +161,7 @@ const RouteMapCanvasComponent: React.FC<RouteMapCanvasProps> = ({
         {/* Khung cụm theo từng file kịch bản */}
         {layout.clusters.map(cluster => {
           const clusterLabel = fileNames[cluster.fileId] ?? cluster.fileId;
+          const isDimmedCluster = fileFilter !== 'all' && cluster.fileId !== fileFilter;
           return (
             <div
               key={cluster.fileId}
@@ -87,7 +171,9 @@ const RouteMapCanvasComponent: React.FC<RouteMapCanvasProps> = ({
                 width: `${cluster.width}px`,
                 height: `${cluster.height}px`,
               }}
-              className="absolute rounded-[12px] border-[1.5px] border-dashed border-tf-border-strong bg-tf-canvas/75"
+              className={`absolute rounded-[12px] border-[1.5px] border-dashed border-tf-border-strong bg-tf-canvas/75 transition-opacity duration-150 ${
+                isDimmedCluster ? 'opacity-35' : ''
+              }`}
             >
               <span className="absolute top-2 left-3 rounded-full border border-tf-border bg-tf-dock-header px-2 py-px font-tf-mono text-tf-xs font-bold text-tf-ink-2">
                 {clusterLabel}
@@ -136,8 +222,37 @@ const RouteMapCanvasComponent: React.FC<RouteMapCanvasProps> = ({
             const labelWidth =
               shortLabel !== undefined ? Math.max(44, shortLabel.length * 6.8 + 14) : 0;
 
+            const isEdgeOnPath = hasHighlightedPath && pathEdgeSet.has(edge.id);
+            const pinNumber = edgePinNumbers.get(edge.id);
+            const isEdgePinned = pinNumber !== undefined;
+            const strokeWidth =
+              isEdgeOnPath && isEdgePinned ? 4 : isEdgeOnPath ? 3.5 : isEdgePinned ? 3 : 2;
+
+            const fromFile = nodeFileByName.get(edge.from);
+            const toFile = nodeFileByName.get(edge.to);
+            const isDimmedByFilter =
+              fileFilter !== 'all' && fromFile !== fileFilter && toFile !== fileFilter;
+            const isDimmedByPath = hasHighlightedPath && !isEdgeOnPath;
+            const groupOpacity = isDimmedByFilter || isDimmedByPath ? 0.3 : undefined;
+
+            const pinBadgePos =
+              pinNumber !== undefined
+                ? labelAt !== undefined && shortLabel !== undefined
+                  ? ([labelAt[0] - labelWidth / 2, labelAt[1] - 9] as const)
+                  : computePolylineMidpoint(edgeLayout.points)
+                : undefined;
+
             return (
-              <g key={edge.id} data-edge-id={edge.id}>
+              <g
+                key={edge.id}
+                data-edge-id={edge.id}
+                opacity={groupOpacity}
+                onClick={() => {
+                  if (edge.pinnable) {
+                    onToggleEdgePin?.(edge.id);
+                  }
+                }}
+              >
                 {fullLabel !== undefined && <title>{fullLabel}</title>}
                 {/* Vùng bấm trong suốt rộng 12 px dọc theo đường cạnh */}
                 <path
@@ -146,12 +261,14 @@ const RouteMapCanvasComponent: React.FC<RouteMapCanvasProps> = ({
                   stroke="transparent"
                   strokeWidth={12}
                   pointerEvents="stroke"
+                  style={edge.pinnable ? { cursor: 'pointer' } : undefined}
                 />
                 <path
                   d={d}
+                  data-on-path={isEdgeOnPath ? 'true' : undefined}
                   fill="none"
                   stroke={strokeColor}
-                  strokeWidth={2}
+                  strokeWidth={strokeWidth}
                   strokeDasharray={dashArray}
                   markerEnd={`url(#${markerPrefix}-arr-${colorKind})`}
                   className="transition-[opacity,stroke-width] duration-150 ease-out"
@@ -179,6 +296,27 @@ const RouteMapCanvasComponent: React.FC<RouteMapCanvasProps> = ({
                     </text>
                   </g>
                 )}
+                {pinNumber !== undefined && pinBadgePos !== undefined && (
+                  <g>
+                    <circle
+                      cx={pinBadgePos[0]}
+                      cy={pinBadgePos[1]}
+                      r={8}
+                      fill="var(--tf-apricot)"
+                      stroke="var(--tf-canvas)"
+                      strokeWidth={1.5}
+                    />
+                    <text
+                      x={pinBadgePos[0]}
+                      y={pinBadgePos[1] + 3.5}
+                      textAnchor="middle"
+                      fill="var(--tf-apricot-on)"
+                      className="font-tf-mono text-tf-xs font-bold"
+                    >
+                      {pinNumber}
+                    </text>
+                  </g>
+                )}
               </g>
             );
           })}
@@ -190,27 +328,52 @@ const RouteMapCanvasComponent: React.FC<RouteMapCanvasProps> = ({
           if (!box) return null;
 
           const fileName = fileNames[node.fileId] ?? node.fileId;
-          const ariaLabel = buildNodeAriaLabel(node, fileName);
+          const pinNumber = scenePinNumbers.get(node.name);
+          const ariaLabel = buildNodeAriaLabel(node, fileName, pinNumber);
           const isUnreachable = !node.reachable;
+          const isSelected = selectedScene === node.name;
+          const isOnPath = hasHighlightedPath && pathNodeSet.has(node.name);
+          const isDimmedByFilter = fileFilter !== 'all' && node.fileId !== fileFilter;
+          const isDimmedByPath = hasHighlightedPath && !isOnPath;
+
+          const surfaceClass = isUnreachable
+            ? 'border-dashed border-tf-route-rose-bd bg-tf-route-rose-bg'
+            : isOnPath
+              ? 'border-solid border-tf-route-call bg-tf-route-path-bg'
+              : 'border-solid border-tf-border-strong bg-tf-card';
+
+          const selectionClass = isSelected ? 'ring-2 ring-tf-apricot' : '';
+          const opacityClass = isDimmedByFilter || isDimmedByPath ? 'opacity-35' : '';
 
           return (
             <button
               key={node.name}
               type="button"
               data-scene={node.name}
+              data-on-path={isOnPath ? 'true' : undefined}
+              aria-current={isSelected ? 'true' : undefined}
               aria-label={ariaLabel}
+              onClick={event => {
+                if (event.shiftKey) {
+                  onToggleScenePin?.(node.name);
+                } else {
+                  onSelectScene?.(node.name);
+                }
+              }}
               style={{
                 left: `${box.x}px`,
                 top: `${box.y}px`,
                 width: `${box.width}px`,
                 height: `${box.height}px`,
               }}
-              className={`absolute flex flex-col justify-between rounded-[10px] border-[1.5px] px-2.5 py-1.5 text-left cursor-pointer transition-[transform,border-color,opacity,background-color] duration-120 ease-out hover:-translate-y-px hover:border-tf-route-call ${
-                isUnreachable
-                  ? 'border-dashed border-tf-route-rose-bd bg-tf-route-rose-bg'
-                  : 'border-solid border-tf-border-strong bg-tf-card'
-              }`}
+              className={`absolute flex flex-col justify-between rounded-[10px] border-[1.5px] px-2.5 py-1.5 text-left cursor-pointer transition-[transform,border-color,opacity,background-color] duration-120 ease-out hover:-translate-y-px hover:border-tf-route-call ${surfaceClass} ${selectionClass} ${opacityClass}`}
             >
+              {pinNumber !== undefined && (
+                <span className="absolute -top-2 -right-2 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full border border-tf-canvas bg-tf-apricot px-1 font-tf-mono text-tf-xs font-bold leading-none text-tf-apricot-on">
+                  {pinNumber}
+                </span>
+              )}
+
               <div className="flex w-full min-w-0 items-center justify-between gap-1">
                 <span className="min-w-0 truncate font-tf-mono text-tf-sm font-bold text-tf-ink">
                   {node.displayName}

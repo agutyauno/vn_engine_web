@@ -270,6 +270,9 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     (nextMode: StageMode) => {
       if (nextMode === 'route') {
         pendingInsertSnippetRef.current = null;
+        if (useEditorUIStore.getState().cursorJumpTarget !== null) {
+          setCursorJumpTarget(null);
+        }
       } else if (stageMode === 'route') {
         // Khi rời chế độ Route Map, khôi phục con trỏ Monaco về dòng đang nhớ
         setCursorJumpTarget({ line: currentCursorLine, col: 1 });
@@ -278,6 +281,13 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     },
     [stageMode, currentCursorLine, setCursorJumpTarget, setStageMode],
   );
+
+  useEffect(() => {
+    // Khi đang ở chế độ Route Map mà có đích nhảy con trỏ mới thì tự chuyển sang Split (AC-10b)
+    if (stageMode === 'route' && cursorJumpTarget !== null) {
+      setStageMode('split');
+    }
+  }, [stageMode, cursorJumpTarget, setStageMode]);
 
   const handleInsertSnippet = useCallback(
     (snippet: string) => {
@@ -1473,7 +1483,10 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
                         : undefined
                     }
                   >
-                    <RouteMapPane />
+                    <RouteMapPane
+                      onRunToScene={handleOutlineRunScene}
+                      onJumpToScene={handleOutlineJumpToScene}
+                    />
                   </div>
                 )}
               </div>
