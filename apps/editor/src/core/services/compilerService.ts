@@ -1,12 +1,21 @@
 import { Compiler, type AssetReference } from '@vn-engine/dsl-compiler';
-import type { ScriptFile, Instruction, EngineDiagnostic, AssetRef } from '@vn-engine/shared-types';
+import type {
+  ScriptFile,
+  Instruction,
+  EngineDiagnostic,
+  AssetRef,
+  RouteMap,
+} from '@vn-engine/shared-types';
 import type { CompilerWorkerRequest, CompilerWorkerResponse } from './compiler.worker';
 import { toEngineDiagnostics } from './compilerDiagnostics';
+import type { RouteLayout } from './routeLayout';
+import { buildRouteOutput, type RouteLayoutCache } from './routeOutput';
 import { buildSceneIndex, type SceneIndex } from './sceneIndex';
 
 export interface CompileExecutionOptions {
   assets?: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>;
   forceSync?: boolean;
+  entryScene?: string;
 }
 
 export interface CompileOutput {
@@ -16,6 +25,8 @@ export interface CompileOutput {
   diagnostics: EngineDiagnostic[];
   assetReferences?: AssetReference[];
   sceneIndex?: SceneIndex;
+  routeMap?: RouteMap;
+  routeLayout?: RouteLayout;
 }
 
 interface PendingCompileRequest {
@@ -33,6 +44,7 @@ export class CompilerService {
   private workerFactory?: () => Worker;
   private pendingRequests = new Map<number, PendingCompileRequest>();
   private latestProgram: Instruction[] | null = null;
+  private syncRouteLayoutCache: RouteLayoutCache | null = null;
 
   constructor(workerFactory?: () => Worker) {
     this.workerFactory = workerFactory;
@@ -79,6 +91,13 @@ export class CompilerService {
 
     if (result.success && result.program) {
       this.latestProgram = result.program;
+      const routeOutput = buildRouteOutput(
+        result.program,
+        files,
+        options?.entryScene,
+        this.syncRouteLayoutCache,
+      );
+      this.syncRouteLayoutCache = routeOutput.cache;
       return {
         requestId,
         success: true,
@@ -88,6 +107,8 @@ export class CompilerService {
           ? { assetReferences: result.assetReferences }
           : {}),
         ...(sceneIndex !== undefined ? { sceneIndex } : {}),
+        routeMap: routeOutput.routeMap,
+        routeLayout: routeOutput.routeLayout,
       };
     }
 
@@ -159,6 +180,8 @@ export class CompilerService {
         diagnostics: data.diagnostics || [],
         ...(data.assetReferences !== undefined ? { assetReferences: data.assetReferences } : {}),
         ...(data.sceneIndex !== undefined ? { sceneIndex: data.sceneIndex } : {}),
+        ...(data.routeMap !== undefined ? { routeMap: data.routeMap } : {}),
+        ...(data.routeLayout !== undefined ? { routeLayout: data.routeLayout } : {}),
       });
     }
   }
@@ -261,6 +284,7 @@ export class CompilerService {
         files,
         options: {
           assets: options?.assets,
+          ...(options?.entryScene !== undefined ? { entryScene: options.entryScene } : {}),
         },
       };
 

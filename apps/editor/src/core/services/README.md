@@ -7,8 +7,8 @@ Core application services powering compilation, sandboxed runtime communication,
 ## Interface
 
 - `CompilerService`: Web Worker and synchronous fallback DSL compilation coordinator with sequence guards and a watchdog timer (10000ms for the first compile on a newly created worker, 2000ms for subsequent compiles) (`compile`, `terminate`, `getLatestRequestId`)
-- `CompilerWorkerRequest`, `CompilerWorkerResponse`: Message contracts for worker compilation (`assetReferences?: AssetReference[]`)
-- `CompileExecutionOptions`, `CompileOutput`: Public compilation interfaces (`assetReferences?: AssetReference[]`)
+- `CompilerWorkerRequest`, `CompilerWorkerResponse`: Message contracts for worker compilation (`options.entryScene?: string`, `assetReferences?: AssetReference[]`, `routeMap?: RouteMap`, `routeLayout?: RouteLayout`)
+- `CompileExecutionOptions`, `CompileOutput`: Public compilation interfaces (`entryScene?: string`, `assetReferences?: AssetReference[]`, `routeMap?: RouteMap`, `routeLayout?: RouteLayout`)
 - `toEngineDiagnostics(result: CompileResult, requestId: number): EngineDiagnostic[]` (`compilerDiagnostics.ts`): Shared compiler diagnostic and quick-fix mapper (`W_ASSET_MISSING` → `create_asset` with inferred category, `E_ASSET_WRONG_CATEGORY` → no quick-fix, other diagnostics with `targetId` → `define_variable`)
 - `buildAssetUsageIndex(refs: readonly AssetReference[], assets, titleSettings?): AssetUsageIndex` (`assetUsage.ts`): Builds `exactById`, `resolvedById`, `bySprite`, and `unused` from the latest compiler `assetReferences`
 - `applyScriptTextEdits(files, edits): ScriptFile[]`, `ScriptTextEdit` (`assetRename.ts`): Pure helper applying line/col script text edits in reverse order (descending line, then column) while preserving each line's exact ending (`\r\n` or `\n`), bumping `version` on modified files, and keeping untouched file objects by reference
@@ -20,7 +20,7 @@ Core application services powering compilation, sandboxed runtime communication,
 - `extractScenesFromFile(fileName: string, content: string): SceneItem[]`: AST/regex scene and subscene extractor
 - `createVnsProjectContext(getProject: () => Project | null, fallback?: Project): VnsProjectContext`: Dynamic project context provider for Monaco language features
 - `buildHotReloadPayload(project: Project, program: Instruction[], extra?: HotReloadPayloadExtra): HotReloadPayload`: Constructs preview hot reload payload preserving branding settings without undefined keys
-- `resolveEntrySceneName(project: Project, program: Instruction[]): string | undefined`: Resolves entry scene name against compiled program or first declared scene in matching VNS file
+- `resolveEntrySceneName(project: Pick<Project, 'entryScene' | 'files'>, program: Instruction[]): string | undefined`: Moved to `../utils/entryScene` and re-exported by `publishedBundle.ts` for existing callers; resolves entry scene name against compiled program or first declared scene in matching VNS file
 - `buildPublishedGameZip(options: BuildPublishedGameZipOptions): Promise<BuildPublishedGameZipResult>`: Generates the published ZIP: `project.json`, hashed asset files in `game-assets/` (`GAME_ASSETS_DIR`) and, when `runtimeFiles` is given, the runtime player (`index.html` with the published marker, `assets/`) plus `README.txt`. The result reports `includesRuntime` and itch.io `limitWarnings`.
 - `runtimePackage.ts`: `loadRuntimeFiles({ fetchFn, baseUrl })` reads `public/runtime/manifest.json` and every listed file (`ok` / `missing` / `error`), `parseRuntimeManifest`, `injectPublishedMarker`, `checkPublishedPackageLimits` with `ITCH_HTML5_LIMITS` (1000 files, 500 MB extracted, 200 MB per file, 240-character paths), `PUBLISHED_PACKAGE_README`.
 
@@ -30,10 +30,12 @@ Core application services powering compilation, sandboxed runtime communication,
 
 - `sceneIndex.ts`: `buildSceneIndex(ast: ProgramAST): SceneIndex` lists scenes (`SceneEntry`: `name`, `displayName`, `isLocal`, `fileId`, `line`) and jump/call targets (`SceneReference`); used by Scene Outline, the Entry label and Safe Delete script
 - `routeLayout.ts`: `RouteLayoutBox`, `RouteLayout`, `layoutRouteMap(map: RouteMap): RouteLayout`, `routeStructureKey(map: RouteMap): string` — pure deterministic orthogonal layout of `RouteMap` clusters (grouped by `fileId`, entry file first, then BFS discovery order, unreachable-only files last), BFS-depth rows compressed per cluster with 2-pass barycenter horizontal ordering and max-4-per-row unreachable tail, adjacent-row same-cluster downward routing and right-lane routing for all other edges, and structural cache key (`entryScene`, node `name`/`fileId`, edge `id`)
+- `routeOutput.ts`: `RouteLayoutCache`, `RouteOutputResult`, `buildRouteOutput(program, files, entryScene, previousCache)` — shared helper used by `compiler.worker.ts` and `CompilerService.compileSync` to resolve `entryScene` via `resolveEntrySceneName`, build `RouteMap` via `buildRouteMap`, and compute or reuse `RouteLayout` when `routeStructureKey(routeMap)` matches
 
 ## Invariants
 
 - `CompilerService` sequence guard discards responses with `requestId < latestRequestId` to prevent race conditions.
+- Both `compiler.worker.ts` (module-level cache) and `CompilerService.compileSync` (instance-level cache) populate `routeMap` and `routeLayout` via `buildRouteOutput` only when compilation succeeds with bytecode (omitting both fields on failure), and reuse the previous `RouteLayout` object reference when `routeStructureKey(routeMap)` is unchanged.
 - `CompilerService` enforces a watchdog timer (10000ms for the first compilation sent to a newly created worker, 2000ms for subsequent compilations on the same worker) terminating the worker if unresponsive.
 - `PreviewBridge` accepts a message only when `event.origin` equals the configured `previewOrigin` exactly, and posts every message to that origin. `'*'` matches nothing, and there is no extra allowlist (not the editor's own origin, not `localhost`/`127.0.0.1`). `event.source` is not checked, so `PLAYER_READY` can still reconnect through it when `targetWindow()` is null.
 - `resolvePreviewUrl(import.meta.env.VITE_PREVIEW_URL)` returns `{ url, origin }`: `DEFAULT_PREVIEW_URL` (`http://localhost:3000`) when unset or blank; a value that is not an http(s) URL logs `console.warn` and also falls back to the default.

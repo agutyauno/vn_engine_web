@@ -9,10 +9,11 @@ import {
   isReservedPackagePath,
   type PackageLimitWarning,
 } from './runtimePackage';
+import { resolveEntrySceneName } from '../utils/entryScene';
 import { resolveGameId } from '../utils/gameId';
 import { normalizeDisplaySettings, normalizeGameplaySettings } from '../utils/projectSettings';
 
-export { GAME_ASSETS_DIR };
+export { GAME_ASSETS_DIR, resolveEntrySceneName };
 
 export interface BuildPublishedGameZipOptions {
   project: Project;
@@ -53,10 +54,6 @@ const MIME_EXTENSION_MAP: Record<string, string> = {
   'audio/flac': 'flac',
 };
 
-function stripVnsExtension(name: string): string {
-  return name.endsWith('.vns') ? name.slice(0, -4) : name;
-}
-
 function resolveAssetExtension(assetExt: string, mimeType: string): string {
   if (/^[a-z0-9]{1,5}$/.test(assetExt)) {
     return assetExt;
@@ -69,55 +66,6 @@ function resolveAssetExtension(assetExt: string, mimeType: string): string {
   }
 
   return 'bin';
-}
-
-export function resolveEntrySceneName(
-  project: Project,
-  program: Instruction[],
-): string | undefined {
-  if (!project.entryScene || typeof project.entryScene !== 'string') {
-    return undefined;
-  }
-  const entry = project.entryScene.trim();
-  if (!entry) {
-    return undefined;
-  }
-
-  const sceneNames = new Set<string>();
-  for (const inst of program) {
-    if (inst.type === 'SCENE' && typeof inst.name === 'string' && inst.name) {
-      sceneNames.add(inst.name);
-    }
-  }
-
-  if (sceneNames.has(entry)) {
-    return entry;
-  }
-
-  const targetFile = (project.files || []).find(f => {
-    if (f.name === entry) return true;
-    return stripVnsExtension(f.name) === stripVnsExtension(entry);
-  });
-
-  if (!targetFile) {
-    return undefined;
-  }
-
-  const contentWithoutBlockComments = targetFile.content.replace(/\/\*[\s\S]*?\*\//g, '');
-  for (const rawLine of contentWithoutBlockComments.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('//') || line.startsWith('#')) {
-      continue;
-    }
-
-    const match = rawLine.match(/^\s*scene\s+([A-Za-z_][A-Za-z0-9_]*)/);
-    if (match && match[1]) {
-      const sceneName = match[1];
-      return sceneNames.has(sceneName) ? sceneName : undefined;
-    }
-  }
-
-  return undefined;
 }
 
 export async function buildPublishedGameZip({
