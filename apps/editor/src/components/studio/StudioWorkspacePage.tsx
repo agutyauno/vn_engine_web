@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { buildRouteMap, findSceneAtLine } from '@vn-engine/dsl-compiler';
 import type {
   AssetRef,
   AssetCategory,
   EngineDiagnostic,
   Instruction,
   Project,
+  RouteWaypoint,
   ScriptFile,
 } from '@vn-engine/shared-types';
 import type {
@@ -40,6 +42,7 @@ import { useEditorUIStore } from '../../core/stores/uiStore';
 import { useDiagnosticsStore } from '../../core/stores/diagnosticsStore';
 import { usePreviewStore } from '../../core/stores/livePreviewStore';
 import { useSceneIndexStore } from '../../core/stores/sceneIndexStore';
+import { useRouteMapStore } from '../../core/stores/routeMapStore';
 import { useToastStore } from '../../core/stores/toastStore';
 import { useCompilerPipeline } from '../../hooks/useCompilerPipeline';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
@@ -53,6 +56,7 @@ import {
   resolvePreviewUrl,
 } from '../../core/services/previewBridge';
 import { buildHotReloadPayload } from '../../core/services/hotReloadPayload';
+import { toRouteWaypoints } from '../../core/services/routePins';
 import { type EditorDiagnostic } from '../../core/services/reconciliation';
 import { buildPublishedGameZip } from '../../core/services/publishedBundle';
 import { loadRuntimeFiles } from '../../core/services/runtimePackage';
@@ -61,6 +65,7 @@ import { requestPersistentStorage } from '../../core/services/storagePersistence
 import { shouldOfferDraft } from '../../core/services/draftSnapshot';
 import { backupFileName, fileSlug, triggerFileDownload } from '../../core/utils/download';
 import { resolveEntryFileId } from '../../core/utils/entryFile';
+import { resolveEntrySceneName } from '../../core/utils/entryScene';
 
 const ASSET_CATEGORIES: ReadonlyArray<AssetCategory> = [
   'background',
@@ -418,6 +423,28 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
               currentProject.files[0]?.id ||
               undefined
             : undefined;
+
+        let routeWaypoints: RouteWaypoint[] | undefined;
+        if (isRunFromCursor) {
+          const { selectedScene, pins } = useRouteMapStore.getState();
+          if (selectedScene !== null && pins.length > 0) {
+            const targetScene =
+              targetOptions?.scene !== undefined
+                ? targetOptions.scene
+                : targetOptions?.line !== undefined
+                  ? findSceneAtLine(activeProgram, targetOptions.line, targetFileId)
+                  : null;
+            if (targetScene === selectedScene) {
+              const entryScene = resolveEntrySceneName(currentProject, activeProgram);
+              const routeMap = buildRouteMap(activeProgram, { entryScene });
+              const computed = toRouteWaypoints(routeMap, pins);
+              if (computed.length > 0) {
+                routeWaypoints = computed;
+              }
+            }
+          }
+        }
+
         previewBridge.hotReload(
           buildHotReloadPayload(currentProject, activeProgram, {
             scene: targetOptions?.scene,
@@ -425,6 +452,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
             fileId: targetFileId,
             startMode,
             restart: isRunFromCursor ? undefined : true,
+            routeWaypoints,
           }),
         );
       }

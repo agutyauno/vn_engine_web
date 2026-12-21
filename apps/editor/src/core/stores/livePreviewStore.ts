@@ -5,6 +5,7 @@ import type {
   ProjectDisplaySettings,
   ProjectGameplaySettings,
   ProjectTitleSettings,
+  RouteWaypoint,
 } from '@vn-engine/shared-types';
 
 export interface HotReloadPayload {
@@ -29,6 +30,8 @@ export interface HotReloadPayload {
   displaySettings?: ProjectDisplaySettings;
   /** Gameplay của dự án, đã chuẩn hoá (TASK-APPLY-SETTINGS AC-03). */
   gameplaySettings?: ProjectGameplaySettings;
+  /** Các điểm dừng dẫn đường trên Route Map (TASK-route-map-ui AC-19). */
+  routeWaypoints?: RouteWaypoint[];
 }
 
 export type ConsoleLogLevel = 'info' | 'warn' | 'error' | 'debug';

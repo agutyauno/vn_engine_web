@@ -16,7 +16,7 @@ Centralized state management stores built with Zustand. Manages active project d
 - `useDiagnosticsStore`: Zustand store for compiler, reconciliation, and runtime diagnostics
 - `DiagnosticsStoreState`: State and actions interface for diagnosticsStore
 - `usePreviewStore`: Zustand store for live preview playback, variables, and preview console logs
-- `LivePreviewStoreState`, `HotReloadPayload`, `ConsoleLogLevel`, `ConsoleLogEntry`, `MAX_CONSOLE_LOGS`: State and actions interface for previewStore (with `fileId`, branding `title`, `titleSettings`, `startMode`, resolved `entryScene`, normalized `displaySettings` / `gameplaySettings`, plus `consoleLogs`, `appendConsoleLog`, `clearConsoleLogs`, `resetPreviewSession`)
+- `LivePreviewStoreState`, `HotReloadPayload`, `ConsoleLogLevel`, `ConsoleLogEntry`, `MAX_CONSOLE_LOGS`: State and actions interface for previewStore (with `fileId`, branding `title`, `titleSettings`, `startMode`, resolved `entryScene`, normalized `displaySettings` / `gameplaySettings`, `routeWaypoints`, plus `consoleLogs`, `appendConsoleLog`, `clearConsoleLogs`, `resetPreviewSession`)
 
 ## Invariants
 

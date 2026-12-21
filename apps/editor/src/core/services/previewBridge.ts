@@ -216,6 +216,7 @@ export class PreviewBridge {
         if (pending.fileId !== undefined) merged.fileId = pending.fileId;
         if (pending.scene !== undefined) merged.scene = pending.scene;
         if (pending.preserveState !== undefined) merged.preserveState = pending.preserveState;
+        if (pending.routeWaypoints !== undefined) merged.routeWaypoints = pending.routeWaypoints;
         store.setPendingProgram(merged);
       } else {
         store.setPendingProgram(payload);

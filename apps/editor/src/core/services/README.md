@@ -30,6 +30,7 @@ Core application services powering compilation, sandboxed runtime communication,
 
 - `sceneIndex.ts`: `buildSceneIndex(ast: ProgramAST): SceneIndex` lists scenes (`SceneEntry`: `name`, `displayName`, `isLocal`, `fileId`, `line`) and jump/call targets (`SceneReference`); used by Scene Outline, the Entry label and Safe Delete script
 - `routeLayout.ts`: `RouteLayoutBox`, `RouteLayout`, `layoutRouteMap(map: RouteMap): RouteLayout`, `routeStructureKey(map: RouteMap): string` — pure deterministic orthogonal layout of `RouteMap` clusters (grouped by `fileId`, entry file first, then BFS discovery order, unreachable-only files last), BFS-depth rows compressed per cluster with 2-pass barycenter horizontal ordering and max-4-per-row unreachable tail, adjacent-row same-cluster downward routing and right-lane routing for all other edges, and structural cache key (`entryScene`, node `name`/`fileId`, edge `id`)
+- `routePins.ts`: `RoutePathResult`, `computeRoutePath(map: RouteMap, pins: readonly RoutePin[], target: string): RoutePathResult`, `toRouteWaypoints(map: RouteMap, pins: readonly RoutePin[]): RouteWaypoint[]` — pure 0-1 shortest-path finder (by `branchCost`, deterministic tie-breaking in `map.edges` order, skipping `return` edges and enforcing normal vs call-only reachability for `next` edges across segments) and ordered conversion of pins to `RouteWaypoint[]` (omitting `optionIndex` on non-`choice` edges and dropping missing/unpinnable pins)
 - `routeOutput.ts`: `RouteLayoutCache`, `RouteOutputResult`, `buildRouteOutput(program, files, entryScene, previousCache)`, `tryBuildRouteOutput(program, files, entryScene, previousCache)` — shared helper used by `compiler.worker.ts` and `CompilerService.compileSync` (via `tryBuildRouteOutput`) to resolve `entryScene` via `resolveEntrySceneName`, build `RouteMap` via `buildRouteMap`, and compute or reuse `RouteLayout` when `routeStructureKey(routeMap)` matches; `tryBuildRouteOutput` catches any throw, logs `console.error('[route map] Failed to build the route map:', error)`, and returns `null` without modifying the cache
 
 ## Invariants
@@ -39,8 +40,8 @@ Core application services powering compilation, sandboxed runtime communication,
 - `CompilerService` enforces a watchdog timer (10000ms for the first compilation sent to a newly created worker, 2000ms for subsequent compilations on the same worker) terminating the worker if unresponsive.
 - `PreviewBridge` accepts a message only when `event.origin` equals the configured `previewOrigin` exactly, and posts every message to that origin. `'*'` matches nothing, and there is no extra allowlist (not the editor's own origin, not `localhost`/`127.0.0.1`). `event.source` is not checked, so `PLAYER_READY` can still reconnect through it when `targetWindow()` is null.
 - `resolvePreviewUrl(import.meta.env.VITE_PREVIEW_URL)` returns `{ url, origin }`: `DEFAULT_PREVIEW_URL` (`http://localhost:3000`) when unset or blank; a value that is not an http(s) URL logs `console.warn` and also falls back to the default.
-- `buildHotReloadPayload` omits `titleSettings`, `startMode`, and `restart` when undefined (Play/F5 passes `restart: true`; "Run this line" and automatic compilation omit it so runtime state is not reset).
-- When disconnected, `PreviewBridge.hotReload()` preserves navigation fields (`restart`, `startMode`, `line`, `fileId`, `scene`, `preserveState`) from `pendingProgram` if the incoming payload has none of `restart`/`startMode`/`line`/`scene`; a payload with navigation fields replaces `pendingProgram` as-is.
+- `buildHotReloadPayload` omits `titleSettings`, `startMode`, and `restart` when undefined (Play/F5 passes `restart: true`; "Run this line" and automatic compilation omit it so runtime state is not reset), and attaches `routeWaypoints` only when provided and non-empty.
+- When disconnected, `PreviewBridge.hotReload()` preserves navigation fields (`restart`, `startMode`, `line`, `fileId`, `scene`, `preserveState`, `routeWaypoints`) from `pendingProgram` if the incoming payload has none of `restart`/`startMode`/`line`/`scene`; a payload with navigation fields replaces `pendingProgram` as-is.
 - `buildHotReloadPayload` adds `entryScene` (resolved with `resolveEntrySceneName`: an entry file becomes the first scene declared in it) on every hot reload, and omits it when the project has no entry or it cannot be resolved.
 - `buildPublishedGameZip` preserves remote HTTP/HTTPS assets without fetching blobs; packages local blobs into `game-assets/<sha256-16>.<ext>` (resolving `<ext>` from `asset.ext` when matching `^[a-z0-9]{1,5}$`, falling back to MIME map, then `bin`) with content-hash deduplication; omits missing blobs with warnings naming `asset.id`; preserves `data:` URLs.
 - `buildPublishedGameZip` sets `bundle.projectId` to `resolveGameId(project)`.
@@ -64,7 +65,7 @@ Core application services powering compilation, sandboxed runtime communication,
 - Mutates Monaco editor model markers via `monaco.editor.setModelMarkers`.
 - `requestPersistentStorage` may call `navigator.storage.persist()`, which can show a browser permission prompt.
 - `draftSnapshot.ts` is pure and performs no I/O or store mutations.
-- `routeLayout.ts` is pure (no DOM, React, I/O, or store mutations) so it can run inside `compiler.worker.ts`.
+- `routeLayout.ts` and `routePins.ts` are pure (no DOM, React, I/O, or store mutations) so they can run inside `compiler.worker.ts` or headless tests.
 
 ## Verification
 
