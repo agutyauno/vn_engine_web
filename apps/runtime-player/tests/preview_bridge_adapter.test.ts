@@ -864,4 +864,90 @@ describe('PreviewBridgeAdapter', () => {
       expect(opts).not.toHaveProperty('gameVersion');
     });
   });
+
+  describe('TC-24: HOT_RELOAD_PROGRAM routeWaypoints forwarding (TASK-route-map-ui AC-19)', () => {
+    const EDITOR = 'http://localhost:3000';
+    const testProgram: Instruction[] = [{ type: 'SCENE', name: 'main' }];
+
+    const sendMessage = (adapter: PreviewBridgeAdapter, data: Record<string, unknown>) => {
+      adapter.handleMessage(new MessageEvent('message', { origin: EDITOR, data }));
+    };
+
+    const newAdapter = (
+      onHotReload: (program: Instruction[], options?: HotReloadOptions) => void,
+    ) => {
+      const adapter = new PreviewBridgeAdapter({
+        targetWindow: () => mockTargetWindow,
+        editorOrigin: EDITOR,
+        onHotReload,
+      });
+      adapter.init();
+      return adapter;
+    };
+
+    it('TC-24: forwards a valid routeWaypoints array together with line and fileId', () => {
+      const onHotReload = vi.fn<(program: Instruction[], options?: HotReloadOptions) => void>();
+      const adapter = newAdapter(onHotReload);
+      const routeWaypoints = [
+        { instructionIndex: 0 },
+        { instructionIndex: 7, optionIndex: 1 },
+        { instructionIndex: 12, optionIndex: 0 },
+      ];
+
+      sendMessage(adapter, {
+        type: 'HOT_RELOAD_PROGRAM',
+        payload: { program: testProgram, line: 9, fileId: 'file-1', routeWaypoints },
+      });
+
+      expect(onHotReload).toHaveBeenCalledTimes(1);
+      expect(onHotReload).toHaveBeenCalledWith(testProgram, {
+        line: 9,
+        fileId: 'file-1',
+        routeWaypoints,
+      });
+    });
+
+    it('TC-24: drops the whole array when any element is invalid', () => {
+      const onHotReload = vi.fn<(program: Instruction[], options?: HotReloadOptions) => void>();
+      const adapter = newAdapter(onHotReload);
+      const invalidArrays: unknown[] = [
+        [{ instructionIndex: 2 }, { instructionIndex: -1 }],
+        [{ instructionIndex: 2 }, { instructionIndex: 1.5 }],
+        [{ instructionIndex: 2 }, { instructionIndex: '3' }],
+        [{ instructionIndex: 2 }, { instructionIndex: 4, optionIndex: -2 }],
+      ];
+
+      for (const routeWaypoints of invalidArrays) {
+        sendMessage(adapter, {
+          type: 'HOT_RELOAD_PROGRAM',
+          payload: { program: testProgram, line: 5, routeWaypoints },
+        });
+      }
+
+      expect(onHotReload).toHaveBeenCalledTimes(invalidArrays.length);
+      for (const [, opts] of onHotReload.mock.calls) {
+        expect(opts).toEqual({ line: 5 });
+        expect(opts).not.toHaveProperty('routeWaypoints');
+      }
+    });
+
+    it('TC-24: drops routeWaypoints that is not an array', () => {
+      const onHotReload = vi.fn<(program: Instruction[], options?: HotReloadOptions) => void>();
+      const adapter = newAdapter(onHotReload);
+      const notArrays: unknown[] = [{ instructionIndex: 3 }, '[{"instructionIndex":3}]', 3, null];
+
+      for (const routeWaypoints of notArrays) {
+        sendMessage(adapter, {
+          type: 'HOT_RELOAD_PROGRAM',
+          payload: { program: testProgram, line: 5, routeWaypoints },
+        });
+      }
+
+      expect(onHotReload).toHaveBeenCalledTimes(notArrays.length);
+      for (const [, opts] of onHotReload.mock.calls) {
+        expect(opts).toEqual({ line: 5 });
+        expect(opts).not.toHaveProperty('routeWaypoints');
+      }
+    });
+  });
 });

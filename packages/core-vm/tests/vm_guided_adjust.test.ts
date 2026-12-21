@@ -304,3 +304,62 @@ scene start {
     });
   });
 });
+
+describe('VisualNovelVM.runGuided repeated adjustment of one instruction (TASK-route-map-ui, Phase D)', () => {
+  // Trace of the guided run (target "target loop", only inside the loop body):
+  // 1. LOOP_START, n = 5: `n < 3` false -> the real branch exits to a dead end -> adjust,
+  //    `&&` want true: `n < 3` needs n = 2, `n > 0` already true -> assignments [n = 2].
+  // 2. Body: k = 1; `if k >= 2` is false, the real branch (skip) still reaches the target by
+  //    looping again -> taken, no warning. n = 2 - 100 = -98.
+  // 3. LOOP_START again, n = -98: `n < 3` already true, `n > 0` needs n = 1 -> assignments [n = 1].
+  // 4. Body: k = 2; `if k >= 2` true -> "target loop" with n = 1.
+  // n = 1 at the target is only possible through the second adjustment (the first one gives 2
+  // and the body subtracts 100), and k = 2 shows the body ran twice.
+  const loopDsl = `
+define n = 5
+define k = 0
+
+scene start {
+  while n < 3 && n > 0 {
+    ~ k = k + 1
+    if k >= 2 {
+      "target loop"
+    }
+    ~ n = n - 100
+  }
+  "after loop"
+  end
+}
+`;
+
+  it('TC-23b: LOOP_START adjusted twice -> one adjusted_condition with the assignments of the last adjustment', () => {
+    const program = compileProgram(loopDsl, 'tc23b_loop.vns');
+    const target = dialogueIndex(program, 'target loop');
+    const loopStart = firstIndexOfType(program, 'LOOP_START');
+    const { vm, result } = guided(program, { line: lineOf(loopDsl, 'target loop') });
+
+    const reached = asReached(result);
+    expect(reached.targetIndex).toBe(target);
+    expectStandingAt(vm, target);
+
+    // The loop body ran twice, so LOOP_START was adjusted twice with different values.
+    expect(vm.getState().variables['k']).toBe(2);
+    expect(vm.getState().variables['n']).toBe(1);
+
+    const loopWarnings = reached.warnings.filter(
+      w => w.kind === 'adjusted_condition' && w.instructionIndex === loopStart,
+    );
+    expect(loopWarnings).toHaveLength(1);
+    expect(warningKinds(reached.warnings)).toEqual(['adjusted_condition']);
+    expect(reached.warnings[0]).toMatchObject({
+      kind: 'adjusted_condition',
+      instructionIndex: loopStart,
+      assignments: [{ name: 'n', value: 1 }],
+    });
+    // The assignments match the variable at the target, not the first adjustment (n = 2).
+    expect(reached.warnings[0]?.assignments).toEqual([
+      { name: 'n', value: vm.getState().variables['n'] },
+    ]);
+    expect(reached.warnings[0]?.loc?.line).toBe(lineOf(loopDsl, 'while n < 3'));
+  });
+});
