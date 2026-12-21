@@ -697,6 +697,36 @@ scene finish {
       expect(nodeOf(map, 'mid').hasEnd).toBe(false);
       expect(nodeOf(map, 'finish').hasEnd).toBe(true);
     });
+
+    it('TC-07: return edges do not count for reachable (orphan that calls a shared scene stays unreachable)', () => {
+      const program = compileProgram(
+        `
+scene main {
+  call shared
+  end
+}
+
+scene shared {
+  "shared"
+  return
+}
+
+scene orphan {
+  call shared
+  end
+}
+`,
+        'tc07_return.vns',
+      );
+      const map = buildRouteMap(program);
+
+      // The return edge back to orphan is still drawn...
+      expect(map.edges.map(e => e.id)).toContain('shared|return|orphan|0');
+      // ...but it does not make orphan reachable from the entry.
+      expect(nodeOf(map, 'orphan').reachable).toBe(false);
+      expect(nodeOf(map, 'main').reachable).toBe(true);
+      expect(nodeOf(map, 'shared').reachable).toBe(true);
+    });
   });
 
   describe('TC-08: condition and choice labels', () => {
