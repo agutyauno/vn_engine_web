@@ -18,6 +18,7 @@ import {
   initialPreviewState,
   type LivePreviewStoreState,
 } from '../src/core/stores/livePreviewStore';
+import { useRouteMapStore } from '../src/core/stores/routeMapStore';
 
 export interface TestStoreOverrides {
   project?: Partial<ProjectStoreState>;
@@ -46,4 +47,7 @@ export function setupTestStore(overrides?: TestStoreOverrides): void {
     ...initialPreviewState,
     ...(overrides?.livePreview ?? {}),
   });
+
+  // Route map pins, selection and map (TASK-route-map-ui, TC-29).
+  useRouteMapStore.getState().reset();
 }
