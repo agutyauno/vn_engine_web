@@ -12,7 +12,8 @@ import { layoutRouteMap, routeStructureKey } from '../src/core/services/routeLay
 import type { RouteLayout, RouteLayoutBox } from '../src/core/services/routeLayout';
 
 // Task: docs/tasks/TASK-route-map-ui.md, Phase E (route map layout) and Phase I1b (dagre layout):
-// TC-25, TC-25b and TC-26 (isolated-node grid and 1000 ms threshold added 2026-12-22).
+// TC-25, TC-25b and TC-26 (isolated-node grid and 1000 ms threshold added 2026-12-22;
+// AC-05b (e) lane labels and isolated scenes in the TC-26 map added 2026-12-22).
 
 const NODE_WIDTH = 190;
 const NODE_HEIGHT = 60;
@@ -412,7 +413,51 @@ function inPartKey(map: RouteMap, edge: RouteMapEdge): string | undefined {
   return `${from.fileId}|${from.reachable ? 'reachable' : 'unreachable'}`;
 }
 
-/** AC-05b (a)-(d) for every choice/if edge with a non-empty label. Collects every violation. */
+/**
+ * The vertical lane segment of a lane edge: the vertical segment of its route whose x lies right
+ * of every cluster. Returns undefined when the route has no such segment.
+ */
+function laneSegmentOf(
+  layout: RouteLayout,
+  edgeId: string,
+): { x: number; yLo: number; yHi: number } | undefined {
+  const routed = layout.edges[edgeId];
+  if (!routed) return undefined;
+  const rightmost = Math.max(...layout.clusters.map(c => c.x + c.width));
+  for (let k = 1; k < routed.points.length; k++) {
+    const p = routed.points[k - 1];
+    const q = routed.points[k];
+    if (!p || !q) continue;
+    const vertical = Math.abs(p[0] - q[0]) <= EPS && Math.abs(p[1] - q[1]) > EPS;
+    if (vertical && p[0] > rightmost + EPS) {
+      return { x: p[0], yLo: Math.min(p[1], q[1]), yHi: Math.max(p[1], q[1]) };
+    }
+  }
+  return undefined;
+}
+
+/** AC-05b (e): a labeled lane edge has its label center y on its lane segment, left edge at laneX + 6. */
+function laneLabelViolation(
+  layout: RouteLayout,
+  edge: RouteMapEdge,
+  box: RouteLayoutBox,
+): string | undefined {
+  const lane = laneSegmentOf(layout, edge.id);
+  if (!lane) return `(e) ${edge.id}: labeled lane edge has no vertical lane segment`;
+  const centerY = box.y + box.height / 2;
+  const problems: string[] = [];
+  if (centerY < lane.yLo - EPS || centerY > lane.yHi + EPS) {
+    problems.push(
+      `label center y ${centerY.toFixed(1)} outside lane segment y ${lane.yLo.toFixed(1)}..${lane.yHi.toFixed(1)}`,
+    );
+  }
+  if (Math.abs(box.x - (lane.x + 6)) > EPS) {
+    problems.push(`label left ${box.x.toFixed(1)} is not laneX + 6 = ${(lane.x + 6).toFixed(1)}`);
+  }
+  return problems.length > 0 ? `(e) ${edge.id}: ${problems.join('; ')}` : undefined;
+}
+
+/** AC-05b (a)-(e) for every choice/if edge with a non-empty label. Collects every violation. */
 function labelViolations(map: RouteMap, layout: RouteLayout): string[] {
   const problems: string[] = [];
   const labeled: Array<{ edge: RouteMapEdge; box: RouteLayoutBox; part: string | undefined }> = [];
@@ -425,7 +470,13 @@ function labelViolations(map: RouteMap, layout: RouteLayout): string[] {
       continue;
     }
     const part = inPartKey(map, edge);
-    labeled.push({ edge, box: labelBox(edge.label, labelAt), part });
+    const box = labelBox(edge.label, labelAt);
+    labeled.push({ edge, box, part });
+    // (e) lane edges (not in-part): label on the lane segment, just right of the lane.
+    if (part === undefined) {
+      const violation = laneLabelViolation(layout, edge, box);
+      if (violation) problems.push(violation);
+    }
   }
   const show = (b: RouteLayoutBox): string =>
     `[${b.x.toFixed(1)},${b.y.toFixed(1)} ${b.width.toFixed(1)}x${b.height.toFixed(1)}]`;
@@ -552,6 +603,12 @@ const LARGE_NODES = 500;
 const LARGE_EDGES = 800;
 const LARGE_FILES = 20;
 const LARGE_UNREACHABLE = 10;
+/** Reachable scenes of file-05 (s125..s149) with no in-part edge: 5, so the grid wraps to row 2. */
+const LARGE_ISOLATED_REACHABLE = [130, 131, 132, 133, 134] as const;
+/** Entry-file scene (file-00) that reaches each isolated reachable scene by a cross-file goto. */
+const LARGE_ISOLATED_FEEDER = 3;
+/** The last scenes of the unreachable tail (file-19) get no edges at all. */
+const LARGE_ISOLATED_UNREACHABLE = 2;
 
 function makeLargeMap(): RouteMap {
   let seed = 20261221;
@@ -588,31 +645,47 @@ function makeLargeMap(): RouteMap {
   };
 
   const lastReachable = LARGE_NODES - LARGE_UNREACHABLE - 1;
-  // Spine keeps 0..lastReachable reachable from the entry.
-  for (let i = 0; i < lastReachable; i++) addEdge(i, i + 1, 'goto');
-  // Unreachable tail: edges among themselves only.
-  for (let i = lastReachable + 1; i < LARGE_NODES - 1; i++) addEdge(i, i + 1, 'goto');
+  // Connected reachable scenes: 0..lastReachable minus the isolated reachable ones. Every
+  // random edge below picks both ends from this pool, so isolated scenes get no other edges.
+  const isolatedReachable = new Set<number>(LARGE_ISOLATED_REACHABLE);
+  const pool: number[] = [];
+  for (let i = 0; i <= lastReachable; i++) if (!isolatedReachable.has(i)) pool.push(i);
+  const at = (p: number): number => {
+    const index = pool[p];
+    if (index === undefined) throw new Error(`no pool entry ${p}`);
+    return index;
+  };
+  const lastPool = pool.length - 1;
+  // Spine keeps every pooled scene reachable from the entry.
+  for (let p = 0; p < lastPool; p++) addEdge(at(p), at(p + 1), 'goto');
+  // Isolated reachable scenes: reached only by a cross-file goto from the entry file, so they
+  // have no in-part edge (isolated in their part) but stay reachable through a lane edge.
+  for (const i of LARGE_ISOLATED_REACHABLE) addEdge(LARGE_ISOLATED_FEEDER, i, 'goto');
+  // Unreachable tail: edges among themselves only; the last LARGE_ISOLATED_UNREACHABLE have none.
+  const lastConnectedUnreachable = LARGE_NODES - LARGE_ISOLATED_UNREACHABLE - 1;
+  for (let i = lastReachable + 1; i < lastConnectedUnreachable; i++) addEdge(i, i + 1, 'goto');
   // Calls with their return edges.
   for (let c = 0; c < 30; c++) {
-    const from = randInt(0, lastReachable - 5);
-    const to = from + randInt(1, 4);
+    const p = randInt(0, lastPool - 5);
+    const from = at(p);
+    const to = at(p + randInt(1, 4));
     addEdge(from, to, 'call');
     addEdge(to, from, 'return');
   }
   // A few next edges.
   for (let c = 0; c < 15; c++) {
-    const from = randInt(0, lastReachable - 1);
-    addEdge(from, from + 1, 'next');
+    const p = randInt(0, lastPool - 1);
+    addEdge(at(p), at(p + 1), 'next');
   }
   // Back edges (go up, often across files).
   for (let c = 0; c < 40; c++) {
-    const from = randInt(30, lastReachable);
-    addEdge(from, randInt(0, from - 1), 'choice');
+    const p = randInt(30, lastPool);
+    addEdge(at(p), at(randInt(0, p - 1)), 'choice');
   }
   // Fill with short forward branches like a typical VN.
   while (edges.length < LARGE_EDGES) {
-    const from = randInt(0, lastReachable - 5);
-    addEdge(from, from + randInt(1, 4), rand() < 0.5 ? 'choice' : 'if');
+    const p = randInt(0, lastPool - 5);
+    addEdge(at(p), at(p + randInt(1, 4)), rand() < 0.5 ? 'choice' : 'if');
   }
 
   // reachable: same rule as buildRouteMap (no return; next only from a normally reached scene).
@@ -875,6 +948,25 @@ describe('layoutRouteMap / routeStructureKey (TASK-route-map-ui, Phase E, Phase 
       expect(overlaps(box('prologue|choice|hub|0'), box('prologue|choice|finale|0'))).toBe(false);
     });
 
+    it('TC-25b: the upward lane label of hub -> prologue sits on its lane segment', () => {
+      const map = fixtureMap();
+      const layout = layoutRouteMap(map);
+      const id = 'hub|if|prologue|0';
+      const edge = map.edges.find(e => e.id === id);
+      expect(edge?.label).toBe('if flag');
+      // The edge goes up: prologue is above hub.
+      expect(nodeBox(layout, 'prologue').y).toBeLessThan(nodeBox(layout, 'hub').y);
+      const lane = laneSegmentOf(layout, id);
+      if (!lane) throw new Error(`no lane segment for ${id}`);
+      const at = layout.edges[id]?.labelAt;
+      if (!edge?.label || !at) throw new Error(`no label position for ${id}`);
+      const box = labelBox(edge.label, at);
+      const centerY = box.y + box.height / 2;
+      expect(centerY).toBeGreaterThanOrEqual(lane.yLo - EPS);
+      expect(centerY).toBeLessThanOrEqual(lane.yHi + EPS);
+      expect(box.x).toBeCloseTo(lane.x + 6, 6);
+    });
+
     it('TC-25b: label boxes keep AC-05b on the large map of TC-26', () => {
       const map = makeLargeMap();
       const problems = labelViolations(map, layoutRouteMap(map));
@@ -1016,6 +1108,20 @@ describe('layoutRouteMap / routeStructureKey (TASK-route-map-ui, Phase E, Phase 
         ),
       ).toBe(true);
       expect(map.nodes.filter(n => !n.reachable)).toHaveLength(LARGE_UNREACHABLE);
+      // Isolated scenes: the reachable ones are reachable and only touched by their feeder goto;
+      // the last unreachable ones have no edge at all.
+      for (const i of LARGE_ISOLATED_REACHABLE) {
+        const scene = `s${i}`;
+        expect(map.nodes.find(n => n.name === scene)?.reachable).toBe(true);
+        expect(map.edges.filter(e => e.from === scene || e.to === scene).map(e => e.id)).toEqual([
+          `s${LARGE_ISOLATED_FEEDER}|goto|${scene}|0`,
+        ]);
+      }
+      for (let i = LARGE_NODES - LARGE_ISOLATED_UNREACHABLE; i < LARGE_NODES; i++) {
+        const scene = `s${i}`;
+        expect(map.nodes.find(n => n.name === scene)?.reachable).toBe(false);
+        expect(map.edges.some(e => e.from === scene || e.to === scene)).toBe(false);
+      }
     });
 
     it('TC-26: layoutRouteMap keeps the AC-05 invariants on the large map', () => {
@@ -1031,6 +1137,16 @@ describe('layoutRouteMap / routeStructureKey (TASK-route-map-ui, Phase E, Phase 
 
     it('TC-26: in every part of the large map, isolated nodes sit below the other nodes, at most 4 per row', () => {
       const map = makeLargeMap();
+      // The check has data: some part holds at least 5 isolated nodes (two grid rows), both a
+      // reachable and an unreachable part hold isolated nodes.
+      const parts = [...isolatedNodesOf(map)];
+      expect(Math.max(...parts.map(([, part]) => part.isolated.length))).toBeGreaterThanOrEqual(5);
+      expect(
+        parts.some(([key, part]) => key.endsWith('|reachable') && part.isolated.length >= 5),
+      ).toBe(true);
+      expect(
+        parts.some(([key, part]) => key.endsWith('|unreachable') && part.isolated.length >= 2),
+      ).toBe(true);
       const problems = isolatedGridViolations(map, layoutRouteMap(map));
       expect(problems.slice(0, 20), `${problems.length} isolated-grid violations`).toEqual([]);
     });
