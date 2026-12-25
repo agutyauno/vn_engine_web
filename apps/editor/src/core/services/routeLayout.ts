@@ -605,7 +605,7 @@ export function layoutRouteMap(map: RouteMap): RouteLayout {
   let nextLaneX = maxClusterRight + LANE_START_OFFSET;
   let maxRightX = maxClusterRight;
   let maxBottomY = maxClusterBottom;
-  const laneLabelCountBySource = new Map<string, number>();
+  const laneLabelCountBySourceAndDir = new Map<string, number>();
 
   for (const edge of graph.laneEdges) {
     const fromBox = nodes[edge.from];
@@ -637,14 +637,20 @@ export function layoutRouteMap(map: RouteMap): RouteLayout {
 
     const labelWidth = graph.labelWidthByEdgeId.get(edge.id);
     if (labelWidth !== undefined) {
-      const labelIndex = laneLabelCountBySource.get(edge.from) ?? 0;
-      laneLabelCountBySource.set(edge.from, labelIndex + 1);
+      const direction = inY > outY ? 1 : -1;
+      const countKey = `${edge.from}\0${direction}`;
+      const labelIndex = laneLabelCountBySourceAndDir.get(countKey) ?? 0;
+      laneLabelCountBySourceAndDir.set(countKey, labelIndex + 1);
 
       const labelLeft = laneX + LANE_LABEL_OFFSET_X;
       const labelX = labelLeft + labelWidth / 2;
-      // Mốc chung là đáy nút nguồn + 9 (không theo hướng đi ra) để nhãn cùng nguồn luôn lệch nhau đúng một bước.
-      const labelBaseY = fromBox.y + NODE_HEIGHT + LANE_OUT_OFFSET;
-      const labelY = labelBaseY + LANE_LABEL_FIRST_OFFSET_Y + LANE_LABEL_STEP_Y * labelIndex;
+      // Đặt nhãn dọc theo đoạn làn từ `outY` về phía `inY`, đếm riêng theo nút nguồn và hướng,
+      // rồi kẹp vào đoạn dọc của làn `[min(outY, inY), max(outY, inY)]`.
+      const rawLabelY =
+        outY + direction * (LANE_LABEL_FIRST_OFFSET_Y + LANE_LABEL_STEP_Y * labelIndex);
+      const minY = Math.min(outY, inY);
+      const maxY = Math.max(outY, inY);
+      const labelY = Math.min(maxY, Math.max(minY, rawLabelY));
 
       if (labelLeft + labelWidth > maxRightX) {
         maxRightX = labelLeft + labelWidth;
