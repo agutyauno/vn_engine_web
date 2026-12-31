@@ -2,10 +2,18 @@
 // Task: docs/tasks/TASK-route-map-ui.md, Phase G (pins and running along the route).
 // AC-11 (path through pins), AC-14 (waypoints), 4.1 (routePins.ts: RoutePathResult,
 // computeRoutePath, toRouteWaypoints), 4.2.1 step 5 (normal vs call-only reach). TC-30.
+// Task: docs/tasks/TASK-route-map-loop-and-call-pins.md, Phase 2 (pins across calls): TC-10..TC-17
+// at the bottom of the file (AC-06..AC-10).
 // Maps are built by the real buildRouteMap from real .vns, so sourceIndex / sceneIndex match
 // codegen.ts.
 import { describe, it, expect } from 'vitest';
-import type { Instruction, RouteMap, ScriptFile } from '@vn-engine/shared-types';
+import type {
+  Instruction,
+  RouteMap,
+  RouteMapEdge,
+  RouteMapNode,
+  ScriptFile,
+} from '@vn-engine/shared-types';
 import { Compiler, buildRouteMap } from '@vn-engine/dsl-compiler';
 import type { RoutePin } from '../../src/core/stores/routeMapStore';
 import { computeRoutePath, toRouteWaypoints } from '../../src/core/services/routePins';
@@ -204,7 +212,7 @@ describe('computeRoutePath / toRouteWaypoints (TASK-route-map-ui, Phase G)', () 
     });
   });
 
-  describe('TC-30: computeRoutePath never uses `return`, nor `next` from a call-only scene', () => {
+  describe('TC-30: computeRoutePath and call-only scenes (`return` with pins, no `next`)', () => {
     // main -call-> main.sub (cost 0); main.sub -return-> main; main.sub -next-> main.after.
     const CALL_ONLY_VNS = `
 scene main {
@@ -241,14 +249,19 @@ scene finale {
 }
 `;
 
-    it('TC-30: a return edge is not used: pin main.sub, target main (only a return leads back) -> reachable false', () => {
+    it('TC-30: a return edge is used after its call: pin main.sub, target main -> back through the return', () => {
       const program = compileProgram(CALL_ONLY_VNS, 'call_only.vns');
       const map = buildRouteMap(program);
       expectEdge(map, 'main|call|main.sub|0');
       expectEdge(map, 'main.sub|return|main|0');
 
       const result = computeRoutePath(map, [scenePin('main.sub')], 'main');
-      expect(result.reachable).toBe(false);
+      expect(result).toEqual({
+        reachable: true,
+        nodes: ['main', 'main.sub', 'main'],
+        edgeIds: ['main|call|main.sub|0', 'main.sub|return|main|0'],
+        branches: 0,
+      });
     });
 
     it('TC-30: next edge from a scene reached only through a call is not used -> reachable false', () => {
@@ -353,6 +366,500 @@ scene b {
 
     it('TC-30: no pins -> empty array', () => {
       expect(toRouteWaypoints(map, [])).toEqual([]);
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// TASK-route-map-loop-and-call-pins, Phase 2. With pins, the search keeps the chain of open calls
+// (at most 4): call / choice-call pushes the caller, `return` B -> A needs A on top of the chain,
+// any other edge clears the chain.
+// ---------------------------------------------------------------------------
+describe('computeRoutePath across calls (TASK-route-map-loop-and-call-pins, Phase 2)', () => {
+  function mapOf(content: string, fileName: string, edgeIds: readonly string[]): RouteMap {
+    const map = buildRouteMap(compileProgram(content, fileName));
+    for (const id of edgeIds) expectEdge(map, id);
+    return map;
+  }
+
+  describe('TC-10: pin a call, then go on from the calling scene (AC-06, AC-09)', () => {
+    it('TC-10: pinned choice call, target after the call -> goes back through the return edge', () => {
+      const map = mapOf(
+        `
+scene hub {
+  choice {
+    "Talk": call talk
+    "Leave": goto finale
+  }
+  end
+}
+
+scene talk {
+  "talk"
+  return
+}
+
+scene finale {
+  end
+}
+`,
+        'choice_call.vns',
+        ['hub|choice|talk|0', 'hub|choice|finale|0', 'talk|return|hub|0'],
+      );
+      expect(map.edges.find(e => e.id === 'hub|choice|talk|0')?.action).toBe('call');
+
+      expect(computeRoutePath(map, [edgePin('hub|choice|talk|0')], 'finale')).toEqual({
+        reachable: true,
+        nodes: ['hub', 'talk', 'hub', 'finale'],
+        edgeIds: ['hub|choice|talk|0', 'talk|return|hub|0', 'hub|choice|finale|0'],
+        branches: 2,
+      });
+    });
+
+    it('TC-10: pinned scene reached by a `call` command, target after the call -> 0 branches', () => {
+      const map = mapOf(
+        `
+scene main {
+  call helper
+  goto finale
+}
+
+scene helper {
+  "help"
+  return
+}
+
+scene finale {
+  end
+}
+`,
+        'plain_call.vns',
+        ['main|call|helper|0', 'main|goto|finale|0', 'helper|return|main|0'],
+      );
+
+      expect(computeRoutePath(map, [scenePin('helper')], 'finale')).toEqual({
+        reachable: true,
+        nodes: ['main', 'helper', 'main', 'finale'],
+        edgeIds: ['main|call|helper|0', 'helper|return|main|0', 'main|goto|finale|0'],
+        branches: 0,
+      });
+    });
+  });
+
+  it('TC-11: nested calls a -> b -> c, pin c, target after a -> returns to b, then to a (AC-06)', () => {
+    const map = mapOf(
+      `
+scene a {
+  call b
+  goto finale
+}
+
+scene b {
+  call c
+  return
+}
+
+scene c {
+  "deep"
+  return
+}
+
+scene finale {
+  end
+}
+`,
+      'nested.vns',
+      ['a|call|b|0', 'b|call|c|0', 'c|return|b|0', 'b|return|a|0', 'a|goto|finale|0'],
+    );
+
+    expect(computeRoutePath(map, [scenePin('c')], 'finale')).toEqual({
+      reachable: true,
+      nodes: ['a', 'b', 'c', 'b', 'a', 'finale'],
+      edgeIds: ['a|call|b|0', 'b|call|c|0', 'c|return|b|0', 'b|return|a|0', 'a|goto|finale|0'],
+      branches: 0,
+    });
+  });
+
+  // a1 (entry) and a2 both call b; nothing but b's return edge leads into a2.
+  const TWO_CALLERS_VNS = `
+scene a1 {
+  call b
+  goto after_one
+}
+
+scene a2 {
+  call b
+  goto after_two
+}
+
+scene b {
+  "shared"
+  return
+}
+
+scene after_one {
+  end
+}
+
+scene after_two {
+  end
+}
+`;
+  const TWO_CALLERS_EDGES = [
+    'a1|call|b|0',
+    'a1|goto|after_one|0',
+    'a2|call|b|0',
+    'a2|goto|after_two|0',
+    'b|return|a1|0',
+    'b|return|a2|0',
+  ];
+
+  describe('TC-12: a return goes only to the scene that made the call (AC-07)', () => {
+    it('TC-12: b called from a1, target only reachable from a2 -> reachable false', () => {
+      const map = mapOf(TWO_CALLERS_VNS, 'two_callers.vns', TWO_CALLERS_EDGES);
+      expect(map.entryScene).toBe('a1');
+      expect(map.edges.filter(e => e.to === 'a2').map(e => e.id)).toEqual(['b|return|a2|0']);
+
+      expect(computeRoutePath(map, [edgePin('a1|call|b|0')], 'after_two').reachable).toBe(false);
+    });
+
+    it('TC-12: control: same pin, target after a1 -> returns to a1', () => {
+      const map = mapOf(TWO_CALLERS_VNS, 'two_callers.vns', TWO_CALLERS_EDGES);
+
+      expect(computeRoutePath(map, [edgePin('a1|call|b|0')], 'after_one')).toEqual({
+        reachable: true,
+        nodes: ['a1', 'b', 'a1', 'after_one'],
+        edgeIds: ['a1|call|b|0', 'b|return|a1|0', 'a1|goto|after_one|0'],
+        branches: 0,
+      });
+    });
+  });
+
+  describe('TC-13: no return after an arrival that is not a call (AC-07)', () => {
+    const GOTO_OR_CALL_VNS = `
+scene a {
+  choice {
+    "Walk": goto b
+    "Visit": call b
+  }
+  goto finale
+}
+
+scene b {
+  "b"
+  return
+}
+
+scene finale {
+  end
+}
+`;
+    const GOTO_OR_CALL_EDGES = ['a|choice|b|0', 'a|choice|b|1', 'a|goto|finale|0', 'b|return|a|0'];
+
+    it('TC-13: b reached by the pinned goto option, target after a -> reachable false', () => {
+      const map = mapOf(GOTO_OR_CALL_VNS, 'goto_or_call.vns', GOTO_OR_CALL_EDGES);
+      expect(map.edges.find(e => e.id === 'a|choice|b|0')?.action).toBe('goto');
+
+      expect(computeRoutePath(map, [edgePin('a|choice|b|0')], 'finale').reachable).toBe(false);
+    });
+
+    it('TC-13: control: b reached by the pinned call option -> returns to a', () => {
+      const map = mapOf(GOTO_OR_CALL_VNS, 'goto_or_call.vns', GOTO_OR_CALL_EDGES);
+      expect(map.edges.find(e => e.id === 'a|choice|b|1')?.action).toBe('call');
+
+      expect(computeRoutePath(map, [edgePin('a|choice|b|1')], 'finale')).toEqual({
+        reachable: true,
+        nodes: ['a', 'b', 'a', 'finale'],
+        edgeIds: ['a|choice|b|1', 'b|return|a|0', 'a|goto|finale|0'],
+        branches: 1,
+      });
+    });
+
+    it('TC-13: a calls b, b goes to wing by the pinned goto: the open call is dropped, wing cannot return to a', () => {
+      // a also calls wing, so the edge wing -> a exists and only the cleared chain forbids it.
+      const map = mapOf(
+        `
+scene a {
+  call b
+  call wing
+  goto finale
+}
+
+scene b {
+  goto wing
+}
+
+scene wing {
+  "wing"
+  return
+}
+
+scene finale {
+  end
+}
+`,
+        'call_then_goto.vns',
+        ['a|call|b|0', 'a|call|wing|0', 'b|goto|wing|0', 'wing|return|a|0', 'a|goto|finale|0'],
+      );
+
+      expect(computeRoutePath(map, [edgePin('b|goto|wing|0')], 'wing').reachable).toBe(true);
+      expect(computeRoutePath(map, [edgePin('b|goto|wing|0')], 'finale').reachable).toBe(false);
+    });
+  });
+
+  describe('TC-14: the caller gets back the state it had before the call (AC-06)', () => {
+    // a has no return or end: it falls through to `after` (next edge).
+    const callerVns = (enterA: string): string => `
+scene main {
+  ${enterA}
+  end
+}
+
+scene a {
+  call b
+}
+
+scene after {
+  end
+}
+
+scene b {
+  "b"
+  return
+}
+`;
+    const SHARED_EDGES = ['a|call|b|0', 'b|return|a|0', 'a|next|after|0'];
+
+    it('TC-14: a reached by a call, calls b and gets back: its next edge is still not used', () => {
+      const map = mapOf(callerVns('call a'), 'a_called.vns', ['main|call|a|0', ...SHARED_EDGES]);
+
+      expect(computeRoutePath(map, [scenePin('b')], 'after').reachable).toBe(false);
+    });
+
+    it('TC-14: control: a reached by goto, calls b and gets back: its next edge is used', () => {
+      const map = mapOf(callerVns('goto a'), 'a_walked.vns', ['main|goto|a|0', ...SHARED_EDGES]);
+
+      expect(computeRoutePath(map, [scenePin('b')], 'after')).toEqual({
+        reachable: true,
+        nodes: ['main', 'a', 'b', 'a', 'after'],
+        edgeIds: ['main|goto|a|0', 'a|call|b|0', 'b|return|a|0', 'a|next|after|0'],
+        branches: 0,
+      });
+    });
+  });
+
+  describe('TC-15: five nested calls s0 -> ... -> s5 keep only the last four (AC-08)', () => {
+    const map = mapOf(
+      `
+define flag = false
+
+scene s0 {
+  call s1
+  goto after_s0
+}
+
+scene s1 {
+  call s2
+  if flag {
+    goto after_s1
+  }
+  return
+}
+
+scene s2 {
+  call s3
+  return
+}
+
+scene s3 {
+  call s4
+  return
+}
+
+scene s4 {
+  call s5
+  return
+}
+
+scene s5 {
+  "deepest"
+  return
+}
+
+scene after_s0 {
+  end
+}
+
+scene after_s1 {
+  end
+}
+`,
+      'five_calls.vns',
+      [
+        ...[0, 1, 2, 3, 4].flatMap(i => [`s${i}|call|s${i + 1}|0`, `s${i + 1}|return|s${i}|0`]),
+        's0|goto|after_s0|0',
+        's1|if|after_s1|0',
+      ],
+    );
+    const calls = ['s0|call|s1|0', 's1|call|s2|0', 's2|call|s3|0', 's3|call|s4|0', 's4|call|s5|0'];
+
+    it('TC-15: target s5 -> the fifth call is still followed', () => {
+      expect(computeRoutePath(map, [scenePin('s5')], 's5')).toEqual({
+        reachable: true,
+        nodes: ['s0', 's1', 's2', 's3', 's4', 's5'],
+        edgeIds: calls,
+        branches: 0,
+      });
+    });
+
+    it('TC-15: target only reachable from s1 after its call -> four returns, then the if edge', () => {
+      expect(map.edges.filter(e => e.to === 'after_s1').map(e => e.from)).toEqual(['s1']);
+
+      expect(computeRoutePath(map, [scenePin('s5')], 'after_s1')).toEqual({
+        reachable: true,
+        nodes: ['s0', 's1', 's2', 's3', 's4', 's5', 's4', 's3', 's2', 's1', 'after_s1'],
+        edgeIds: [
+          ...calls,
+          's5|return|s4|0',
+          's4|return|s3|0',
+          's3|return|s2|0',
+          's2|return|s1|0',
+          's1|if|after_s1|0',
+        ],
+        branches: 1,
+      });
+    });
+
+    it('TC-15: target only reachable from s0 after its call -> the oldest call was dropped, reachable false', () => {
+      expect(map.edges.filter(e => e.to === 'after_s0').map(e => e.from)).toEqual(['s0']);
+
+      expect(computeRoutePath(map, [scenePin('s5')], 'after_s0').reachable).toBe(false);
+    });
+  });
+
+  describe('TC-16: unchanged results (AC-08)', () => {
+    it('TC-16: no pins: a target behind a return edge only stays unreachable', () => {
+      const map = mapOf(TWO_CALLERS_VNS, 'two_callers.vns', TWO_CALLERS_EDGES);
+
+      expect(computeRoutePath(map, [], 'a2').reachable).toBe(false);
+      expect(computeRoutePath(map, [], 'after_two').reachable).toBe(false);
+      expect(computeRoutePath(map, [], 'after_one')).toEqual({
+        reachable: true,
+        nodes: ['a1', 'after_one'],
+        edgeIds: ['a1|goto|after_one|0'],
+        branches: 0,
+      });
+    });
+
+    it('TC-16: a pinned return edge -> reachable false, even right after its call', () => {
+      const map = mapOf(TWO_CALLERS_VNS, 'two_callers.vns', TWO_CALLERS_EDGES);
+
+      const returnPin = edgePin('b|return|a1|0');
+      expect(computeRoutePath(map, [returnPin], 'a1').reachable).toBe(false);
+      expect(computeRoutePath(map, [edgePin('a1|call|b|0'), returnPin], 'after_one')).toEqual(
+        expect.objectContaining({ reachable: false }),
+      );
+    });
+  });
+
+  describe('TC-17: performance (AC-10)', () => {
+    // Story: s0 -> s1 -> ... -> s474 (goto) plus 116 shortcuts (choice, cost 1).
+    // Call block: 5 layers of 5 scenes; every scene calls every scene of the next layer (100 calls,
+    // 100 returns). Only layer 0 is entered from the story (s40) and only layer 0 leads back (s300),
+    // so a pin in a deeper layer can be left through return edges only.
+    const STORY = 475;
+    const LAYERS = 5;
+    const WIDTH = 5;
+
+    function syntheticMap(): RouteMap {
+      const names: string[] = [];
+      for (let i = 0; i < STORY; i++) names.push(`s${i}`);
+      for (let layer = 0; layer < LAYERS; layer++) {
+        for (let k = 0; k < WIDTH; k++) names.push(`c${layer}_${k}`);
+      }
+      const nodes: RouteMapNode[] = names.map((name, i) => ({
+        name,
+        displayName: name,
+        fileId: 'file-main',
+        line: i + 1,
+        sceneIndex: i * 10,
+        isEntry: i === 0,
+        hasEnd: i === STORY - 1,
+        reachable: true,
+      }));
+
+      const edges: RouteMapEdge[] = [];
+      const add = (
+        from: string,
+        kind: RouteMapEdge['kind'],
+        to: string,
+        extra: Pick<RouteMapEdge, 'optionIndex' | 'action' | 'label'> = {},
+      ): void => {
+        edges.push({
+          id: `${from}|${kind}|${to}|0`,
+          from,
+          to,
+          kind,
+          branchCost: kind === 'choice' ? 1 : 0,
+          sourceIndex: edges.length,
+          pinnable: kind !== 'return',
+          ...extra,
+        });
+      };
+      const addOption = (from: string, to: string, optionIndex: number): void =>
+        add(from, 'choice', to, { optionIndex, action: 'goto', label: to });
+
+      for (let i = 0; i + 1 < STORY; i++) add(`s${i}`, 'goto', `s${i + 1}`);
+      for (let i = 0; i < 116; i++) addOption(`s${i + 100}`, `s${i + 103}`, 0);
+      for (let k = 0; k < WIDTH; k++) {
+        addOption('s40', `c0_${k}`, k);
+        add(`c0_${k}`, 'goto', 's300');
+      }
+      for (let layer = 0; layer + 1 < LAYERS; layer++) {
+        for (let j = 0; j < WIDTH; j++) {
+          for (let k = 0; k < WIDTH; k++) {
+            add(`c${layer}_${j}`, 'call', `c${layer + 1}_${k}`);
+            add(`c${layer + 1}_${k}`, 'return', `c${layer}_${j}`);
+          }
+        }
+      }
+      return { entryScene: 's0', nodes, edges };
+    }
+
+    it('TC-17: 500 nodes, 800 edges (100 calls with their returns), 5 pins: found in under 200 ms (median of 3)', () => {
+      const map = syntheticMap();
+      expect(map.nodes).toHaveLength(500);
+      expect(map.edges).toHaveLength(800);
+      expect(new Set(map.edges.map(e => e.id)).size).toBe(800);
+      expect(map.edges.filter(e => e.kind === 'call')).toHaveLength(100);
+      expect(map.edges.filter(e => e.kind === 'return')).toHaveLength(100);
+
+      const pins = [
+        scenePin('s20'),
+        scenePin('c4_2'),
+        edgePin('c3_1|call|c4_3|0'),
+        scenePin('s400'),
+        edgePin('s450|goto|s451|0'),
+      ];
+
+      const warmUp = computeRoutePath(map, pins, 's474');
+      expect(warmUp.reachable).toBe(true);
+      // One option into the call block; four calls and returns at least to visit layer 4 and leave.
+      expect(warmUp.branches).toBe(1);
+      const callsUsed = warmUp.edgeIds.filter(id => id.includes('|call|')).length;
+      const returnsUsed = warmUp.edgeIds.filter(id => id.includes('|return|')).length;
+      expect(returnsUsed).toBeGreaterThanOrEqual(5);
+      expect(returnsUsed).toBe(callsUsed);
+
+      const times: number[] = [];
+      for (let run = 0; run < 3; run++) {
+        const start = performance.now();
+        const result = computeRoutePath(map, pins, 's474');
+        times.push(performance.now() - start);
+        expect(result.reachable).toBe(true);
+      }
+      times.sort((a, b) => a - b);
+      expect(times[1]).toBeLessThan(200);
     });
   });
 });
