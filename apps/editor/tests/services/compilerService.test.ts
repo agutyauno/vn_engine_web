@@ -361,4 +361,83 @@ describe('CompilerService (Phase 2)', () => {
       expect(mockWorker.terminate).toHaveBeenCalled();
     });
   });
+
+  // Task: docs/tasks/TASK-scene-endings.md, Phase 1.
+  describe('Scene ending warnings, sync branch (TASK-scene-endings)', () => {
+    function scriptFiles(
+      files: Array<{ id: string; name: string; content: string }>,
+    ): ScriptFile[] {
+      return files.map((f, order) => ({ ...f, order, version: 1 }));
+    }
+
+    it('TC-14: maps both new codes to warnings with a location and no quick fix', async () => {
+      const files = scriptFiles([
+        {
+          id: 'file-one',
+          name: 'one.vns',
+          content: 'scene a {\n  "a"\n}\nscene b {\n  "b"\n  end\n}\n',
+        },
+        {
+          id: 'file-two',
+          name: 'two.vns',
+          content: '\nscene hub {\n  choice {\n    "B": call b\n  }\n}\n',
+        },
+      ]);
+
+      const output = await new CompilerService().compile(files, { forceSync: true });
+
+      expect(output.success).toBe(true);
+      expect(output.bytecode).toBeDefined();
+      expect(output.diagnostics).toHaveLength(2);
+      expect(output.diagnostics[0]).toMatchObject({
+        category: 'compiler',
+        severity: 'warning',
+        code: 'W_SCENE_RUNS_ON',
+        message:
+          "Scene 'a' continues into 'b', which is also reached by a choice. Add 'goto' or 'end' at the end of 'a'.",
+        fileId: 'file-one',
+        line: 1,
+        col: 7,
+        endLine: 1,
+        endCol: 8,
+      });
+      expect(output.diagnostics[1]).toMatchObject({
+        category: 'compiler',
+        severity: 'warning',
+        code: 'W_SCENE_ENDS_AT_FILE_END',
+        message:
+          "The story ends after 'hub', the last scene in this file. Add 'goto' to continue in another scene, or 'end' to finish.",
+        fileId: 'file-two',
+        line: 2,
+        col: 7,
+        endLine: 2,
+        endCol: 10,
+      });
+      for (const diag of output.diagnostics) {
+        expect(diag).not.toHaveProperty('quickFix');
+      }
+    });
+
+    it('TC-14b: resolves the project entry, so a helper file placed first is not reported (sync)', async () => {
+      const files = scriptFiles([
+        { id: 'file-helpers', name: 'helpers.vns', content: 'scene greet {\n  "hi"\n}\n' },
+        {
+          id: 'file-main',
+          name: 'main.vns',
+          content: 'scene start {\n  call greet\n  end\n}\n',
+        },
+      ]);
+      const compileWithEntry = async (entryScene?: string) => {
+        const output = await new CompilerService().compile(files, { forceSync: true, entryScene });
+        expect(output.success).toBe(true);
+        return output.diagnostics.map(d => ({ code: d.code, fileId: d.fileId, line: d.line }));
+      };
+      const greetReported = [{ code: 'W_SCENE_ENDS_AT_FILE_END', fileId: 'file-helpers', line: 1 }];
+
+      // Controls: when `greet` is the entry (chosen, or by default as the first scene) it is reported.
+      expect(await compileWithEntry('helpers.vns')).toEqual(greetReported);
+      expect(await compileWithEntry(undefined)).toEqual(greetReported);
+      expect(await compileWithEntry('main.vns')).toEqual([]);
+    });
+  });
 });

@@ -478,3 +478,45 @@ describe('Asset diagnostics mapping, worker and sync branches (TC-30 service)', 
     }
   });
 });
+
+// Task: docs/tasks/TASK-scene-endings.md, Phase 1.
+describe('Scene ending warnings, worker branch (TASK-scene-endings)', () => {
+  const files: ScriptFile[] = [
+    {
+      id: 'file-helpers',
+      name: 'helpers.vns',
+      content: 'scene greet {\n  "hi"\n}\n',
+      order: 0,
+      version: 1,
+    },
+    {
+      id: 'file-main',
+      name: 'main.vns',
+      content: 'scene start {\n  call greet\n  end\n}\n',
+      order: 1,
+      version: 1,
+    },
+  ];
+
+  function compileWithEntry(entryScene?: string) {
+    const response = sendWorkerRequest({ requestId: 601, files, options: { entryScene } });
+    expect(response.success).toBe(true);
+    return response.diagnostics.map(d => ({
+      severity: d.severity,
+      code: d.code,
+      fileId: d.fileId,
+      line: d.line,
+    }));
+  }
+
+  it('TC-14b: resolves the project entry, so a helper file placed first is not reported (worker)', () => {
+    const greetReported = [
+      { severity: 'warning', code: 'W_SCENE_ENDS_AT_FILE_END', fileId: 'file-helpers', line: 1 },
+    ];
+
+    // Controls: when `greet` is the entry (chosen, or by default as the first scene) it is reported.
+    expect(compileWithEntry('helpers.vns')).toEqual(greetReported);
+    expect(compileWithEntry(undefined)).toEqual(greetReported);
+    expect(compileWithEntry('main.vns')).toEqual([]);
+  });
+});
