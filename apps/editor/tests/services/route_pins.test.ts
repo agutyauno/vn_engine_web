@@ -763,31 +763,20 @@ scene after_s1 {
   });
 
   describe('TC-17: performance (AC-10)', () => {
-    // Story: s0 -> s1 -> ... -> s474 (goto) plus 116 shortcuts (choice, cost 1).
-    // Call block: 5 layers of 5 scenes; every scene calls every scene of the next layer (100 calls,
-    // 100 returns). Only layer 0 is entered from the story (s40) and only layer 0 leads back (s300),
-    // so a pin in a deeper layer can be left through return edges only.
-    const STORY = 475;
-    const LAYERS = 5;
-    const WIDTH = 5;
-
-    function syntheticMap(): RouteMap {
-      const names: string[] = [];
-      for (let i = 0; i < STORY; i++) names.push(`s${i}`);
-      for (let layer = 0; layer < LAYERS; layer++) {
-        for (let k = 0; k < WIDTH; k++) names.push(`c${layer}_${k}`);
-      }
-      const nodes: RouteMapNode[] = names.map((name, i) => ({
+    function makeNodes(names: readonly string[], endScene: string): RouteMapNode[] {
+      return names.map((name, i) => ({
         name,
         displayName: name,
         fileId: 'file-main',
         line: i + 1,
         sceneIndex: i * 10,
         isEntry: i === 0,
-        hasEnd: i === STORY - 1,
+        hasEnd: name === endScene,
         reachable: true,
       }));
+    }
 
+    function edgeBuilder() {
       const edges: RouteMapEdge[] = [];
       const add = (
         from: string,
@@ -808,6 +797,25 @@ scene after_s1 {
       };
       const addOption = (from: string, to: string, optionIndex: number): void =>
         add(from, 'choice', to, { optionIndex, action: 'goto', label: to });
+      return { edges, add, addOption };
+    }
+
+    // Story: s0 -> s1 -> ... -> s474 (goto) plus 116 shortcuts (choice, cost 1).
+    // Call block: 5 layers of 5 scenes; every scene calls every scene of the next layer (100 calls,
+    // 100 returns). Only layer 0 is entered from the story (s40) and only layer 0 leads back (s300),
+    // so a pin in a deeper layer can be left through return edges only.
+    const STORY = 475;
+    const LAYERS = 5;
+    const WIDTH = 5;
+
+    function syntheticMap(): RouteMap {
+      const names: string[] = [];
+      for (let i = 0; i < STORY; i++) names.push(`s${i}`);
+      for (let layer = 0; layer < LAYERS; layer++) {
+        for (let k = 0; k < WIDTH; k++) names.push(`c${layer}_${k}`);
+      }
+      const nodes = makeNodes(names, `s${STORY - 1}`);
+      const { edges, add, addOption } = edgeBuilder();
 
       for (let i = 0; i + 1 < STORY; i++) add(`s${i}`, 'goto', `s${i + 1}`);
       for (let i = 0; i < 116; i++) addOption(`s${i + 100}`, `s${i + 103}`, 0);
@@ -860,6 +868,175 @@ scene after_s1 {
       }
       times.sort((a, b) => a - b);
       expect(times[1]).toBeLessThan(200);
+    });
+
+    describe('ten scenes that all call each other', () => {
+      // Trunk s0 -> ... -> s239, tail s240 -> ... -> s479 (goto), 120 shortcuts (choice, cost 1).
+      // s40 enters the cluster at k0 (cost 0). Every k scene calls every other one (90 calls), and
+      // the only way out is the option k0 -> s240 (cost 1). Ten trunk scenes call one helper each.
+      const CLUSTER = 10;
+      const PINS = [
+        scenePin('k1'),
+        edgePin('k2|call|k3|0'),
+        scenePin('k4'),
+        scenePin('k5'),
+        edgePin('k6|call|k7|0'),
+      ];
+
+      function clusterMap(): RouteMap {
+        const names: string[] = [];
+        for (let i = 0; i < 480; i++) names.push(`s${i}`);
+        for (let k = 0; k < CLUSTER; k++) names.push(`k${k}`);
+        for (let i = 0; i < 10; i++) names.push(`h${i}`);
+        const { edges, add, addOption } = edgeBuilder();
+        const addCall = (from: string, to: string): void => {
+          add(from, 'call', to);
+          add(to, 'return', from);
+        };
+
+        for (let i = 0; i < 479; i++) if (i !== 239) add(`s${i}`, 'goto', `s${i + 1}`);
+        for (let i = 0; i < 60; i++) {
+          addOption(`s${i + 100}`, `s${i + 103}`, 0);
+          addOption(`s${i + 300}`, `s${i + 303}`, 0);
+        }
+        add('s40', 'goto', 'k0');
+        addOption('k0', 's240', 0);
+        for (let j = 0; j < CLUSTER; j++) {
+          for (let k = 0; k < CLUSTER; k++) if (j !== k) addCall(`k${j}`, `k${k}`);
+        }
+        for (let i = 0; i < 10; i++) addCall(`s${i + 50}`, `h${i}`);
+
+        const map: RouteMap = { entryScene: 's0', nodes: makeNodes(names, 's479'), edges };
+        expect(map.nodes).toHaveLength(500);
+        expect(new Set(edges.map(e => e.id)).size).toBe(800);
+        expect(edges).toHaveLength(800);
+        expect(edges.filter(e => e.kind === 'call')).toHaveLength(100);
+        expect(edges.filter(e => e.kind === 'return')).toHaveLength(100);
+        return map;
+      }
+
+      /** Median time of 3 runs; the caller has already made the warm-up run. */
+      function medianMs(map: RouteMap, target: string): number {
+        const times: number[] = [];
+        for (let run = 0; run < 3; run++) {
+          const start = performance.now();
+          computeRoutePath(map, PINS, target);
+          times.push(performance.now() - start);
+        }
+        times.sort((a, b) => a - b);
+        return times[1] ?? Infinity;
+      }
+
+      it('TC-17: five pins inside the cluster, target after it: found in under 200 ms (median of 3)', () => {
+        const map = clusterMap();
+
+        const warmUp = computeRoutePath(map, PINS, 's479');
+        expect(warmUp.reachable).toBe(true);
+        expect(warmUp.branches).toBe(1);
+        expect(warmUp.edgeIds).toEqual(
+          expect.arrayContaining(['s40|goto|k0|0', 'k2|call|k3|0', 'k6|call|k7|0']),
+        );
+        expect(warmUp.edgeIds).toContain('k0|choice|s240|0');
+
+        expect(medianMs(map, 's479')).toBeLessThan(200);
+      }, 30_000);
+
+      it('TC-17: same pins, target only before the cluster: no path, in under 200 ms (median of 3)', () => {
+        const map = clusterMap();
+        expect(computeRoutePath(map, [], 's20').reachable).toBe(true);
+
+        expect(computeRoutePath(map, PINS, 's20').reachable).toBe(false);
+
+        expect(medianMs(map, 's20')).toBeLessThan(200);
+      }, 30_000);
+    });
+
+    // Every call below is a choice option (cost 1), so an extra trip would show in the path.
+    const TRIP_VNS = `
+scene a {
+  choice {
+    "Visit": call b
+  }
+  goto finale
+}
+
+scene b {
+  choice {
+    "First": call c
+    "Second": call d
+  }
+  return
+}
+
+scene c {
+  "c"
+  return
+}
+
+scene d {
+  "d"
+  return
+}
+
+scene finale {
+  end
+}
+`;
+    const TRIP_EDGES = [
+      'a|choice|b|0',
+      'b|choice|c|0',
+      'b|choice|d|0',
+      'b|return|a|0',
+      'c|return|b|0',
+      'd|return|b|0',
+      'a|goto|finale|0',
+    ];
+
+    it('TC-17: pins in two nested calls of one trip are visited in pin order, without a second trip', () => {
+      const map = mapOf(TRIP_VNS, 'one_trip.vns', TRIP_EDGES);
+
+      expect(computeRoutePath(map, [scenePin('c'), scenePin('d')], 'finale')).toEqual({
+        reachable: true,
+        nodes: ['a', 'b', 'c', 'b', 'd', 'b', 'a', 'finale'],
+        edgeIds: [
+          'a|choice|b|0',
+          'b|choice|c|0',
+          'c|return|b|0',
+          'b|choice|d|0',
+          'd|return|b|0',
+          'b|return|a|0',
+          'a|goto|finale|0',
+        ],
+        branches: 3,
+      });
+      expect(computeRoutePath(map, [scenePin('d'), scenePin('c')], 'finale').nodes).toEqual([
+        'a',
+        'b',
+        'd',
+        'b',
+        'c',
+        'b',
+        'a',
+        'finale',
+      ]);
+    });
+
+    it('TC-17: the same call edge pinned twice in a row -> the call is made twice', () => {
+      const map = mapOf(TRIP_VNS, 'one_trip.vns', TRIP_EDGES);
+
+      const callPin = edgePin('a|choice|b|0');
+      expect(computeRoutePath(map, [callPin, callPin], 'finale')).toEqual({
+        reachable: true,
+        nodes: ['a', 'b', 'a', 'b', 'a', 'finale'],
+        edgeIds: [
+          'a|choice|b|0',
+          'b|return|a|0',
+          'a|choice|b|0',
+          'b|return|a|0',
+          'a|goto|finale|0',
+        ],
+        branches: 2,
+      });
     });
   });
 });
