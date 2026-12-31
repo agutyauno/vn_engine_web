@@ -6,7 +6,7 @@ Core application services powering compilation, sandboxed runtime communication,
 
 ## Interface
 
-- `CompilerService`: Web Worker and synchronous fallback DSL compilation coordinator with sequence guards and a watchdog timer (10000ms for the first compile on a newly created worker, 2000ms for subsequent compiles) (`compile`, `terminate`, `getLatestRequestId`)
+- `CompilerService`: Web Worker and synchronous fallback DSL compilation coordinator with sequence guards and a watchdog timer (10000ms for the first compile on a newly created worker, 2000ms for subsequent compiles) (`compile`, `terminate`, `getLatestRequestId`). Both branches pass `resolveEntryScene` to the compiler, built from `entryScene` and `files` via `resolveEntrySceneName`; the function is created inside the worker and never goes through `postMessage`
 - `CompilerWorkerRequest`, `CompilerWorkerResponse`: Message contracts for worker compilation (`options.entryScene?: string`, `assetReferences?: AssetReference[]`, `routeMap?: RouteMap`)
 - `CompileExecutionOptions`, `CompileOutput`: Public compilation interfaces (`entryScene?: string`, `assetReferences?: AssetReference[]`, `routeMap?: RouteMap`)
 - `toEngineDiagnostics(result: CompileResult, requestId: number): EngineDiagnostic[]` (`compilerDiagnostics.ts`): Shared compiler diagnostic and quick-fix mapper (`W_ASSET_MISSING` → `create_asset` with inferred category, `E_ASSET_WRONG_CATEGORY` → no quick-fix, other diagnostics with `targetId` → `define_variable`)
