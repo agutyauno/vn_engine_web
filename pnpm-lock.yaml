@@ -205,6 +205,9 @@ importers:
       '@vn-engine/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
+      elkjs:
+        specifier: 0.12.2
+        version: 0.12.2
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
@@ -1642,6 +1645,9 @@ packages:
 
   electron-to-chromium@1.5.465:
     resolution: {integrity: sha512-zg4iUpbeGw7YNZsswc2xKr2uiBex2d8dELAXo92Icw3but1ULbrvK8USe6wVLaWjgJnKBARv0pchx9Owktx6wQ==}
+
+  elkjs@0.12.2:
+    resolution: {integrity: sha512-YC42gyUwsOeKWB/EVTr1abEnNhDEoz+qeLshCBufNW0qrJPcxk+/s1lih4Sbke4BOgjficJGvJ2D9jL/QTC/ew==}
 
   enhanced-resolve@5.26.0:
     resolution: {integrity: sha512-9vhedylFonb2YGogzUKX6+Ja72gOJbN1QHAqdrvqLwhdl/QWbKopzoUC9EbQNVsAns/bx/4uyqalrQAoy1IByw==}
@@ -3581,6 +3587,8 @@ snapshots:
   earcut@3.2.3: {}
 
   electron-to-chromium@1.5.465: {}
+
+  elkjs@0.12.2: {}
 
   enhanced-resolve@5.26.0:
     dependencies:
