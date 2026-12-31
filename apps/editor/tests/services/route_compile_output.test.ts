@@ -1,9 +1,8 @@
 // apps/editor/tests/services/route_compile_output.test.ts
-// Task: docs/tasks/TASK-route-map-ui.md, Phase F1 (route map in the compile output).
-// AC-07, AC-07a, 4.1 (CompileExecutionOptions / CompilerWorkerRequest.options.entryScene,
-// CompileOutput / CompilerWorkerResponse.routeMap + routeLayout), 4.2.3 step 1. TC-27, TC-28.
-// Phase F2 adds TC-29b (AC-07b): a throw while building or laying out the route map must not
-// break the compile (tryBuildRouteOutput in routeOutput.ts).
+// Task: docs/tasks/TASK-route-map-elk-layout.md, Phase 1. TC-11 (AC-11): the compile output, sync
+// and worker, carries routeMap only; the layout is no longer part of a compile.
+// TC-27, TC-28 (TASK-route-map-ui, AC-07a: entryScene) and TC-29b (AC-07b: a throw while building
+// the route map must not break the compile) keep their IDs.
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import type { Instruction, RouteMap, RouteMapNode, ScriptFile } from '@vn-engine/shared-types';
 import { buildRouteMap } from '@vn-engine/dsl-compiler';
@@ -12,9 +11,9 @@ import type {
   CompilerWorkerRequest,
   CompilerWorkerResponse,
 } from '../../src/core/services/compiler.worker';
-import { layoutRouteMap, type RouteLayout } from '../../src/core/services/routeLayout';
+import { layoutRouteMap } from '../../src/core/services/routeLayout';
 
-// buildRouteMap and layoutRouteMap stay real; TC-29b makes one call throw with mockImplementationOnce.
+// Both stay real: TC-29b makes one buildRouteMap call throw, TC-11 checks layoutRouteMap is not called.
 vi.mock('@vn-engine/dsl-compiler', async importOriginal => {
   const actual = await importOriginal<typeof import('@vn-engine/dsl-compiler')>();
   return { ...actual, buildRouteMap: vi.fn(actual.buildRouteMap) };
@@ -95,54 +94,46 @@ function expectSuccess(output: { success: boolean; bytecode?: Instruction[] }): 
 }
 
 // ===========================================================================
-// TC-27: CompilerService, sync path and worker path.
+// TC-11, TC-27: CompilerService, sync path and worker path.
 // ===========================================================================
-describe('TC-27: CompilerService puts routeMap and routeLayout in CompileOutput', () => {
+describe('TC-11, TC-27: CompilerService puts routeMap, without a layout, in CompileOutput', () => {
+  beforeEach(() => {
+    vi.mocked(layoutRouteMap).mockClear();
+  });
+
   describe('sync path (forceSync)', () => {
-    it('TC-27: a successful compile has routeMap and routeLayout built from its bytecode', async () => {
+    it('TC-11: a successful compile has routeMap built from its bytecode, no routeLayout, and lays nothing out', async () => {
       const service = new CompilerService();
       const output = await service.compile(BASE_FILES, { forceSync: true });
       const program = expectSuccess(output);
 
       expect(output.routeMap).toBeDefined();
-      expect(output.routeLayout).toBeDefined();
       // No entryScene given -> first SCENE is the entry.
       expect(output.routeMap).toEqual(buildRouteMap(program, { entryScene: 'start' }));
       expect(output.routeMap?.entryScene).toBe('start');
-      expect(output.routeLayout).toEqual(layoutRouteMap(output.routeMap as RouteMap));
-      expect(Object.keys(output.routeLayout?.nodes ?? {}).sort()).toEqual(
-        ['chap_a', 'chap_b', 'middle', 'start'].sort(),
+      expect(output).not.toHaveProperty('routeLayout');
+      expect(layoutRouteMap).not.toHaveBeenCalled();
+    });
+
+    it('TC-11: every recompile carries the new lines and edges, still without a layout', async () => {
+      const service = new CompilerService();
+      const first = await service.compile(BASE_FILES, { forceSync: true });
+      expectSuccess(first);
+
+      const moved = await service.compile(EXTRA_LINE_FILES, { forceSync: true });
+      expectSuccess(moved);
+      expect(nodeNamed(moved.routeMap, 'middle').line).toBe(
+        nodeNamed(first.routeMap, 'middle').line + 1,
       );
-    });
+      expect(moved).not.toHaveProperty('routeLayout');
 
-    it('TC-27: editing dialogue keeps the same layout object but routeMap carries the new line', async () => {
-      const service = new CompilerService();
-      const first = await service.compile(BASE_FILES, { forceSync: true });
-      expectSuccess(first);
-      const firstLayout = first.routeLayout;
-      expect(firstLayout).toBeDefined();
-      const firstMiddleLine = nodeNamed(first.routeMap, 'middle').line;
-
-      const second = await service.compile(EXTRA_LINE_FILES, { forceSync: true });
-      expectSuccess(second);
-
-      expect(second.routeLayout).toBe(firstLayout);
-      expect(nodeNamed(second.routeMap, 'middle').line).toBe(firstMiddleLine + 1);
-    });
-
-    it('TC-27: adding a goto to another scene produces a new layout', async () => {
-      const service = new CompilerService();
-      const first = await service.compile(BASE_FILES, { forceSync: true });
-      expectSuccess(first);
-      expect(first.routeLayout).toBeDefined();
-
-      const second = await service.compile(EXTRA_GOTO_FILES, { forceSync: true });
-      expectSuccess(second);
-
-      expect(second.routeLayout).toBeDefined();
-      expect(second.routeLayout).not.toBe(first.routeLayout);
-      expect(second.routeMap?.edges.some(e => e.from === 'middle' && e.to === 'chap_a')).toBe(true);
-      expect(second.routeLayout).toEqual(layoutRouteMap(second.routeMap as RouteMap));
+      const rewired = await service.compile(EXTRA_GOTO_FILES, { forceSync: true });
+      expectSuccess(rewired);
+      expect(rewired.routeMap?.edges.some(e => e.from === 'middle' && e.to === 'chap_a')).toBe(
+        true,
+      );
+      expect(rewired).not.toHaveProperty('routeLayout');
+      expect(layoutRouteMap).not.toHaveBeenCalled();
     });
 
     it('TC-27: entryScene given as a scene name is the route map entry', async () => {
@@ -178,23 +169,6 @@ describe('TC-27: CompilerService puts routeMap and routeLayout in CompileOutput'
 
       expect(output.routeMap).toBeDefined();
       expect(output.routeMap?.entryScene).toBe('start');
-    });
-
-    it('TC-27: same structure with a different entryScene produces a new layout', async () => {
-      const service = new CompilerService();
-      const first = await service.compile(BASE_FILES, { forceSync: true, entryScene: 'start' });
-      expectSuccess(first);
-      expect(first.routeLayout).toBeDefined();
-
-      const second = await service.compile(BASE_FILES, {
-        forceSync: true,
-        entryScene: 'chapter2.vns',
-      });
-      expectSuccess(second);
-
-      expect(second.routeMap?.entryScene).toBe('chap_a');
-      expect(second.routeLayout).toBeDefined();
-      expect(second.routeLayout).not.toBe(first.routeLayout);
     });
 
     it('TC-27: a failed compile after a successful one has neither routeMap nor routeLayout', async () => {
@@ -248,14 +222,6 @@ describe('TC-27: CompilerService puts routeMap and routeLayout in CompileOutput'
       ],
       edges: [],
     };
-    const fakeRouteLayout: RouteLayout = {
-      width: 300,
-      height: 200,
-      clusters: [{ fileId: 'file-ch2', x: 0, y: 0, width: 300, height: 200 }],
-      nodes: { chap_a: { x: 24, y: 52, width: 190, height: 60 } },
-      edges: {},
-    };
-
     it('TC-27: compileWithWorker sends the raw entryScene in request.options', async () => {
       const service = new CompilerService(workerFactory);
       void service.compile(BASE_FILES, { entryScene: 'chapter2.vns' });
@@ -266,7 +232,7 @@ describe('TC-27: CompilerService puts routeMap and routeLayout in CompileOutput'
       expect(request.options?.entryScene).toBe('chapter2.vns');
     });
 
-    it('TC-27: routeMap and routeLayout from the worker response reach CompileOutput', async () => {
+    it('TC-11: routeMap from the worker response reaches CompileOutput, with no layout added', async () => {
       const service = new CompilerService(workerFactory);
       const promise = service.compile(BASE_FILES, { entryScene: 'chapter2.vns' });
       const request = mockWorker.postMessage.mock.calls[0]?.[0] as CompilerWorkerRequest;
@@ -277,14 +243,14 @@ describe('TC-27: CompilerService puts routeMap and routeLayout in CompileOutput'
         bytecode: [{ type: 'SCENE', name: 'chap_a' } as unknown as Instruction],
         diagnostics: [],
         routeMap: fakeRouteMap,
-        routeLayout: fakeRouteLayout,
       };
       mockWorker.onmessage?.({ data: response } as MessageEvent);
 
       const output: CompileOutput = await promise;
       expect(output.success).toBe(true);
       expect(output.routeMap).toBe(fakeRouteMap);
-      expect(output.routeLayout).toBe(fakeRouteLayout);
+      expect(output).not.toHaveProperty('routeLayout');
+      expect(layoutRouteMap).not.toHaveBeenCalled();
     });
   });
 });
@@ -337,16 +303,20 @@ function sendWorkerRequest(request: CompilerWorkerRequest): CompilerWorkerRespon
 }
 
 // ===========================================================================
-// TC-28: compiler.worker.ts (self.onmessage with a fake event).
+// TC-11, TC-28: compiler.worker.ts (self.onmessage with a fake event).
 // ===========================================================================
-describe('TC-28: compiler.worker puts routeMap and routeLayout in its response', () => {
+describe('TC-11, TC-28: compiler.worker puts routeMap, without a layout, in its response', () => {
   beforeAll(loadCompilerWorker);
+
+  beforeEach(() => {
+    vi.mocked(layoutRouteMap).mockClear();
+  });
 
   afterEach(() => {
     postedResponses = [];
   });
 
-  it('TC-28: a successful compile response has routeMap and routeLayout, entry resolved from a file name', () => {
+  it('TC-11: a successful response has routeMap (entry resolved from a file name), no routeLayout, and lays nothing out', () => {
     const response = sendWorkerRequest({
       requestId: 2801,
       files: BASE_FILES,
@@ -355,10 +325,10 @@ describe('TC-28: compiler.worker puts routeMap and routeLayout in its response',
     const program = expectSuccess(response);
 
     expect(response.routeMap).toBeDefined();
-    expect(response.routeLayout).toBeDefined();
     expect(response.routeMap?.entryScene).toBe('chap_a');
     expect(response.routeMap).toEqual(buildRouteMap(program, { entryScene: 'chap_a' }));
-    expect(response.routeLayout).toEqual(layoutRouteMap(response.routeMap as RouteMap));
+    expect(response).not.toHaveProperty('routeLayout');
+    expect(layoutRouteMap).not.toHaveBeenCalled();
   });
 
   it('TC-28: with no entryScene the worker route map starts at the first SCENE', () => {
@@ -367,28 +337,6 @@ describe('TC-28: compiler.worker puts routeMap and routeLayout in its response',
 
     expect(response.routeMap).toBeDefined();
     expect(response.routeMap?.entryScene).toBe('start');
-  });
-
-  it('TC-28: the worker reuses the previous layout object when the structure key is unchanged', () => {
-    const first = sendWorkerRequest({
-      requestId: 2803,
-      files: BASE_FILES,
-      options: { entryScene: 'start' },
-    });
-    expectSuccess(first);
-    expect(first.routeLayout).toBeDefined();
-
-    const second = sendWorkerRequest({
-      requestId: 2804,
-      files: EXTRA_LINE_FILES,
-      options: { entryScene: 'start' },
-    });
-    expectSuccess(second);
-
-    expect(second.routeLayout).toBe(first.routeLayout);
-    expect(nodeNamed(second.routeMap, 'middle').line).toBe(
-      nodeNamed(first.routeMap, 'middle').line + 1,
-    );
   });
 
   it('TC-28: a failed compile response has neither routeMap nor routeLayout', () => {
@@ -405,7 +353,7 @@ describe('TC-28: compiler.worker puts routeMap and routeLayout in its response',
 });
 
 // ===========================================================================
-// TC-29b: a throw from buildRouteMap or layoutRouteMap does not break the compile (AC-07b).
+// TC-11, TC-29b: a throw from buildRouteMap does not break the compile (AC-07b).
 // ===========================================================================
 describe('TC-29b: a route map failure keeps the compile successful', () => {
   let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
@@ -419,21 +367,13 @@ describe('TC-29b: a route map failure keeps the compile successful', () => {
   afterEach(() => {
     consoleErrorSpy.mockRestore();
     vi.mocked(buildRouteMap).mockClear();
-    vi.mocked(layoutRouteMap).mockClear();
     postedResponses = [];
   });
 
-  function throwOnceFrom(source: 'buildRouteMap' | 'layoutRouteMap'): void {
-    const error = new Error(`${source} exploded`);
-    if (source === 'buildRouteMap') {
-      vi.mocked(buildRouteMap).mockImplementationOnce(() => {
-        throw error;
-      });
-    } else {
-      vi.mocked(layoutRouteMap).mockImplementationOnce(() => {
-        throw error;
-      });
-    }
+  function throwOnceFromBuildRouteMap(): void {
+    vi.mocked(buildRouteMap).mockImplementationOnce(() => {
+      throw new Error('buildRouteMap exploded');
+    });
   }
 
   function expectRouteMapErrorLogged(): void {
@@ -453,56 +393,33 @@ describe('TC-29b: a route map failure keeps the compile successful', () => {
   }
 
   describe('sync path (forceSync)', () => {
-    it('TC-29b: buildRouteMap throws: success with bytecode and diagnostics, no route fields, error logged', async () => {
+    it('TC-11, TC-29b: buildRouteMap throws: success with bytecode and diagnostics, no routeMap, error logged', async () => {
       const service = new CompilerService();
       const first = await service.compile(BASE_FILES, { forceSync: true });
       expectSuccess(first);
-      const firstLayout = first.routeLayout;
-      expect(firstLayout).toBeDefined();
 
-      throwOnceFrom('buildRouteMap');
+      throwOnceFromBuildRouteMap();
       const failed = await service.compile(EXTRA_GOTO_FILES, { forceSync: true });
       expectCompileWithoutRoute(failed);
       expectRouteMapErrorLogged();
 
-      // Same structure key as the first successful compile: the cached layout is reused.
+      // The failure does not stick: the next compile has its route map again.
       const next = await service.compile(EXTRA_LINE_FILES, { forceSync: true });
       expectSuccess(next);
-      expect(next.routeMap).toBeDefined();
-      expect(next.routeLayout).toBe(firstLayout);
-    });
-
-    it('TC-29b: layoutRouteMap throws: success without route fields, the cache stays as before the throw', async () => {
-      const service = new CompilerService();
-      const first = await service.compile(BASE_FILES, { forceSync: true });
-      expectSuccess(first);
-      const firstLayout = first.routeLayout;
-      expect(firstLayout).toBeDefined();
-
-      // A new structure key forces layoutRouteMap, which throws this once.
-      throwOnceFrom('layoutRouteMap');
-      const failed = await service.compile(EXTRA_GOTO_FILES, { forceSync: true });
-      expectCompileWithoutRoute(failed);
-      expectRouteMapErrorLogged();
-
-      const next = await service.compile(BASE_FILES, { forceSync: true });
-      expectSuccess(next);
-      expect(next.routeLayout).toBe(firstLayout);
+      expect(next.routeMap?.entryScene).toBe('start');
     });
   });
 
   describe('worker path (compiler.worker.ts)', () => {
-    it('TC-29b: buildRouteMap throws: the worker responds success with bytecode and diagnostics, no route fields', () => {
+    it('TC-11, TC-29b: buildRouteMap throws: the worker responds success with bytecode and diagnostics, no routeMap', () => {
       const first = sendWorkerRequest({
         requestId: 2901,
         files: BASE_FILES,
         options: { entryScene: 'start' },
       });
       expectSuccess(first);
-      const firstLayout = first.routeLayout;
-      expect(firstLayout).toBeDefined();
 
-      throwOnceFrom('buildRouteMap');
+      throwOnceFromBuildRouteMap();
       const failed = sendWorkerRequest({
         requestId: 2902,
         files: EXTRA_GOTO_FILES,
@@ -511,41 +428,14 @@ describe('TC-29b: a route map failure keeps the compile successful', () => {
       expectCompileWithoutRoute(failed);
       expectRouteMapErrorLogged();
 
-      // The fake self.postMessage does not clone, so the reused cache object is observable.
+      // The failure does not stick: the next compile has its route map again.
       const next = sendWorkerRequest({
         requestId: 2903,
         files: EXTRA_LINE_FILES,
         options: { entryScene: 'start' },
       });
       expectSuccess(next);
-      expect(next.routeLayout).toBe(firstLayout);
-    });
-
-    it('TC-29b: layoutRouteMap throws: the worker responds success without route fields', () => {
-      const first = sendWorkerRequest({
-        requestId: 2904,
-        files: BASE_FILES,
-        options: { entryScene: 'start' },
-      });
-      expectSuccess(first);
-      const firstLayout = first.routeLayout;
-
-      throwOnceFrom('layoutRouteMap');
-      const failed = sendWorkerRequest({
-        requestId: 2905,
-        files: EXTRA_GOTO_FILES,
-        options: { entryScene: 'start' },
-      });
-      expectCompileWithoutRoute(failed);
-      expectRouteMapErrorLogged();
-
-      const next = sendWorkerRequest({
-        requestId: 2906,
-        files: BASE_FILES,
-        options: { entryScene: 'start' },
-      });
-      expectSuccess(next);
-      expect(next.routeLayout).toBe(firstLayout);
+      expect(next.routeMap?.entryScene).toBe('start');
     });
   });
 });
