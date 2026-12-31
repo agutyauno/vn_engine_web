@@ -7,8 +7,7 @@ import type {
   RouteMap,
 } from '@vn-engine/shared-types';
 import { toEngineDiagnostics } from './compilerDiagnostics';
-import type { RouteLayout } from './routeLayout';
-import { tryBuildRouteOutput, type RouteLayoutCache } from './routeOutput';
+import { tryBuildRouteMap } from './routeOutput';
 import { buildSceneIndex, type SceneIndex } from './sceneIndex';
 
 export interface CompilerWorkerRequest {
@@ -28,11 +27,9 @@ export interface CompilerWorkerResponse {
   assetReferences?: AssetReference[];
   sceneIndex?: SceneIndex;
   routeMap?: RouteMap;
-  routeLayout?: RouteLayout;
 }
 
 const compiler = new Compiler();
-let routeLayoutCache: RouteLayoutCache | null = null;
 
 self.onmessage = (event: MessageEvent<CompilerWorkerRequest>) => {
   const { requestId, files, options } = event.data;
@@ -46,15 +43,7 @@ self.onmessage = (event: MessageEvent<CompilerWorkerRequest>) => {
     const sceneIndex = result.ast !== undefined ? buildSceneIndex(result.ast) : undefined;
 
     if (result.success && result.program) {
-      const routeOutput = tryBuildRouteOutput(
-        result.program,
-        files,
-        options?.entryScene,
-        routeLayoutCache,
-      );
-      if (routeOutput !== null) {
-        routeLayoutCache = routeOutput.cache;
-      }
+      const routeMap = tryBuildRouteMap(result.program, files, options?.entryScene);
       const response: CompilerWorkerResponse = {
         requestId,
         success: true,
@@ -64,9 +53,7 @@ self.onmessage = (event: MessageEvent<CompilerWorkerRequest>) => {
           ? { assetReferences: result.assetReferences }
           : {}),
         ...(sceneIndex !== undefined ? { sceneIndex } : {}),
-        ...(routeOutput !== null
-          ? { routeMap: routeOutput.routeMap, routeLayout: routeOutput.routeLayout }
-          : {}),
+        ...(routeMap !== null ? { routeMap } : {}),
       };
       self.postMessage(response);
     } else {

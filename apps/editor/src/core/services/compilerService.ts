@@ -8,8 +8,7 @@ import type {
 } from '@vn-engine/shared-types';
 import type { CompilerWorkerRequest, CompilerWorkerResponse } from './compiler.worker';
 import { toEngineDiagnostics } from './compilerDiagnostics';
-import type { RouteLayout } from './routeLayout';
-import { tryBuildRouteOutput, type RouteLayoutCache } from './routeOutput';
+import { tryBuildRouteMap } from './routeOutput';
 import { buildSceneIndex, type SceneIndex } from './sceneIndex';
 
 export interface CompileExecutionOptions {
@@ -26,7 +25,6 @@ export interface CompileOutput {
   assetReferences?: AssetReference[];
   sceneIndex?: SceneIndex;
   routeMap?: RouteMap;
-  routeLayout?: RouteLayout;
 }
 
 interface PendingCompileRequest {
@@ -44,7 +42,6 @@ export class CompilerService {
   private workerFactory?: () => Worker;
   private pendingRequests = new Map<number, PendingCompileRequest>();
   private latestProgram: Instruction[] | null = null;
-  private syncRouteLayoutCache: RouteLayoutCache | null = null;
 
   constructor(workerFactory?: () => Worker) {
     this.workerFactory = workerFactory;
@@ -91,15 +88,7 @@ export class CompilerService {
 
     if (result.success && result.program) {
       this.latestProgram = result.program;
-      const routeOutput = tryBuildRouteOutput(
-        result.program,
-        files,
-        options?.entryScene,
-        this.syncRouteLayoutCache,
-      );
-      if (routeOutput !== null) {
-        this.syncRouteLayoutCache = routeOutput.cache;
-      }
+      const routeMap = tryBuildRouteMap(result.program, files, options?.entryScene);
       return {
         requestId,
         success: true,
@@ -109,9 +98,7 @@ export class CompilerService {
           ? { assetReferences: result.assetReferences }
           : {}),
         ...(sceneIndex !== undefined ? { sceneIndex } : {}),
-        ...(routeOutput !== null
-          ? { routeMap: routeOutput.routeMap, routeLayout: routeOutput.routeLayout }
-          : {}),
+        ...(routeMap !== null ? { routeMap } : {}),
       };
     }
 
@@ -184,7 +171,6 @@ export class CompilerService {
         ...(data.assetReferences !== undefined ? { assetReferences: data.assetReferences } : {}),
         ...(data.sceneIndex !== undefined ? { sceneIndex: data.sceneIndex } : {}),
         ...(data.routeMap !== undefined ? { routeMap: data.routeMap } : {}),
-        ...(data.routeLayout !== undefined ? { routeLayout: data.routeLayout } : {}),
       });
     }
   }
