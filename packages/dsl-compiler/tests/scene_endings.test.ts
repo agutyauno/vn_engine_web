@@ -4,11 +4,12 @@ import { Compiler, type CompileResult, type CompilerOptions } from '../src/compi
 import { generateBytecode } from '../src/codegen';
 import type { CompileDiagnostic } from '../src/semantic';
 
-// Task: docs/tasks/TASK-scene-endings.md, Phase 1, TC-05 -> TC-13.
+// Task: docs/tasks/TASK-scene-endings.md, Phase 1 (TC-05 -> TC-13) and Phase 3 (TC-20 -> TC-22).
 // Everything goes through the public compiler API; `scene_flow.ts` is internal.
 
 const RUNS_ON = 'W_SCENE_RUNS_ON';
 const FILE_END = 'W_SCENE_ENDS_AT_FILE_END';
+const NO_ENDING = 'E_SCENE_NO_ENDING';
 const SCENE_ENDING_CODES: ReadonlyArray<string | undefined> = [RUNS_ON, FILE_END];
 
 interface SourceFile {
@@ -709,5 +710,250 @@ describe('Scene ending warnings next to other diagnostics (TASK-scene-endings, P
       runsOnMessage('c', 'd', 'goto'),
       fileEndMessage('d'),
     ]);
+  });
+});
+
+describe('requireExplicitSceneEndings (TASK-scene-endings, Phase 3)', () => {
+  function noEndingMessage(name: string): string {
+    return `Scene '${name}' can finish without an ending. Add 'goto', 'end' or 'return' to every path.`;
+  }
+
+  function onlyCalledMessage(name: string): string {
+    return `Scene '${name}' can finish without an ending. Add 'return' at the end.`;
+  }
+
+  function codes(diagnostics: CompileDiagnostic[] | undefined): Array<string | undefined> {
+    return (diagnostics ?? []).map(d => d.code);
+  }
+
+  function strict(files: SourceFile[], options?: CompilerOptions): CompileResult {
+    return compileFiles(files, { ...options, requireExplicitSceneEndings: true });
+  }
+
+  function errorMessages(files: SourceFile[], options?: CompilerOptions): string[] {
+    return (strict(files, options).errors ?? []).map(e => e.message);
+  }
+
+  /** Six scenes that can finish without an ending, and `done`, which cannot. */
+  const loose: SourceFile[] = [
+    {
+      id: 'one.vns',
+      content: `define flag = true
+scene start {
+  background bg_room
+  call helper
+  if flag {
+    goto empty
+  }
+
+  scene .sub {
+    "sub"
+  }
+}
+scene empty {
+}
+scene done {
+  end
+}
+scene helper {
+  "helper"
+}
+`,
+    },
+    {
+      id: 'two.vns',
+      content: `scene orphan {
+  "nothing leads here"
+}
+scene last {
+  "last"
+}
+`,
+    },
+  ];
+
+  it('TC-20: reports every scene that can finish without an ending, at its name, in scene order', () => {
+    const result = strict(loose);
+
+    expect(
+      (result.errors ?? []).map(e => ({ code: e.code, message: e.message, loc: e.loc })),
+    ).toEqual([
+      {
+        code: NO_ENDING,
+        message: noEndingMessage('start'),
+        loc: { fileId: 'one.vns', line: 2, col: 7, endLine: 2, endCol: 12 },
+      },
+      {
+        code: NO_ENDING,
+        message: noEndingMessage('start.sub'),
+        loc: { fileId: 'one.vns', line: 9, col: 9, endLine: 9, endCol: 13 },
+      },
+      {
+        code: NO_ENDING,
+        message: noEndingMessage('empty'),
+        loc: { fileId: 'one.vns', line: 13, col: 7, endLine: 13, endCol: 12 },
+      },
+      {
+        code: NO_ENDING,
+        message: onlyCalledMessage('helper'),
+        loc: { fileId: 'one.vns', line: 18, col: 7, endLine: 18, endCol: 13 },
+      },
+      {
+        code: NO_ENDING,
+        message: noEndingMessage('orphan'),
+        loc: { fileId: 'two.vns', line: 1, col: 7, endLine: 1, endCol: 13 },
+      },
+      {
+        code: NO_ENDING,
+        message: noEndingMessage('last'),
+        loc: { fileId: 'two.vns', line: 4, col: 7, endLine: 4, endCol: 11 },
+      },
+    ]);
+    for (const error of result.errors ?? []) {
+      expect(error.targetId).toBeUndefined();
+      expect(error.severity).not.toBe('warning');
+    }
+  });
+
+  it('TC-20: drops the two warnings and keeps the other ones', () => {
+    // Control: with the option off, the same story has both warnings and no error.
+    for (const options of [{ assets: [] }, { assets: [], requireExplicitSceneEndings: false }]) {
+      const off = compileFiles(loose, options);
+      programOf(off);
+      expect(codes(off.warnings)).toEqual(['W_ASSET_MISSING', RUNS_ON, FILE_END]);
+    }
+
+    const on = strict(loose, { assets: [] });
+    expect(codes(on.errors)).toEqual(Array.from({ length: 6 }, () => NO_ENDING));
+    expect(codes(on.warnings)).toEqual(['W_ASSET_MISSING']);
+  });
+
+  it('TC-20: one path without an ending is enough', () => {
+    const script = (elseBody: string): SourceFile[] =>
+      main(`define flag = true
+scene a {
+  if flag {
+    goto b
+  } else {
+    ${elseBody}
+  }
+}
+scene b {
+  end
+}
+`);
+
+    expect(errorMessages(script('"stay"'))).toEqual([noEndingMessage('a')]);
+    expect(errorMessages(script('end'))).toEqual([]);
+  });
+
+  it('TC-20: the entry scene decides which message a called scene gets', () => {
+    const files = main('scene helper {\n  "hi"\n}\nscene menu {\n  call helper\n  end\n}\n');
+
+    expect(errorMessages(files, { resolveEntryScene: () => 'menu' })).toEqual([
+      onlyCalledMessage('helper'),
+    ]);
+    expect(errorMessages(files, { resolveEntryScene: () => 'helper' })).toEqual([
+      noEndingMessage('helper'),
+    ]);
+    // Without an entry that can be resolved, the first scene is the entry.
+    expect(errorMessages(files, { resolveEntryScene: () => undefined })).toEqual([
+      noEndingMessage('helper'),
+    ]);
+    expect(errorMessages(files)).toEqual([noEndingMessage('helper')]);
+  });
+
+  it('TC-20: a scene that is called and also reached by goto is asked for an ending on every path', () => {
+    const script = (hubBody: string): SourceFile[] =>
+      main(`define flag = true
+scene hub {
+${hubBody}
+  end
+}
+scene helper {
+  "helper"
+}
+`);
+
+    expect(errorMessages(script('  choice {\n    "Help": call helper\n  }'))).toEqual([
+      onlyCalledMessage('helper'),
+    ]);
+    expect(errorMessages(script('  call helper\n  if flag {\n    goto helper\n  }'))).toEqual([
+      noEndingMessage('helper'),
+    ]);
+  });
+
+  it('TC-20: a syntax or semantic error hides the new code', () => {
+    const story = (extraLine: string): SourceFile[] =>
+      main(`scene a {\n  background bg_room\n  ${extraLine}\n}\n`);
+    // Control: without the other error, the scene is reported.
+    expect(codes(strict(story('"fine"'), { assets: [] }).errors)).toEqual([NO_ENDING]);
+
+    const semantic = strict(story('"{missing_variable}"'), { assets: [] });
+    expect(semantic.success).toBe(false);
+    expect(codes(semantic.errors)).toEqual(['ERR_SEMANTIC_UNDEFINED_VAR']);
+    expect(codes(semantic.warnings)).toEqual(['W_ASSET_MISSING']);
+
+    const syntax = strict(story('show'), { assets: [] });
+    expect(syntax.success).toBe(false);
+    expect(syntax.errors?.length).toBeGreaterThan(0);
+    expect([...codes(syntax.errors), ...codes(syntax.warnings)]).not.toContain(NO_ENDING);
+  });
+
+  it('TC-21: fails without a program, and still returns the AST and the asset references', () => {
+    const off = compileFiles(loose, { assets: [] });
+    programOf(off);
+    expect(off.bytecodeChecksum).toBeDefined();
+
+    const on = strict(loose, { assets: [] });
+    expect(on.success).toBe(false);
+    expect(on.program).toBeUndefined();
+    expect(on.bytecodeChecksum).toBeUndefined();
+    expect(on.ast).toBeDefined();
+    expect(on.ast).toEqual(off.ast);
+    expect(on.assetReferences?.map(ref => ref.assetId)).toEqual(['bg_room']);
+    expect(on.assetReferences).toEqual(off.assetReferences);
+  });
+
+  it('TC-22: a story with every ending written compiles to the same bytecode with the option on', () => {
+    const story = (greetEnding: string): SourceFile[] => [
+      {
+        id: 'one.vns',
+        content: `define flag = true
+scene start {
+  call greet
+  while flag {
+    "again"
+  }
+  if flag {
+    goto .sub
+  } else {
+    choice {
+      "Two": goto two
+      "Sub": goto .sub
+    }
+  }
+
+  scene .sub {
+    goto two
+  }
+}
+scene greet {
+  "hi"
+  ${greetEnding}
+}
+`,
+      },
+      { id: 'two.vns', content: 'scene two {\n  "2"\n  end\n}\n' },
+    ];
+
+    const off = compileFiles(story('return'));
+    const on = strict(story('return'));
+    expect(programOf(on)).toEqual(programOf(off));
+    expect(on.bytecodeChecksum).toBe(off.bytecodeChecksum);
+    expect(on.warnings).toEqual(off.warnings);
+
+    // Control: the option is really on, so one missing ending fails the same story.
+    expect(errorMessages(story('"bye"'))).toEqual([onlyCalledMessage('greet')]);
   });
 });

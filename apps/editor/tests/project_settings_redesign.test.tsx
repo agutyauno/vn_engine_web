@@ -420,3 +420,100 @@ describe('TC-22/TC-23: form keeps edits while open', () => {
     expect(screen.getByTestId('input-settings-description')).toHaveValue('Other description');
   });
 });
+
+// Task: docs/tasks/TASK-scene-endings.md, Phase 3 (AC-14).
+describe('TC-25: "Require explicit scene endings" (TASK-scene-endings)', () => {
+  const openEditor = () => fireEvent.click(screen.getByTestId('tab-settings-editor'));
+  const endingsCheckbox = () => screen.getByTestId('checkbox-settings-explicit-endings');
+  const cancel = () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  const withEndings = (requireExplicitSceneEndings: boolean) =>
+    createProject({
+      editorSettings: { autoSave: false, autoSaveDebounceMs: 2500, requireExplicitSceneEndings },
+    });
+
+  it('TC-25: the Editor tab has the checkbox with its label and description, off by default', () => {
+    renderSettings();
+    openEditor();
+
+    expect(endingsCheckbox()).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Require explicit scene endings/ })).toBe(
+      endingsCheckbox(),
+    );
+    expect(screen.getByText('Require explicit scene endings')).toBeInTheDocument();
+    expect(
+      screen.getByText('Report an error when a scene can finish without goto, end or return'),
+    ).toBeInTheDocument();
+  });
+
+  it.each([true, false])('TC-25: shows the value stored in the project (%s)', value => {
+    renderSettings(withEndings(value));
+    openEditor();
+    expect(endingsCheckbox()).toHaveProperty('checked', value);
+  });
+
+  it('TC-25: checking it and saving stores true and keeps the Auto-save settings', () => {
+    const { onSave } = renderSettings(
+      createProject({ editorSettings: { autoSave: false, autoSaveDebounceMs: 2500 } }),
+    );
+    openEditor();
+    fireEvent.click(endingsCheckbox());
+    expect(endingsCheckbox()).toBeChecked();
+    fireEvent.click(screen.getByTestId('btn-save-settings'));
+
+    expect(lastSaved(onSave).editorSettings).toEqual({
+      autoSave: false,
+      autoSaveDebounceMs: 2500,
+      requireExplicitSceneEndings: true,
+    });
+  });
+
+  it('TC-25: unchecking it and saving turns it off', () => {
+    const { onSave } = renderSettings(withEndings(true));
+    openEditor();
+    fireEvent.click(endingsCheckbox());
+    fireEvent.click(screen.getByTestId('btn-save-settings'));
+
+    const saved = lastSaved(onSave).editorSettings;
+    expect(saved).toMatchObject({ autoSave: false, autoSaveDebounceMs: 2500 });
+    expect(saved?.requireExplicitSceneEndings).not.toBe(true);
+  });
+
+  it('TC-25: changing an Auto-save setting keeps it on', () => {
+    const { onSave } = renderSettings(withEndings(true));
+    openEditor();
+    fireEvent.click(screen.getByTestId('checkbox-settings-autosave'));
+    fireEvent.click(screen.getByTestId('btn-save-settings'));
+
+    expect(lastSaved(onSave).editorSettings).toEqual({
+      autoSave: true,
+      autoSaveDebounceMs: 2500,
+      requireExplicitSceneEndings: true,
+    });
+  });
+
+  it.each([true, false])(
+    'TC-25: changing it from %s and closing asks about unsaved changes',
+    value => {
+      const { onClose } = renderSettings(withEndings(value));
+      openEditor();
+      fireEvent.click(endingsCheckbox());
+      cancel();
+
+      expect(screen.getByRole('dialog', { name: 'Discard changes?' })).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+    },
+  );
+
+  it('TC-25: checking and unchecking it leaves nothing to discard', () => {
+    // No stored value: absent and off are the same.
+    const { onClose } = renderSettings();
+    openEditor();
+    fireEvent.click(endingsCheckbox());
+    fireEvent.click(endingsCheckbox());
+    expect(endingsCheckbox()).not.toBeChecked();
+    cancel();
+
+    expect(screen.queryByText('Discard changes?')).not.toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

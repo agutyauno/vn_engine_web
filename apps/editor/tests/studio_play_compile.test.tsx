@@ -2,12 +2,15 @@
 import '@testing-library/jest-dom/vitest';
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, cleanup, act, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, within, cleanup, act, fireEvent } from '@testing-library/react';
 import type { Project, ScriptFile } from '@vn-engine/shared-types';
 import type { ProjectRepository } from '../src/core/contracts/repository';
 import { StudioWorkspacePage } from '../src/components/studio/StudioWorkspacePage';
 import { PreviewBridge } from '../src/core/services/previewBridge';
+import { CompilerService } from '../src/core/services/compilerService';
+import { useDiagnosticsStore } from '../src/core/stores/diagnosticsStore';
 import { useProjectStore } from '../src/core/stores/projectStore';
+import { useRouteMapStore } from '../src/core/stores/routeMapStore';
 import { usePreviewStore } from '../src/core/stores/livePreviewStore';
 import { setupTestStore } from './testStoreHelpers';
 
@@ -311,5 +314,104 @@ describe('StudioWorkspacePage — Play compiles current files synchronously', ()
       call => call[0] as { type?: string },
     );
     expect(postedMessages.some(msg => msg.type === 'QUERY_READY')).toBe(true);
+  });
+});
+
+// Task: docs/tasks/TASK-scene-endings.md, Phase 3 (AC-17). Every launch goes through openOrFocusPopout.
+describe('StudioWorkspacePage — launches with requireExplicitSceneEndings (TASK-scene-endings)', () => {
+  /** `VALID_VNS` has no ending: it compiles with the option off and fails with it on. */
+  async function renderStudio(requireExplicitSceneEndings: boolean) {
+    const project: Project = {
+      ...makeProject(),
+      editorSettings: { autoSave: false, autoSaveDebounceMs: 1000, requireExplicitSceneEndings },
+    };
+    const hotReload = vi.spyOn(PreviewBridge.prototype, 'hotReload');
+    const compile = vi.spyOn(CompilerService.prototype, 'compile');
+    render(
+      <StudioWorkspacePage
+        projectId={PROJECT_ID}
+        repository={createMockRepository(project)}
+        initialProject={project}
+      />,
+    );
+    // The Outline is filled by the first compile, even when that compile fails.
+    await screen.findByTestId('outline-row-main');
+
+    return {
+      hotReload,
+      /** Options of the compiles made by a launch (the pipeline does not use forceSync). */
+      launchCompiles: () =>
+        compile.mock.calls.map(([, options]) => options).filter(o => o?.forceSync === true),
+      /** Payloads sent by a launch (the pipeline sends no startMode). */
+      launchPayloads: () =>
+        hotReload.mock.calls.map(([payload]) => payload).filter(p => p.startMode !== undefined),
+    };
+  }
+
+  const launches: ReadonlyArray<readonly [string, () => void]> = [
+    ['Play', () => fireEvent.click(screen.getByTestId('btn-header-play'))],
+    ['Run from Cursor', () => fireEvent.click(screen.getByTestId('btn-header-run-cursor'))],
+    [
+      'Run in the Outline',
+      () =>
+        fireEvent.click(
+          within(screen.getByTestId('outline-row-main')).getByRole('button', { name: /Run/ }),
+        ),
+    ],
+  ];
+
+  function playBlockedLogs() {
+    return usePreviewStore
+      .getState()
+      .consoleLogs.filter(entry => entry.message === 'Fix compile errors before playing');
+  }
+
+  it.each(launches)(
+    'TC-27: on - %s compiles with the option, is blocked and sends nothing to the player',
+    async (_label, launch) => {
+      const { hotReload, launchCompiles } = await renderStudio(true);
+      launch();
+
+      await waitFor(() => expect(launchCompiles()).toHaveLength(1));
+      expect(launchCompiles()[0]?.requireExplicitSceneEndings).toBe(true);
+      await waitFor(() => expect(playBlockedLogs()).toHaveLength(1));
+      expect(useDiagnosticsStore.getState().compilerDiagnostics.map(d => d.code)).toEqual([
+        'E_SCENE_NO_ENDING',
+      ]);
+      // Neither the launch nor the pipeline sent a program.
+      expect(hotReload).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(launches)('TC-27: off - %s runs the same script', async (_label, launch) => {
+    const { launchCompiles, launchPayloads } = await renderStudio(false);
+    launch();
+
+    await waitFor(() => expect(launchPayloads()).toHaveLength(1));
+    expect(launchCompiles()).toHaveLength(1);
+    expect(launchCompiles()[0]?.requireExplicitSceneEndings).not.toBe(true);
+    expect(playBlockedLogs()).toEqual([]);
+  });
+
+  it('TC-27: turning it on while open keeps the last Route Map and blocks Play', async () => {
+    const { launchPayloads } = await renderStudio(false);
+    await waitFor(() => expect(useRouteMapStore.getState().status).toBe('ready'));
+    const map = useRouteMapStore.getState().map;
+    expect(map?.nodes.map(node => node.name)).toEqual(['main']);
+
+    act(() => {
+      useProjectStore.getState().updateEditorSettings({ requireExplicitSceneEndings: true });
+    });
+    await waitFor(() => {
+      expect(useDiagnosticsStore.getState().compilerDiagnostics.map(d => d.code)).toEqual([
+        'E_SCENE_NO_ENDING',
+      ]);
+    });
+    expect(useRouteMapStore.getState().map).toBe(map);
+    expect(screen.getByTestId('outline-row-main')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('btn-header-play'));
+    await waitFor(() => expect(playBlockedLogs()).toHaveLength(1));
+    expect(launchPayloads()).toEqual([]);
   });
 });

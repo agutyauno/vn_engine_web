@@ -13,7 +13,11 @@ import { useProjectStore } from '../../src/core/stores/projectStore';
 import { useDiagnosticsStore } from '../../src/core/stores/diagnosticsStore';
 import type { HotReloadPayload } from '../../src/core/stores/livePreviewStore';
 import type { PreviewBridge } from '../../src/core/services/previewBridge';
-import type { CompilerService, CompileOutput } from '../../src/core/services/compilerService';
+import type {
+  CompilerService,
+  CompileExecutionOptions,
+  CompileOutput,
+} from '../../src/core/services/compilerService';
 import { setupTestStore } from '../testStoreHelpers';
 
 describe('useCompilerPipeline Hook (Phase 2)', () => {
@@ -284,5 +288,91 @@ describe('useCompilerPipeline Hook (Phase 2)', () => {
     expect(callPayload.title).toBe(sampleProject.title);
     expect(callPayload).not.toHaveProperty('titleSettings');
     expect(callPayload).not.toHaveProperty('startMode');
+  });
+
+  // Task: docs/tasks/TASK-scene-endings.md, Phase 3 (AC-18).
+  describe('requireExplicitSceneEndings (TASK-scene-endings)', () => {
+    function renderPipeline(): void {
+      renderHook(() =>
+        useCompilerPipeline({
+          compilerService: mockCompilerService as unknown as CompilerService,
+          previewBridge: mockPreviewBridge as unknown as PreviewBridge,
+          // Long debounce: an immediate recompile cannot come from the debounced files path.
+          debounceMs: 60_000,
+        }),
+      );
+    }
+
+    function openProject(id: string, editorSettings?: Project['editorSettings']): void {
+      act(() => {
+        useProjectStore.getState().initProject({ ...sampleProject, id, editorSettings });
+      });
+    }
+
+    function updateEditor(patch: Partial<NonNullable<Project['editorSettings']>>): void {
+      act(() => {
+        useProjectStore.getState().updateEditorSettings(patch);
+      });
+    }
+
+    /** Whether each compile so far had the option on. */
+    function compiledWith(): boolean[] {
+      return mockCompilerService.compile.mock.calls.map(call => {
+        const options = call[1] as CompileExecutionOptions | undefined;
+        return options?.requireExplicitSceneEndings === true;
+      });
+    }
+
+    it('TC-24: the first compile of a project uses its value', async () => {
+      openProject('proj-on', {
+        autoSave: false,
+        autoSaveDebounceMs: 1000,
+        requireExplicitSceneEndings: true,
+      });
+      renderPipeline();
+      await waitFor(() => expect(compiledWith()).toEqual([true]));
+      updateEditor({ autoSave: true });
+      expect(compiledWith()).toEqual([true]);
+
+      // Another project without the setting: one compile, off, and nothing left from the last one.
+      openProject('proj-default');
+      await waitFor(() => expect(compiledWith()).toEqual([true, false]));
+      updateEditor({ autoSave: false });
+      expect(compiledWith()).toEqual([true, false]);
+    });
+
+    it('TC-24: turning it on, then off, recompiles at once with the new value', async () => {
+      openProject('proj-toggle', { autoSave: false, autoSaveDebounceMs: 1000 });
+      renderPipeline();
+      await waitFor(() => expect(compiledWith()).toEqual([false]));
+
+      updateEditor({ requireExplicitSceneEndings: true });
+      expect(compiledWith()).toEqual([false, true]);
+
+      updateEditor({ requireExplicitSceneEndings: false });
+      expect(compiledWith()).toEqual([false, true, false]);
+    });
+
+    it('TC-24: Auto-save settings, and an absent value becoming false, do not recompile', async () => {
+      openProject('proj-autosave');
+      renderPipeline();
+      await waitFor(() => expect(compiledWith()).toEqual([false]));
+
+      updateEditor({ requireExplicitSceneEndings: false });
+      updateEditor({ autoSave: false });
+      updateEditor({ autoSaveDebounceMs: 2500 });
+      expect(useProjectStore.getState().project?.editorSettings).toMatchObject({
+        autoSave: false,
+        autoSaveDebounceMs: 2500,
+        requireExplicitSceneEndings: false,
+      });
+      expect(compiledWith()).toEqual([false]);
+
+      // Control: the option itself does; with it on, Auto-save still does not.
+      updateEditor({ requireExplicitSceneEndings: true });
+      expect(compiledWith()).toEqual([false, true]);
+      updateEditor({ autoSave: true, autoSaveDebounceMs: 1000 });
+      expect(compiledWith()).toEqual([false, true]);
+    });
   });
 });

@@ -520,3 +520,50 @@ describe('Scene ending warnings, worker branch (TASK-scene-endings)', () => {
     expect(compileWithEntry('main.vns')).toEqual([]);
   });
 });
+
+// Task: docs/tasks/TASK-scene-endings.md, Phase 3.
+describe('requireExplicitSceneEndings, worker branch (TASK-scene-endings)', () => {
+  const files: ScriptFile[] = [
+    {
+      id: 'file-main',
+      name: 'main.vns',
+      content: 'scene start {\n  background bg_room\n  "hi"\n}\n',
+      order: 0,
+      version: 1,
+    },
+  ];
+  const assets = [{ id: 'bg_room', category: 'background' as const }];
+
+  it('TC-23: the worker passes the option to the compiler, for that request only', () => {
+    const on = sendWorkerRequest({
+      requestId: 701,
+      files,
+      options: { assets, requireExplicitSceneEndings: true },
+    });
+
+    expect(on.success).toBe(false);
+    expect(on.bytecode).toBeUndefined();
+    expect(on.routeMap).toBeUndefined();
+    expect(on.sceneIndex?.scenes.map(s => s.name)).toEqual(['start']);
+    expect(on.assetReferences?.map(ref => ref.assetId)).toEqual(['bg_room']);
+    expect(on.diagnostics).toHaveLength(1);
+    expect(on.diagnostics[0]).toMatchObject({
+      severity: 'error',
+      code: 'E_SCENE_NO_ENDING',
+      message:
+        "Scene 'start' can finish without an ending. Add 'goto', 'end' or 'return' to every path.",
+      fileId: 'file-main',
+      line: 1,
+      col: 7,
+    });
+    expect(on.diagnostics[0]).not.toHaveProperty('quickFix');
+
+    // Control: the same worker accepts the same files without the option, or with it off.
+    for (const options of [{ assets }, { assets, requireExplicitSceneEndings: false }]) {
+      const off = sendWorkerRequest({ requestId: 702, files, options });
+      expect(off.success).toBe(true);
+      expect(off.routeMap).toBeDefined();
+      expect(off.diagnostics).toEqual([]);
+    }
+  });
+});

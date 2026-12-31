@@ -455,3 +455,39 @@ describe('TASK-GAME-ID: game id in backups', () => {
     expect(await restoredGameId(await tamperProject(p => delete p.id))).toBe(undefined);
   });
 });
+
+// Task: docs/tasks/TASK-scene-endings.md, Phase 3 (AC-14).
+describe('TC-26: requireExplicitSceneEndings in backups (TASK-scene-endings)', () => {
+  const EDITOR = { autoSave: false, autoSaveDebounceMs: 2000 };
+
+  const restoredEditor = async (data: Uint8Array) => {
+    const result = await parse(data);
+    if (!result.ok) throw new Error(`expected the backup to be accepted: ${result.message}`);
+    return result.project.editorSettings;
+  };
+
+  it('TC-26: export then import keeps true', async () => {
+    const editorSettings = { ...EDITOR, requireExplicitSceneEndings: true };
+    const { zip } = await buildSample({ ...sampleProject(), editorSettings });
+    expect(await restoredEditor(zip)).toEqual(editorSettings);
+  });
+
+  it('TC-26: a backup without the setting is accepted and the setting is off', async () => {
+    const { zip } = await buildSample();
+    const stored = readJson<Project>(unzipSync(zip), 'project.json').editorSettings;
+    expect(stored).toEqual(EDITOR);
+
+    const restored = await restoredEditor(zip);
+    expect(restored).toMatchObject(EDITOR);
+    expect(restored?.requireExplicitSceneEndings).not.toBe(true);
+  });
+
+  it.each(['yes', 1, null])('TC-26: rejects the value %j', async value => {
+    const withValue = (requireExplicitSceneEndings: unknown) =>
+      tamperProject(p => (p.editorSettings = { ...EDITOR, requireExplicitSceneEndings }));
+
+    // Control: the same edit with a boolean is accepted.
+    expect((await parse(await withValue(false))).ok).toBe(true);
+    await expectError(await withValue(value), 'invalid_project');
+  });
+});
