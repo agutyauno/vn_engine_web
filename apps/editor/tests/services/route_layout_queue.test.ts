@@ -273,6 +273,23 @@ describe('TC-14: createRouteLayoutQueue.cancel()', () => {
     expect(harness.maxActive()).toBe(1);
   });
 
+  it('TC-14: a cancelled layout that fails while another map waits is not reported', async () => {
+    const harness = createHarness();
+    const c = routeMap('c');
+    const layoutC = fakeLayout();
+
+    harness.queue.request(routeMap('a'));
+    await flush();
+    harness.queue.cancel();
+    harness.queue.request(c);
+    await runAt(harness, 0).fail(new Error('late failure'));
+    expect(harness.onError).not.toHaveBeenCalled();
+
+    await runAt(harness, 1).finish(layoutC);
+    expectOnlyReady(harness, c, layoutC);
+    expect(harness.onError).not.toHaveBeenCalled();
+  });
+
   it('TC-14: after cancel(), a map with the running key uses the running layout', async () => {
     const harness = createHarness();
     const again = routeMap('a', 7);
