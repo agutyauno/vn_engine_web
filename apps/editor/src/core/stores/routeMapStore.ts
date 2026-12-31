@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { RouteMap } from '@vn-engine/shared-types';
 import type { CompileOutput } from '../services/compilerService';
 import { routeStructureKey, type RouteLayout } from '../services/routeLayout';
+import { createRouteLayoutQueue } from '../services/routeLayoutQueue';
 import { useToastStore } from './toastStore';
 
 export type RouteMapStatus = 'ready' | 'stale' | 'empty';
@@ -18,7 +19,7 @@ export interface RouteMapStoreState {
   fileFilter: string;
   zoom: number;
 
-  apply: (output: Pick<CompileOutput, 'routeMap' | 'routeLayout'>) => void;
+  apply: (output: Pick<CompileOutput, 'routeMap'>) => void;
   select: (scene: string | null) => void;
   togglePin: (pin: RoutePin) => void;
   removePin: (index: number) => void;
@@ -56,25 +57,16 @@ function isSamePin(a: RoutePin, b: RoutePin): boolean {
 /**
  * Store giữ đồ thị Route Map hiện tại, bố trí, danh sách ghim và trạng thái hiển thị.
  */
-export const useRouteMapStore = create<RouteMapStoreState>((set, get) => ({
-  ...initialRouteMapState,
+export const useRouteMapStore = create<RouteMapStoreState>((set, get) => {
+  // Lưu tách khỏi state để tránh render lại khi biên dịch lỗi trong lúc chờ bố trí.
+  let lastCompileFailed = false;
 
-  apply: output => {
-    const nextMap = output.routeMap;
-    if (!nextMap) {
-      const hasMap = get().map !== null;
-      set({ status: hasMap ? 'stale' : 'empty' });
-      return;
-    }
-
+  const commitDiagram = (
+    nextMap: RouteMap,
+    nextLayout: RouteLayout,
+    status: RouteMapStatus,
+  ): void => {
     const prev = get();
-    // Giữ lại đối tượng layout cũ khi khoá cấu trúc không đổi (tránh vẽ lại khi worker clone qua postMessage)
-    const keepLayout =
-      prev.map !== null &&
-      prev.layout !== null &&
-      routeStructureKey(nextMap) === routeStructureKey(prev.map);
-    const nextLayout = keepLayout ? prev.layout : (output.routeLayout ?? null);
-
     const nodeNames = new Set(nextMap.nodes.map(n => n.name));
     const edgeIds = new Set(nextMap.edges.map(e => e.id));
 
@@ -89,7 +81,7 @@ export const useRouteMapStore = create<RouteMapStoreState>((set, get) => ({
     set({
       map: nextMap,
       layout: nextLayout,
-      status: 'ready',
+      status,
       pins: nextPins,
       selectedScene: nextSelected,
     });
@@ -100,52 +92,95 @@ export const useRouteMapStore = create<RouteMapStoreState>((set, get) => ({
         message: `${removedCount} pinned step(s) removed because the script changed.`,
       });
     }
-  },
+  };
 
-  select: scene => {
-    set({ selectedScene: scene });
-  },
+  const markStaleOrEmpty = (): void => {
+    set({ status: get().map !== null ? 'stale' : 'empty' });
+  };
 
-  togglePin: pin => {
-    set(state => {
-      const exists = state.pins.some(p => isSamePin(p, pin));
-      return {
-        pins: exists ? state.pins.filter(p => !isSamePin(p, pin)) : [...state.pins, pin],
-      };
-    });
-  },
+  const layoutQueue = createRouteLayoutQueue({
+    onReady: (nextMap, nextLayout) => {
+      commitDiagram(nextMap, nextLayout, lastCompileFailed ? 'stale' : 'ready');
+    },
+    onError: error => {
+      console.error('[route map] Failed to lay out the route map:', error);
+      markStaleOrEmpty();
+    },
+  });
 
-  removePin: index => {
-    set(state => {
-      if (index < 0 || index >= state.pins.length) {
-        return state;
+  return {
+    ...initialRouteMapState,
+
+    apply: output => {
+      const nextMap = output.routeMap;
+      if (!nextMap) {
+        lastCompileFailed = true;
+        markStaleOrEmpty();
+        return;
       }
-      return {
-        pins: state.pins.filter((_, i) => i !== index),
-      };
-    });
-  },
 
-  clearPins: () => {
-    set({ pins: [] });
-  },
+      lastCompileFailed = false;
+      const prev = get();
+      if (
+        prev.map !== null &&
+        prev.layout !== null &&
+        routeStructureKey(nextMap) === routeStructureKey(prev.map)
+      ) {
+        layoutQueue.cancel();
+        commitDiagram(nextMap, prev.layout, 'ready');
+        return;
+      }
 
-  setShowPath: v => {
-    set({ showPath: v });
-  },
+      layoutQueue.request(nextMap);
+    },
 
-  setFileFilter: v => {
-    set({ fileFilter: v });
-  },
+    select: scene => {
+      set({ selectedScene: scene });
+    },
 
-  setZoom: v => {
-    set({ zoom: v });
-  },
+    togglePin: pin => {
+      set(state => {
+        const exists = state.pins.some(p => isSamePin(p, pin));
+        return {
+          pins: exists ? state.pins.filter(p => !isSamePin(p, pin)) : [...state.pins, pin],
+        };
+      });
+    },
 
-  reset: () => {
-    set({
-      ...initialRouteMapState,
-      pins: [],
-    });
-  },
-}));
+    removePin: index => {
+      set(state => {
+        if (index < 0 || index >= state.pins.length) {
+          return state;
+        }
+        return {
+          pins: state.pins.filter((_, i) => i !== index),
+        };
+      });
+    },
+
+    clearPins: () => {
+      set({ pins: [] });
+    },
+
+    setShowPath: v => {
+      set({ showPath: v });
+    },
+
+    setFileFilter: v => {
+      set({ fileFilter: v });
+    },
+
+    setZoom: v => {
+      set({ zoom: v });
+    },
+
+    reset: () => {
+      layoutQueue.cancel();
+      lastCompileFailed = false;
+      set({
+        ...initialRouteMapState,
+        pins: [],
+      });
+    },
+  };
+});

@@ -14,6 +14,9 @@
 //
 // TASK-route-map-loop-and-call-pins, Phase 2 (end of the file): TC-18, the drawn path goes back
 // through the return edge of a pinned call (AC-09).
+//
+// TASK-route-map-elk-layout, Phase 2 (end of the file): layoutRouteMap returns a Promise, and its
+// own TC-18, edges with rounded corners (AC-18).
 // ============================================================================
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -141,9 +144,11 @@ function fixtureMap(): RouteMap {
   return map;
 }
 
-function loadMap(status: 'ready' | 'stale' = 'ready'): { map: RouteMap; layout: RouteLayout } {
+async function loadMap(
+  status: 'ready' | 'stale' = 'ready',
+): Promise<{ map: RouteMap; layout: RouteLayout }> {
   const map = fixtureMap();
-  const layout = layoutRouteMap(map);
+  const layout = await layoutRouteMap(map);
   expect(layout.clusters.map(c => c.fileId)).toEqual(['f-main', 'f-ch']);
   useRouteMapStore.setState({ map, layout, status });
   return { map, layout };
@@ -211,29 +216,29 @@ afterEach(() => {
 // ---------- TC-34 (AC-09, AC-21): drawing ----------
 
 describe('TC-34: RouteMapPane draws clusters, nodes, edges and the legend (AC-09)', () => {
-  it('TC-34: renders the pane with data-testid="route-map-pane"', () => {
-    loadMap();
+  it('TC-34: renders the pane with data-testid="route-map-pane"', async () => {
+    await loadMap();
     expect(renderPane()).toBeInTheDocument();
   });
 
-  it('TC-34: draws one cluster per file labelled with the file name from the project', () => {
-    loadMap();
+  it('TC-34: draws one cluster per file labelled with the file name from the project', async () => {
+    await loadMap();
     const pane = renderPane();
     expect(labelsWithText(pane, 'main.vns')).toHaveLength(1);
     expect(labelsWithText(pane, 'chapter.vns')).toHaveLength(1);
   });
 
-  it('TC-34: a cluster whose fileId is not in the project falls back to the fileId as label', () => {
+  it('TC-34: a cluster whose fileId is not in the project falls back to the fileId as label', async () => {
     // Project only knows main.vns; the chapter cluster has no file name to show.
     setupTestStore({ project: { project: makeProject(scriptFiles().slice(0, 1)) } });
-    loadMap();
+    await loadMap();
     const pane = renderPane();
     expect(labelsWithText(pane, 'main.vns')).toHaveLength(1);
     expect(labelsWithText(pane, 'f-ch')).toHaveLength(1);
   });
 
-  it('TC-34: each node is a <button data-scene> showing displayName and L<line>', () => {
-    const { map } = loadMap();
+  it('TC-34: each node is a <button data-scene> showing displayName and L<line>', async () => {
+    const { map } = await loadMap();
     const pane = renderPane();
     for (const node of map.nodes) {
       const btn = sceneButton(pane, node.name);
@@ -247,8 +252,8 @@ describe('TC-34: RouteMapPane draws clusters, nodes, edges and the legend (AC-09
     expect(pane.querySelectorAll('[data-scene]')).toHaveLength(map.nodes.length);
   });
 
-  it('TC-34: ENTRY / END / UNREACHABLE badges sit on the right nodes', () => {
-    const { map } = loadMap();
+  it('TC-34: ENTRY / END / UNREACHABLE badges sit on the right nodes', async () => {
+    const { map } = await loadMap();
     const pane = renderPane();
     for (const node of map.nodes) {
       const btn = within(sceneButton(pane, node.name));
@@ -263,8 +268,8 @@ describe('TC-34: RouteMapPane draws clusters, nodes, edges and the legend (AC-09
     expect(within(sceneButton(pane, 'orphan')).getByText('UNREACHABLE')).toBeInTheDocument();
   });
 
-  it('TC-34: every edge has a hit area [data-edge-id="<id>"] (AC-21)', () => {
-    const { map } = loadMap();
+  it('TC-34: every edge has a hit area [data-edge-id="<id>"] (AC-21)', async () => {
+    const { map } = await loadMap();
     const pane = renderPane();
     const ids = Array.from(pane.querySelectorAll('[data-edge-id]')).map(el =>
       el.getAttribute('data-edge-id'),
@@ -272,8 +277,8 @@ describe('TC-34: RouteMapPane draws clusters, nodes, edges and the legend (AC-09
     expect([...ids].sort()).toEqual(map.edges.map(e => e.id).sort());
   });
 
-  it('TC-34: the transparent 12 px hit path of every edge takes clicks on its stroke (pointer-events="stroke") (AC-21)', () => {
-    const { map } = loadMap();
+  it('TC-34: the transparent 12 px hit path of every edge takes clicks on its stroke (pointer-events="stroke") (AC-21)', async () => {
+    const { map } = await loadMap();
     const pane = renderPane();
     const groups = Array.from(pane.querySelectorAll('[data-edge-id]'));
     expect(groups).toHaveLength(map.edges.length);
@@ -294,8 +299,8 @@ describe('TC-34: RouteMapPane draws clusters, nodes, edges and the legend (AC-09
     expect(wrong).toEqual([]);
   });
 
-  it('TC-34: only choice and if edges show text; a 30-character label is cut to 24 + "…" with the full text in <title>', () => {
-    loadMap();
+  it('TC-34: only choice and if edges show text; a 30-character label is cut to 24 + "…" with the full text in <title>', async () => {
+    await loadMap();
     const pane = renderPane();
     const svg = edgeSvg(pane);
 
@@ -311,8 +316,8 @@ describe('TC-34: RouteMapPane draws clusters, nodes, edges and the legend (AC-09
     expect([...titles].sort()).toEqual([LONG_CHOICE, 'Leave', 'if flag'].sort());
   });
 
-  it('TC-34: edges are coloured with the route tokens for choice, goto, call/return, if and next', () => {
-    loadMap();
+  it('TC-34: edges are coloured with the route tokens for choice, goto, call/return, if and next', async () => {
+    await loadMap();
     const pane = renderPane();
     const markup = edgeSvg(pane).outerHTML;
     for (const token of [
@@ -326,8 +331,8 @@ describe('TC-34: RouteMapPane draws clusters, nodes, edges and the legend (AC-09
     }
   });
 
-  it('TC-34: the legend has the five entries choice, goto, call/ret, if, next', () => {
-    loadMap();
+  it('TC-34: the legend has the five entries choice, goto, call/ret, if, next', async () => {
+    await loadMap();
     const pane = renderPane();
     for (const entry of ['choice', 'goto', 'call/ret', 'if', 'next']) {
       expect(within(pane).getByText(entry)).toBeInTheDocument();
@@ -349,8 +354,8 @@ describe('TC-37: RouteMapPane status lines and zoom (AC-07, AC-13)', () => {
     expect(within(pane).queryByText('Showing the last successful build.')).toBeNull();
   });
 
-  it('TC-37: status stale shows "Showing the last successful build." and still draws the last map', () => {
-    const { map } = loadMap('stale');
+  it('TC-37: status stale shows "Showing the last successful build." and still draws the last map', async () => {
+    const { map } = await loadMap('stale');
     const pane = renderPane();
     expect(within(pane).getByText('Showing the last successful build.')).toBeInTheDocument();
     expect(pane.querySelectorAll('[data-scene]')).toHaveLength(map.nodes.length);
@@ -358,15 +363,15 @@ describe('TC-37: RouteMapPane status lines and zoom (AC-07, AC-13)', () => {
     expect(within(pane).queryByText('Route Map appears after the script compiles.')).toBeNull();
   });
 
-  it('TC-37: status ready shows neither status line', () => {
-    loadMap('ready');
+  it('TC-37: status ready shows neither status line', async () => {
+    await loadMap('ready');
     const pane = renderPane();
     expect(within(pane).queryByText('Showing the last successful build.')).toBeNull();
     expect(within(pane).queryByText('Route Map appears after the script compiles.')).toBeNull();
   });
 
-  it('TC-37: zoom defaults to 90%; Zoom in six times reaches 150% and disables Zoom in', () => {
-    loadMap();
+  it('TC-37: zoom defaults to 90%; Zoom in six times reaches 150% and disables Zoom in', async () => {
+    await loadMap();
     const pane = renderPane();
     const zoomIn = within(pane).getByRole('button', { name: 'Zoom in' });
     const zoomOut = within(pane).getByRole('button', { name: 'Zoom out' });
@@ -390,8 +395,8 @@ describe('TC-37: RouteMapPane status lines and zoom (AC-07, AC-13)', () => {
     expect(within(pane).getByText('150%')).toBeInTheDocument();
   });
 
-  it('TC-37: Zoom out steps by 10% down to 40% and then is disabled', () => {
-    loadMap();
+  it('TC-37: Zoom out steps by 10% down to 40% and then is disabled', async () => {
+    await loadMap();
     const pane = renderPane();
     const zoomIn = within(pane).getByRole('button', { name: 'Zoom in' });
     const zoomOut = within(pane).getByRole('button', { name: 'Zoom out' });
@@ -415,8 +420,8 @@ describe('TC-37: RouteMapPane status lines and zoom (AC-07, AC-13)', () => {
     expect(within(pane).getByText('40%')).toBeInTheDocument();
   });
 
-  it('TC-37: the zoom label follows the store value (setZoom from elsewhere)', () => {
-    loadMap();
+  it('TC-37: the zoom label follows the store value (setZoom from elsewhere)', async () => {
+    await loadMap();
     useRouteMapStore.setState({ zoom: 1.2 });
     const pane = renderPane();
     expect(within(pane).getByText('120%')).toBeInTheDocument();
@@ -426,8 +431,8 @@ describe('TC-37: RouteMapPane status lines and zoom (AC-07, AC-13)', () => {
 // ---------- TC-39 (AC-20, drawing part): accessibility ----------
 
 describe('TC-39: RouteMapPane accessibility, drawing part (AC-20)', () => {
-  it('TC-39: scene buttons have aria-label "<displayName>, <file> line <n>[, entry][, ends][, unreachable]"', () => {
-    loadMap();
+  it('TC-39: scene buttons have aria-label "<displayName>, <file> line <n>[, entry][, ends][, unreachable]"', async () => {
+    await loadMap();
     const pane = renderPane();
     const expected: Record<string, string> = {
       start: 'start, main.vns line 3, entry',
@@ -445,8 +450,8 @@ describe('TC-39: RouteMapPane accessibility, drawing part (AC-20)', () => {
     );
   });
 
-  it('TC-39: the drawing area is role="group" with aria-label "Route Map" and holds the scene buttons', () => {
-    const { map } = loadMap();
+  it('TC-39: the drawing area is role="group" with aria-label "Route Map" and holds the scene buttons', async () => {
+    const { map } = await loadMap();
     const pane = renderPane();
     const group = within(pane).getByRole('group', { name: 'Route Map' });
     for (const node of map.nodes) {
@@ -454,8 +459,8 @@ describe('TC-39: RouteMapPane accessibility, drawing part (AC-20)', () => {
     }
   });
 
-  it('TC-39: the edge <svg> has aria-hidden="true"', () => {
-    loadMap();
+  it('TC-39: the edge <svg> has aria-hidden="true"', async () => {
+    await loadMap();
     const pane = renderPane();
     const hits = Array.from(pane.querySelectorAll('[data-edge-id]'));
     expect(hits.length).toBeGreaterThan(0);
@@ -464,8 +469,8 @@ describe('TC-39: RouteMapPane accessibility, drawing part (AC-20)', () => {
     }
   });
 
-  it('TC-39: zoom buttons show icons from Icons.tsx (svg with stroke="currentColor")', () => {
-    loadMap();
+  it('TC-39: zoom buttons show icons from Icons.tsx (svg with stroke="currentColor")', async () => {
+    await loadMap();
     const pane = renderPane();
     for (const name of ['Zoom in', 'Zoom out']) {
       const btn = within(pane).getByRole('button', { name });
@@ -552,8 +557,8 @@ function pins(): RoutePin[] {
 // ---------- TC-35 (AC-10, AC-14, AC-21): select a scene, path, inspector ----------
 
 describe('TC-35: selecting a scene shows its route and the inspector (AC-10, AC-14)', () => {
-  it('TC-35: clicking a scene button selects it (aria-current="true", only one selected)', () => {
-    loadMap();
+  it('TC-35: clicking a scene button selects it (aria-current="true", only one selected)', async () => {
+    await loadMap();
     const pane = renderPane();
     selectScene(pane, 'side');
 
@@ -569,8 +574,8 @@ describe('TC-35: selecting a scene shows its route and the inspector (AC-10, AC-
     expect(sceneButton(pane, 'side')).not.toHaveAttribute('aria-current', 'true');
   });
 
-  it('TC-35: the inspector shows the name, "<file>:L<line>" and "Path: 1 branch(es)"', () => {
-    loadMap();
+  it('TC-35: the inspector shows the name, "<file>:L<line>" and "Path: 1 branch(es)"', async () => {
+    await loadMap();
     const pane = renderPane();
     selectScene(pane, 'side');
 
@@ -584,8 +589,8 @@ describe('TC-35: selecting a scene shows its route and the inspector (AC-10, AC-
     expect(within(pane).getByText('Path: 0 branch(es)')).toBeInTheDocument();
   });
 
-  it('TC-35: an unreachable scene shows "Unreachable from start" and a disabled Run to Scene with a title', () => {
-    loadMap();
+  it('TC-35: an unreachable scene shows "Unreachable from start" and a disabled Run to Scene with a title', async () => {
+    await loadMap();
     const pane = renderPane();
     selectScene(pane, 'orphan');
 
@@ -601,8 +606,8 @@ describe('TC-35: selecting a scene shows its route and the inspector (AC-10, AC-
     expect(handlers.onRunToScene).not.toHaveBeenCalled();
   });
 
-  it('TC-35: nodes and edge strokes on the path have data-on-path="true", the others do not', () => {
-    loadMap();
+  it('TC-35: nodes and edge strokes on the path have data-on-path="true", the others do not', async () => {
+    await loadMap();
     const pane = renderPane();
     selectScene(pane, 'ending');
 
@@ -624,8 +629,8 @@ describe('TC-35: selecting a scene shows its route and the inspector (AC-10, AC-
     }
   });
 
-  it('TC-35: Show Path is pressed by default; turning it off removes every data-on-path', () => {
-    loadMap();
+  it('TC-35: Show Path is pressed by default; turning it off removes every data-on-path', async () => {
+    await loadMap();
     const pane = renderPane();
     selectScene(pane, 'ending');
 
@@ -645,8 +650,8 @@ describe('TC-35: selecting a scene shows its route and the inspector (AC-10, AC-
     expect(nodeOnPath(pane, 'ending')).toBe(true);
   });
 
-  it('TC-35: Run to Scene calls onRunToScene with the selected scene', () => {
-    loadMap();
+  it('TC-35: Run to Scene calls onRunToScene with the selected scene', async () => {
+    await loadMap();
     const pane = renderPane();
     selectScene(pane, 'side');
 
@@ -657,8 +662,8 @@ describe('TC-35: selecting a scene shows its route and the inspector (AC-10, AC-
     expect(handlers.onRunToScene).toHaveBeenCalledWith('side');
   });
 
-  it('TC-35: Jump to Code calls onJumpToScene with the fileId and line of the selected scene', () => {
-    loadMap();
+  it('TC-35: Jump to Code calls onJumpToScene with the fileId and line of the selected scene', async () => {
+    await loadMap();
     const pane = renderPane();
     selectScene(pane, 'ending');
 
@@ -671,8 +676,8 @@ describe('TC-35: selecting a scene shows its route and the inspector (AC-10, AC-
 // ---------- TC-36 (AC-11, AC-20): pins ----------
 
 describe('TC-36: pinning scenes and edges (AC-11, AC-20)', () => {
-  it('TC-36: Shift+click on a node pins the scene; the node shows its pin number and the pin list has it', () => {
-    loadMap();
+  it('TC-36: Shift+click on a node pins the scene; the node shows its pin number and the pin list has it', async () => {
+    await loadMap();
     const pane = renderPane();
 
     fireEvent.click(sceneButton(pane, 'side'), { shiftKey: true });
@@ -686,16 +691,16 @@ describe('TC-36: pinning scenes and edges (AC-11, AC-20)', () => {
     expect(within(sceneButton(pane, 'side')).queryByText('1')).toBeNull();
   });
 
-  it('TC-36: a scene pin is listed by displayName ("1. .sub")', () => {
-    loadMap();
+  it('TC-36: a scene pin is listed by displayName ("1. .sub")', async () => {
+    await loadMap();
     const pane = renderPane();
     fireEvent.click(sceneButton(pane, 'start.sub'), { shiftKey: true });
     expect(pins()).toEqual([SCENE_PIN('start.sub')]);
     expect(paneText(pane)).toMatch(/1\.\s*\.sub/);
   });
 
-  it('TC-36: clicking an edge [data-edge-id] pins it; a second click unpins it', () => {
-    loadMap();
+  it('TC-36: clicking an edge [data-edge-id] pins it; a second click unpins it', async () => {
+    await loadMap();
     const pane = renderPane();
 
     fireEvent.click(edgeHitPath(pane, EDGE_IDS.choiceLeave));
@@ -706,8 +711,8 @@ describe('TC-36: pinning scenes and edges (AC-11, AC-20)', () => {
     expect(pins()).toEqual([]);
   });
 
-  it('TC-36: clicking a return edge changes nothing', () => {
-    loadMap();
+  it('TC-36: clicking a return edge changes nothing', async () => {
+    await loadMap();
     const pane = renderPane();
     fireEvent.click(edgeHitPath(pane, EDGE_IDS.ret));
     expect(pins()).toEqual([]);
@@ -716,8 +721,8 @@ describe('TC-36: pinning scenes and edges (AC-11, AC-20)', () => {
     expect(pins()).toEqual([EDGE_PIN(EDGE_IDS.choiceLeave)]);
   });
 
-  it('TC-36: pins are listed in pin order with "Remove pin <n>" buttons', () => {
-    loadMap();
+  it('TC-36: pins are listed in pin order with "Remove pin <n>" buttons', async () => {
+    await loadMap();
     const pane = renderPane();
     fireEvent.click(sceneButton(pane, 'side'), { shiftKey: true });
     fireEvent.click(edgeHitPath(pane, EDGE_IDS.choiceLeave));
@@ -731,8 +736,8 @@ describe('TC-36: pinning scenes and edges (AC-11, AC-20)', () => {
     expect(inspectorButton(pane, 'Remove pin 2')).toBeInTheDocument();
   });
 
-  it('TC-36: "Remove pin 1" removes the first pin and keeps the rest in order; "Clear pins" empties the list', () => {
-    loadMap();
+  it('TC-36: "Remove pin 1" removes the first pin and keeps the rest in order; "Clear pins" empties the list', async () => {
+    await loadMap();
     const pane = renderPane();
     fireEvent.click(sceneButton(pane, 'side'), { shiftKey: true });
     fireEvent.click(edgeHitPath(pane, EDGE_IDS.choiceLeave));
@@ -750,8 +755,8 @@ describe('TC-36: pinning scenes and edges (AC-11, AC-20)', () => {
     expect(within(pane).queryByRole('button', { name: 'Remove pin 1' })).toBeNull();
   });
 
-  it('TC-36: Pin scene / Unpin scene in the inspector toggles the selected scene pin (aria-pressed)', () => {
-    loadMap();
+  it('TC-36: Pin scene / Unpin scene in the inspector toggles the selected scene pin (aria-pressed)', async () => {
+    await loadMap();
     const pane = renderPane();
     selectScene(pane, 'side');
 
@@ -767,8 +772,8 @@ describe('TC-36: pinning scenes and edges (AC-11, AC-20)', () => {
     expect(inspectorButton(pane, 'Pin scene')).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('TC-36: keyboard: the "Outgoing" list has a Pin button per outgoing edge; Enter on Pin pins the edge', () => {
-    loadMap();
+  it('TC-36: keyboard: the "Outgoing" list has a Pin button per outgoing edge; Enter on Pin pins the edge', async () => {
+    await loadMap();
     const pane = renderPane();
     // Keyboard selection: the scene button is a native <button>, Enter activates it (click).
     const start = sceneButton(pane, 'start');
@@ -799,8 +804,8 @@ describe('TC-36: pinning scenes and edges (AC-11, AC-20)', () => {
     expect(pins()).toEqual([]);
   });
 
-  it('TC-36: the Outgoing list leaves out return edges (start.sub has only a return edge)', () => {
-    loadMap();
+  it('TC-36: the Outgoing list leaves out return edges (start.sub has only a return edge)', async () => {
+    await loadMap();
     const pane = renderPane();
     selectScene(pane, 'start.sub');
     // The inspector is shown for start.sub...
@@ -810,8 +815,8 @@ describe('TC-36: pinning scenes and edges (AC-11, AC-20)', () => {
     expect(within(pane).queryAllByRole('button', { name: 'Unpin' })).toHaveLength(0);
   });
 
-  it('TC-36: the path goes through the pins (Leave pinned -> ending via side, bridge)', () => {
-    loadMap();
+  it('TC-36: the path goes through the pins (Leave pinned -> ending via side, bridge)', async () => {
+    await loadMap();
     const pane = renderPane();
     fireEvent.click(edgeHitPath(pane, EDGE_IDS.choiceLeave));
     selectScene(pane, 'ending');
@@ -826,8 +831,8 @@ describe('TC-36: pinning scenes and edges (AC-11, AC-20)', () => {
     expect(edgeOnPath(pane, EDGE_IDS.choiceLong)).toBe(false);
   });
 
-  it('TC-36: a pin that breaks the path shows "No path through pinned steps" and no path', () => {
-    loadMap();
+  it('TC-36: a pin that breaks the path shows "No path through pinned steps" and no path', async () => {
+    await loadMap();
     const pane = renderPane();
     fireEvent.click(sceneButton(pane, 'orphan'), { shiftKey: true });
     selectScene(pane, 'ending');
@@ -853,8 +858,8 @@ describe('TC-37: file filter dims clusters and nodes of other files (AC-13)', ()
     fireEvent.change(select, { target: { value: option.value } });
   }
 
-  it('TC-37: the filter has "Cluster: All" (default) and one option per file name', () => {
-    loadMap();
+  it('TC-37: the filter has "Cluster: All" (default) and one option per file name', async () => {
+    await loadMap();
     const pane = renderPane();
     const select = filterSelect(pane);
     const options = within(select)
@@ -865,8 +870,8 @@ describe('TC-37: file filter dims clusters and nodes of other files (AC-13)', ()
     expect(useRouteMapStore.getState().fileFilter).toBe('all');
   });
 
-  it('TC-37: choosing a file dims the other cluster and its nodes but keeps them in the DOM', () => {
-    const { map } = loadMap();
+  it('TC-37: choosing a file dims the other cluster and its nodes but keeps them in the DOM', async () => {
+    const { map } = await loadMap();
     const pane = renderPane();
 
     // Nothing is dimmed with "Cluster: All".
@@ -895,8 +900,8 @@ describe('TC-37: file filter dims clusters and nodes of other files (AC-13)', ()
 // ---------- TC-39 (AC-20): rest of the accessibility checks ----------
 
 describe('TC-39: RouteMapPane accessibility, interaction part (AC-20)', () => {
-  it('TC-39: a scene pinned second has ", pinned 2" at the end of its aria-label', () => {
-    loadMap();
+  it('TC-39: a scene pinned second has ", pinned 2" at the end of its aria-label', async () => {
+    await loadMap();
     const pane = renderPane();
     fireEvent.click(sceneButton(pane, 'side'), { shiftKey: true });
     fireEvent.click(sceneButton(pane, 'ending'), { shiftKey: true });
@@ -915,8 +920,8 @@ describe('TC-39: RouteMapPane accessibility, interaction part (AC-20)', () => {
     );
   });
 
-  it('TC-39: zoom and remove-pin buttons carry an aria-label', () => {
-    loadMap();
+  it('TC-39: zoom and remove-pin buttons carry an aria-label', async () => {
+    await loadMap();
     const pane = renderPane();
     fireEvent.click(sceneButton(pane, 'side'), { shiftKey: true });
 
@@ -963,7 +968,7 @@ scene finale {
 }
 `;
 
-  function loadCallMap(): void {
+  async function loadCallMap(): Promise<void> {
     const files: ScriptFile[] = [
       { id: 'f-main', name: 'main.vns', content: CALL_VNS, order: 0, version: 1 },
     ];
@@ -978,11 +983,11 @@ scene finale {
       [LEAVE_EDGE, 'goto'],
       [RETURN_EDGE, undefined],
     ]);
-    useRouteMapStore.setState({ map, layout: layoutRouteMap(map), status: 'ready' });
+    useRouteMapStore.setState({ map, layout: await layoutRouteMap(map), status: 'ready' });
   }
 
-  it('TC-18: pin the call option, select the scene after it -> "Path: 2 branch(es)", the return edge is on the path', () => {
-    loadCallMap();
+  it('TC-18: pin the call option, select the scene after it -> "Path: 2 branch(es)", the return edge is on the path', async () => {
+    await loadCallMap();
     const pane = renderPane();
     fireEvent.click(edgeHitPath(pane, CALL_EDGE));
     expect(pins()).toEqual([EDGE_PIN(CALL_EDGE)]);
@@ -996,5 +1001,185 @@ scene finale {
     for (const name of ['hub', 'talk', 'finale']) {
       expect(nodeOnPath(pane, name)).toBe(true);
     }
+  });
+});
+
+// ---------- TASK-route-map-elk-layout TC-18 (AC-18): rounded corners ----------
+
+describe('TC-18: edges are drawn with rounded corners (AC-18)', () => {
+  type Point = [number, number];
+  interface Curve {
+    start: Point;
+    corner: Point;
+    end: Point;
+  }
+
+  /** Draws one goto edge a -> b through `points` and returns the `d` of its two paths. */
+  function drawEdge(points: Point[]): string[] {
+    const scene = (name: string, index: number): RouteMap['nodes'][number] => ({
+      name,
+      displayName: name,
+      fileId: 'f-main',
+      line: index + 1,
+      sceneIndex: index,
+      isEntry: index === 0,
+      hasEnd: false,
+      reachable: true,
+    });
+    const map: RouteMap = {
+      entryScene: 'a',
+      nodes: [scene('a', 0), scene('b', 1)],
+      edges: [
+        {
+          id: 'a|goto|b|0',
+          from: 'a',
+          to: 'b',
+          kind: 'goto',
+          branchCost: 0,
+          sourceIndex: 0,
+          pinnable: true,
+        },
+      ],
+    };
+    const layout: RouteLayout = {
+      width: 600,
+      height: 400,
+      clusters: [{ fileId: 'f-main', x: 0, y: 0, width: 600, height: 400 }],
+      nodes: {
+        a: { x: 10, y: 0, width: 190, height: 60 },
+        b: { x: 10, y: 300, width: 190, height: 60 },
+      },
+      edges: { 'a|goto|b|0': { points } },
+    };
+    useRouteMapStore.setState({ map, layout, status: 'ready' });
+    const group = renderPane().querySelector('[data-edge-id="a|goto|b|0"]');
+    return Array.from(group?.querySelectorAll('path') ?? []).map(p => p.getAttribute('d') ?? '');
+  }
+
+  /** Reads "M x y", "L x y" and "Q cx cy x y" commands separated by single spaces. */
+  function parsePath(d: string): { first: Point; last: Point; curves: Curve[]; stops: Point[] } {
+    const tokens = d.split(' ');
+    const number = (): number => {
+      const token = tokens.shift();
+      const value = Number(token);
+      if (token === undefined || token === '' || !Number.isFinite(value)) {
+        throw new Error(`"${String(token)}" is not a number in ${d}`);
+      }
+      return value;
+    };
+    const point = (): Point => [number(), number()];
+    expect(tokens.shift()).toBe('M');
+    const first = point();
+    const stops: Point[] = [first];
+    const curves: Curve[] = [];
+    let last = first;
+    while (tokens.length > 0) {
+      const command = tokens.shift();
+      if (command === 'Q') {
+        const start = last;
+        const corner = point();
+        last = point();
+        curves.push({ start, corner, end: last });
+      } else if (command === 'L') {
+        last = point();
+      } else {
+        throw new Error(`unexpected command "${String(command)}" in ${d}`);
+      }
+      stops.push(last);
+    }
+    return { first, last, curves, stops };
+  }
+
+  function drawnPath(points: Point[]): ReturnType<typeof parsePath> {
+    const [hit, stroke, ...others] = drawEdge(points);
+    expect(others).toEqual([]);
+    expect(stroke).toBe(hit);
+    return parsePath(stroke ?? '');
+  }
+
+  it('TC-18: every corner is a 6 px curve on both the hit path and the stroke', () => {
+    const { first, last, curves } = drawnPath([
+      [100, 60],
+      [100, 150],
+      [300, 150],
+      [300, 300],
+    ]);
+    expect(first).toEqual([100, 60]);
+    expect(last).toEqual([300, 300]);
+    expect(curves).toEqual([
+      { start: [100, 144], corner: [100, 150], end: [106, 150] },
+      { start: [294, 150], corner: [300, 150], end: [300, 156] },
+    ]);
+  });
+
+  it('TC-18: corners beside an 8 px segment use a radius of 4 px', () => {
+    const { last, curves } = drawnPath([
+      [100, 60],
+      [100, 150],
+      [108, 150],
+      [108, 300],
+    ]);
+    expect(last).toEqual([108, 300]);
+    expect(curves).toEqual([
+      { start: [100, 146], corner: [100, 150], end: [104, 150] },
+      { start: [104, 150], corner: [108, 150], end: [108, 154] },
+    ]);
+  });
+
+  it('TC-18: only the corners beside the short segment get the smaller radius', () => {
+    const { curves } = drawnPath([
+      [100, 60],
+      [100, 150],
+      [90, 150],
+      [90, 200],
+      [300, 200],
+      [300, 212],
+    ]);
+    const radii = curves.map(({ start, corner, end }) => [
+      Math.hypot(corner[0] - start[0], corner[1] - start[1]),
+      Math.hypot(end[0] - corner[0], end[1] - corner[1]),
+    ]);
+    expect(radii).toEqual([
+      [5, 5],
+      [5, 5],
+      [6, 6],
+      [6, 6],
+    ]);
+  });
+
+  it.each<[string, Point[]]>([
+    [
+      'two points',
+      [
+        [100, 60],
+        [100, 300],
+      ],
+    ],
+    [
+      'points in the middle of the line',
+      [
+        [100, 60],
+        [100, 64],
+        [100, 200],
+        [100, 300],
+      ],
+    ],
+    [
+      'repeated points',
+      [
+        [100, 60],
+        [100, 60],
+        [100, 200],
+        [100, 200],
+        [100, 300],
+        [100, 300],
+      ],
+    ],
+  ])('TC-18: a straight edge with %s has no curve', (_name, points) => {
+    const { first, last, curves, stops } = drawnPath(points);
+    expect(first).toEqual([100, 60]);
+    expect(last).toEqual([100, 300]);
+    expect(curves).toEqual([]);
+    expect(stops.every(([x]) => x === 100)).toBe(true);
   });
 });

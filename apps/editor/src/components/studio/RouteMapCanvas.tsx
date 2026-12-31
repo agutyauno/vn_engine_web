@@ -37,7 +37,91 @@ function edgeDashArray(kind: RouteMapEdgeKind): string | undefined {
 }
 
 function buildPolylinePath(points: ReadonlyArray<readonly [number, number]>): string {
-  return points.map(([x, y], index) => `${index === 0 ? 'M' : 'L'} ${x} ${y}`).join(' ');
+  const CORNER_RADIUS = 6;
+  const EPS = 0.01;
+
+  // Lọc toạ độ không hợp lệ, gộp điểm trùng và bỏ điểm giữa đoạn thẳng cùng hướng.
+  const clean: Array<readonly [number, number]> = [];
+  for (const pt of points) {
+    const x = pt[0];
+    const y = pt[1];
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+
+    const last = clean[clean.length - 1];
+    if (last && Math.abs(last[0] - x) <= EPS && Math.abs(last[1] - y) <= EPS) {
+      continue;
+    }
+
+    const before = clean[clean.length - 2];
+    if (before && last) {
+      const dx1 = last[0] - before[0];
+      const dy1 = last[1] - before[1];
+      const dx2 = x - last[0];
+      const dy2 = y - last[1];
+      const len1 = Math.hypot(dx1, dy1);
+      const len2 = Math.hypot(dx2, dy2);
+      if (len1 > 0 && len2 > 0) {
+        const cross = Math.abs(dx1 * dy2 - dy1 * dx2) / (len1 * len2);
+        const dot = dx1 * dx2 + dy1 * dy2;
+        if (cross <= 1e-6 && dot > 0) {
+          clean.pop();
+        }
+      }
+    }
+
+    clean.push([x, y]);
+  }
+
+  const first = clean[0];
+  if (!first) return '';
+  if (clean.length === 1) return `M ${first[0]} ${first[1]}`;
+
+  const commands: string[] = [`M ${first[0]} ${first[1]}`];
+  let curX = first[0];
+  let curY = first[1];
+
+  for (let i = 1; i < clean.length - 1; i++) {
+    const prev = clean[i - 1];
+    const curr = clean[i];
+    const next = clean[i + 1];
+    if (!prev || !curr || !next) continue;
+
+    const ux = curr[0] - prev[0];
+    const uy = curr[1] - prev[1];
+    const vx = next[0] - curr[0];
+    const vy = next[1] - curr[1];
+    const len1 = Math.hypot(ux, uy);
+    const len2 = Math.hypot(vx, vy);
+
+    if (len1 <= EPS || len2 <= EPS) {
+      if (curr[0] !== curX || curr[1] !== curY) {
+        commands.push(`L ${curr[0]} ${curr[1]}`);
+        curX = curr[0];
+        curY = curr[1];
+      }
+      continue;
+    }
+
+    const r = Math.min(CORNER_RADIUS, len1 / 2, len2 / 2);
+    const sx = curr[0] - (ux / len1) * r;
+    const sy = curr[1] - (uy / len1) * r;
+    const ex = curr[0] + (vx / len2) * r;
+    const ey = curr[1] + (vy / len2) * r;
+
+    if (Math.abs(sx - curX) > 1e-9 || Math.abs(sy - curY) > 1e-9) {
+      commands.push(`L ${sx} ${sy}`);
+    }
+    commands.push(`Q ${curr[0]} ${curr[1]} ${ex} ${ey}`);
+    curX = ex;
+    curY = ey;
+  }
+
+  const last = clean[clean.length - 1];
+  if (last && (Math.abs(last[0] - curX) > 1e-9 || Math.abs(last[1] - curY) > 1e-9)) {
+    commands.push(`L ${last[0]} ${last[1]}`);
+  }
+
+  return commands.join(' ');
 }
 
 function computePolylineMidpoint(
