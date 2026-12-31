@@ -673,11 +673,23 @@ scene start {
 `;
 
       it('TC-18: maxSteps smaller than the instructions needed gives step_limit', () => {
-        const program = compileProgram(dsl, 'tc18_limit.vns');
-        const target = dialogueIndex(program, 'target after loop');
-        // The loop alone runs 50 x (LOOP_START, ASSIGN, LOOP_END) = 150 instructions.
+        // No loop to shorten: SCENE + 5 dialogues = 6 instructions before the target.
+        const straightDsl = `
+scene start {
+  "l1"
+  "l2"
+  "l3"
+  "l4"
+  "l5"
+  "target after lines"
+  end
+}
+`;
+        const program = compileProgram(straightDsl, 'tc18_limit.vns');
+        const target = dialogueIndex(program, 'target after lines');
         const failed = asNotReached(
-          guided(program, { line: lineOf(dsl, 'target after loop') }, { maxSteps: 10 }).result,
+          guided(program, { line: lineOf(straightDsl, 'target after lines') }, { maxSteps: 5 })
+            .result,
         );
         expect(failed.reason).toBe('step_limit');
         expect(failed.targetIndex).toBe(target);
