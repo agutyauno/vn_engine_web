@@ -1,32 +1,60 @@
-import dagre, { type EdgeLabel, type Graph, type GraphLabel, type NodeLabel } from '@dagrejs/dagre';
+import type { ElkExtendedEdge, ElkLabel, ElkNode } from 'elkjs/lib/elk-api.js';
 import type { RouteMap, RouteMapEdge, RouteMapNode } from '@vn-engine/shared-types';
+import { runElkLayout } from './routeLayoutEngine';
 
 const NODE_WIDTH = 190;
 const NODE_HEIGHT = 60;
-const DAGRE_NODESEP = 48;
-const DAGRE_EDGESEP = 16;
-const DAGRE_RANKSEP = 72;
-const PART_GAP = 72;
-const CLUSTER_PADDING = 24;
-const CLUSTER_HEADER_HEIGHT = 28;
-const CLUSTER_TOP_OFFSET = CLUSTER_HEADER_HEIGHT + CLUSTER_PADDING;
-const CLUSTER_GAP = 40;
-const OUTER_PADDING = 24;
-const MAX_ISOLATED_PER_ROW = 4;
-const GRID_H_GAP = 48;
-const GRID_V_GAP = 72;
-const LANE_START_OFFSET = 24;
-const LANE_GAP = 8;
-const LANE_OUT_OFFSET = 9;
-const LANE_IN_OFFSET = 18;
-const LANE_LABEL_OFFSET_X = 6;
-const LANE_LABEL_FIRST_OFFSET_Y = 14;
-const LANE_LABEL_STEP_Y = 20;
 const MAX_EDGE_LABEL_CHARS = 24;
 const EDGE_LABEL_HEIGHT = 18;
 const EDGE_LABEL_MIN_WIDTH = 44;
 const EDGE_LABEL_CHAR_WIDTH = 6.8;
 const EDGE_LABEL_PADDING_X = 14;
+const LONE_GRID_COLUMNS = 4;
+
+const STRAIGHTEN_MAX_JOG_PX = 40;
+const STRAIGHTEN_BORDER_MARGIN_PX = 10;
+const STRAIGHTEN_CLEARANCE_PX = 8;
+const COORD_EPS = 0.01;
+const GEOM_EPS = 1e-6;
+const CROSSING_INSIDE = 1;
+const LABEL_HIT_TOLERANCE = 1;
+
+const ROOT_ELK_ID = 'root';
+const FILE_PREFIX = 'file:';
+const NODE_PREFIX = 'node:';
+const EDGE_PREFIX = 'edge:';
+const HIDDEN_PREFIX = 'hidden:';
+
+const COMMON_ELK_OPTIONS: Record<string, string> = {
+  'elk.algorithm': 'layered',
+  'elk.direction': 'DOWN',
+  'elk.edgeRouting': 'ORTHOGONAL',
+  'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+  'elk.spacing.nodeNode': '44',
+  'elk.spacing.edgeEdge': '12',
+  'elk.spacing.edgeNode': '16',
+  'elk.layered.spacing.nodeNodeBetweenLayers': '30',
+  'elk.layered.spacing.edgeEdgeBetweenLayers': '8',
+  'elk.layered.spacing.edgeNodeBetweenLayers': '10',
+  'elk.edgeLabels.inline': 'true',
+};
+
+const ROOT_ELK_OPTIONS: Record<string, string> = {
+  ...COMMON_ELK_OPTIONS,
+  'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+  'elk.json.edgeCoords': 'ROOT',
+  'elk.json.shapeCoords': 'ROOT',
+};
+
+const FILE_ELK_OPTIONS: Record<string, string> = {
+  ...COMMON_ELK_OPTIONS,
+  'elk.padding': '[top=44,left=22,bottom=22,right=22]',
+};
+
+const LABEL_ELK_OPTIONS: Record<string, string> = {
+  'elk.edgeLabels.inline': 'true',
+  'elk.edgeLabels.placement': 'CENTER',
+};
 
 export interface RouteLayoutBox {
   x: number;
@@ -44,39 +72,23 @@ export interface RouteLayout {
 }
 
 type Point = [number, number];
-type DagrePartGraph = Graph<GraphLabel, NodeLabel, EdgeLabel>;
 
-interface FileParts {
-  reachableNodes: RouteMapNode[];
-  unreachableNodes: RouteMapNode[];
-  reachableEdges: RouteMapEdge[];
-  unreachableEdges: RouteMapEdge[];
+interface Segment2D {
+  x1: number;
+  x2: number;
+  y1: number;
+  y2: number;
 }
 
-interface IndexedGraph {
-  nodeByName: Map<string, RouteMapNode>;
-  fileParts: Map<string, FileParts>;
-  inPartNodeNames: Set<string>;
-  outgoing: Map<string, RouteMapEdge[]>;
-  laneEdges: RouteMapEdge[];
-  labelWidthByEdgeId: Map<string, number>;
-}
-
-interface DagreBlockResult {
-  graph: DagrePartGraph;
-  nodes: RouteMapNode[];
-  edges: RouteMapEdge[];
-  offsetX: number;
-  offsetY: number;
-  width: number;
-  height: number;
-}
-
-interface PartLayoutResult {
-  dagreBlock: DagreBlockResult | null;
-  isolatedNodes: RouteMapNode[];
-  width: number;
-  height: number;
+interface EdgeGeometry {
+  edgeId: string;
+  points: Point[];
+  hSegs: Segment2D[];
+  vSegs: Segment2D[];
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
 }
 
 function getLabeledEdgeWidth(edge: RouteMapEdge): number | undefined {
@@ -87,591 +99,810 @@ function getLabeledEdgeWidth(edge: RouteMapEdge): number | undefined {
   return Math.max(EDGE_LABEL_MIN_WIDTH, visibleLen * EDGE_LABEL_CHAR_WIDTH + EDGE_LABEL_PADDING_X);
 }
 
-function getOrCreateFileParts(fileParts: Map<string, FileParts>, fileId: string): FileParts {
-  let entry = fileParts.get(fileId);
-  if (!entry) {
-    entry = {
-      reachableNodes: [],
-      unreachableNodes: [],
-      reachableEdges: [],
-      unreachableEdges: [],
-    };
-    fileParts.set(fileId, entry);
-  }
-  return entry;
+function fileElkId(fileId: string): string {
+  return `${FILE_PREFIX}${fileId}`;
 }
 
-function indexGraph(map: RouteMap): IndexedGraph {
-  const nodeByName = new Map<string, RouteMapNode>();
-  const fileParts = new Map<string, FileParts>();
-  const inPartNodeNames = new Set<string>();
-  const outgoing = new Map<string, RouteMapEdge[]>();
-  const laneEdges: RouteMapEdge[] = [];
-  const labelWidthByEdgeId = new Map<string, number>();
+function nodeElkId(name: string): string {
+  return `${NODE_PREFIX}${name}`;
+}
 
-  for (const node of map.nodes) {
-    nodeByName.set(node.name, node);
-    const parts = getOrCreateFileParts(fileParts, node.fileId);
-    if (node.reachable) {
-      parts.reachableNodes.push(node);
-    } else {
-      parts.unreachableNodes.push(node);
+function edgeElkId(edgeId: string): string {
+  return `${EDGE_PREFIX}${edgeId}`;
+}
+
+function hiddenElkId(index: number): string {
+  return `${HIDDEN_PREFIX}${index}`;
+}
+
+function isCallEdge(edge: RouteMapEdge): boolean {
+  return edge.kind === 'call' || (edge.kind === 'choice' && edge.action === 'call');
+}
+
+function computeNodeOrd(map: RouteMap, nodeIndexByName: ReadonlyMap<string, number>): Int32Array {
+  const count = map.nodes.length;
+  const adj: number[][] = Array.from({ length: count }, () => []);
+
+  for (const edge of map.edges) {
+    if (edge.kind === 'return') continue;
+    const fromIdx = nodeIndexByName.get(edge.from);
+    const toIdx = nodeIndexByName.get(edge.to);
+    if (fromIdx === undefined || toIdx === undefined) continue;
+    adj[fromIdx]?.push(toIdx);
+  }
+
+  const dist = new Int32Array(count).fill(-1);
+  const entryIdx = map.entryScene !== null ? nodeIndexByName.get(map.entryScene) : undefined;
+  if (entryIdx !== undefined) {
+    dist[entryIdx] = 0;
+    const queue: number[] = [entryIdx];
+    let head = 0;
+    while (head < queue.length) {
+      const current = queue[head++];
+      if (current === undefined) continue;
+      const nextDist = (dist[current] ?? 0) + 1;
+      const neighbors = adj[current];
+      if (!neighbors) continue;
+      for (const next of neighbors) {
+        if ((dist[next] ?? -1) === -1) {
+          dist[next] = nextDist;
+          queue.push(next);
+        }
+      }
     }
   }
 
+  const indices = Array.from({ length: count }, (_, i) => i);
+  indices.sort((a, b) => {
+    const da = dist[a] ?? -1;
+    const db = dist[b] ?? -1;
+    const ra = da === -1 ? Number.MAX_SAFE_INTEGER : da;
+    const rb = db === -1 ? Number.MAX_SAFE_INTEGER : db;
+    return ra !== rb ? ra - rb : a - b;
+  });
+
+  const ord = new Int32Array(count);
+  for (let rank = 0; rank < indices.length; rank++) {
+    const idx = indices[rank];
+    if (idx !== undefined) {
+      ord[idx] = rank;
+    }
+  }
+  return ord;
+}
+
+function computeFileRanks(
+  fileIdsInOrder: readonly string[],
+  nodesByFile: ReadonlyMap<string, readonly RouteMapNode[]>,
+  nodeIndexByName: ReadonlyMap<string, number>,
+  ord: Int32Array,
+): { fileRank: Map<string, number>; minNodeByFile: Map<string, string> } {
+  const minOrdByFile = new Map<string, number>();
+  const minNodeByFile = new Map<string, string>();
+
+  for (const fileId of fileIdsInOrder) {
+    const nodes = nodesByFile.get(fileId);
+    if (!nodes) continue;
+    let bestOrd = Number.MAX_SAFE_INTEGER;
+    let bestName: string | undefined;
+    for (const node of nodes) {
+      const idx = nodeIndexByName.get(node.name);
+      const nodeOrd =
+        idx !== undefined ? (ord[idx] ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
+      if (nodeOrd < bestOrd) {
+        bestOrd = nodeOrd;
+        bestName = node.name;
+      }
+    }
+    minOrdByFile.set(fileId, bestOrd);
+    if (bestName !== undefined) {
+      minNodeByFile.set(fileId, bestName);
+    }
+  }
+
+  const sortedFiles = [...fileIdsInOrder].sort((a, b) => {
+    const oa = minOrdByFile.get(a) ?? Number.MAX_SAFE_INTEGER;
+    const ob = minOrdByFile.get(b) ?? Number.MAX_SAFE_INTEGER;
+    return oa - ob;
+  });
+
+  const fileRank = new Map<string, number>();
+  sortedFiles.forEach((fileId, rank) => {
+    fileRank.set(fileId, rank);
+  });
+
+  return { fileRank, minNodeByFile };
+}
+
+function shouldFlipNonReturn(
+  fromNode: RouteMapNode,
+  toNode: RouteMapNode,
+  nodeIndexByName: ReadonlyMap<string, number>,
+  ord: Int32Array,
+  fileRank: ReadonlyMap<string, number>,
+): boolean {
+  if (fromNode.name === toNode.name) return false;
+  if (fromNode.fileId !== toNode.fileId) {
+    return (fileRank.get(toNode.fileId) ?? 0) < (fileRank.get(fromNode.fileId) ?? 0);
+  }
+  const fromIdx = nodeIndexByName.get(fromNode.name);
+  const toIdx = nodeIndexByName.get(toNode.name);
+  const fromOrd = fromIdx !== undefined ? (ord[fromIdx] ?? 0) : 0;
+  const toOrd = toIdx !== undefined ? (ord[toIdx] ?? 0) : 0;
+  return toOrd < fromOrd || (!fromNode.reachable && toNode.reachable);
+}
+
+function resolveFlippedEdgeIds(
+  map: RouteMap,
+  nodeByName: ReadonlyMap<string, RouteMapNode>,
+  nodeIndexByName: ReadonlyMap<string, number>,
+  ord: Int32Array,
+  fileRank: ReadonlyMap<string, number>,
+): Set<string> {
+  const flippedEdgeIds = new Set<string>();
+  const callFlipped = new Map<string, Map<string, boolean>>();
+
   for (const edge of map.edges) {
-    const outList = outgoing.get(edge.from);
-    if (outList) {
-      outList.push(edge);
-    } else {
-      outgoing.set(edge.from, [edge]);
-    }
-
-    const labelWidth = getLabeledEdgeWidth(edge);
-    if (labelWidth !== undefined) {
-      labelWidthByEdgeId.set(edge.id, labelWidth);
-    }
-
+    if (edge.kind === 'return') continue;
     const fromNode = nodeByName.get(edge.from);
     const toNode = nodeByName.get(edge.to);
     if (!fromNode || !toNode) continue;
 
-    // Cạnh trong phần: không phải `return`, không tự trỏ, hai đầu cùng file và cùng phần tới được.
-    const isInPart =
-      edge.kind !== 'return' &&
-      edge.from !== edge.to &&
-      fromNode.fileId === toNode.fileId &&
-      fromNode.reachable === toNode.reachable;
-
-    if (isInPart) {
-      inPartNodeNames.add(edge.from);
-      inPartNodeNames.add(edge.to);
-      const parts = fileParts.get(fromNode.fileId);
-      if (parts) {
-        if (fromNode.reachable) {
-          parts.reachableEdges.push(edge);
-        } else {
-          parts.unreachableEdges.push(edge);
-        }
+    const flipped = shouldFlipNonReturn(fromNode, toNode, nodeIndexByName, ord, fileRank);
+    if (flipped) {
+      flippedEdgeIds.add(edge.id);
+    }
+    if (isCallEdge(edge)) {
+      let targets = callFlipped.get(edge.from);
+      if (!targets) {
+        targets = new Map<string, boolean>();
+        callFlipped.set(edge.from, targets);
       }
-    } else {
-      laneEdges.push(edge);
+      targets.set(edge.to, flipped);
     }
   }
 
-  return { nodeByName, fileParts, inPartNodeNames, outgoing, laneEdges, labelWidthByEdgeId };
+  for (const edge of map.edges) {
+    if (edge.kind !== 'return' || edge.from === edge.to) continue;
+    const fromNode = nodeByName.get(edge.from);
+    const toNode = nodeByName.get(edge.to);
+    if (!fromNode || !toNode) continue;
+
+    // Cạnh return B -> A luôn đi ngược chiều với lời gọi A -> B để hai đường chạy song song.
+    const pairedCallFlipped = callFlipped.get(edge.to)?.get(edge.from);
+    const flipped =
+      pairedCallFlipped !== undefined
+        ? !pairedCallFlipped
+        : shouldFlipNonReturn(fromNode, toNode, nodeIndexByName, ord, fileRank);
+    if (flipped) {
+      flippedEdgeIds.add(edge.id);
+    }
+  }
+
+  return flippedEdgeIds;
 }
 
 /**
- * BFS từ entry theo cùng quy tắc `reachable` (bỏ cạnh `return`, chỉ đi `next` từ scene
- * tới được qua đường không phải lời gọi) để lấy thứ tự duyệt các file.
+ * Dựng đồ thị ELK từ `RouteMap`: xác định thứ tự BFS, chiều cạnh, cạnh ẩn AC-05/AC-08 và khung
+ * file. Hàm thuần, đồng bộ.
  */
-function traceBfsDiscovery(entryScene: string | null, graph: IndexedGraph): string[] {
-  const discoveryOrder: string[] = [];
-  if (entryScene === null || !graph.nodeByName.has(entryScene)) {
-    return discoveryOrder;
+export function buildElkGraph(map: RouteMap): { graph: ElkNode; flippedEdgeIds: Set<string> } {
+  const nodeIndexByName = new Map<string, number>();
+  const nodeByName = new Map<string, RouteMapNode>();
+  const fileIdsInOrder: string[] = [];
+  const nodesByFile = new Map<string, RouteMapNode[]>();
+
+  map.nodes.forEach((node, idx) => {
+    nodeIndexByName.set(node.name, idx);
+    nodeByName.set(node.name, node);
+    let fileNodes = nodesByFile.get(node.fileId);
+    if (!fileNodes) {
+      fileNodes = [];
+      nodesByFile.set(node.fileId, fileNodes);
+      fileIdsInOrder.push(node.fileId);
+    }
+    fileNodes.push(node);
+  });
+
+  const ord = computeNodeOrd(map, nodeIndexByName);
+  const { fileRank, minNodeByFile } = computeFileRanks(
+    fileIdsInOrder,
+    nodesByFile,
+    nodeIndexByName,
+    ord,
+  );
+  const flippedEdgeIds = resolveFlippedEdgeIds(map, nodeByName, nodeIndexByName, ord, fileRank);
+
+  const hasSameFileIncoming = new Set<string>();
+  const fileHasCrossIncoming = new Set<string>();
+  const nodesWithAnyEdge = new Set<string>();
+  const elkEdges: ElkExtendedEdge[] = [];
+
+  for (const edge of map.edges) {
+    nodesWithAnyEdge.add(edge.from);
+    nodesWithAnyEdge.add(edge.to);
+
+    const flipped = flippedEdgeIds.has(edge.id);
+    const elkFrom = flipped ? edge.to : edge.from;
+    const elkTo = flipped ? edge.from : edge.to;
+
+    if (edge.from !== edge.to) {
+      const fromFile = nodeByName.get(elkFrom)?.fileId;
+      const toFile = nodeByName.get(elkTo)?.fileId;
+      if (fromFile !== undefined && toFile !== undefined) {
+        if (fromFile === toFile) {
+          hasSameFileIncoming.add(elkTo);
+        } else {
+          fileHasCrossIncoming.add(toFile);
+        }
+      }
+    }
+
+    const labelWidth = getLabeledEdgeWidth(edge);
+    const elkEdge: ElkExtendedEdge = {
+      id: edgeElkId(edge.id),
+      sources: [nodeElkId(elkFrom)],
+      targets: [nodeElkId(elkTo)],
+    };
+    if (labelWidth !== undefined && edge.label !== undefined) {
+      const label: ElkLabel = {
+        text: edge.label,
+        width: labelWidth,
+        height: EDGE_LABEL_HEIGHT,
+        layoutOptions: LABEL_ELK_OPTIONS,
+      };
+      elkEdge.labels = [label];
+    }
+    elkEdges.push(elkEdge);
   }
 
-  const visitState = new Map<string, 'call-only' | 'normal'>([[entryScene, 'normal']]);
-  const queue: Array<{ name: string; normal: boolean }> = [{ name: entryScene, normal: true }];
-  discoveryOrder.push(entryScene);
+  const hiddenEdges: Array<{ from: string; to: string }> = [];
 
-  let head = 0;
-  while (head < queue.length) {
-    const current = queue[head++];
-    if (!current) continue;
-    const outEdges = graph.outgoing.get(current.name);
-    if (!outEdges) continue;
+  // AC-08: ghép cạnh ẩn cột (i -> i + 4) cho các scene không có cạnh nào trong cùng file.
+  for (const fileId of fileIdsInOrder) {
+    const fileNodes = nodesByFile.get(fileId);
+    if (!fileNodes) continue;
+    const loneNodes = fileNodes.filter(
+      node => node.name !== map.entryScene && !nodesWithAnyEdge.has(node.name),
+    );
+    for (let i = 0; i + LONE_GRID_COLUMNS < loneNodes.length; i++) {
+      const fromNode = loneNodes[i];
+      const toNode = loneNodes[i + LONE_GRID_COLUMNS];
+      if (!fromNode || !toNode) continue;
+      hiddenEdges.push({ from: fromNode.name, to: toNode.name });
+      hasSameFileIncoming.add(toNode.name);
+    }
+  }
 
-    for (const edge of outEdges) {
-      if (edge.kind === 'return') continue;
-      if (edge.kind === 'next' && !current.normal) continue;
-      if (!graph.nodeByName.has(edge.to)) continue;
-
-      const isCall = edge.kind === 'call' || (edge.kind === 'choice' && edge.action === 'call');
-      const prevState = visitState.get(edge.to);
-      if (isCall) {
-        if (prevState === undefined) {
-          visitState.set(edge.to, 'call-only');
-          discoveryOrder.push(edge.to);
-          queue.push({ name: edge.to, normal: false });
-        }
-      } else if (prevState !== 'normal') {
-        visitState.set(edge.to, 'normal');
-        if (prevState === undefined) {
-          discoveryOrder.push(edge.to);
-        }
-        queue.push({ name: edge.to, normal: true });
+  // AC-05: ghim từ entry xuống các nút/file chưa có cạnh vào để không nút nào nằm trên entry.
+  const entryNode = map.entryScene !== null ? nodeByName.get(map.entryScene) : undefined;
+  if (entryNode !== undefined) {
+    for (const node of map.nodes) {
+      if (
+        node.fileId === entryNode.fileId &&
+        node.name !== entryNode.name &&
+        !hasSameFileIncoming.has(node.name)
+      ) {
+        hiddenEdges.push({ from: entryNode.name, to: node.name });
+      }
+    }
+    for (const fileId of fileIdsInOrder) {
+      if (fileId === entryNode.fileId || fileHasCrossIncoming.has(fileId)) continue;
+      const targetName = minNodeByFile.get(fileId);
+      if (targetName !== undefined) {
+        hiddenEdges.push({ from: entryNode.name, to: targetName });
       }
     }
   }
 
-  return discoveryOrder;
-}
+  hiddenEdges.forEach((hidden, index) => {
+    elkEdges.push({
+      id: hiddenElkId(index),
+      sources: [nodeElkId(hidden.from)],
+      targets: [nodeElkId(hidden.to)],
+    });
+  });
 
-function resolveClusterOrder(
-  map: RouteMap,
-  graph: IndexedGraph,
-  discoveryOrder: readonly string[],
-): string[] {
-  const clusterOrder: string[] = [];
-  const addedFiles = new Set<string>();
+  const children: ElkNode[] = [];
+  for (const fileId of fileIdsInOrder) {
+    const fileNodes = nodesByFile.get(fileId);
+    if (!fileNodes) continue;
+    children.push({
+      id: fileElkId(fileId),
+      layoutOptions: FILE_ELK_OPTIONS,
+      children: fileNodes.map(node => ({
+        id: nodeElkId(node.name),
+        width: NODE_WIDTH,
+        height: NODE_HEIGHT,
+      })),
+    });
+  }
 
-  const addFile = (fileId: string): void => {
-    if (!addedFiles.has(fileId)) {
-      addedFiles.add(fileId);
-      clusterOrder.push(fileId);
-    }
+  const graph: ElkNode = {
+    id: ROOT_ELK_ID,
+    layoutOptions: ROOT_ELK_OPTIONS,
+    children,
+    edges: elkEdges,
   };
 
-  if (map.entryScene !== null) {
-    const entryNode = graph.nodeByName.get(map.entryScene);
-    if (entryNode) {
-      addFile(entryNode.fileId);
-    }
-  }
-
-  for (const name of discoveryOrder) {
-    const node = graph.nodeByName.get(name);
-    if (node && node.reachable) {
-      addFile(node.fileId);
-    }
-  }
-
-  for (const node of map.nodes) {
-    addFile(node.fileId);
-  }
-
-  return clusterOrder;
+  return { graph, flippedEdgeIds };
 }
 
-function layoutBlockWithDagre(
-  dagreNodes: RouteMapNode[],
-  partEdges: RouteMapEdge[],
-  labelWidthByEdgeId: ReadonlyMap<string, number>,
-): DagreBlockResult | null {
-  if (dagreNodes.length === 0) return null;
+function sameCoord(a: number, b: number): boolean {
+  return Math.abs(a - b) <= COORD_EPS;
+}
 
-  const g = new dagre.graphlib.Graph<GraphLabel, NodeLabel, EdgeLabel>({ multigraph: true });
-  g.setGraph({
-    rankdir: 'TB',
-    nodesep: DAGRE_NODESEP,
-    edgesep: DAGRE_EDGESEP,
-    ranksep: DAGRE_RANKSEP,
-    marginx: 0,
-    marginy: 0,
-  });
-  g.setDefaultEdgeLabel(() => ({}));
-
-  for (const node of dagreNodes) {
-    g.setNode(node.name, { width: NODE_WIDTH, height: NODE_HEIGHT });
+function simplifyOrthogonalPoints(raw: ReadonlyArray<Point>): Point[] {
+  const kept: Point[] = [];
+  for (const point of raw) {
+    const last = kept[kept.length - 1];
+    if (last && sameCoord(last[0], point[0]) && sameCoord(last[1], point[1])) {
+      continue;
+    }
+    const before = kept[kept.length - 2];
+    const straightOn =
+      last !== undefined &&
+      before !== undefined &&
+      ((sameCoord(before[0], last[0]) &&
+        sameCoord(last[0], point[0]) &&
+        Math.sign(last[1] - before[1]) === Math.sign(point[1] - last[1])) ||
+        (sameCoord(before[1], last[1]) &&
+          sameCoord(last[1], point[1]) &&
+          Math.sign(last[0] - before[0]) === Math.sign(point[0] - last[0])));
+    if (straightOn) {
+      kept.pop();
+    }
+    kept.push([point[0], point[1]]);
   }
+  return kept;
+}
 
-  for (const edge of partEdges) {
-    const labelWidth = labelWidthByEdgeId.get(edge.id);
-    if (labelWidth !== undefined) {
-      g.setEdge(
-        edge.from,
-        edge.to,
-        { width: labelWidth, height: EDGE_LABEL_HEIGHT, labelpos: 'c' },
-        edge.id,
-      );
-    } else {
-      g.setEdge(edge.from, edge.to, {}, edge.id);
+function parseElkLayout(
+  map: RouteMap,
+  elkResult: ElkNode,
+  flippedEdgeIds: ReadonlySet<string>,
+): RouteLayout {
+  const clusters: Array<RouteLayoutBox & { fileId: string }> = [];
+  const nodes: Record<string, RouteLayoutBox> = {};
+  const allElkEdges: ElkExtendedEdge[] = [...(elkResult.edges ?? [])];
+
+  for (const clusterNode of elkResult.children ?? []) {
+    if (!clusterNode.id.startsWith(FILE_PREFIX)) continue;
+    const fileId = clusterNode.id.slice(FILE_PREFIX.length);
+    clusters.push({
+      fileId,
+      x: clusterNode.x ?? 0,
+      y: clusterNode.y ?? 0,
+      width: clusterNode.width ?? 0,
+      height: clusterNode.height ?? 0,
+    });
+
+    for (const sceneNode of clusterNode.children ?? []) {
+      if (!sceneNode.id.startsWith(NODE_PREFIX)) continue;
+      const name = sceneNode.id.slice(NODE_PREFIX.length);
+      nodes[name] = {
+        x: sceneNode.x ?? 0,
+        y: sceneNode.y ?? 0,
+        width: sceneNode.width ?? NODE_WIDTH,
+        height: sceneNode.height ?? NODE_HEIGHT,
+      };
+    }
+
+    // Với INCLUDE_CHILDREN, ELK có thể đặt cạnh nội bộ vào `edges` của nút file thay vì gốc.
+    if (clusterNode.edges) {
+      allElkEdges.push(...clusterNode.edges);
     }
   }
 
-  dagre.layout(g);
+  const elkEdgeById = new Map<string, ElkExtendedEdge>();
+  for (const elkEdge of allElkEdges) {
+    if (elkEdge.id.startsWith(EDGE_PREFIX)) {
+      elkEdgeById.set(elkEdge.id.slice(EDGE_PREFIX.length), elkEdge);
+    }
+  }
 
-  // dagre `translateGraph` chỉ tính biên theo nút thật và nhãn cạnh, bỏ qua điểm giả
-  // của cạnh dài (`edge.points`), nên cần tự tính min/max toàn phần để không tràn khung.
+  const edges: RouteLayout['edges'] = {};
+  for (const edge of map.edges) {
+    const elkEdge = elkEdgeById.get(edge.id);
+    const section = elkEdge?.sections?.[0];
+    if (!section) {
+      throw new Error(`ELK layout is missing a routed section for edge "${edge.id}"`);
+    }
+
+    const rawPoints: Point[] = [
+      [section.startPoint.x, section.startPoint.y],
+      ...(section.bendPoints ?? []).map((p): Point => [p.x, p.y]),
+      [section.endPoint.x, section.endPoint.y],
+    ];
+    if (flippedEdgeIds.has(edge.id)) {
+      rawPoints.reverse();
+    }
+    const points = simplifyOrthogonalPoints(rawPoints);
+
+    const labelWidth = getLabeledEdgeWidth(edge);
+    if (labelWidth !== undefined) {
+      const label = elkEdge.labels?.[0];
+      if (label && label.x !== undefined && label.y !== undefined) {
+        const lw = label.width ?? labelWidth;
+        const lh = label.height ?? EDGE_LABEL_HEIGHT;
+        edges[edge.id] = { points, labelAt: [label.x + lw / 2, label.y + lh / 2] };
+      } else {
+        const first = points[0] ?? [0, 0];
+        const last = points[points.length - 1] ?? first;
+        edges[edge.id] = {
+          points,
+          labelAt: [(first[0] + last[0]) / 2, (first[1] + last[1]) / 2],
+        };
+      }
+    } else {
+      edges[edge.id] = { points };
+    }
+  }
+
+  return {
+    width: elkResult.width ?? 0,
+    height: elkResult.height ?? 0,
+    clusters,
+    nodes,
+    edges,
+  };
+}
+
+function buildEdgeGeometry(edgeId: string, points: Point[]): EdgeGeometry {
+  const clean = simplifyOrthogonalPoints(points);
+  const hSegs: Segment2D[] = [];
+  const vSegs: Segment2D[] = [];
   let minX = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
   let maxY = Number.NEGATIVE_INFINITY;
 
-  const halfNodeW = NODE_WIDTH / 2;
-  const halfNodeH = NODE_HEIGHT / 2;
-  for (const node of dagreNodes) {
-    const dagreNode = g.node(node.name);
-    const cx = dagreNode.x ?? halfNodeW;
-    const cy = dagreNode.y ?? halfNodeH;
-    if (cx - halfNodeW < minX) minX = cx - halfNodeW;
-    if (cx + halfNodeW > maxX) maxX = cx + halfNodeW;
-    if (cy - halfNodeH < minY) minY = cy - halfNodeH;
-    if (cy + halfNodeH > maxY) maxY = cy + halfNodeH;
+  for (const pt of clean) {
+    if (pt[0] < minX) minX = pt[0];
+    if (pt[0] > maxX) maxX = pt[0];
+    if (pt[1] < minY) minY = pt[1];
+    if (pt[1] > maxY) maxY = pt[1];
   }
 
-  const halfLabelH = EDGE_LABEL_HEIGHT / 2;
-  for (const edge of partEdges) {
-    const dagreEdge = g.edge(edge.from, edge.to, edge.id);
-    const labelWidth = labelWidthByEdgeId.get(edge.id);
-    if (labelWidth !== undefined && dagreEdge?.x !== undefined && dagreEdge?.y !== undefined) {
-      const halfLabelW = labelWidth / 2;
-      if (dagreEdge.x - halfLabelW < minX) minX = dagreEdge.x - halfLabelW;
-      if (dagreEdge.x + halfLabelW > maxX) maxX = dagreEdge.x + halfLabelW;
-      if (dagreEdge.y - halfLabelH < minY) minY = dagreEdge.y - halfLabelH;
-      if (dagreEdge.y + halfLabelH > maxY) maxY = dagreEdge.y + halfLabelH;
-    }
-
-    const pts = dagreEdge?.points;
-    if (pts) {
-      for (const pt of pts) {
-        if (pt.x < minX) minX = pt.x;
-        if (pt.x > maxX) maxX = pt.x;
-        if (pt.y < minY) minY = pt.y;
-        if (pt.y > maxY) maxY = pt.y;
-      }
-    }
-  }
-
-  return {
-    graph: g,
-    nodes: dagreNodes,
-    edges: partEdges,
-    offsetX: minX,
-    offsetY: minY,
-    width: maxX - minX,
-    height: maxY - minY,
-  };
-}
-
-function layoutPart(
-  partNodes: RouteMapNode[],
-  partEdges: RouteMapEdge[],
-  inPartNodeNames: ReadonlySet<string>,
-  labelWidthByEdgeId: ReadonlyMap<string, number>,
-): PartLayoutResult | null {
-  if (partNodes.length === 0) return null;
-
-  const dagreNodes: RouteMapNode[] = [];
-  const isolatedNodes: RouteMapNode[] = [];
-  for (const node of partNodes) {
-    if (inPartNodeNames.has(node.name)) {
-      dagreNodes.push(node);
+  for (let i = 1; i < clean.length; i++) {
+    const p = clean[i - 1];
+    const q = clean[i];
+    if (!p || !q) continue;
+    const seg: Segment2D = {
+      x1: Math.min(p[0], q[0]),
+      x2: Math.max(p[0], q[0]),
+      y1: Math.min(p[1], q[1]),
+      y2: Math.max(p[1], q[1]),
+    };
+    if (Math.abs(p[0] - q[0]) <= Math.abs(p[1] - q[1])) {
+      vSegs.push(seg);
     } else {
-      isolatedNodes.push(node);
+      hSegs.push(seg);
     }
   }
 
-  const dagreBlock = layoutBlockWithDagre(dagreNodes, partEdges, labelWidthByEdgeId);
-
-  let gridWidth = 0;
-  let gridHeight = 0;
-  if (isolatedNodes.length > 0) {
-    const cols = Math.min(MAX_ISOLATED_PER_ROW, isolatedNodes.length);
-    const rows = Math.ceil(isolatedNodes.length / MAX_ISOLATED_PER_ROW);
-    gridWidth = cols * NODE_WIDTH + (cols - 1) * GRID_H_GAP;
-    gridHeight = rows * NODE_HEIGHT + (rows - 1) * GRID_V_GAP;
-  }
-
-  const dagreWidth = dagreBlock?.width ?? 0;
-  const dagreHeight = dagreBlock?.height ?? 0;
-  const hasBoth = dagreBlock !== null && isolatedNodes.length > 0;
-
-  return {
-    dagreBlock,
-    isolatedNodes,
-    width: Math.max(dagreWidth, gridWidth),
-    height: dagreHeight + gridHeight + (hasBoth ? PART_GAP : 0),
-  };
+  return { edgeId, points: clean, hSegs, vSegs, minX, maxX, minY, maxY };
 }
 
-function appendOrthogonalStep(raw: Point[], a: Point, b: Point): void {
-  if (a[0] === b[0]) {
-    raw.push(b);
-    return;
-  }
-  const midY = (a[1] + b[1]) / 2;
-  raw.push([a[0], midY], [b[0], midY], b);
+function isOnTopOrBottomBorder(y: number, box: RouteLayoutBox): boolean {
+  return Math.abs(y - box.y) <= COORD_EPS || Math.abs(y - (box.y + box.height)) <= COORD_EPS;
 }
 
-function simplifyOrthogonalPoints(raw: ReadonlyArray<Point>): Point[] {
-  const deduped: Point[] = [];
-  for (const pt of raw) {
-    const prev = deduped[deduped.length - 1];
-    if (prev && prev[0] === pt[0] && prev[1] === pt[1]) {
+function verticalEntersBox(x: number, yMin: number, yMax: number, box: RouteLayoutBox): boolean {
+  return (
+    x > box.x + GEOM_EPS &&
+    x < box.x + box.width - GEOM_EPS &&
+    yMin < box.y + box.height - GEOM_EPS &&
+    yMax > box.y + GEOM_EPS
+  );
+}
+
+function verticalTooCloseToBox(
+  x: number,
+  yMin: number,
+  yMax: number,
+  box: RouteLayoutBox,
+): boolean {
+  const dx = x < box.x ? box.x - x : x > box.x + box.width ? x - (box.x + box.width) : 0;
+  const dy =
+    yMax < box.y ? box.y - yMax : yMin > box.y + box.height ? yMin - (box.y + box.height) : 0;
+  return Math.hypot(dx, dy) < STRAIGHTEN_CLEARANCE_PX - GEOM_EPS;
+}
+
+function verticalTouchesBox(x: number, yMin: number, yMax: number, box: RouteLayoutBox): boolean {
+  return (
+    x >= box.x - GEOM_EPS &&
+    x <= box.x + box.width + GEOM_EPS &&
+    yMax >= box.y - GEOM_EPS &&
+    yMin <= box.y + box.height + GEOM_EPS
+  );
+}
+
+function pointOnSegment(pt: Point, a: Point, b: Point): boolean {
+  const x1 = Math.min(a[0], b[0]);
+  const x2 = Math.max(a[0], b[0]);
+  const y1 = Math.min(a[1], b[1]);
+  const y2 = Math.max(a[1], b[1]);
+  return (
+    pt[0] >= x1 - LABEL_HIT_TOLERANCE &&
+    pt[0] <= x2 + LABEL_HIT_TOLERANCE &&
+    pt[1] >= y1 - LABEL_HIT_TOLERANCE &&
+    pt[1] <= y2 + LABEL_HIT_TOLERANCE
+  );
+}
+
+function countCrossingsVH(v: Segment2D, hSegs: readonly Segment2D[]): number {
+  let count = 0;
+  const vx = v.x1;
+  for (const h of hSegs) {
+    if (
+      vx > h.x1 + CROSSING_INSIDE &&
+      vx < h.x2 - CROSSING_INSIDE &&
+      h.y1 > v.y1 + CROSSING_INSIDE &&
+      h.y1 < v.y2 - CROSSING_INSIDE
+    ) {
+      count++;
+    }
+  }
+  return count;
+}
+
+function countCrossingsHV(h: Segment2D, vSegs: readonly Segment2D[]): number {
+  let count = 0;
+  const hy = h.y1;
+  for (const v of vSegs) {
+    if (
+      v.x1 > h.x1 + CROSSING_INSIDE &&
+      v.x1 < h.x2 - CROSSING_INSIDE &&
+      hy > v.y1 + CROSSING_INSIDE &&
+      hy < v.y2 - CROSSING_INSIDE
+    ) {
+      count++;
+    }
+  }
+  return count;
+}
+
+function tryStraightenStart(
+  points: Point[],
+  edge: RouteMapEdge,
+  attachBox: RouteLayoutBox,
+  labelAt: Point | undefined,
+  nodeEntries: ReadonlyArray<{ name: string; box: RouteLayoutBox }>,
+  otherGeoms: ReadonlyArray<EdgeGeometry>,
+  labelBoxes: ReadonlyArray<{ edgeId: string; box: RouteLayoutBox }>,
+): Point[] | null {
+  if (points.length < 4) return null;
+  const p0 = points[0];
+  const p1 = points[1];
+  const p2 = points[2];
+  const p3 = points[3];
+  if (!p0 || !p1 || !p2 || !p3) return null;
+
+  // Đoạn 1 dọc, đoạn 2 ngang ngắn hơn 40 px, đoạn 3 dọc.
+  if (!sameCoord(p0[0], p1[0]) || sameCoord(p0[1], p1[1])) return null;
+  if (!sameCoord(p1[1], p2[1]) || sameCoord(p1[0], p2[0])) return null;
+  if (Math.abs(p2[0] - p1[0]) >= STRAIGHTEN_MAX_JOG_PX - GEOM_EPS) return null;
+  if (!sameCoord(p2[0], p3[0]) || sameCoord(p2[1], p3[1])) return null;
+
+  const newX = p3[0];
+  if (!isOnTopOrBottomBorder(p0[1], attachBox)) return null;
+  if (
+    newX < attachBox.x + STRAIGHTEN_BORDER_MARGIN_PX - GEOM_EPS ||
+    newX > attachBox.x + attachBox.width - STRAIGHTEN_BORDER_MARGIN_PX + GEOM_EPS
+  ) {
+    return null;
+  }
+
+  if (
+    labelAt !== undefined &&
+    (pointOnSegment(labelAt, p0, p1) || pointOnSegment(labelAt, p1, p2))
+  ) {
+    return null;
+  }
+
+  const yMin = Math.min(p0[1], p3[1]);
+  const yMax = Math.max(p0[1], p3[1]);
+
+  for (const nodeEntry of nodeEntries) {
+    const box = nodeEntry.box;
+    if (
+      box.y > yMax + STRAIGHTEN_CLEARANCE_PX ||
+      box.y + box.height < yMin - STRAIGHTEN_CLEARANCE_PX
+    ) {
       continue;
     }
-    deduped.push(pt);
+    if (verticalEntersBox(newX, yMin, yMax, box)) {
+      return null;
+    }
+    if (
+      nodeEntry.name !== edge.from &&
+      nodeEntry.name !== edge.to &&
+      verticalTooCloseToBox(newX, yMin, yMax, box)
+    ) {
+      return null;
+    }
   }
 
-  const out: Point[] = [];
-  for (const pt of deduped) {
-    while (out.length >= 2) {
-      const p0 = out[out.length - 2];
-      const p1 = out[out.length - 1];
-      if (!p0 || !p1) break;
-      const sameX = p0[0] === p1[0] && p1[0] === pt[0] && (p1[1] - p0[1]) * (pt[1] - p1[1]) >= 0;
-      const sameY = p0[1] === p1[1] && p1[1] === pt[1] && (p1[0] - p0[0]) * (pt[0] - p1[0]) >= 0;
-      if (sameX || sameY) {
-        out.pop();
-      } else {
-        break;
+  for (const lb of labelBoxes) {
+    if (lb.edgeId === edge.id) continue;
+    if (verticalTouchesBox(newX, yMin, yMax, lb.box)) {
+      return null;
+    }
+  }
+
+  const seg1: Segment2D = {
+    x1: Math.min(p0[0], p1[0]),
+    x2: Math.max(p0[0], p1[0]),
+    y1: Math.min(p0[1], p1[1]),
+    y2: Math.max(p0[1], p1[1]),
+  };
+  const seg2: Segment2D = {
+    x1: Math.min(p1[0], p2[0]),
+    x2: Math.max(p1[0], p2[0]),
+    y1: Math.min(p1[1], p2[1]),
+    y2: Math.max(p1[1], p2[1]),
+  };
+  const seg3: Segment2D = {
+    x1: Math.min(p2[0], p3[0]),
+    x2: Math.max(p2[0], p3[0]),
+    y1: Math.min(p2[1], p3[1]),
+    y2: Math.max(p2[1], p3[1]),
+  };
+  const newVert: Segment2D = { x1: newX, x2: newX, y1: yMin, y2: yMax };
+
+  const bx1 = Math.min(seg1.x1, seg2.x1, newX) - STRAIGHTEN_CLEARANCE_PX;
+  const bx2 = Math.max(seg1.x2, seg2.x2, newX) + STRAIGHTEN_CLEARANCE_PX;
+  const by1 = Math.min(seg1.y1, seg3.y1, yMin) - STRAIGHTEN_CLEARANCE_PX;
+  const by2 = Math.max(seg1.y2, seg3.y2, yMax) + STRAIGHTEN_CLEARANCE_PX;
+
+  let oldCrossings = 0;
+  let newCrossings = 0;
+
+  for (const other of otherGeoms) {
+    if (other.edgeId === edge.id) continue;
+    if (other.maxX < bx1 || other.minX > bx2 || other.maxY < by1 || other.minY > by2) continue;
+
+    for (const ov of other.vSegs) {
+      if (
+        Math.abs(newX - ov.x1) < STRAIGHTEN_CLEARANCE_PX - GEOM_EPS &&
+        Math.min(yMax, ov.y2) - Math.max(yMin, ov.y1) > GEOM_EPS
+      ) {
+        return null;
       }
     }
-    out.push(pt);
+
+    oldCrossings +=
+      countCrossingsVH(seg1, other.hSegs) +
+      countCrossingsHV(seg2, other.vSegs) +
+      countCrossingsVH(seg3, other.hSegs);
+    newCrossings += countCrossingsVH(newVert, other.hSegs);
   }
 
-  return out;
-}
-
-function routeInPartEdges(
-  block: DagreBlockResult,
-  originX: number,
-  originY: number,
-  nodes: Readonly<Record<string, RouteLayoutBox>>,
-  edges: Record<string, { points: Point[]; labelAt?: Point }>,
-  labelWidthByEdgeId: ReadonlyMap<string, number>,
-): void {
-  for (const edge of block.edges) {
-    const fromBox = nodes[edge.from];
-    const toBox = nodes[edge.to];
-    if (!fromBox || !toBox) continue;
-
-    const dagreEdge = block.graph.edge(edge.from, edge.to, edge.id);
-    const isDownward = toBox.y + NODE_HEIGHT / 2 > fromBox.y + NODE_HEIGHT / 2;
-
-    const startPoint: Point = [
-      fromBox.x + NODE_WIDTH * 0.4,
-      isDownward ? fromBox.y + NODE_HEIGHT : fromBox.y,
-    ];
-    const endPoint: Point = [
-      toBox.x + NODE_WIDTH * 0.6,
-      isDownward ? toBox.y : toBox.y + NODE_HEIGHT,
-    ];
-
-    const waypoints: Point[] = [startPoint];
-    const dagrePoints = dagreEdge?.points;
-    if (dagrePoints && dagrePoints.length > 2) {
-      for (let i = 1; i < dagrePoints.length - 1; i++) {
-        const pt = dagrePoints[i];
-        if (!pt) continue;
-        waypoints.push([originX + pt.x, originY + pt.y]);
-      }
-    }
-    waypoints.push(endPoint);
-
-    const raw: Point[] = [startPoint];
-    for (let i = 1; i < waypoints.length; i++) {
-      const a = waypoints[i - 1];
-      const b = waypoints[i];
-      if (!a || !b) continue;
-      appendOrthogonalStep(raw, a, b);
-    }
-
-    const points = simplifyOrthogonalPoints(raw);
-    const hasLabel = labelWidthByEdgeId.has(edge.id);
-    if (hasLabel && dagreEdge?.x !== undefined && dagreEdge?.y !== undefined) {
-      edges[edge.id] = {
-        points,
-        labelAt: [originX + dagreEdge.x, originY + dagreEdge.y],
-      };
-    } else {
-      edges[edge.id] = { points };
-    }
-  }
-}
-
-function placePart(
-  part: PartLayoutResult,
-  originX: number,
-  originY: number,
-  nodes: Record<string, RouteLayoutBox>,
-  edges: Record<string, { points: Point[]; labelAt?: Point }>,
-  labelWidthByEdgeId: ReadonlyMap<string, number>,
-): void {
-  if (part.dagreBlock) {
-    const shiftedOriginX = originX - part.dagreBlock.offsetX;
-    const shiftedOriginY = originY - part.dagreBlock.offsetY;
-
-    for (const node of part.dagreBlock.nodes) {
-      const dagreNode = part.dagreBlock.graph.node(node.name);
-      const cx = dagreNode.x ?? NODE_WIDTH / 2;
-      const cy = dagreNode.y ?? NODE_HEIGHT / 2;
-      nodes[node.name] = {
-        x: shiftedOriginX + cx - NODE_WIDTH / 2,
-        y: shiftedOriginY + cy - NODE_HEIGHT / 2,
-        width: NODE_WIDTH,
-        height: NODE_HEIGHT,
-      };
-    }
-
-    routeInPartEdges(
-      part.dagreBlock,
-      shiftedOriginX,
-      shiftedOriginY,
-      nodes,
-      edges,
-      labelWidthByEdgeId,
-    );
+  if (newCrossings > oldCrossings) {
+    return null;
   }
 
-  if (part.isolatedNodes.length > 0) {
-    const gridOriginY = part.dagreBlock ? originY + part.dagreBlock.height + PART_GAP : originY;
-    for (let i = 0; i < part.isolatedNodes.length; i++) {
-      const node = part.isolatedNodes[i];
-      if (!node) continue;
-      const row = Math.floor(i / MAX_ISOLATED_PER_ROW);
-      const col = i % MAX_ISOLATED_PER_ROW;
-      nodes[node.name] = {
-        x: originX + col * (NODE_WIDTH + GRID_H_GAP),
-        y: gridOriginY + row * (NODE_HEIGHT + GRID_V_GAP),
-        width: NODE_WIDTH,
-        height: NODE_HEIGHT,
-      };
-    }
-  }
+  return simplifyOrthogonalPoints([[newX, p0[1]], ...points.slice(3)]);
 }
 
 /**
- * Bố trí sơ đồ `RouteMap`: gom cụm theo `fileId` xếp dọc; mỗi khung chia thành phần tới được
- * (trên) và không tới được (dưới), mỗi phần xếp bằng `@dagrejs/dagre` (multigraph, không compound);
- * cạnh trong phần định tuyến vuông góc qua các điểm giữa dagre, cạnh còn lại đi qua làn bên phải.
- * Kết quả tất định và không sửa `map` đầu vào.
+ * Nắn thẳng hai đầu cạnh có đoạn lệch ngang ngắn hơn 40 px mà không gây va chạm hay tăng chỗ cắt
+ * (AC-06). Hàm thuần, trả bố trí mới, không sửa đầu vào.
  */
-export function layoutRouteMap(map: RouteMap): RouteLayout {
+export function straightenEdgeEnds(map: RouteMap, layout: RouteLayout): RouteLayout {
+  const nodeEntries = Object.entries(layout.nodes).map(([name, box]) => ({
+    name,
+    box: { ...box },
+  }));
+
+  const labelBoxes: Array<{ edgeId: string; box: RouteLayoutBox }> = [];
+  const geomById = new Map<string, EdgeGeometry>();
+  const allGeoms: EdgeGeometry[] = [];
+  const nextEdges: RouteLayout['edges'] = {};
+
+  for (const edge of map.edges) {
+    const entry = layout.edges[edge.id];
+    if (!entry) continue;
+
+    const copiedPoints: Point[] = entry.points.map(pt => [pt[0], pt[1]]);
+    nextEdges[edge.id] = entry.labelAt
+      ? { points: copiedPoints, labelAt: [entry.labelAt[0], entry.labelAt[1]] }
+      : { points: copiedPoints };
+
+    const geom = buildEdgeGeometry(edge.id, copiedPoints);
+    geomById.set(edge.id, geom);
+    allGeoms.push(geom);
+
+    const labelWidth = getLabeledEdgeWidth(edge);
+    if (labelWidth !== undefined && entry.labelAt !== undefined) {
+      labelBoxes.push({
+        edgeId: edge.id,
+        box: {
+          x: entry.labelAt[0] - labelWidth / 2,
+          y: entry.labelAt[1] - EDGE_LABEL_HEIGHT / 2,
+          width: labelWidth,
+          height: EDGE_LABEL_HEIGHT,
+        },
+      });
+    }
+  }
+
+  for (const edge of map.edges) {
+    if (edge.from === edge.to) continue;
+    const fromBox = layout.nodes[edge.from];
+    const toBox = layout.nodes[edge.to];
+    const edgeEntry = nextEdges[edge.id];
+    const geom = geomById.get(edge.id);
+    if (!fromBox || !toBox || !edgeEntry || !geom) continue;
+
+    let currentPoints = geom.points;
+    let changed = false;
+
+    const fromStraightened = tryStraightenStart(
+      currentPoints,
+      edge,
+      fromBox,
+      edgeEntry.labelAt,
+      nodeEntries,
+      allGeoms,
+      labelBoxes,
+    );
+    if (fromStraightened !== null) {
+      currentPoints = fromStraightened;
+      changed = true;
+      const updated = buildEdgeGeometry(edge.id, currentPoints);
+      Object.assign(geom, updated);
+    }
+
+    const reversed = [...currentPoints].reverse();
+    const toStraightenedRev = tryStraightenStart(
+      reversed,
+      edge,
+      toBox,
+      edgeEntry.labelAt,
+      nodeEntries,
+      allGeoms,
+      labelBoxes,
+    );
+    if (toStraightenedRev !== null) {
+      currentPoints = toStraightenedRev.reverse();
+      changed = true;
+      const updated = buildEdgeGeometry(edge.id, currentPoints);
+      Object.assign(geom, updated);
+    }
+
+    if (changed) {
+      edgeEntry.points = currentPoints;
+    }
+  }
+
+  const copiedNodes: Record<string, RouteLayoutBox> = {};
+  for (const entry of nodeEntries) {
+    copiedNodes[entry.name] = entry.box;
+  }
+
+  return {
+    width: layout.width,
+    height: layout.height,
+    clusters: layout.clusters.map(cluster => ({ ...cluster })),
+    nodes: copiedNodes,
+    edges: nextEdges,
+  };
+}
+
+/**
+ * Bố trí toàn bộ `RouteMap` bằng `elkjs` (khung theo `fileId`, đi dây vuông góc) rồi nắn đầu đường.
+ */
+export async function layoutRouteMap(map: RouteMap): Promise<RouteLayout> {
   if (map.nodes.length === 0) {
     return { width: 0, height: 0, clusters: [], nodes: {}, edges: {} };
   }
 
-  const graph = indexGraph(map);
-  const discoveryOrder = traceBfsDiscovery(map.entryScene, graph);
-  const clusterOrder = resolveClusterOrder(map, graph, discoveryOrder);
-
-  const clusters: Array<RouteLayoutBox & { fileId: string }> = [];
-  const nodes: Record<string, RouteLayoutBox> = {};
-  const edges: Record<string, { points: Point[]; labelAt?: Point }> = {};
-
-  let currentY = OUTER_PADDING;
-  let maxClusterRight = 0;
-  let maxClusterBottom = 0;
-
-  for (const fileId of clusterOrder) {
-    const parts = graph.fileParts.get(fileId);
-    if (!parts) continue;
-
-    const upper = layoutPart(
-      parts.reachableNodes,
-      parts.reachableEdges,
-      graph.inPartNodeNames,
-      graph.labelWidthByEdgeId,
-    );
-    const lower = layoutPart(
-      parts.unreachableNodes,
-      parts.unreachableEdges,
-      graph.inPartNodeNames,
-      graph.labelWidthByEdgeId,
-    );
-    if (!upper && !lower) continue;
-
-    const widestPart = Math.max(upper?.width ?? 0, lower?.width ?? 0);
-    const clusterWidth = widestPart + CLUSTER_PADDING * 2;
-    const partsHeight =
-      (upper?.height ?? 0) + (lower?.height ?? 0) + (upper && lower ? PART_GAP : 0);
-    const clusterHeight = CLUSTER_TOP_OFFSET + partsHeight + CLUSTER_PADDING;
-
-    const clusterBox: RouteLayoutBox & { fileId: string } = {
-      fileId,
-      x: OUTER_PADDING,
-      y: currentY,
-      width: clusterWidth,
-      height: clusterHeight,
-    };
-    clusters.push(clusterBox);
-
-    if (clusterBox.x + clusterBox.width > maxClusterRight) {
-      maxClusterRight = clusterBox.x + clusterBox.width;
-    }
-    if (clusterBox.y + clusterBox.height > maxClusterBottom) {
-      maxClusterBottom = clusterBox.y + clusterBox.height;
-    }
-
-    const originX = clusterBox.x + CLUSTER_PADDING;
-    const upperOriginY = clusterBox.y + CLUSTER_TOP_OFFSET;
-
-    if (upper) {
-      placePart(upper, originX, upperOriginY, nodes, edges, graph.labelWidthByEdgeId);
-    }
-
-    if (lower) {
-      const lowerOriginY = upper ? upperOriginY + upper.height + PART_GAP : upperOriginY;
-      placePart(lower, originX, lowerOriginY, nodes, edges, graph.labelWidthByEdgeId);
-    }
-
-    currentY += clusterHeight + CLUSTER_GAP;
-  }
-
-  let nextLaneX = maxClusterRight + LANE_START_OFFSET;
-  let maxRightX = maxClusterRight;
-  let maxBottomY = maxClusterBottom;
-  const laneLabelCountBySourceAndDir = new Map<string, number>();
-
-  for (const edge of graph.laneEdges) {
-    const fromBox = nodes[edge.from];
-    const toBox = nodes[edge.to];
-    if (!fromBox || !toBox) continue;
-
-    const laneX = nextLaneX;
-    nextLaneX += LANE_GAP;
-    if (laneX > maxRightX) maxRightX = laneX;
-
-    const isTargetBelow = toBox.y + NODE_HEIGHT / 2 > fromBox.y + NODE_HEIGHT / 2;
-
-    const outX = fromBox.x + (NODE_WIDTH * 3) / 4;
-    const startY = isTargetBelow ? fromBox.y + NODE_HEIGHT : fromBox.y;
-    const outY = isTargetBelow ? startY + LANE_OUT_OFFSET : startY - LANE_OUT_OFFSET;
-
-    const inX = toBox.x + (NODE_WIDTH * 7) / 8;
-    const endY = toBox.y;
-    const inY = endY - LANE_IN_OFFSET;
-
-    const points: Point[] = [
-      [outX, startY],
-      [outX, outY],
-      [laneX, outY],
-      [laneX, inY],
-      [inX, inY],
-      [inX, endY],
-    ];
-
-    const labelWidth = graph.labelWidthByEdgeId.get(edge.id);
-    if (labelWidth !== undefined) {
-      const direction = inY > outY ? 1 : -1;
-      const countKey = `${edge.from}\0${direction}`;
-      const labelIndex = laneLabelCountBySourceAndDir.get(countKey) ?? 0;
-      laneLabelCountBySourceAndDir.set(countKey, labelIndex + 1);
-
-      const labelLeft = laneX + LANE_LABEL_OFFSET_X;
-      const labelX = labelLeft + labelWidth / 2;
-      // Đặt nhãn dọc theo đoạn làn từ `outY` về phía `inY`, đếm riêng theo nút nguồn và hướng,
-      // rồi kẹp vào đoạn dọc của làn `[min(outY, inY), max(outY, inY)]`.
-      const rawLabelY =
-        outY + direction * (LANE_LABEL_FIRST_OFFSET_Y + LANE_LABEL_STEP_Y * labelIndex);
-      const minY = Math.min(outY, inY);
-      const maxY = Math.max(outY, inY);
-      const labelY = Math.min(maxY, Math.max(minY, rawLabelY));
-
-      if (labelLeft + labelWidth > maxRightX) {
-        maxRightX = labelLeft + labelWidth;
-      }
-      if (labelY + EDGE_LABEL_HEIGHT / 2 > maxBottomY) {
-        maxBottomY = labelY + EDGE_LABEL_HEIGHT / 2;
-      }
-
-      edges[edge.id] = { points, labelAt: [labelX, labelY] };
-    } else {
-      edges[edge.id] = { points };
-    }
-  }
-
-  return {
-    width: maxRightX + OUTER_PADDING,
-    height: maxBottomY + OUTER_PADDING,
-    clusters,
-    nodes,
-    edges,
-  };
+  const { graph, flippedEdgeIds } = buildElkGraph(map);
+  const elkResult = await runElkLayout(graph);
+  const rawLayout = parseElkLayout(map, elkResult, flippedEdgeIds);
+  return straightenEdgeEnds(map, rawLayout);
 }
 
 /**
