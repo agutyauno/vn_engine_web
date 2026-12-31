@@ -17,13 +17,88 @@ const UNREACHABLE_RESULT: RoutePathResult = {
 };
 
 const INF_COST = 0x3fffffff;
+const MAX_CALL_DEPTH = 4;
+
+interface CallChainTable {
+  parent: number[];
+  caller: number[];
+  callerNormal: number[];
+  len: number[];
+  dropOldest: number[];
+  byKey: Map<number, number>;
+}
+
+interface OutgoingEdge {
+  edge: RouteMapEdge;
+  toIdx: number;
+}
+
+type ResolvedPin =
+  | { type: 'scene'; sceneIdx: number }
+  | { type: 'edge'; edge: RouteMapEdge; fromIdx: number; toIdx: number };
 
 function isCallEdge(edge: RouteMapEdge): boolean {
   return edge.kind === 'call' || (edge.kind === 'choice' && edge.action === 'call');
 }
 
-function encodeState(stage: number, nodeIdx: number, normal: number, numNodes: number): number {
+function encodeBaseState(stage: number, nodeIdx: number, normal: number, numNodes: number): number {
   return (stage * numNodes + nodeIdx) * 2 + normal;
+}
+
+function createCallChainTable(): CallChainTable {
+  return {
+    parent: [0],
+    caller: [-1],
+    callerNormal: [0],
+    len: [0],
+    dropOldest: [0],
+    byKey: new Map<number, number>(),
+  };
+}
+
+function pushCallExact(
+  table: CallChainTable,
+  parentId: number,
+  callerIdx: number,
+  callerNormal: number,
+  nodeStride: number,
+): number {
+  const key = parentId * nodeStride + callerIdx * 2 + callerNormal;
+  const existing = table.byKey.get(key);
+  if (existing !== undefined) {
+    return existing;
+  }
+
+  const parentLen = table.len[parentId] ?? 0;
+  // Tính chuỗi bỏ phần tử cũ nhất trước khi cấp id mới để giữ các mảng song song đồng bộ chỉ số.
+  const dropped =
+    parentLen === 0
+      ? 0
+      : pushCallExact(table, table.dropOldest[parentId] ?? 0, callerIdx, callerNormal, nodeStride);
+
+  const id = table.parent.length;
+  table.parent.push(parentId);
+  table.caller.push(callerIdx);
+  table.callerNormal.push(callerNormal);
+  table.len.push(parentLen + 1);
+  table.dropOldest.push(dropped);
+  table.byKey.set(key, id);
+  return id;
+}
+
+function pushCall(
+  table: CallChainTable,
+  chainId: number,
+  callerIdx: number,
+  callerNormal: number,
+  nodeStride: number,
+): number {
+  const currentLen = table.len[chainId] ?? 0;
+  let baseId = chainId;
+  if (currentLen >= MAX_CALL_DEPTH) {
+    baseId = table.dropOldest[chainId] ?? 0;
+  }
+  return pushCallExact(table, baseId, callerIdx, callerNormal, nodeStride);
 }
 
 /**
@@ -31,11 +106,20 @@ function encodeState(stage: number, nodeIdx: number, normal: number, numNodes: n
  * trong `pins` tới scene `target`.
  *
  * Quy tắc đi cạnh:
- * - Bỏ qua cạnh `return`.
- * - Trạng thái tìm kiếm gồm `(scene, normal)`: entry ở trạng thái thường (`normal = 1`),
- *   cạnh `call` hoặc `choice` có `action: 'call'` đưa đích về trạng thái chỉ-qua-lời-gọi (`normal = 0`),
- *   các cạnh khác đưa đích về trạng thái thường (`normal = 1`); trạng thái được giữ qua ranh giới các đoạn.
- * - Cạnh `next` chỉ đi được từ trạng thái thường (`normal = 1`).
+ * - Khi `pins` rỗng: bỏ qua mọi cạnh `return` và không theo dõi lời gọi; trạng thái gồm
+ *   `(scene, normal)` với `normal = 1` ở entry và sau cạnh không phải lời gọi, `normal = 0`
+ *   sau `call` hoặc `choice` có `action: 'call'`.
+ * - Khi có ghim: trạng thái gồm `(đoạn, scene, normal, chuỗi lời gọi đang mở)` (tối đa 4 lời gọi
+ *   gần nhất):
+ *   - Cạnh `call` hoặc `choice` có `action: 'call'` (kể cả khi được ghim): đưa đích về
+ *     `normal = 0` và đẩy `(scene hiện tại, normal hiện tại)` vào chuỗi (đủ 4 phần tử thì bỏ
+ *     phần tử cũ nhất trước).
+ *   - Cạnh `return` `B -> A`: chỉ đi được khi phần tử cuối chuỗi có scene gọi là `A`; khôi phục
+ *     `normal` từ phần tử đó và bỏ phần tử cuối với chi phí `edge.branchCost`.
+ *   - Mọi cạnh khác (`goto`, `if`, `next`, `choice` thường), kể cả khi được ghim: đặt `normal = 1`
+ *     và xoá rỗng chuỗi lời gọi.
+ *   - Ghim scene chuyển sang đoạn tiếp theo và giữ nguyên `normal` lẫn chuỗi lời gọi.
+ * - Cạnh `return` không thể ghim; cạnh `next` chỉ đi được khi `normal = 1`.
  */
 export function computeRoutePath(
   map: RouteMap,
@@ -46,12 +130,10 @@ export function computeRoutePath(
     return UNREACHABLE_RESULT;
   }
 
-  const sceneNames: string[] = [];
   const nodeIndexByName = new Map<string, number>();
   for (const node of map.nodes) {
     if (!nodeIndexByName.has(node.name)) {
-      nodeIndexByName.set(node.name, sceneNames.length);
-      sceneNames.push(node.name);
+      nodeIndexByName.set(node.name, nodeIndexByName.size);
     }
   }
 
@@ -61,54 +143,75 @@ export function computeRoutePath(
     return UNREACHABLE_RESULT;
   }
 
+  const trackCalls = pins.length > 0;
+  const numNodes = nodeIndexByName.size;
   const edgeById = new Map<string, RouteMapEdge>();
-  const outgoing = new Map<string, RouteMapEdge[]>();
+  const outgoing: OutgoingEdge[][] = Array.from({ length: numNodes }, () => []);
   for (const edge of map.edges) {
     edgeById.set(edge.id, edge);
-    if (edge.kind === 'return') continue;
-    if (!nodeIndexByName.has(edge.from) || !nodeIndexByName.has(edge.to)) continue;
-    const list = outgoing.get(edge.from);
-    if (list) {
-      list.push(edge);
-    } else {
-      outgoing.set(edge.from, [edge]);
-    }
+    if (!trackCalls && edge.kind === 'return') continue;
+    const fromIdx = nodeIndexByName.get(edge.from);
+    const toIdx = nodeIndexByName.get(edge.to);
+    if (fromIdx === undefined || toIdx === undefined) continue;
+    outgoing[fromIdx]?.push({ edge, toIdx });
   }
 
-  // Mọi ghim phải còn tồn tại trong đồ thị (cạnh `return` không thể đi).
+  // Mọi ghim phải còn tồn tại trong đồ thị (cạnh `return` không thể ghim).
+  const resolvedPins: ResolvedPin[] = [];
   for (const pin of pins) {
     if (pin.type === 'scene') {
-      if (!nodeIndexByName.has(pin.scene)) {
+      const sceneIdx = nodeIndexByName.get(pin.scene);
+      if (sceneIdx === undefined) {
         return UNREACHABLE_RESULT;
       }
+      resolvedPins.push({ type: 'scene', sceneIdx });
     } else {
       const edge = edgeById.get(pin.edgeId);
-      if (
-        !edge ||
-        edge.kind === 'return' ||
-        !edge.pinnable ||
-        !nodeIndexByName.has(edge.from) ||
-        !nodeIndexByName.has(edge.to)
-      ) {
+      if (!edge || edge.kind === 'return' || !edge.pinnable) {
         return UNREACHABLE_RESULT;
       }
+      const fromIdx = nodeIndexByName.get(edge.from);
+      const toIdx = nodeIndexByName.get(edge.to);
+      if (fromIdx === undefined || toIdx === undefined) {
+        return UNREACHABLE_RESULT;
+      }
+      resolvedPins.push({ type: 'edge', edge, fromIdx, toIdx });
     }
   }
 
-  const numNodes = sceneNames.length;
-  const numStages = pins.length + 1;
-  const totalStates = numStages * numNodes * 2;
+  const nodeStride = numNodes * 2;
+  const numStages = resolvedPins.length + 1;
+  const numBaseStates = numStages * nodeStride;
+  const callTable = createCallChainTable();
 
-  const bestDist = new Int32Array(totalStates);
-  bestDist.fill(INF_COST);
-  const settled = new Uint8Array(totalStates);
-  const parentState = new Int32Array(totalStates);
-  parentState.fill(-1);
-  const parentEdge: Array<RouteMapEdge | undefined> = new Array<RouteMapEdge | undefined>(
-    totalStates,
-  );
+  // Cấp id tăng dần cho từng trạng thái gặp tới để giữ bestDist/settled/parent là mảng phẳng.
+  const stateIdByKey = new Map<number, number>();
+  const stateBase: number[] = [];
+  const stateCall: number[] = [];
+  const bestDist: number[] = [];
+  const settled: number[] = [];
+  const parentState: number[] = [];
+  const parentEdge: Array<RouteMapEdge | undefined> = [];
 
-  const startState = encodeState(0, entryIdx, 1, numNodes);
+  const getOrCreateStateId = (base: number, callId: number): number => {
+    const key = callId * numBaseStates + base;
+    const existing = stateIdByKey.get(key);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const id = stateBase.length;
+    stateIdByKey.set(key, id);
+    stateBase.push(base);
+    stateCall.push(callId);
+    bestDist.push(INF_COST);
+    settled.push(0);
+    parentState.push(-1);
+    parentEdge.push(undefined);
+    return id;
+  };
+
+  const startBase = encodeBaseState(0, entryIdx, 1, numNodes);
+  const startState = getOrCreateStateId(startBase, 0);
   bestDist[startState] = 0;
 
   // Dial 2 hàng đợi (branchCost chỉ có 0 hoặc 1) để duyệt tất định theo thứ tự map.edges.
@@ -119,10 +222,12 @@ export function computeRoutePath(
 
   const tryRelax = (
     prevState: number,
-    nextState: number,
+    nextBase: number,
+    nextCallId: number,
     cost: 0 | 1,
     edge: RouteMapEdge | undefined,
   ): void => {
+    const nextState = getOrCreateStateId(nextBase, nextCallId);
     const nd = currentCost + cost;
     const prevBest = bestDist[nextState] ?? INF_COST;
     if (nd < prevBest) {
@@ -135,6 +240,38 @@ export function computeRoutePath(
         nextLevel.push(nextState);
       }
     }
+  };
+
+  const tryStepEdge = (
+    prevState: number,
+    nextStage: number,
+    nodeIdx: number,
+    normal: number,
+    callId: number,
+    edge: RouteMapEdge,
+    toIdx: number,
+  ): void => {
+    if (edge.kind === 'next' && normal === 0) return;
+
+    let nextNormal: number;
+    let nextCallId: number;
+
+    if (edge.kind === 'return') {
+      if (!trackCalls || callId === 0 || callTable.caller[callId] !== toIdx) {
+        return;
+      }
+      nextNormal = callTable.callerNormal[callId] ?? 1;
+      nextCallId = callTable.parent[callId] ?? 0;
+    } else if (isCallEdge(edge)) {
+      nextNormal = 0;
+      nextCallId = trackCalls ? pushCall(callTable, callId, nodeIdx, normal, nodeStride) : 0;
+    } else {
+      nextNormal = 1;
+      nextCallId = 0;
+    }
+
+    const nextBase = encodeBaseState(nextStage, toIdx, nextNormal, numNodes);
+    tryRelax(prevState, nextBase, nextCallId, edge.branchCost, edge);
   };
 
   while (currentLevel.length > 0 || nextLevel.length > 0) {
@@ -150,50 +287,34 @@ export function computeRoutePath(
       if (state === undefined || settled[state] === 1) continue;
       settled[state] = 1;
 
-      const normal = state % 2;
-      const nodeAndStage = (state - normal) / 2;
+      const base = stateBase[state];
+      const callId = stateCall[state];
+      if (base === undefined || callId === undefined) continue;
+
+      const normal = base % 2;
+      const nodeAndStage = (base - normal) / 2;
       const nodeIdx = nodeAndStage % numNodes;
       const stage = (nodeAndStage - nodeIdx) / numNodes;
 
-      if (stage === pins.length && nodeIdx === targetIdx) {
+      if (stage === resolvedPins.length && nodeIdx === targetIdx) {
         goalState = state;
         break;
       }
 
-      const sceneName = sceneNames[nodeIdx];
-      if (sceneName === undefined) continue;
-
-      if (stage < pins.length) {
-        const pin = pins[stage];
-        if (pin?.type === 'scene' && pin.scene === sceneName) {
-          const nextState = encodeState(stage + 1, nodeIdx, normal, numNodes);
-          tryRelax(state, nextState, 0, undefined);
-        } else if (pin?.type === 'edge') {
-          const pinnedEdge = edgeById.get(pin.edgeId);
-          if (
-            pinnedEdge &&
-            pinnedEdge.from === sceneName &&
-            !(pinnedEdge.kind === 'next' && normal === 0)
-          ) {
-            const toIdx = nodeIndexByName.get(pinnedEdge.to);
-            if (toIdx !== undefined) {
-              const nextNormal = isCallEdge(pinnedEdge) ? 0 : 1;
-              const nextState = encodeState(stage + 1, toIdx, nextNormal, numNodes);
-              tryRelax(state, nextState, pinnedEdge.branchCost, pinnedEdge);
-            }
-          }
+      if (stage < resolvedPins.length) {
+        const pin = resolvedPins[stage];
+        if (pin?.type === 'scene' && pin.sceneIdx === nodeIdx) {
+          const nextBase = encodeBaseState(stage + 1, nodeIdx, normal, numNodes);
+          tryRelax(state, nextBase, callId, 0, undefined);
+        } else if (pin?.type === 'edge' && pin.fromIdx === nodeIdx) {
+          tryStepEdge(state, stage + 1, nodeIdx, normal, callId, pin.edge, pin.toIdx);
         }
       }
 
-      const edges = outgoing.get(sceneName);
+      const edges = outgoing[nodeIdx];
       if (edges) {
-        for (const edge of edges) {
-          if (edge.kind === 'next' && normal === 0) continue;
-          const toIdx = nodeIndexByName.get(edge.to);
-          if (toIdx === undefined) continue;
-          const nextNormal = isCallEdge(edge) ? 0 : 1;
-          const nextState = encodeState(stage, toIdx, nextNormal, numNodes);
-          tryRelax(state, nextState, edge.branchCost, edge);
+        for (const item of edges) {
+          tryStepEdge(state, stage, nodeIdx, normal, callId, item.edge, item.toIdx);
         }
       }
     }
