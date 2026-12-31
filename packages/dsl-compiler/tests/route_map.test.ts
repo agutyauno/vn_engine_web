@@ -101,6 +101,11 @@ function oneEdge(map: RouteMap, from: string, kind: RouteMapEdgeKind, to: string
   return edge;
 }
 
+/** Ids of all `next` edges, in map order. */
+function nextEdgeIds(map: RouteMap): string[] {
+  return map.edges.filter(e => e.kind === 'next').map(e => e.id);
+}
+
 function nodeOf(map: RouteMap, name: string) {
   const node = map.nodes.find(n => n.name === name);
   if (!node) throw new Error(`node ${name} not found`);
@@ -730,7 +735,7 @@ scene orphan {
   });
 
   describe('TC-07b: next edges of scenes reached only through a call', () => {
-    it('TC-07b: `call .sub` then `end`: next edge main.sub -> main.after is drawn but main.after is unreachable', () => {
+    it('TC-07b / TC-15: `call .sub` then `end`: no next edge main.sub -> main.after, main.after is unreachable', () => {
       const program = compileProgram(
         `
 scene main {
@@ -750,7 +755,7 @@ scene main {
       expect(sceneIndex(program, 'main.after')).toBe(sceneEndIndex(program, 'main.sub') + 1);
       const map = buildRouteMap(program);
 
-      expect(map.edges.map(e => e.id)).toContain('main.sub|next|main.after|0');
+      expect(nextEdgeIds(map)).toEqual([]);
       expect(nodeOf(map, 'main').reachable).toBe(true);
       expect(nodeOf(map, 'main.sub').reachable).toBe(true);
       expect(nodeOf(map, 'main.after').reachable).toBe(false);
@@ -791,7 +796,7 @@ scene finale {
       expect(nodeOf(map, 'main.after').reachable).toBe(true);
     });
 
-    it('TC-07b: choice option of kind call instead of `call .sub`: main.after unreachable, choice edges carry action', () => {
+    it('TC-07b / TC-15: choice option of kind call instead of `call .sub`: no next edge from main.sub, main.after unreachable, choice edges carry action', () => {
       const program = compileProgram(
         `
 scene main {
@@ -824,7 +829,8 @@ scene finale {
       expect(leave.optionIndex).toBe(1);
       expect(leave.action).toBe('goto');
 
-      expect(map.edges.map(e => e.id)).toContain('main.sub|next|main.after|0');
+      // Nobody leads to main.after, so it keeps its own next edge (AC-12).
+      expect(nextEdgeIds(map)).toEqual(['main.after|next|finale|0']);
       expect(nodeOf(map, 'main.sub').reachable).toBe(true);
       expect(nodeOf(map, 'main.after').reachable).toBe(false);
     });
@@ -857,6 +863,314 @@ scene main {
       expect(nodeOf(map, 'main.mid').reachable).toBe(true);
       expect(nodeOf(map, 'main.tail').reachable).toBe(true);
     });
+  });
+
+  // Task: docs/tasks/TASK-scene-endings.md, Phase 2 (AC-10 -> AC-13).
+  describe('TC-16: scenes that keep their next edge (TASK-scene-endings)', () => {
+    it('TC-16: scene reached by both a call and a goto keeps its next edge', () => {
+      const map = buildRouteMap(
+        compileProgram(
+          `
+scene main {
+  call .sub
+  goto .sub
+  scene .sub {
+    "in sub"
+  }
+  scene .after {
+    end
+  }
+}
+`,
+          'tc16_call_and_goto.vns',
+        ),
+      );
+
+      oneEdge(map, 'main', 'call', 'main.sub');
+      oneEdge(map, 'main', 'goto', 'main.sub');
+      expect(nextEdgeIds(map)).toEqual(['main.sub|next|main.after|0']);
+      expect(nodeOf(map, 'main.after').reachable).toBe(true);
+    });
+
+    it('TC-16: scene reached by both a call and a goto inside `if` keeps its next edge', () => {
+      const map = buildRouteMap(
+        compileProgram(
+          `
+define flag = false
+
+scene main {
+  call .sub
+  if flag {
+    goto .sub
+  }
+  end
+  scene .sub {
+    "in sub"
+  }
+  scene .after {
+    end
+  }
+}
+`,
+          'tc16_call_and_if.vns',
+        ),
+      );
+
+      oneEdge(map, 'main', 'call', 'main.sub');
+      oneEdge(map, 'main', 'if', 'main.sub');
+      expect(nextEdgeIds(map)).toEqual(['main.sub|next|main.after|0']);
+      expect(nodeOf(map, 'main.after').reachable).toBe(true);
+    });
+
+    it('TC-16: scene nobody leads to keeps its next edge, and both scenes stay unreachable', () => {
+      const map = buildRouteMap(
+        compileProgram(
+          `
+scene main {
+  end
+}
+
+scene draft {
+  "nobody comes here yet"
+}
+
+scene after {
+  end
+}
+`,
+          'tc16_orphan.vns',
+        ),
+      );
+
+      expect(map.edges.map(e => e.id)).toEqual(['draft|next|after|0']);
+      expect(nodeOf(map, 'draft').reachable).toBe(false);
+      expect(nodeOf(map, 'after').reachable).toBe(false);
+    });
+
+    it('TC-16: called scene that the scene above runs into keeps its next edge', () => {
+      const map = buildRouteMap(
+        compileProgram(
+          `
+scene main {
+  call shared
+  goto above
+}
+
+scene above {
+  "runs on into shared"
+}
+
+scene shared {
+  "shared"
+}
+
+scene after {
+  end
+}
+`,
+          'tc16_run_into.vns',
+        ),
+      );
+
+      oneEdge(map, 'main', 'call', 'shared');
+      expect(map.edges.filter(e => e.to === 'shared').map(e => e.id)).toEqual([
+        'main|call|shared|0',
+        'above|next|shared|0',
+      ]);
+      expect(nextEdgeIds(map)).toEqual(['above|next|shared|0', 'shared|next|after|0']);
+      expect(nodeOf(map, 'after').reachable).toBe(true);
+    });
+
+    describe('entry that is not the first scene and is also called elsewhere', () => {
+      const vns = `
+scene helper {
+  call opening
+  end
+}
+
+scene opening {
+  "opening"
+}
+
+scene after {
+  end
+}
+`;
+
+      it('TC-16: entry keeps its next edge even when its only incoming edge is a call', () => {
+        const program = compileProgram(vns, 'tc16_entry.vns');
+        const map = buildRouteMap(program, { entryScene: 'opening' });
+
+        expect(map.entryScene).toBe('opening');
+        oneEdge(map, 'helper', 'call', 'opening');
+        expect(nextEdgeIds(map)).toEqual(['opening|next|after|0']);
+        expect(nodeOf(map, 'after').reachable).toBe(true);
+      });
+
+      it('TC-16: control: same program without entryScene, the called scene has no next edge', () => {
+        const program = compileProgram(vns, 'tc16_entry.vns');
+        const map = buildRouteMap(program);
+
+        expect(map.entryScene).toBe('helper');
+        oneEdge(map, 'helper', 'call', 'opening');
+        expect(nextEdgeIds(map)).toEqual([]);
+        expect(nodeOf(map, 'opening').reachable).toBe(true);
+        expect(nodeOf(map, 'after').reachable).toBe(false);
+      });
+    });
+  });
+
+  describe('TC-17: no next edge across a file boundary (TASK-scene-endings)', () => {
+    const partOne = `
+scene start {
+  goto last
+}
+
+scene last {
+  "last scene of part one"
+}
+`;
+    const partTwo = `
+scene far {
+  "nobody names this"
+}
+`;
+
+    it('TC-17: two files: no next edge, first scene of file two unreachable, last scene of file one has hasEnd false', () => {
+      const map = buildRouteMap(
+        compileFiles([
+          { id: 'f-one', name: 'one.vns', content: partOne },
+          { id: 'f-two', name: 'two.vns', content: partTwo },
+        ]),
+      );
+
+      expect(map.nodes.map(n => [n.name, n.fileId])).toEqual([
+        ['start', 'f-one'],
+        ['last', 'f-one'],
+        ['far', 'f-two'],
+      ]);
+      expect(nextEdgeIds(map)).toEqual([]);
+      expect(nodeOf(map, 'last').reachable).toBe(true);
+      expect(nodeOf(map, 'far').reachable).toBe(false);
+      expect(nodeOf(map, 'last').hasEnd).toBe(false);
+    });
+
+    it('TC-17: control: same scenes in one file: the next edge is drawn and the scene is reachable', () => {
+      const map = buildRouteMap(compileProgram(partOne + partTwo, 'one_file.vns'));
+
+      expect(nextEdgeIds(map)).toEqual(['last|next|far|0']);
+      expect(nodeOf(map, 'far').reachable).toBe(true);
+      expect(nodeOf(map, 'last').hasEnd).toBe(false);
+    });
+  });
+
+  it('TC-18: sample project (shortened): exact set of next edges and reachable scenes (TASK-scene-endings)', () => {
+    // Shortened from test-assets/route-map-check/{main,school}.vns; same relations between scenes.
+    const mainVns = `
+define trust = 0
+
+scene start {
+  choice {
+    "Go to the yard": goto .yard
+    "Ask the guard": call .guard
+    "Sneak into the lab": goto mirror_hall
+  }
+  goto hallway
+
+  scene .yard {
+    "yard"
+    goto hallway
+  }
+
+  scene .guard {
+    "the guard tells an old story"
+  }
+
+  scene .locker {
+    "nobody may come in here"
+    goto hallway
+  }
+}
+
+scene hallway {
+  call bell
+  if trust >= 15 {
+    goto gate
+  } else {
+    goto classroom
+  }
+}
+
+scene bell {
+  "ring"
+  return
+}
+`;
+    const schoolVns = `
+define again = true
+
+scene classroom {
+  "runs on into canteen"
+}
+
+scene canteen {
+  "canteen"
+  goto gate
+}
+
+scene mirror_hall {
+  choice {
+    "Look into the mirror": goto mirror_in
+    "Walk around it": goto behind_mirror
+  }
+}
+
+scene mirror_in {
+  call mirror
+  "back out of the mirror"
+  end
+}
+
+scene mirror_back {
+  ~ again = false
+  goto mirror
+}
+
+scene mirror {
+  "in the mirror"
+  if again {
+    goto mirror_back
+  }
+}
+
+scene behind_mirror {
+  "behind the mirror"
+  goto gate
+}
+
+scene gate {
+  end
+}
+`;
+    const map = buildRouteMap(
+      compileFiles([
+        { id: 'f-main', name: 'main.vns', content: mainVns },
+        { id: 'f-school', name: 'school.vns', content: schoolVns },
+      ]),
+    );
+
+    // .guard is only called; .locker has no goto, choice or call leading to it.
+    expect(map.edges.filter(e => e.to === 'start.guard').map(e => [e.kind, e.action])).toEqual([
+      ['choice', 'call'],
+    ]);
+    expect(
+      map.edges.filter(e => e.to === 'start.locker' && e.kind !== 'next').map(e => e.id),
+    ).toEqual([]);
+
+    expect(nextEdgeIds(map)).toEqual(['classroom|next|canteen|0', 'mirror|next|behind_mirror|0']);
+    expect(map.nodes.filter(n => !n.reachable).map(n => n.name)).toEqual(['start.locker']);
+    expect(nodeOf(map, 'canteen').reachable).toBe(true);
+    expect(nodeOf(map, 'behind_mirror').reachable).toBe(true);
   });
 
   describe('TC-08: condition and choice labels', () => {
