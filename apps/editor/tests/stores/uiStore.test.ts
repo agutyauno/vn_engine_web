@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { useEditorUIStore } from '../../src/core/stores/uiStore';
 import { setupTestStore } from '../testStoreHelpers';
 
@@ -160,5 +160,74 @@ describe('uiStore', () => {
 
     useEditorUIStore.getState().setPreviewStartMode('scene');
     expect(useEditorUIStore.getState().previewStartMode).toBe('scene');
+  });
+});
+
+// TASK-route-map-ui, Phase H, TC-33 (AC-08, 4.1): the layout persists `stageMode`
+// ('code' | 'split' | 'route', default 'code') and `routePaneWidth` (default 480) together with
+// navWidth. Action names `setStageMode` / `setRoutePaneWidth` are chosen by the RED tests
+// (spec 4.1 names only the fields).
+describe('TC-33: uiStore stageMode and routePaneWidth persistence', () => {
+  const STORAGE_KEY = 'vn_editor_layout_dims';
+
+  function readStoredLayout(): Record<string, unknown> {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) throw new Error(`localStorage['${STORAGE_KEY}'] is empty`);
+    return JSON.parse(raw) as Record<string, unknown>;
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    Object.defineProperty(window, 'innerWidth', {
+      writable: true,
+      configurable: true,
+      value: 1920,
+    });
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it('TC-33: a fresh store with no saved layout starts in Code mode with routePaneWidth 480', async () => {
+    vi.resetModules();
+    const fresh = await import('../../src/core/stores/uiStore');
+    const state = fresh.useEditorUIStore.getState();
+    expect(state.stageMode).toBe('code');
+    expect(state.routePaneWidth).toBe(480);
+  });
+
+  it('TC-33: setStageMode and setRoutePaneWidth persist, and survive setNavWidth', async () => {
+    vi.resetModules();
+    const { useEditorUIStore: store } = await import('../../src/core/stores/uiStore');
+
+    store.getState().setStageMode('route');
+    expect(store.getState().stageMode).toBe('route');
+    expect(readStoredLayout()).toHaveProperty('stageMode', 'route');
+
+    store.getState().setRoutePaneWidth(600);
+    expect(store.getState().routePaneWidth).toBe(600);
+    const afterWidth = readStoredLayout();
+    expect(afterWidth).toHaveProperty('routePaneWidth', 600);
+    expect(afterWidth).toHaveProperty('stageMode', 'route');
+
+    store.getState().setNavWidth(300);
+    const afterNav = readStoredLayout();
+    expect(afterNav).toHaveProperty('navWidth', 300);
+    expect(afterNav).toHaveProperty('stageMode', 'route');
+    expect(afterNav).toHaveProperty('routePaneWidth', 600);
+  });
+
+  it('TC-33: a reloaded store reads stageMode and routePaneWidth back from localStorage', async () => {
+    vi.resetModules();
+    const first = await import('../../src/core/stores/uiStore');
+    first.useEditorUIStore.getState().setStageMode('split');
+    first.useEditorUIStore.getState().setRoutePaneWidth(560);
+
+    vi.resetModules();
+    const second = await import('../../src/core/stores/uiStore');
+    const state = second.useEditorUIStore.getState();
+    expect(state.stageMode).toBe('split');
+    expect(state.routePaneWidth).toBe(560);
   });
 });

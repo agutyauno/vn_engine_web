@@ -1,6 +1,7 @@
 import { useEffect, useRef, useCallback } from 'react';
 import type { Instruction, Project } from '@vn-engine/shared-types';
 import { useProjectStore } from '../core/stores/projectStore';
+import { useRouteMapStore } from '../core/stores/routeMapStore';
 import { useSceneIndexStore } from '../core/stores/sceneIndexStore';
 import { buildHotReloadPayload } from '../core/services/hotReloadPayload';
 import { commitCompileOutput } from '../core/services/compileOutput';
@@ -23,6 +24,7 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
   const prevFilesRef = useRef<Project['files'] | null>(null);
   const prevAssetsRef = useRef<Project['assets'] | null>(null);
   const prevTitleSettingsRef = useRef<Project['titleSettings']>(undefined);
+  const prevEntrySceneRef = useRef<Project['entryScene']>(undefined);
   const compileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const runCompile = useCallback(
@@ -30,6 +32,7 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
       // 1. DSL Compilation
       const output = await compilerService.compile(currentProject.files, {
         assets: currentProject.assets,
+        entryScene: currentProject.entryScene,
       });
 
       // Bỏ qua kết quả nếu đã đổi project hoặc có yêu cầu mới hơn
@@ -63,7 +66,9 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
         prevFilesRef.current = null;
         prevAssetsRef.current = null;
         prevTitleSettingsRef.current = undefined;
+        prevEntrySceneRef.current = undefined;
         useSceneIndexStore.getState().reset();
+        useRouteMapStore.getState().reset();
       }
       return;
     }
@@ -76,11 +81,13 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
       }
       if (prevProjectRef.current && prevProjectRef.current.id !== project.id) {
         useSceneIndexStore.getState().reset();
+        useRouteMapStore.getState().reset();
       }
       prevProjectRef.current = project;
       prevFilesRef.current = project.files;
       prevAssetsRef.current = project.assets;
       prevTitleSettingsRef.current = project.titleSettings;
+      prevEntrySceneRef.current = project.entryScene;
 
       void runCompile(project);
       return;
@@ -89,11 +96,13 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
     const filesChanged = project.files !== prevFilesRef.current;
     const assetsChanged = project.assets !== prevAssetsRef.current;
     const titleSettingsChanged = project.titleSettings !== prevTitleSettingsRef.current;
+    const entrySceneChanged = project.entryScene !== prevEntrySceneRef.current;
 
     prevProjectRef.current = project;
     prevFilesRef.current = project.files;
     prevAssetsRef.current = project.assets;
     prevTitleSettingsRef.current = project.titleSettings;
+    prevEntrySceneRef.current = project.entryScene;
 
     if (filesChanged) {
       useSceneIndexStore.getState().markStale();
@@ -104,7 +113,7 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
         compileTimerRef.current = null;
         void runCompile(project);
       }, debounceMs);
-    } else if (assetsChanged || titleSettingsChanged) {
+    } else if (assetsChanged || titleSettingsChanged || entrySceneChanged) {
       if (compileTimerRef.current) {
         clearTimeout(compileTimerRef.current);
         compileTimerRef.current = null;

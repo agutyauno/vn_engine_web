@@ -173,8 +173,30 @@ describe('TC-01: design tokens in apps/editor/src/index.css', () => {
     expect(declared.get(name)).toBe(normalizeValue(value));
   });
 
-  it('TC-01: does not declare any --tf-route-* token', () => {
-    expect(css).not.toContain('--tf-route-');
+  // TASK-route-map-ui (mục 4.1, 3.2) thêm các token Route Map theo preview, thay cho khẳng định cũ
+  // "không khai báo --tf-route-*" của TASK-editor-ui-redesign.
+  it('TC-01: declares the Route Map --tf-route-* tokens with the preview values', () => {
+    const expected: Array<[string, string]> = [
+      ['--tf-route-choice', '#7c3668'],
+      ['--tf-route-goto', '#c24b24'],
+      ['--tf-route-call', '#245a7d'],
+      ['--tf-route-if', '#9c6500'],
+      ['--tf-route-next', '#6e645b'],
+      ['--tf-route-path-bg', '#d0e5f2'],
+      ['--tf-route-honey-bg', '#fde29b'],
+      ['--tf-route-honey-bd', '#c99530'],
+      ['--tf-route-honey-fg', '#693d02'],
+      ['--tf-route-sage-bg', '#cee8d9'],
+      ['--tf-route-sage-bd', '#6fa888'],
+      ['--tf-route-sage-fg', '#174934'],
+      ['--tf-route-rose-bg', '#facdd3'],
+      ['--tf-route-rose-bd', '#d16b78'],
+      ['--tf-route-rose-fg', '#8a1427'],
+    ];
+    for (const [name, value] of expected) {
+      expect(css).toMatch(new RegExp(`${name}:\\s*${value};`, 'i'));
+    }
+    expect(css).not.toContain('--tf-route-teal-');
   });
 
   it('TC-01: maps every color token into a Tailwind @theme block as --color-tf-<x>', () => {

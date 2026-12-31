@@ -216,6 +216,13 @@ export class PreviewBridge {
         if (pending.fileId !== undefined) merged.fileId = pending.fileId;
         if (pending.scene !== undefined) merged.scene = pending.scene;
         if (pending.preserveState !== undefined) merged.preserveState = pending.preserveState;
+        // Chỉ số lệnh trong routeWaypoints chỉ khớp với đúng bản bytecode đã sinh ra chúng.
+        if (
+          pending.routeWaypoints !== undefined &&
+          JSON.stringify(payload.program) === JSON.stringify(pending.program)
+        ) {
+          merged.routeWaypoints = pending.routeWaypoints;
+        }
         store.setPendingProgram(merged);
       } else {
         store.setPendingProgram(payload);

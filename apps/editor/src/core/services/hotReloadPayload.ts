@@ -1,4 +1,4 @@
-import type { Project, Instruction } from '@vn-engine/shared-types';
+import type { Project, Instruction, RouteWaypoint } from '@vn-engine/shared-types';
 import type { HotReloadPayload } from '../stores/livePreviewStore';
 import { resolveEntrySceneName } from './publishedBundle';
 import { normalizeDisplaySettings, normalizeGameplaySettings } from '../utils/projectSettings';
@@ -10,6 +10,7 @@ export interface HotReloadPayloadExtra {
   preserveState?: boolean;
   startMode?: 'title' | 'scene';
   restart?: boolean;
+  routeWaypoints?: RouteWaypoint[];
 }
 
 export function buildHotReloadPayload(
@@ -59,6 +60,10 @@ export function buildHotReloadPayload(
 
   if (extra?.restart !== undefined) {
     payload.restart = extra.restart;
+  }
+
+  if (extra?.routeWaypoints !== undefined && extra.routeWaypoints.length > 0) {
+    payload.routeWaypoints = extra.routeWaypoints;
   }
 
   return payload;

@@ -1,6 +1,14 @@
 import { Compiler, type AssetReference } from '@vn-engine/dsl-compiler';
-import type { ScriptFile, Instruction, EngineDiagnostic, AssetRef } from '@vn-engine/shared-types';
+import type {
+  ScriptFile,
+  Instruction,
+  EngineDiagnostic,
+  AssetRef,
+  RouteMap,
+} from '@vn-engine/shared-types';
 import { toEngineDiagnostics } from './compilerDiagnostics';
+import type { RouteLayout } from './routeLayout';
+import { tryBuildRouteOutput, type RouteLayoutCache } from './routeOutput';
 import { buildSceneIndex, type SceneIndex } from './sceneIndex';
 
 export interface CompilerWorkerRequest {
@@ -8,6 +16,7 @@ export interface CompilerWorkerRequest {
   files: ScriptFile[];
   options?: {
     assets?: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>;
+    entryScene?: string;
   };
 }
 
@@ -18,9 +27,12 @@ export interface CompilerWorkerResponse {
   diagnostics: EngineDiagnostic[];
   assetReferences?: AssetReference[];
   sceneIndex?: SceneIndex;
+  routeMap?: RouteMap;
+  routeLayout?: RouteLayout;
 }
 
 const compiler = new Compiler();
+let routeLayoutCache: RouteLayoutCache | null = null;
 
 self.onmessage = (event: MessageEvent<CompilerWorkerRequest>) => {
   const { requestId, files, options } = event.data;
@@ -34,6 +46,15 @@ self.onmessage = (event: MessageEvent<CompilerWorkerRequest>) => {
     const sceneIndex = result.ast !== undefined ? buildSceneIndex(result.ast) : undefined;
 
     if (result.success && result.program) {
+      const routeOutput = tryBuildRouteOutput(
+        result.program,
+        files,
+        options?.entryScene,
+        routeLayoutCache,
+      );
+      if (routeOutput !== null) {
+        routeLayoutCache = routeOutput.cache;
+      }
       const response: CompilerWorkerResponse = {
         requestId,
         success: true,
@@ -43,6 +64,9 @@ self.onmessage = (event: MessageEvent<CompilerWorkerRequest>) => {
           ? { assetReferences: result.assetReferences }
           : {}),
         ...(sceneIndex !== undefined ? { sceneIndex } : {}),
+        ...(routeOutput !== null
+          ? { routeMap: routeOutput.routeMap, routeLayout: routeOutput.routeLayout }
+          : {}),
       };
       self.postMessage(response);
     } else {

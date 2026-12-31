@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { findSceneAtLine } from '@vn-engine/dsl-compiler';
 import type {
   AssetRef,
   AssetCategory,
   EngineDiagnostic,
   Instruction,
   Project,
+  RouteWaypoint,
   ScriptFile,
 } from '@vn-engine/shared-types';
 import type {
@@ -31,15 +33,17 @@ import {
   type ExportTarget,
 } from './ExportWizardModal';
 import { ColumnSplitter } from './ColumnSplitter';
+import { RouteMapPane } from './RouteMapPane';
 import { UnsavedChangesModal } from './UnsavedChangesModal';
 import { SafeDeleteScriptModal } from './SafeDeleteScriptModal';
 import { DraftRecoveryModal } from './DraftRecoveryModal';
 import { ShortcutsHelpModal } from './ShortcutsHelpModal';
 import { useProjectStore } from '../../core/stores/projectStore';
-import { useEditorUIStore } from '../../core/stores/uiStore';
+import { useEditorUIStore, type StageMode } from '../../core/stores/uiStore';
 import { useDiagnosticsStore } from '../../core/stores/diagnosticsStore';
 import { usePreviewStore } from '../../core/stores/livePreviewStore';
 import { useSceneIndexStore } from '../../core/stores/sceneIndexStore';
+import { useRouteMapStore } from '../../core/stores/routeMapStore';
 import { useToastStore } from '../../core/stores/toastStore';
 import { useCompilerPipeline } from '../../hooks/useCompilerPipeline';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
@@ -53,6 +57,7 @@ import {
   resolvePreviewUrl,
 } from '../../core/services/previewBridge';
 import { buildHotReloadPayload } from '../../core/services/hotReloadPayload';
+import { toRouteWaypoints } from '../../core/services/routePins';
 import { type EditorDiagnostic } from '../../core/services/reconciliation';
 import { buildPublishedGameZip } from '../../core/services/publishedBundle';
 import { loadRuntimeFiles } from '../../core/services/runtimePackage';
@@ -69,6 +74,12 @@ const ASSET_CATEGORIES: ReadonlyArray<AssetCategory> = [
   'sfx',
   'voice',
   'ui',
+];
+
+const STAGE_MODE_OPTIONS: ReadonlyArray<{ mode: StageMode; label: string }> = [
+  { mode: 'code', label: 'Code' },
+  { mode: 'split', label: 'Split' },
+  { mode: 'route', label: 'Route Map' },
 ];
 
 function toAssetCategory(value: unknown): AssetCategory | undefined {
@@ -168,8 +179,12 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   // --- UI Store Hook Injection ---
   const navWidth = useEditorUIStore(s => s.navWidth);
   const drawerHeight = useEditorUIStore(s => s.drawerHeight);
+  const stageMode = useEditorUIStore(s => s.stageMode);
+  const routePaneWidth = useEditorUIStore(s => s.routePaneWidth);
   const setNavWidth = useEditorUIStore(s => s.setNavWidth);
   const setDrawerHeight = useEditorUIStore(s => s.setDrawerHeight);
+  const setStageMode = useEditorUIStore(s => s.setStageMode);
+  const setRoutePaneWidth = useEditorUIStore(s => s.setRoutePaneWidth);
 
   const activeTab = useEditorUIStore(s => s.activeTab);
   const setActiveTab = useEditorUIStore(s => s.setActiveTab);
@@ -246,9 +261,60 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
 
   // Monaco Editor Container Handle
   const editorContainerRef = useRef<MonacoEditorHandle>(null);
-  const handleInsertSnippet = useCallback((snippet: string) => {
-    editorContainerRef.current?.insertSnippet(snippet);
-  }, []);
+  const pendingInsertSnippetRef = useRef<string | null>(null);
+  const [isMonacoMounted, setIsMonacoMounted] = useState<boolean>(false);
+  const stageBodyRef = useRef<HTMLDivElement>(null);
+  const routePaneRef = useRef<HTMLDivElement>(null);
+
+  const handleStageModeChange = useCallback(
+    (nextMode: StageMode) => {
+      if (nextMode === 'route') {
+        pendingInsertSnippetRef.current = null;
+        if (useEditorUIStore.getState().cursorJumpTarget !== null) {
+          setCursorJumpTarget(null);
+        }
+      } else if (stageMode === 'route') {
+        // Khi rời chế độ Route Map, khôi phục con trỏ Monaco về dòng đang nhớ
+        setCursorJumpTarget({ line: currentCursorLine, col: 1 });
+      }
+      setStageMode(nextMode);
+    },
+    [stageMode, currentCursorLine, setCursorJumpTarget, setStageMode],
+  );
+
+  useEffect(() => {
+    // Khi đang ở chế độ Route Map mà có đích nhảy con trỏ mới thì tự chuyển sang Split (AC-10b)
+    if (stageMode === 'route' && cursorJumpTarget !== null) {
+      setStageMode('split');
+    }
+  }, [stageMode, cursorJumpTarget, setStageMode]);
+
+  const handleInsertSnippet = useCallback(
+    (snippet: string) => {
+      if (stageMode === 'route') {
+        // Editor chưa mount ở chế độ Route Map: chuyển sang Split và chèn khi Monaco sẵn sàng
+        pendingInsertSnippetRef.current = snippet;
+        setCursorJumpTarget({ line: currentCursorLine, col: 1 });
+        setStageMode('split');
+        return;
+      }
+      editorContainerRef.current?.insertSnippet(snippet);
+    },
+    [stageMode, currentCursorLine, setCursorJumpTarget, setStageMode],
+  );
+
+  useEffect(() => {
+    if (
+      stageMode !== 'route' &&
+      isMonacoMounted &&
+      pendingInsertSnippetRef.current !== null &&
+      editorContainerRef.current
+    ) {
+      const snippet = pendingInsertSnippetRef.current;
+      pendingInsertSnippetRef.current = null;
+      editorContainerRef.current.insertSnippet(snippet);
+    }
+  }, [stageMode, isMonacoMounted]);
 
   // --- Compiler Service & Preview Bridge Instances ---
   const compilerService = useMemo(() => new CompilerService(), []);
@@ -391,6 +457,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         compileResult = await compilerService.compile(currentProject.files, {
           assets: currentProject.assets,
           forceSync: true,
+          entryScene: currentProject.entryScene,
         });
       } catch (err) {
         console.error('[openOrFocusPopout] On-demand compilation error:', err);
@@ -417,6 +484,26 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
               currentProject.files[0]?.id ||
               undefined
             : undefined;
+
+        let routeWaypoints: RouteWaypoint[] | undefined;
+        if (isRunFromCursor && compileResult.routeMap) {
+          const { selectedScene, pins } = useRouteMapStore.getState();
+          if (selectedScene !== null && pins.length > 0) {
+            const targetScene =
+              targetOptions?.scene !== undefined
+                ? targetOptions.scene
+                : targetOptions?.line !== undefined
+                  ? findSceneAtLine(activeProgram, targetOptions.line, targetFileId)
+                  : null;
+            if (targetScene === selectedScene) {
+              const computed = toRouteWaypoints(compileResult.routeMap, pins);
+              if (computed.length > 0) {
+                routeWaypoints = computed;
+              }
+            }
+          }
+        }
+
         previewBridge.hotReload(
           buildHotReloadPayload(currentProject, activeProgram, {
             scene: targetOptions?.scene,
@@ -424,6 +511,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
             fileId: targetFileId,
             startMode,
             restart: isRunFromCursor ? undefined : true,
+            routeWaypoints,
           }),
         );
       }
@@ -1023,6 +1111,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
           const compileResult = await compilerService.compile(activeProject.files, {
             assets: activeProject.assets,
             forceSync: true,
+            entryScene: activeProject.entryScene,
           });
           commitCompileOutput(activeProject, compileResult);
 
@@ -1288,34 +1377,119 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
           <div data-testid="col-workspace" className="flex flex-1 flex-col min-w-0 h-full">
             {/* Main Stage Card */}
             <div className="flex flex-1 flex-col min-h-0 rounded-[10px] border border-tf-border-strong bg-tf-canvas overflow-hidden">
-              {/* Header Tab Bar */}
-              <EditorTabBar
-                files={currentProject.files || []}
-                openFileIds={openFileIds}
-                activeFileId={currentActiveFileId}
-                dirtyFileIds={memoizedDirtyFileIds}
-                onSelectTab={handleSelectTab}
-                onCloseTab={handleCloseTab}
-                onNewFile={handleNewScriptRequest}
-              />
+              {/* Thanh tab kịch bản và nhóm nút chọn chế độ hiển thị */}
+              <div className="flex h-10 w-full shrink-0 items-stretch bg-tf-dock-header">
+                <div className="min-w-0 flex-1">
+                  <EditorTabBar
+                    files={currentProject.files || []}
+                    openFileIds={openFileIds}
+                    activeFileId={currentActiveFileId}
+                    dirtyFileIds={memoizedDirtyFileIds}
+                    onSelectTab={handleSelectTab}
+                    onCloseTab={handleCloseTab}
+                    onNewFile={handleNewScriptRequest}
+                  />
+                </div>
+                <div className="flex h-10 shrink-0 items-center border-b border-tf-border-strong bg-tf-dock-header pr-2.5">
+                  <div
+                    role="group"
+                    aria-label="Workspace layout mode"
+                    className="inline-flex shrink-0 items-center gap-0.5 rounded-[8px] border border-tf-border-strong bg-tf-tray p-[2px]"
+                  >
+                    {STAGE_MODE_OPTIONS.map(option => {
+                      const isActive = stageMode === option.mode;
+                      return (
+                        <button
+                          key={option.mode}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => handleStageModeChange(option.mode)}
+                          className={`inline-flex h-[25px] items-center gap-1 rounded-[6px] border px-[9px] text-tf-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                            isActive
+                              ? 'border-tf-apricot-bd bg-tf-apricot-bg text-tf-apricot-fg'
+                              : 'border-transparent bg-transparent text-tf-ink-2 hover:bg-tf-hover hover:text-tf-ink'
+                          }`}
+                        >
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
 
-              {/* Script & Scene Breadcrumb */}
-              <EditorBreadcrumb
-                file={activeFile}
-                sceneIndex={sceneIndex}
-                cursorLine={currentCursorLine}
-                onJumpToScene={handleOutlineJumpToScene}
-              />
+              {/* Phần thân chính: Code | Split | Route Map */}
+              <div ref={stageBodyRef} className="flex flex-1 min-h-0 overflow-hidden">
+                {stageMode !== 'route' && (
+                  <div
+                    className={`flex flex-1 flex-col min-h-0 overflow-hidden ${
+                      stageMode === 'split' ? 'min-w-[320px]' : 'min-w-0'
+                    }`}
+                  >
+                    {/* Script & Scene Breadcrumb */}
+                    <EditorBreadcrumb
+                      file={activeFile}
+                      sceneIndex={sceneIndex}
+                      cursorLine={currentCursorLine}
+                      onJumpToScene={handleOutlineJumpToScene}
+                    />
 
-              {/* Center Monaco Script Editor */}
-              <MonacoEditorContainer
-                ref={editorContainerRef}
-                file={activeFile}
-                project={currentProject}
-                cursorJumpTarget={cursorJumpTarget}
-                onCursorChange={line => setCurrentCursorLine(line)}
-                onRequestCreateAsset={handleRequestCreateAsset}
-              />
+                    {/* Center Monaco Script Editor */}
+                    <MonacoEditorContainer
+                      ref={editorContainerRef}
+                      file={activeFile}
+                      project={currentProject}
+                      cursorJumpTarget={cursorJumpTarget}
+                      onCursorChange={line => setCurrentCursorLine(line)}
+                      onMonacoMountedChange={setIsMonacoMounted}
+                      onRequestCreateAsset={handleRequestCreateAsset}
+                    />
+                  </div>
+                )}
+
+                {stageMode === 'split' && (
+                  <ColumnSplitter
+                    type="route"
+                    onResize={delta => {
+                      const currentWidth =
+                        routePaneRef.current && routePaneRef.current.clientWidth > 0
+                          ? routePaneRef.current.clientWidth
+                          : routePaneWidth;
+                      const stageWidth = stageBodyRef.current?.clientWidth ?? 0;
+                      const maxWidth =
+                        stageWidth >= 648 ? stageWidth - 328 : Number.POSITIVE_INFINITY;
+                      const nextWidth = Math.min(Math.max(320, currentWidth + delta), maxWidth);
+                      setRoutePaneWidth(nextWidth);
+                    }}
+                    onReset={() => setRoutePaneWidth(480)}
+                  />
+                )}
+
+                {(stageMode === 'split' || stageMode === 'route') && (
+                  <div
+                    ref={routePaneRef}
+                    className={
+                      stageMode === 'split'
+                        ? 'flex shrink-0 flex-col min-h-0 overflow-hidden bg-tf-sidetab'
+                        : 'flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden bg-tf-sidetab'
+                    }
+                    style={
+                      stageMode === 'split'
+                        ? {
+                            width: `${Math.max(320, routePaneWidth)}px`,
+                            minWidth: '320px',
+                            maxWidth: 'calc(100% - 328px)',
+                          }
+                        : undefined
+                    }
+                  >
+                    <RouteMapPane
+                      onRunToScene={handleOutlineRunScene}
+                      onJumpToScene={handleOutlineJumpToScene}
+                    />
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Resizable Drawer Splitter */}

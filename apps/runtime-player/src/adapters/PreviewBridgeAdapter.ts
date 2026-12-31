@@ -11,6 +11,7 @@ import type {
   ProjectDisplaySettings,
   ProjectGameplaySettings,
   ProjectTitleSettings,
+  RouteWaypoint,
 } from '@vn-engine/shared-types';
 import { sanitizeProjectDisplay, sanitizeProjectGameplay } from './projectSettings';
 
@@ -45,11 +46,51 @@ export function isAllowedEditorOrigin(origin: string, editorOrigin: string): boo
   return editorOrigin !== '*' && origin === editorOrigin;
 }
 
+function isWaypointRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isNonNegativeInt(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+/** Chỉ nhận mảng `RouteWaypoint` hợp lệ (AC-19); sai bất kỳ phần tử nào thì bỏ cả mảng. */
+function sanitizeRouteWaypoints(raw: unknown): RouteWaypoint[] | undefined {
+  if (!Array.isArray(raw)) {
+    return undefined;
+  }
+  const items: readonly unknown[] = raw;
+  const result: RouteWaypoint[] = [];
+  for (const item of items) {
+    if (!isWaypointRecord(item)) {
+      return undefined;
+    }
+    const instructionIndex = Object.prototype.hasOwnProperty.call(item, 'instructionIndex')
+      ? item['instructionIndex']
+      : undefined;
+    if (!isNonNegativeInt(instructionIndex)) {
+      return undefined;
+    }
+    const optionIndex = Object.prototype.hasOwnProperty.call(item, 'optionIndex')
+      ? item['optionIndex']
+      : undefined;
+    if (optionIndex !== undefined && !isNonNegativeInt(optionIndex)) {
+      return undefined;
+    }
+    result.push(
+      optionIndex !== undefined ? { instructionIndex, optionIndex } : { instructionIndex },
+    );
+  }
+  return result;
+}
+
 export interface HotReloadOptions {
   scene?: string;
   line?: number;
   /** ID file kịch bản cho đích `line`. */
   fileId?: string;
+  /** Các điểm dừng cần đi qua theo thứ tự khi chạy tới đích. */
+  routeWaypoints?: RouteWaypoint[];
   preserveState?: boolean;
   restart?: boolean;
   projectId?: string;
@@ -153,6 +194,9 @@ export class PreviewBridgeAdapter {
         const line = (payload?.line ?? data.line) as number | undefined;
         const rawFileId = payload?.fileId ?? data.fileId;
         const fileId = typeof rawFileId === 'string' ? rawFileId : undefined;
+        const routeWaypoints = sanitizeRouteWaypoints(
+          payload?.routeWaypoints ?? data.routeWaypoints,
+        );
         const preserveState = (payload?.preserveState ?? data.preserveState) as boolean | undefined;
         const rawRestart = payload?.restart ?? data.restart;
         const restart = typeof rawRestart === 'boolean' ? rawRestart : undefined;
@@ -182,6 +226,7 @@ export class PreviewBridgeAdapter {
           if (scene !== undefined) opts.scene = scene;
           if (line !== undefined) opts.line = line;
           if (fileId !== undefined) opts.fileId = fileId;
+          if (routeWaypoints !== undefined) opts.routeWaypoints = routeWaypoints;
           if (preserveState !== undefined) opts.preserveState = preserveState;
           if (restart !== undefined) opts.restart = restart;
           if (projectId !== undefined) opts.projectId = projectId;

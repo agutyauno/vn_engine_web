@@ -255,6 +255,7 @@ window.addEventListener('DOMContentLoaded', async () => {
         const startAtTitle = opts?.startMode === 'title';
         await kernel.loadProgram(newProgram, {
           ...loadOpts,
+          ...(opts?.routeWaypoints !== undefined ? { routeWaypoints: opts.routeWaypoints } : {}),
           assets: effectiveAssets,
           startAtTitle,
           startGameplay: opts?.startMode === 'scene',

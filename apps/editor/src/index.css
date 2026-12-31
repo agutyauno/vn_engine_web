@@ -146,6 +146,23 @@
     --tf-syn-path-tint: #e8ecf5;
     --tf-error-wave: #a3144f;
 
+    /* Route Map Palette */
+    --tf-route-choice: #7c3668;
+    --tf-route-goto: #c24b24;
+    --tf-route-call: #245a7d;
+    --tf-route-if: #9c6500;
+    --tf-route-next: #6e645b;
+    --tf-route-path-bg: #d0e5f2;
+    --tf-route-honey-bg: #fde29b;
+    --tf-route-honey-bd: #c99530;
+    --tf-route-honey-fg: #693d02;
+    --tf-route-sage-bg: #cee8d9;
+    --tf-route-sage-bd: #6fa888;
+    --tf-route-sage-fg: #174934;
+    --tf-route-rose-bg: #facdd3;
+    --tf-route-rose-bd: #d16b78;
+    --tf-route-rose-fg: #8a1427;
+
     /* Fonts */
     --tf-font-sans: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     --tf-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -332,6 +349,22 @@
   --color-tf-syn-flash: var(--tf-syn-flash);
   --color-tf-syn-path-tint: var(--tf-syn-path-tint);
   --color-tf-error-wave: var(--tf-error-wave);
+
+  --color-tf-route-choice: var(--tf-route-choice);
+  --color-tf-route-goto: var(--tf-route-goto);
+  --color-tf-route-call: var(--tf-route-call);
+  --color-tf-route-if: var(--tf-route-if);
+  --color-tf-route-next: var(--tf-route-next);
+  --color-tf-route-path-bg: var(--tf-route-path-bg);
+  --color-tf-route-honey-bg: var(--tf-route-honey-bg);
+  --color-tf-route-honey-bd: var(--tf-route-honey-bd);
+  --color-tf-route-honey-fg: var(--tf-route-honey-fg);
+  --color-tf-route-sage-bg: var(--tf-route-sage-bg);
+  --color-tf-route-sage-bd: var(--tf-route-sage-bd);
+  --color-tf-route-sage-fg: var(--tf-route-sage-fg);
+  --color-tf-route-rose-bg: var(--tf-route-rose-bg);
+  --color-tf-route-rose-bd: var(--tf-route-rose-bd);
+  --color-tf-route-rose-fg: var(--tf-route-rose-fg);
 
   --font-tf-sans: var(--tf-font-sans);
   --font-tf-mono: var(--tf-font-mono);

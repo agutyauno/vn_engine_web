@@ -464,12 +464,8 @@ describe('TC-11: tab bar inside StudioWorkspacePage (AC-11)', () => {
     expect(screen.queryByTestId('input-new-script-name')).toBeNull();
   });
 
-  it('TC-11: no Route Map / Split / Code switch anywhere in the Studio', async () => {
-    await renderStudio();
-    for (const name of [/route map/i, /^split$/i, /^code$/i]) {
-      expect(screen.queryByRole('button', { name })).toBeNull();
-    }
-  });
+  // Đã bỏ khẳng định "không có nút Route Map / Split / Code": TASK-route-map-ui (AC-08)
+  // thêm nhóm nút này; route_map_stage.test.tsx (TC-33) kiểm phần đó.
 });
 
 describe('TC-12: breadcrumb inside StudioWorkspacePage (AC-12)', () => {

@@ -8,14 +8,15 @@ Centralized state management stores built with Zustand. Manages active project d
 
 - `useProjectStore`: Zustand store for project model, files, characters, assets, and dirty state
 - `ProjectStoreState`: State and actions interface for projectStore (including `restoreDraftFiles`, `assetUsage`, `assetUsageStale`, `applyAssetUsage`, `renameAsset`, `renameSprite`, `deleteSprite`, `deleteAssets`, `setAssetsCategory`, `clearProject`, and `RenameAssetResult`)
-- `useEditorUIStore`: Zustand store for layout panel dimensions, active tabs, and modals
-- `EditorUIStoreState`, `PendingNavigationTarget`: State and actions interface for uiStore (including `previewStartMode` and `setPreviewStartMode`)
+- `useEditorUIStore`: Zustand store for layout panel dimensions, stage mode, active tabs, and modals
+- `EditorUIStoreState`, `PendingNavigationTarget`, `StageMode`: State and actions interface for uiStore (including `previewStartMode`, `setPreviewStartMode`, `stageMode` `'code' | 'split' | 'route'`, `setStageMode`, `routePaneWidth`, and `setRoutePaneWidth`)
 - `useToastStore`, `ToastState`, `Toast`, `ToastVariant` (`success | info | error`), `ToastAction`, `TOAST_AUTO_HIDE_MS` (4000), `TOAST_MAX_VISIBLE` (3): toast queue; `show({ variant, message, action? })` returns the id, a duplicate variant+message reuses the existing toast, non-error toasts auto-hide, error toasts stay until dismissed, the oldest toast is evicted past the limit
 - `useSceneIndexStore`, `SceneIndexState`, `SceneIndexStatus` (`ready | stale | unavailable`): latest `SceneIndex` from the compiler; `apply(index, compiledFiles)` marks it `stale` when the project files changed since that compile, `markStale()` on edits, `reset()`
+- `useRouteMapStore`, `RouteMapStoreState`, `RouteMapStatus` (`ready | stale | empty`), `RoutePin`, `initialRouteMapState`: compiled `RouteMap` and `RouteLayout`, `selectedScene`, ordered `pins` (`scene` / `edge`), `showPath` (default `true`), `fileFilter` (`'all'` or `fileId`), and `zoom` (default `0.9`); `apply(output)` reconciles pins and selection, `select`, `togglePin`, `removePin`, `clearPins`, `setShowPath`, `setFileFilter`, `setZoom`, `reset()`
 - `useDiagnosticsStore`: Zustand store for compiler, reconciliation, and runtime diagnostics
 - `DiagnosticsStoreState`: State and actions interface for diagnosticsStore
 - `usePreviewStore`: Zustand store for live preview playback, variables, and preview console logs
-- `LivePreviewStoreState`, `HotReloadPayload`, `ConsoleLogLevel`, `ConsoleLogEntry`, `MAX_CONSOLE_LOGS`: State and actions interface for previewStore (with `fileId`, branding `title`, `titleSettings`, `startMode`, resolved `entryScene`, normalized `displaySettings` / `gameplaySettings`, plus `consoleLogs`, `appendConsoleLog`, `clearConsoleLogs`, `resetPreviewSession`)
+- `LivePreviewStoreState`, `HotReloadPayload`, `ConsoleLogLevel`, `ConsoleLogEntry`, `MAX_CONSOLE_LOGS`: State and actions interface for previewStore (with `fileId`, branding `title`, `titleSettings`, `startMode`, resolved `entryScene`, normalized `displaySettings` / `gameplaySettings`, `routeWaypoints`, plus `consoleLogs`, `appendConsoleLog`, `clearConsoleLogs`, `resetPreviewSession`)
 
 ## Invariants
 
@@ -31,9 +32,10 @@ Centralized state management stores built with Zustand. Manages active project d
 - `setAssetsCategory(ids, category)`: Sets `category` on the given assets in one `set` with `isDirty: true`, without validation (the UI validates); unknown ids are ignored.
 - `deleteSprite(name)`: Deletes blobs (when a repository is active), metadata, and `titleSettings` references for all sprite assets whose `parseAssetId(id).sprite === name`, setting `isDirty: true`.
 - `clearProject()`: Cancels the auto-save timer, increments `projectLoadGeneration`, and resets store state to `initialProjectState`.
-- `initProject`, `setProject` and `clearProject` call `useDiagnosticsStore.getState().clearDiagnostics()` so diagnostics from the previous project are dropped.
+- `initProject`, `setProject` and `clearProject` call `useDiagnosticsStore.getState().clearDiagnostics()` so diagnostics from the previous project are dropped; `initProject` and `clearProject` also call `useRouteMapStore.getState().reset()` so route map state, pins, and selection are cleared when opening or closing a project.
+- `useRouteMapStore.apply(output)`: when `output.routeMap` is present, sets `status: 'ready'`, keeps the previous `layout` object reference if `routeStructureKey` matches `prev.map` (avoiding redundant redraws when the worker clones via `postMessage`), reconciles `pins` (preserving order and showing an `info` toast `"N pinned step(s) removed because the script changed."` via `useToastStore` if `N > 0`), and clears `selectedScene` if no longer in the map; when `output.routeMap` is absent, sets `status: 'stale'` if a map already exists (preserving map, layout, pins, and selection) or keeps `'empty'`.
 - Navigation panel and preview panel widths are clamped to composite window bounds (`getMaxCombinedWidth`).
-- Layout dimensions and last selected asset category are persisted to `localStorage`.
+- Layout dimensions (`navWidth`, `previewWidth`, `drawerHeight`, `routePaneWidth` min `320` / default `480`), `stageMode` (default `'code'`), sidebar collapse state, and last selected asset category are persisted to `localStorage`; invalid persisted values fall back to defaults.
 - `previewStartMode` defaults to `'scene'` and is kept in transient store state without reset on dimension changes.
 - `consoleLogs` in `usePreviewStore` retains at most `MAX_CONSOLE_LOGS` (500) newest entries with generated unique `id` and `timestamp`; `resetPreviewSession` restores `initialPreviewState` with fresh empty objects/arrays.
 

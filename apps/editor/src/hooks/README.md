@@ -18,8 +18,8 @@ Custom React hooks encapsulating the reactive compilation pipeline and global ke
 ## Invariants
 
 - `useCompilerPipeline` debounces compilation runs by default (200ms) on file changes to prevent thrashing.
-- Asset-only or `titleSettings`-only changes cancel any pending file-change debounce timer and re-compile immediately; stale compile results (where `project.id` changed or `output.requestId < compilerService.getLatestRequestId()`) are discarded without mutating diagnostics, `assetUsage`, or hot-reload state.
-- `useCompilerPipeline` commits compile results once per compile via `commitCompileOutput`.
+- Asset-only, `titleSettings`-only, or `entryScene`-only changes cancel any pending file-change debounce timer and re-compile immediately; stale compile results (where `project.id` changed or `output.requestId < compilerService.getLatestRequestId()`) are discarded without mutating diagnostics, `assetUsage`, or hot-reload state.
+- `useCompilerPipeline` passes `entryScene: project.entryScene` on every `compile()` call, commits compile results once per compile via `commitCompileOutput`, and resets `useSceneIndexStore` and `useRouteMapStore` when the project closes or switches to a different project ID.
 - Text input elements (`INPUT`, `TEXTAREA`, Monaco editor) suppress single-key shortcuts like `?` to prevent capturing character typing.
 - When `isAnyModalOpen()` is `true`, all shortcuts handled by `useKeyboardShortcuts` skip their actions while still calling `preventDefault()` (preventing browser "Save page" or `F5` reload); unmodified `?` does nothing without `preventDefault()`, and other combinations (`Ctrl+C/V/A/Z`) are left untouched.
 - `useCompilerPipeline` constructs hot reload payloads without `startMode` so background script recompilations do not kick the player back to the Title screen.

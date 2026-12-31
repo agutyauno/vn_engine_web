@@ -23,9 +23,12 @@ import type {
   RouteGuide,
   RoutePosition,
   RouteCallFrame,
+  ExpressionAST,
+  RouteWaypoint,
 } from '@vn-engine/shared-types';
 import { CURRENT_SAVE_VERSION } from '@vn-engine/shared-types';
 import { SandboxEvaluator, isForbiddenVariableName, type AllowedFunction } from './evaluator';
+import { solveCondition, type ConditionAssignment } from './condition_solver';
 import { SnapshotRingBuffer } from './ring_buffer';
 import {
   InstructionBudgetExceededError,
@@ -71,9 +74,11 @@ export type GuidedRunTarget = { line: number; fileId?: string } | { scene: strin
  * Cảnh báo phát sinh tại điểm ép nhánh hoặc dùng giá trị mặc định trong `runGuided`.
  */
 export interface GuidedRunWarning {
-  kind: 'forced_condition' | 'forced_choice' | 'input_default';
+  kind: 'forced_condition' | 'forced_choice' | 'input_default' | 'adjusted_condition';
   instructionIndex: number;
   loc?: SourceLocation;
+  /** Chỉ có với `adjusted_condition`. */
+  assignments?: ConditionAssignment[];
 }
 
 /**
@@ -83,8 +88,10 @@ export type GuidedRunResult =
   | { reached: true; targetIndex: number; warnings: GuidedRunWarning[] }
   | {
       reached: false;
-      reason: 'target_not_found' | 'no_route' | 'halted' | 'step_limit';
+      reason: 'target_not_found' | 'no_route' | 'halted' | 'step_limit' | 'waypoint_unreachable';
       targetIndex: number | null;
+      /** Chỉ có với `waypoint_unreachable`: vị trí điểm dừng lỗi trong mảng. */
+      waypointIndex?: number;
       warnings: GuidedRunWarning[];
     };
 
@@ -925,12 +932,30 @@ export class VisualNovelVM {
   }
 
   /**
+   * Ghi các biến được bộ giải điều kiện tìm ra (vào local nếu đang tồn tại biến local cùng tên, ngược lại vào global).
+   */
+  private applyConditionAssignments(assignments: readonly ConditionAssignment[]): void {
+    for (const { name, value } of assignments) {
+      const scope: 'global' | 'local' = Object.prototype.hasOwnProperty.call(
+        this.state.localVariables,
+        name,
+      )
+        ? 'local'
+        : 'global';
+      this.writeVariable(name, value, scope);
+    }
+  }
+
+  /**
    * Quyết định nhánh đi tại lệnh rẽ điều kiện (`CONDITIONAL_GOTO` hoặc `LOOP_START`) dựa trên `RouteGuide`.
+   * Khi nhánh thật bị chặn, thử giải biến cho `condition` đạt `wantForOther` trước khi ép nhánh.
    * Trả về `false` nếu cả hai nhánh đều không dẫn tới đích.
    */
   private stepGuidedBranch(
     ip: number,
     loc: SourceLocation | undefined,
+    condition: ExpressionAST,
+    wantForOther: boolean,
     realBranchIsJump: boolean,
     jumpSceneName: string,
     guide: RouteGuide,
@@ -938,8 +963,12 @@ export class VisualNovelVM {
       kind: GuidedRunWarning['kind'],
       instructionIndex: number,
       warningLoc: SourceLocation | undefined,
+      assignments?: ConditionAssignment[],
     ) => void,
   ): boolean {
+    let otherPosIdx: number | null = null;
+    let otherIsJump = false;
+
     if (realBranchIsJump) {
       const realIdx = this.resolveSceneIndex(jumpSceneName);
       if (guide.distance(this.toRoutePosition(realIdx)) !== null) {
@@ -947,32 +976,128 @@ export class VisualNovelVM {
         this.jumpTo(realIdx);
         return true;
       }
+      otherPosIdx = ip + 1;
+      otherIsJump = false;
+    } else {
       if (guide.distance(this.toRoutePosition(ip + 1)) !== null) {
         this.state.activeExecutingPc = ip;
         this.state.instructionPointer++;
-        addWarning('forced_condition', ip, loc);
         return true;
       }
+      otherPosIdx = this.tryResolveSceneIndex(jumpSceneName);
+      otherIsJump = true;
+    }
+
+    if (otherPosIdx === null || guide.distance(this.toRoutePosition(otherPosIdx)) === null) {
       return false;
     }
 
-    if (guide.distance(this.toRoutePosition(ip + 1)) !== null) {
-      this.state.activeExecutingPc = ip;
-      this.state.instructionPointer++;
-      return true;
-    }
-    const otherIdx = this.tryResolveSceneIndex(jumpSceneName);
-    if (otherIdx !== null && guide.distance(this.toRoutePosition(otherIdx)) !== null) {
-      this.state.activeExecutingPc = ip;
-      this.jumpTo(otherIdx);
+    const assignments = solveCondition(
+      condition,
+      wantForOther,
+      this.getEvalContext(),
+      this.evaluator,
+    );
+    if (assignments !== null) {
+      this.applyConditionAssignments(assignments);
+      addWarning('adjusted_condition', ip, loc, assignments);
+    } else {
       addWarning('forced_condition', ip, loc);
-      return true;
     }
-    return false;
+
+    this.state.activeExecutingPc = ip;
+    if (otherIsJump) {
+      this.jumpTo(otherPosIdx);
+    } else {
+      this.state.instructionPointer++;
+    }
+    return true;
   }
 
   /**
-   * Chạy thật từ `startScene` (hoặc `SCENE` đầu tiên) tới lệnh đích theo dẫn đường của `RouteGuide`.
+   * Kiểm tra tính hợp lệ tĩnh của danh sách điểm dừng trước khi chạy preamble.
+   * Trả về chỉ số điểm dừng đầu tiên không hợp lệ, hoặc `null` nếu tất cả đều hợp lệ.
+   */
+  private findInvalidWaypointIndex(waypoints: ReadonlyArray<RouteWaypoint>): number | null {
+    for (let i = 0; i < waypoints.length; i++) {
+      const wp = waypoints[i];
+      if (!wp) return i;
+
+      const idx = wp.instructionIndex;
+      if (!Number.isInteger(idx) || idx < 0 || idx >= this.program.length) {
+        return i;
+      }
+
+      const instr = this.program[idx];
+      if (!instr) return i;
+
+      if (
+        instr.type !== 'SCENE' &&
+        instr.type !== 'CHOICE' &&
+        instr.type !== 'GOTO' &&
+        instr.type !== 'CALL' &&
+        instr.type !== 'SCENE_END'
+      ) {
+        return i;
+      }
+
+      if (instr.type === 'CHOICE') {
+        if (
+          wp.optionIndex === undefined ||
+          !Number.isInteger(wp.optionIndex) ||
+          wp.optionIndex < 0 ||
+          wp.optionIndex >= instr.choices.length
+        ) {
+          return i;
+        }
+      } else if (wp.optionIndex !== undefined) {
+        return i;
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * Thực thi một lựa chọn trong `runGuided`; nếu lựa chọn bị tắt theo điều kiện thì thử giải biến trước khi ép.
+   */
+  private applyGuidedChoice(
+    ip: number,
+    loc: SourceLocation | undefined,
+    choice: ChoiceInstruction['choices'][number],
+    enabled: boolean,
+    evalContext: Record<string, string | number | boolean>,
+    addWarning: (
+      kind: GuidedRunWarning['kind'],
+      instructionIndex: number,
+      warningLoc: SourceLocation | undefined,
+      assignments?: ConditionAssignment[],
+    ) => void,
+  ): void {
+    if (enabled) {
+      this.state.activeExecutingPc = ip;
+      this.applyChoice(choice);
+      return;
+    }
+
+    const adjustedAssignments = choice.condition
+      ? solveCondition(choice.condition, true, evalContext, this.evaluator)
+      : null;
+    if (adjustedAssignments !== null) {
+      this.applyConditionAssignments(adjustedAssignments);
+      this.state.activeExecutingPc = ip;
+      this.applyChoice(choice);
+      addWarning('adjusted_condition', ip, loc, adjustedAssignments);
+    } else {
+      this.state.activeExecutingPc = ip;
+      this.applyChoice(choice);
+      addWarning('forced_choice', ip, loc);
+    }
+  }
+
+  /**
+   * Chạy thật từ `startScene` (hoặc `SCENE` đầu tiên) tới lệnh đích theo dẫn đường của `RouteGuide`,
+   * lần lượt đi qua các điểm dừng `waypoints` (nếu có).
    * Giả định được gọi trên VM mới tạo; không tự reset biến hay call stack.
    */
   public runGuided(options: {
@@ -980,8 +1105,9 @@ export class VisualNovelVM {
     createGuide: (targetIndex: number) => RouteGuide;
     startScene?: string;
     maxSteps?: number;
+    waypoints?: ReadonlyArray<RouteWaypoint>;
   }): GuidedRunResult {
-    // 1. Giải đích
+    // 1. Giải đích (ưu tiên target_not_found trước khi kiểm điểm dừng)
     const resolvedTarget =
       'scene' in options.target
         ? this.tryResolveSceneIndex(options.target.scene)
@@ -997,19 +1123,59 @@ export class VisualNovelVM {
     }
     const targetIndex = resolvedTarget;
 
-    // 2. Tạo guide và thực thi preamble
-    const guide = options.createGuide(targetIndex);
+    // 2. Kiểm tra mọi điểm dừng trước khi chạy preamble
+    const waypoints = options.waypoints ?? [];
+    const hasWaypoints = waypoints.length > 0;
+    if (hasWaypoints) {
+      const invalidWaypoint = this.findInvalidWaypointIndex(waypoints);
+      if (invalidWaypoint !== null) {
+        return {
+          reached: false,
+          reason: 'waypoint_unreachable',
+          targetIndex,
+          waypointIndex: invalidWaypoint,
+          warnings: [],
+        };
+      }
+    }
+
+    // 3. Chuỗi đích theo đoạn và cache guide theo từng chỉ số đích
+    const segmentTargets: number[] = [...waypoints.map(w => w.instructionIndex), targetIndex];
+    const guideCache = new Map<number, RouteGuide>();
+    const getGuide = (idx: number): RouteGuide => {
+      let cached = guideCache.get(idx);
+      if (!cached) {
+        cached = options.createGuide(idx);
+        guideCache.set(idx, cached);
+      }
+      return cached;
+    };
+
+    let segIndex = 0;
+    const warnings: GuidedRunWarning[] = [];
+    const noRouteResult = (): GuidedRunResult =>
+      hasWaypoints
+        ? {
+            reached: false,
+            reason: 'waypoint_unreachable',
+            targetIndex,
+            waypointIndex: Math.min(segIndex, waypoints.length - 1),
+            warnings,
+          }
+        : {
+            reached: false,
+            reason: 'no_route',
+            targetIndex,
+            warnings,
+          };
+
+    let currentGuide = getGuide(segmentTargets[0] ?? targetIndex);
     this.executePreamble();
 
-    // 3. Xác định vị trí bắt đầu (chỉ xét lệnh SCENE, không ném nếu startScene thiếu)
+    // 4. Xác định vị trí bắt đầu (chỉ xét lệnh SCENE, không ném nếu startScene thiếu)
     const firstSceneIndex = this.program.findIndex(instr => instr.type === 'SCENE');
     if (firstSceneIndex === -1) {
-      return {
-        reached: false,
-        reason: 'no_route',
-        targetIndex,
-        warnings: [],
-      };
+      return noRouteResult();
     }
 
     let startIndex = -1;
@@ -1023,8 +1189,8 @@ export class VisualNovelVM {
     }
     this.jumpTo(startIndex);
 
-    // 4. Đích nằm trong preamble (trước SCENE đầu tiên) -> coi như tới tại vị trí bắt đầu
-    if (targetIndex < firstSceneIndex) {
+    // 5. Đích nằm trong preamble (khi không có điểm dừng) -> coi như tới tại vị trí bắt đầu
+    if (!hasWaypoints && targetIndex < firstSceneIndex) {
       this.ringBuffer.clear();
       this.pendingInteractiveCapture = null;
       this.state.activeExecutingPc = startIndex;
@@ -1035,33 +1201,68 @@ export class VisualNovelVM {
       };
     }
 
-    // 5. Kiểm tra có đường từ vị trí bắt đầu
-    if (guide.distance(this.toRoutePosition()) === null) {
-      return {
-        reached: false,
-        reason: 'no_route',
-        targetIndex,
-        warnings: [],
-      };
+    // 6. Kiểm tra có đường từ vị trí bắt đầu tới đích đoạn đầu tiên
+    if (currentGuide.distance(this.toRoutePosition()) === null) {
+      return noRouteResult();
     }
 
-    // 6. Chạy thật tới khi con trỏ lệnh chạm targetIndex
+    // 7. Chạy thật qua từng đoạn cho tới khi qua hết điểm dừng và con trỏ chạm targetIndex
     const maxSteps = options.maxSteps ?? 100000;
-    const warnings: GuidedRunWarning[] = [];
-    const seenWarnings = new Set<string>();
+    const seenWarnings = new Map<string, GuidedRunWarning>();
     const addWarning = (
       kind: GuidedRunWarning['kind'],
       instructionIndex: number,
       loc: SourceLocation | undefined,
+      assignments?: ConditionAssignment[],
     ): void => {
       const key = `${kind}:${instructionIndex}`;
-      if (seenWarnings.has(key)) return;
-      seenWarnings.add(key);
-      warnings.push(loc ? { kind, instructionIndex, loc } : { kind, instructionIndex });
+      const existing = seenWarnings.get(key);
+      if (existing) {
+        if (kind === 'adjusted_condition') {
+          existing.assignments = assignments;
+        }
+        return;
+      }
+      const warning: GuidedRunWarning = { kind, instructionIndex };
+      if (loc) {
+        warning.loc = loc;
+      }
+      if (assignments !== undefined) {
+        warning.assignments = assignments;
+      }
+      seenWarnings.set(key, warning);
+      warnings.push(warning);
+    };
+
+    const advanceSegment = (): GuidedRunResult | null => {
+      segIndex++;
+      const nextTarget = segmentTargets[segIndex];
+      if (nextTarget === undefined) {
+        return noRouteResult();
+      }
+      currentGuide = getGuide(nextTarget);
+      if (currentGuide.distance(this.toRoutePosition()) === null) {
+        return noRouteResult();
+      }
+      return null;
     };
 
     let steps = 0;
-    while (this.state.instructionPointer !== targetIndex) {
+    while (segIndex < waypoints.length || this.state.instructionPointer !== targetIndex) {
+      const ip = this.state.instructionPointer;
+      const instr = ip >= 0 && ip < this.program.length ? this.program[ip] : undefined;
+
+      // Điểm dừng SCENE tại đúng con trỏ hiện tại: chuyển đoạn ngay, không chạy thêm
+      if (
+        segIndex < waypoints.length &&
+        ip === segmentTargets[segIndex] &&
+        instr?.type === 'SCENE'
+      ) {
+        const failed = advanceSegment();
+        if (failed) return failed;
+        continue;
+      }
+
       steps++;
       if (steps > maxSteps) {
         return {
@@ -1072,17 +1273,6 @@ export class VisualNovelVM {
         };
       }
 
-      const ip = this.state.instructionPointer;
-      if (ip < 0 || ip >= this.program.length) {
-        return {
-          reached: false,
-          reason: 'halted',
-          targetIndex,
-          warnings,
-        };
-      }
-
-      const instr = this.program[ip];
       if (!instr) {
         return {
           reached: false,
@@ -1092,11 +1282,58 @@ export class VisualNovelVM {
         };
       }
 
+      // Các điểm dừng còn lại tại đúng con trỏ hiện tại (CHOICE / GOTO / CALL / SCENE_END)
+      if (segIndex < waypoints.length && ip === segmentTargets[segIndex]) {
+        const wp = waypoints[segIndex];
+        if (!wp) {
+          return noRouteResult();
+        }
+
+        if (instr.type === 'CHOICE') {
+          const optIdx = wp.optionIndex;
+          const choice = optIdx !== undefined ? instr.choices[optIdx] : undefined;
+          if (!choice) {
+            return noRouteResult();
+          }
+          const evalContext = this.getEvalContext();
+          const enabled = choice.condition
+            ? Boolean(this.evaluator.evaluate(choice.condition, evalContext))
+            : true;
+          this.applyGuidedChoice(ip, instr.loc, choice, enabled, evalContext, addWarning);
+        } else {
+          // GOTO, CALL, SCENE_END: chạy lệnh đó đúng một lần như bình thường
+          const r = this.step();
+          if (r.type === 'HALTED') {
+            return {
+              reached: false,
+              reason: 'halted',
+              targetIndex,
+              warnings,
+            };
+          }
+        }
+
+        const failed = advanceSegment();
+        if (failed) return failed;
+        continue;
+      }
+
       switch (instr.type) {
         case 'CONDITIONAL_GOTO': {
           const cond = Boolean(this.evaluator.evaluate(instr.condition, this.getEvalContext()));
-          if (!this.stepGuidedBranch(ip, instr.loc, cond, instr.targetScene, guide, addWarning)) {
-            return { reached: false, reason: 'no_route', targetIndex, warnings };
+          if (
+            !this.stepGuidedBranch(
+              ip,
+              instr.loc,
+              instr.condition,
+              !cond,
+              cond,
+              instr.targetScene,
+              currentGuide,
+              addWarning,
+            )
+          ) {
+            return noRouteResult();
           }
           break;
         }
@@ -1107,13 +1344,15 @@ export class VisualNovelVM {
             !this.stepGuidedBranch(
               ip,
               instr.loc,
+              instr.condition,
+              !cond,
               !cond,
               instr.loopEndTargetScene,
-              guide,
+              currentGuide,
               addWarning,
             )
           ) {
-            return { reached: false, reason: 'no_route', targetIndex, warnings };
+            return noRouteResult();
           }
           break;
         }
@@ -1142,7 +1381,7 @@ export class VisualNovelVM {
               choice.action === 'call'
                 ? { returnIndex: ip + 1, targetScene: choice.targetScene }
                 : undefined;
-            const dist = guide.distance(this.toRoutePosition(candIdx, extraFrame));
+            const dist = currentGuide.distance(this.toRoutePosition(candIdx, extraFrame));
             if (dist === null) continue;
 
             if (enabled) {
@@ -1157,14 +1396,25 @@ export class VisualNovelVM {
           }
 
           if (bestEnabled) {
-            this.state.activeExecutingPc = ip;
-            this.applyChoice(bestEnabled.choice);
+            this.applyGuidedChoice(
+              ip,
+              instr.loc,
+              bestEnabled.choice,
+              true,
+              evalContext,
+              addWarning,
+            );
           } else if (bestDisabled) {
-            this.state.activeExecutingPc = ip;
-            this.applyChoice(bestDisabled.choice);
-            addWarning('forced_choice', ip, instr.loc);
+            this.applyGuidedChoice(
+              ip,
+              instr.loc,
+              bestDisabled.choice,
+              false,
+              evalContext,
+              addWarning,
+            );
           } else {
-            return { reached: false, reason: 'no_route', targetIndex, warnings };
+            return noRouteResult();
           }
           break;
         }
@@ -1198,7 +1448,7 @@ export class VisualNovelVM {
       }
     }
 
-    // 7. Dọn dẹp rollback buffer khi tới đích, giữ nguyên state đã thực thi
+    // 8. Dọn dẹp rollback buffer khi tới đích, giữ nguyên state đã thực thi
     this.ringBuffer.clear();
     this.pendingInteractiveCapture = null;
     this.state.activeExecutingPc = targetIndex;

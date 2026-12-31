@@ -55,7 +55,25 @@ const ROUTE_WARNING_META: Record<GuidedRunWarning['kind'], { code: string; messa
     code: 'W_ROUTE_INPUT_DEFAULT',
     message: 'Route seek used the default value for an input prompt.',
   },
+  adjusted_condition: {
+    code: 'W_ROUTE_ADJUSTED_CONDITION',
+    message: 'Route seek adjusted variables to satisfy a condition.',
+  },
 };
+
+function formatAdjustedConditionMessage(
+  assignments: GuidedRunWarning['assignments'],
+  fallback: string,
+): string {
+  if (!assignments || assignments.length === 0) {
+    return fallback;
+  }
+  const parts = assignments.map(
+    ({ name, value }) =>
+      `${name} = ${typeof value === 'string' ? JSON.stringify(value) : String(value)}`,
+  );
+  return `Route seek set ${parts.join(', ')} to satisfy a condition.`;
+}
 
 /** Tạo bản sao nông mảng backlog để lượt chơi sau không làm đổi dữ liệu đã lưu trong slot. */
 function cloneBacklog(entries?: readonly BacklogEntry[]): BacklogEntry[] {
@@ -936,6 +954,10 @@ export class VNRuntimeKernel {
 
   private emitRouteWarning(warning: GuidedRunWarning): void {
     const meta = ROUTE_WARNING_META[warning.kind];
+    const message =
+      warning.kind === 'adjusted_condition'
+        ? formatAdjustedConditionMessage(warning.assignments, meta.message)
+        : meta.message;
     const now = Date.now();
     this.options?.onWarning?.({
       id: `route_${now}_${++this.routeWarningCounter}`,
@@ -943,9 +965,21 @@ export class VNRuntimeKernel {
       category: 'runtime',
       severity: 'warning',
       code: meta.code,
-      message: meta.message,
+      message,
       fileId: warning.loc?.fileId,
       line: warning.loc?.line,
+    });
+  }
+
+  private emitRoutePathIgnoredWarning(): void {
+    const now = Date.now();
+    this.options?.onWarning?.({
+      id: `route_${now}_${++this.routeWarningCounter}`,
+      timestamp: now,
+      category: 'runtime',
+      severity: 'warning',
+      code: 'W_ROUTE_PATH_IGNORED',
+      message: 'Route seek could not follow the pinned route; used the shortest route instead.',
     });
   }
 
@@ -1776,10 +1810,27 @@ export class VNRuntimeKernel {
           target: guidedTarget,
           createGuide: idx => createRouteGuide(program, idx),
           startScene: this.entryScene,
+          ...(options?.routeWaypoints !== undefined ? { waypoints: options.routeWaypoints } : {}),
         });
       } catch (error) {
         this.enterRuntimeError(error);
         return;
+      }
+
+      if (!guidedResult.reached && guidedResult.reason === 'waypoint_unreachable') {
+        // Điểm dừng không khả thi ở mức lệnh: bỏ cảnh báo lượt đầu, chạy lại không điểm dừng.
+        this.vm = new VisualNovelVM(program);
+        try {
+          guidedResult = this.vm.runGuided({
+            target: guidedTarget,
+            createGuide: idx => createRouteGuide(program, idx),
+            startScene: this.entryScene,
+          });
+        } catch (error) {
+          this.enterRuntimeError(error);
+          return;
+        }
+        this.emitRoutePathIgnoredWarning();
       }
 
       if (guidedResult.reached) {

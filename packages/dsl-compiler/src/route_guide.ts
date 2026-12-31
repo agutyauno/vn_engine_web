@@ -120,14 +120,23 @@ class MinHeap {
   }
 }
 
+export interface ProgramSceneIndex {
+  sceneIndexMap: Map<string, number>;
+  containingScenes: string[];
+}
+
+export interface ReturnCostLookup {
+  getCtxId(ctx: string | null): number;
+  getCtxName(ctxId: number): string | null;
+  getReturnCost(startIdx: number, startCtxId: number): number | null;
+  canSceneReturn(sceneIndex: number, sceneName: string): boolean;
+}
+
 /**
  * Lập bản đồ tên SCENE/LABEL -> chỉ số lệnh (khớp buildSceneIndexMap của VM)
  * và ghi lại tên SCENE gần nhất đứng trước (hoặc tại) mỗi lệnh.
  */
-function indexProgramScenes(program: ReadonlyArray<Instruction>): {
-  sceneIndexMap: Map<string, number>;
-  containingScenes: string[];
-} {
+export function indexProgramScenes(program: ReadonlyArray<Instruction>): ProgramSceneIndex {
   const sceneIndexMap = new Map<string, number>();
   const containingScenes: string[] = new Array(program.length);
   let currentScene = '';
@@ -151,7 +160,7 @@ function indexProgramScenes(program: ReadonlyArray<Instruction>): {
  * Phân giải tên scene/label theo ngữ nghĩa resolveSceneIndex của VM:
  * khớp chính xác trước, nếu bắt đầu bằng '.' thì ghép phần trước dấu '.' đầu tiên của scene chứa lệnh.
  */
-function resolveTargetName(
+export function resolveTargetName(
   targetName: string,
   containingScene: string,
   sceneIndexMap: ReadonlyMap<string, number>,
@@ -233,16 +242,15 @@ function pushMapArray<K, V>(map: Map<K, V[]>, key: K, value: V): void {
 }
 
 /**
- * Tạo bộ tìm đường trên bytecode từ bất kỳ `RoutePosition` tới `targetIndex`.
- * Chi phí bằng số điểm rẽ (`CHOICE`, `CONDITIONAL_GOTO`, `LOOP_START`) tối thiểu phải đi qua,
- * mô phỏng đúng ngữ nghĩa luồng điều khiển và call stack của `VisualNovelVM`.
- *
- * @param program Mảng chỉ lệnh bytecode đã biên dịch
- * @param targetIndex Chỉ số lệnh đích cần tìm đường tới
+ * Tạo bộ tra cứu chi phí / khả năng quay về (`RETURN` hoặc `SCENE_END` khớp ngữ cảnh)
+ * có cache dùng chung cho cả `createRouteGuide` và `buildRouteMap`.
  */
-export function createRouteGuide(program: Instruction[], targetIndex: number): RouteGuide {
+export function createReturnCostLookup(
+  program: ReadonlyArray<Instruction>,
+  sceneIndex: ProgramSceneIndex = indexProgramScenes(program),
+): ReturnCostLookup {
   const n = program.length;
-  const { sceneIndexMap, containingScenes } = indexProgramScenes(program);
+  const { sceneIndexMap, containingScenes } = sceneIndex;
 
   // Ánh xạ ngữ cảnh (targetScene của frame trên cùng, hoặc null khi không có) <-> ctxId
   const idToCtx: Array<string | null> = [null];
@@ -250,7 +258,6 @@ export function createRouteGuide(program: Instruction[], targetIndex: number): R
 
   // Cache theo trạng thái mã hóa (ctxId * n + idx): chỉ tính cho các ctx thực sự gặp
   const retMemo = new Map<number, number | null>();
-  const distMemo = new Map<number, number | null>();
 
   const getCtxId = (ctx: string | null): number => {
     const existing = ctxToId.get(ctx);
@@ -260,6 +267,8 @@ export function createRouteGuide(program: Instruction[], targetIndex: number): R
     ctxToId.set(ctx, id);
     return id;
   };
+
+  const getCtxName = (ctxId: number): string | null => idToCtx[ctxId] ?? null;
 
   const encode = (idx: number, ctxId: number): number => ctxId * n + idx;
 
@@ -272,7 +281,7 @@ export function createRouteGuide(program: Instruction[], targetIndex: number): R
    * Tính (và lưu cache) chi phí tối thiểu từ (startIdx, ctxId) tới một sự kiện quay về
    * (`RETURN`, hoặc `SCENE_END` có `sceneName === ctx`), dùng cạnh tóm tắt cho lời gọi lồng nhau.
    */
-  const getRet = (startIdx: number, startCtxId: number): number | null => {
+  const getReturnCost = (startIdx: number, startCtxId: number): number | null => {
     if (startIdx < 0 || startIdx >= n) return null;
     const startNode = encode(startIdx, startCtxId);
     if (retMemo.has(startNode)) {
@@ -341,7 +350,7 @@ export function createRouteGuide(program: Instruction[], targetIndex: number): R
 
       const i = u % n;
       const uCtxId = (u - i) / n;
-      const uCtx = idToCtx[uCtxId] ?? null;
+      const uCtx = getCtxName(uCtxId);
       const instr = program[i];
       if (!instr) continue;
 
@@ -453,6 +462,41 @@ export function createRouteGuide(program: Instruction[], targetIndex: number): R
     return retMemo.get(startNode) ?? null;
   };
 
+  const canSceneReturn = (sceneIndexNum: number, sceneName: string): boolean =>
+    getReturnCost(sceneIndexNum, getCtxId(sceneName)) !== null;
+
+  return {
+    getCtxId,
+    getCtxName,
+    getReturnCost,
+    canSceneReturn,
+  };
+}
+
+/**
+ * Tạo bộ tìm đường trên bytecode từ bất kỳ `RoutePosition` tới `targetIndex`.
+ * Chi phí bằng số điểm rẽ (`CHOICE`, `CONDITIONAL_GOTO`, `LOOP_START`) tối thiểu phải đi qua,
+ * mô phỏng đúng ngữ nghĩa luồng điều khiển và call stack của `VisualNovelVM`.
+ *
+ * @param program Mảng chỉ lệnh bytecode đã biên dịch
+ * @param targetIndex Chỉ số lệnh đích cần tìm đường tới
+ */
+export function createRouteGuide(program: Instruction[], targetIndex: number): RouteGuide {
+  const n = program.length;
+  const sceneIndex = indexProgramScenes(program);
+  const { sceneIndexMap, containingScenes } = sceneIndex;
+  const returnLookup = createReturnCostLookup(program, sceneIndex);
+  const { getCtxId, getCtxName, getReturnCost: getRet } = returnLookup;
+
+  const distMemo = new Map<number, number | null>();
+
+  const encode = (idx: number, ctxId: number): number => ctxId * n + idx;
+
+  const resolveAt = (targetName: string, index: number): number | null => {
+    const containing = containingScenes[index] ?? '';
+    return resolveTargetName(targetName, containing, sceneIndexMap);
+  };
+
   /**
    * Tính (và lưu cache) chi phí tối thiểu từ (startIdx, ctxId) tới `targetIndex`
    * mà không pop frame hiện tại (`RETURN` và `SCENE_END` khớp là ngõ cụt).
@@ -514,7 +558,7 @@ export function createRouteGuide(program: Instruction[], targetIndex: number): R
 
       const i = u % n;
       const uCtxId = (u - i) / n;
-      const uCtx = idToCtx[uCtxId] ?? null;
+      const uCtx = getCtxName(uCtxId);
       const instr = program[i];
       if (!instr) continue;
 
