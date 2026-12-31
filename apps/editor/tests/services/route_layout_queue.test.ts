@@ -218,6 +218,9 @@ describe('TC-14: createRouteLayoutQueue runs one layout at a time', () => {
 
     await flush();
     expect(layoutRouteMap).toHaveBeenCalledTimes(1);
+    // The real layout takes longer than one flush.
+    await vi.waitFor(() => expect(onReady).toHaveBeenCalled(), { timeout: 4000 });
+    await flush();
     expect(onReady).toHaveBeenCalledTimes(1);
     expect(onReady.mock.calls[0]?.[0]).toBe(a);
     expect(Object.keys(onReady.mock.calls[0]?.[1].nodes ?? {})).toEqual(['a']);

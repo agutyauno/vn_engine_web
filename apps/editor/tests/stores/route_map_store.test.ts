@@ -282,7 +282,7 @@ describe('TC-29: routeMapStore.apply status and layout', () => {
     expect(state.status).toBe('ready');
     expect(state.map).toBe(map);
     expect(Object.keys(state.layout?.nodes ?? {}).sort()).toEqual(['ending', 'middle', 'start']);
-    expect(state.layout).toBe(layoutMock.mock.results[0]?.value);
+    expect(state.layout).toBe(await layoutMock.mock.results[0]?.value);
   });
 
   it('TC-29: an output without a map after a successful one is stale and keeps the old map and layout', async () => {
@@ -450,7 +450,7 @@ describe('TC-14: maps arriving while a layout is pending', () => {
     expect(laidOut[1]).toBe(c);
     expect(changes).toHaveLength(1);
     expect(changes[0]?.map).toBe(c);
-    expect(changes[0]?.layout).toBe(layoutMock.mock.results[1]?.value);
+    expect(changes[0]?.layout).toBe(await layoutMock.mock.results[1]?.value);
     expect(changes[0]?.status).toBe('ready');
   });
 
@@ -465,7 +465,7 @@ describe('TC-14: maps arriving while a layout is pending', () => {
     expect(layoutMock).toHaveBeenCalledTimes(1);
     expect(changes).toHaveLength(1);
     expect(changes[0]?.map).toBe(newer);
-    expect(changes[0]?.layout).toBe(layoutMock.mock.results[0]?.value);
+    expect(changes[0]?.layout).toBe(await layoutMock.mock.results[0]?.value);
   });
 
   it('TC-14: going back to the key on screen drops the running and the waiting map', async () => {
@@ -562,7 +562,7 @@ describe('TC-16: a failed compile while a layout is pending', () => {
     await settleLayouts();
     const nextLayout = useRouteMapStore.getState().layout;
     expect(useRouteMapStore.getState().map).toBe(next);
-    expect(nextLayout).toBe(layoutMock.mock.results[1]?.value);
+    expect(nextLayout).toBe(await layoutMock.mock.results[1]?.value);
     expect(useRouteMapStore.getState().status).toBe('stale');
 
     const fixed = mapWithoutEnding();
