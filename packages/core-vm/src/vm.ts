@@ -948,7 +948,8 @@ export class VisualNovelVM {
 
   /**
    * Quyết định nhánh đi tại lệnh rẽ điều kiện (`CONDITIONAL_GOTO` hoặc `LOOP_START`) dựa trên `RouteGuide`.
-   * Khi nhánh thật bị chặn, thử giải biến cho `condition` đạt `wantForOther` trước khi ép nhánh.
+   * Khi `preferShorter` bật, ưu tiên nhánh kia nếu có khoảng cách nhỏ hơn hẳn nhánh thật (hoặc nhánh thật bị chặn).
+   * Khi đổi sang nhánh kia, thử giải biến cho `condition` đạt `wantForOther` trước khi ép nhánh.
    * Trả về `false` nếu cả hai nhánh đều không dẫn tới đích.
    */
   private stepGuidedBranch(
@@ -965,31 +966,36 @@ export class VisualNovelVM {
       warningLoc: SourceLocation | undefined,
       assignments?: ConditionAssignment[],
     ) => void,
+    preferShorter: boolean,
   ): boolean {
-    let otherPosIdx: number | null = null;
-    let otherIsJump = false;
-
-    if (realBranchIsJump) {
-      const realIdx = this.resolveSceneIndex(jumpSceneName);
-      if (guide.distance(this.toRoutePosition(realIdx)) !== null) {
-        this.state.activeExecutingPc = ip;
-        this.jumpTo(realIdx);
-        return true;
-      }
-      otherPosIdx = ip + 1;
-      otherIsJump = false;
-    } else {
-      if (guide.distance(this.toRoutePosition(ip + 1)) !== null) {
-        this.state.activeExecutingPc = ip;
+    const takeBranch = (posIdx: number, isJump: boolean): true => {
+      this.state.activeExecutingPc = ip;
+      if (isJump) {
+        this.jumpTo(posIdx);
+      } else {
         this.state.instructionPointer++;
-        return true;
       }
-      otherPosIdx = this.tryResolveSceneIndex(jumpSceneName);
-      otherIsJump = true;
+      return true;
+    };
+
+    const realPosIdx = realBranchIsJump ? this.resolveSceneIndex(jumpSceneName) : ip + 1;
+    const realDist = guide.distance(this.toRoutePosition(realPosIdx));
+
+    if (!preferShorter && realDist !== null) {
+      return takeBranch(realPosIdx, realBranchIsJump);
     }
 
-    if (otherPosIdx === null || guide.distance(this.toRoutePosition(otherPosIdx)) === null) {
-      return false;
+    const otherIsJump = !realBranchIsJump;
+    const otherPosIdx = realBranchIsJump ? ip + 1 : this.tryResolveSceneIndex(jumpSceneName);
+    const otherDist =
+      otherPosIdx !== null ? guide.distance(this.toRoutePosition(otherPosIdx)) : null;
+
+    if (otherPosIdx === null || otherDist === null) {
+      return realDist !== null ? takeBranch(realPosIdx, realBranchIsJump) : false;
+    }
+
+    if (preferShorter && realDist !== null && otherDist >= realDist) {
+      return takeBranch(realPosIdx, realBranchIsJump);
     }
 
     const assignments = solveCondition(
@@ -1005,13 +1011,7 @@ export class VisualNovelVM {
       addWarning('forced_condition', ip, loc);
     }
 
-    this.state.activeExecutingPc = ip;
-    if (otherIsJump) {
-      this.jumpTo(otherPosIdx);
-    } else {
-      this.state.instructionPointer++;
-    }
-    return true;
+    return takeBranch(otherPosIdx, otherIsJump);
   }
 
   /**
@@ -1125,8 +1125,7 @@ export class VisualNovelVM {
 
     // 2. Kiểm tra mọi điểm dừng trước khi chạy preamble
     const waypoints = options.waypoints ?? [];
-    const hasWaypoints = waypoints.length > 0;
-    if (hasWaypoints) {
+    if (waypoints.length > 0) {
       const invalidWaypoint = this.findInvalidWaypointIndex(waypoints);
       if (invalidWaypoint !== null) {
         return {
@@ -1139,7 +1138,7 @@ export class VisualNovelVM {
       }
     }
 
-    // 3. Chuỗi đích theo đoạn và cache guide theo từng chỉ số đích
+    // 3. Chuỗi đích theo đoạn và cache guide theo từng chỉ số đích (dùng chung cho cả hai lượt)
     const segmentTargets: number[] = [...waypoints.map(w => w.instructionIndex), targetIndex];
     const guideCache = new Map<number, RouteGuide>();
     const getGuide = (idx: number): RouteGuide => {
@@ -1151,6 +1150,58 @@ export class VisualNovelVM {
       return cached;
     };
 
+    const maxSteps = options.maxSteps ?? 100000;
+
+    // Lưu trạng thái ban đầu để chạy lại lượt hai nếu lượt đầu chạm step_limit
+    const savedState: VMState = JSON.parse(JSON.stringify(this.state));
+    const savedPreambleExecuted = this.preambleExecuted;
+    const savedDialogueCounter = this.dialogueCounter;
+
+    const firstResult = this.runGuidedPass(
+      targetIndex,
+      waypoints,
+      segmentTargets,
+      getGuide,
+      options.startScene,
+      maxSteps,
+      false,
+    );
+    if (firstResult.reached || firstResult.reason !== 'step_limit') {
+      return firstResult;
+    }
+
+    // Khôi phục VM về trước lượt đầu và chạy lượt hai (ưu tiên đường gần khi gặp lại)
+    this.state = savedState;
+    this.preambleExecuted = savedPreambleExecuted;
+    this.dialogueCounter = savedDialogueCounter;
+    this.ringBuffer.clear();
+    this.pendingInteractiveCapture = null;
+
+    return this.runGuidedPass(
+      targetIndex,
+      waypoints,
+      segmentTargets,
+      getGuide,
+      options.startScene,
+      maxSteps,
+      true,
+    );
+  }
+
+  /**
+   * Thực thi một lượt dẫn đường qua toàn bộ các đoạn tới `targetIndex`.
+   * Khi `preferShorterOnRevisit` bật, lệnh rẽ gặp lại trong cùng đoạn ưu tiên nhánh gần đích hơn.
+   */
+  private runGuidedPass(
+    targetIndex: number,
+    waypoints: ReadonlyArray<RouteWaypoint>,
+    segmentTargets: number[],
+    getGuide: (idx: number) => RouteGuide,
+    startScene: string | undefined,
+    maxSteps: number,
+    preferShorterOnRevisit: boolean,
+  ): GuidedRunResult {
+    const hasWaypoints = waypoints.length > 0;
     let segIndex = 0;
     const warnings: GuidedRunWarning[] = [];
     const noRouteResult = (): GuidedRunResult =>
@@ -1179,9 +1230,9 @@ export class VisualNovelVM {
     }
 
     let startIndex = -1;
-    if (options.startScene !== undefined) {
+    if (startScene !== undefined) {
       startIndex = this.program.findIndex(
-        instr => instr.type === 'SCENE' && instr.name === options.startScene,
+        instr => instr.type === 'SCENE' && instr.name === startScene,
       );
     }
     if (startIndex === -1) {
@@ -1207,8 +1258,15 @@ export class VisualNovelVM {
     }
 
     // 7. Chạy thật qua từng đoạn cho tới khi qua hết điểm dừng và con trỏ chạm targetIndex
-    const maxSteps = options.maxSteps ?? 100000;
     const seenWarnings = new Map<string, GuidedRunWarning>();
+    const visitedBranches = new Set<number>();
+    const markBranchVisit = (ip: number): boolean => {
+      if (!preferShorterOnRevisit) return false;
+      const seen = visitedBranches.has(ip);
+      visitedBranches.add(ip);
+      return seen;
+    };
+
     const addWarning = (
       kind: GuidedRunWarning['kind'],
       instructionIndex: number,
@@ -1236,6 +1294,7 @@ export class VisualNovelVM {
 
     const advanceSegment = (): GuidedRunResult | null => {
       segIndex++;
+      visitedBranches.clear();
       const nextTarget = segmentTargets[segIndex];
       if (nextTarget === undefined) {
         return noRouteResult();
@@ -1320,6 +1379,7 @@ export class VisualNovelVM {
 
       switch (instr.type) {
         case 'CONDITIONAL_GOTO': {
+          const revisit = markBranchVisit(ip);
           const cond = Boolean(this.evaluator.evaluate(instr.condition, this.getEvalContext()));
           if (
             !this.stepGuidedBranch(
@@ -1331,6 +1391,7 @@ export class VisualNovelVM {
               instr.targetScene,
               currentGuide,
               addWarning,
+              revisit,
             )
           ) {
             return noRouteResult();
@@ -1339,6 +1400,7 @@ export class VisualNovelVM {
         }
 
         case 'LOOP_START': {
+          const revisit = markBranchVisit(ip);
           const cond = Boolean(this.evaluator.evaluate(instr.condition, this.getEvalContext()));
           if (
             !this.stepGuidedBranch(
@@ -1350,6 +1412,7 @@ export class VisualNovelVM {
               instr.loopEndTargetScene,
               currentGuide,
               addWarning,
+              revisit,
             )
           ) {
             return noRouteResult();
@@ -1358,6 +1421,7 @@ export class VisualNovelVM {
         }
 
         case 'CHOICE': {
+          const revisit = markBranchVisit(ip);
           type Candidate = {
             choice: ChoiceInstruction['choices'][number];
             dist: number;
@@ -1395,21 +1459,21 @@ export class VisualNovelVM {
             }
           }
 
-          if (bestEnabled) {
-            this.applyGuidedChoice(
-              ip,
-              instr.loc,
-              bestEnabled.choice,
-              true,
-              evalContext,
-              addWarning,
-            );
-          } else if (bestDisabled) {
+          if (bestDisabled && (!bestEnabled || (revisit && bestDisabled.dist < bestEnabled.dist))) {
             this.applyGuidedChoice(
               ip,
               instr.loc,
               bestDisabled.choice,
               false,
+              evalContext,
+              addWarning,
+            );
+          } else if (bestEnabled) {
+            this.applyGuidedChoice(
+              ip,
+              instr.loc,
+              bestEnabled.choice,
+              true,
               evalContext,
               addWarning,
             );
