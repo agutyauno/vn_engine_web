@@ -6,9 +6,9 @@ Core application services powering compilation, sandboxed runtime communication,
 
 ## Interface
 
-- `CompilerService`: Web Worker and synchronous fallback DSL compilation coordinator with sequence guards and a watchdog timer (10000ms for the first compile on a newly created worker, 2000ms for subsequent compiles) (`compile`, `terminate`, `getLatestRequestId`)
-- `CompilerWorkerRequest`, `CompilerWorkerResponse`: Message contracts for worker compilation (`options.entryScene?: string`, `assetReferences?: AssetReference[]`, `routeMap?: RouteMap`)
-- `CompileExecutionOptions`, `CompileOutput`: Public compilation interfaces (`entryScene?: string`, `assetReferences?: AssetReference[]`, `routeMap?: RouteMap`)
+- `CompilerService`: Web Worker and synchronous fallback DSL compilation coordinator with sequence guards and a watchdog timer (10000ms for the first compile on a newly created worker, 2000ms for subsequent compiles) (`compile`, `terminate`, `getLatestRequestId`). Both branches pass `resolveEntryScene` to the compiler, built from `entryScene` and `files` via `resolveEntrySceneName`; the function is created inside the worker and never goes through `postMessage`
+- `CompilerWorkerRequest`, `CompilerWorkerResponse`: Message contracts for worker compilation (`options.entryScene?: string`, `options.requireExplicitSceneEndings?: boolean`, `assetReferences?: AssetReference[]`, `routeMap?: RouteMap`)
+- `CompileExecutionOptions`, `CompileOutput`: Public compilation interfaces (`entryScene?: string`, `requireExplicitSceneEndings?: boolean`, `assetReferences?: AssetReference[]`, `routeMap?: RouteMap`)
 - `toEngineDiagnostics(result: CompileResult, requestId: number): EngineDiagnostic[]` (`compilerDiagnostics.ts`): Shared compiler diagnostic and quick-fix mapper (`W_ASSET_MISSING` → `create_asset` with inferred category, `E_ASSET_WRONG_CATEGORY` → no quick-fix, other diagnostics with `targetId` → `define_variable`)
 - `buildAssetUsageIndex(refs: readonly AssetReference[], assets, titleSettings?): AssetUsageIndex` (`assetUsage.ts`): Builds `exactById`, `resolvedById`, `bySprite`, and `unused` from the latest compiler `assetReferences`
 - `applyScriptTextEdits(files, edits): ScriptFile[]`, `ScriptTextEdit` (`assetRename.ts`): Pure helper applying line/col script text edits in reverse order (descending line, then column) while preserving each line's exact ending (`\r\n` or `\n`), bumping `version` on modified files, and keeping untouched file objects by reference

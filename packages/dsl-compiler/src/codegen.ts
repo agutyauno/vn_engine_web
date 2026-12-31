@@ -58,8 +58,24 @@ export class CodeGenerator {
       }
     }
 
-    for (const scene of ast.scenes) {
+    for (let i = 0; i < ast.scenes.length; i++) {
+      const scene = ast.scenes[i];
+      if (!scene) continue;
       this.generateScene(scene);
+
+      // Hết file thì dừng truyện; thiếu loc ở một trong hai scene coi như cùng file.
+      const nextScene = ast.scenes[i + 1];
+      if (
+        nextScene &&
+        scene.loc?.fileId !== undefined &&
+        nextScene.loc?.fileId !== undefined &&
+        scene.loc.fileId !== nextScene.loc.fileId
+      ) {
+        this.instructions.push({
+          type: 'HALT',
+          loc: scene.loc,
+        });
+      }
     }
 
     return this.instructions;

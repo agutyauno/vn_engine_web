@@ -4,6 +4,7 @@
 // computeRoutePath, toRouteWaypoints), 4.2.1 step 5 (normal vs call-only reach). TC-30.
 // Task: docs/tasks/TASK-route-map-loop-and-call-pins.md, Phase 2 (pins across calls): TC-10..TC-17
 // at the bottom of the file (AC-06..AC-10).
+// Task: docs/tasks/TASK-scene-endings.md, Phase 2: TC-19 (no `next` edge from call-only scenes).
 // Maps are built by the real buildRouteMap from real .vns, so sourceIndex / sceneIndex match
 // codegen.ts.
 import { describe, it, expect } from 'vitest';
@@ -213,7 +214,8 @@ describe('computeRoutePath / toRouteWaypoints (TASK-route-map-ui, Phase G)', () 
   });
 
   describe('TC-30: computeRoutePath and call-only scenes (`return` with pins, no `next`)', () => {
-    // main -call-> main.sub (cost 0); main.sub -return-> main; main.sub -next-> main.after.
+    // main -call-> main.sub (cost 0); main.sub -return-> main.
+    // main.sub is only called, so it has no next edge to main.after.
     const CALL_ONLY_VNS = `
 scene main {
   call .sub
@@ -264,15 +266,19 @@ scene finale {
       });
     });
 
-    it('TC-30: next edge from a scene reached only through a call is not used -> reachable false', () => {
+    it('TC-19 (TC-30): scene reached only through a call has no next edge -> reachable false, pinned or not', () => {
       const program = compileProgram(CALL_ONLY_VNS, 'call_only.vns');
       const map = buildRouteMap(program);
-      expectEdge(map, 'main.sub|next|main.after|0');
+      expect(map.edges.map(e => e.id)).not.toContain('main.sub|next|main.after|0');
 
       expect(computeRoutePath(map, [], 'main.after').reachable).toBe(false);
-      expect(computeRoutePath(map, [edgePin('main.sub|next|main.after|0')], 'main.after')).toEqual(
-        expect.objectContaining({ reachable: false }),
-      );
+      // A pin on an edge that is not in the map makes the whole path unreachable.
+      expect(computeRoutePath(map, [edgePin('main.sub|next|main.after|0')], 'main.after')).toEqual({
+        reachable: false,
+        nodes: [],
+        edgeIds: [],
+        branches: 0,
+      });
     });
 
     it('TC-30: next edge is used only after a normal (goto) arrival, even if the call is cheaper', () => {
@@ -608,7 +614,7 @@ scene finale {
   });
 
   describe('TC-14: the caller gets back the state it had before the call (AC-06)', () => {
-    // a has no return or end: it falls through to `after` (next edge).
+    // a has no return or end: it runs on into `after`, unless it is only called.
     const callerVns = (enterA: string): string => `
 scene main {
   ${enterA}
@@ -628,16 +634,35 @@ scene b {
   return
 }
 `;
-    const SHARED_EDGES = ['a|call|b|0', 'b|return|a|0', 'a|next|after|0'];
+    const SHARED_EDGES = ['a|call|b|0', 'b|return|a|0'];
 
-    it('TC-14: a reached by a call, calls b and gets back: its next edge is still not used', () => {
-      const map = mapOf(callerVns('call a'), 'a_called.vns', ['main|call|a|0', ...SHARED_EDGES]);
-
+    it('TC-19 (TC-14): a reached by a call, calls b and gets back: no next edge, and one added by hand is not used', () => {
+      const content = callerVns('call a');
+      const map = mapOf(content, 'a_called.vns', ['main|call|a|0', ...SHARED_EDGES]);
+      expect(map.edges.map(e => e.id)).not.toContain('a|next|after|0');
       expect(computeRoutePath(map, [scenePin('b')], 'after').reachable).toBe(false);
+
+      // Without the edge the check above is trivial, so put it back in a copy of the map: the search
+      // itself must also refuse a next edge when a is entered by a call.
+      const nextEdge: RouteMapEdge = {
+        id: 'a|next|after|0',
+        from: 'a',
+        to: 'after',
+        kind: 'next',
+        branchCost: 0,
+        sourceIndex: sceneEndIndexOf(compileProgram(content, 'a_called.vns'), 'a'),
+        pinnable: true,
+      };
+      const mapWithNext: RouteMap = { ...map, edges: [...map.edges, nextEdge] };
+      expect(computeRoutePath(mapWithNext, [scenePin('b')], 'after').reachable).toBe(false);
     });
 
     it('TC-14: control: a reached by goto, calls b and gets back: its next edge is used', () => {
-      const map = mapOf(callerVns('goto a'), 'a_walked.vns', ['main|goto|a|0', ...SHARED_EDGES]);
+      const map = mapOf(callerVns('goto a'), 'a_walked.vns', [
+        'main|goto|a|0',
+        ...SHARED_EDGES,
+        'a|next|after|0',
+      ]);
 
       expect(computeRoutePath(map, [scenePin('b')], 'after')).toEqual({
         reachable: true,

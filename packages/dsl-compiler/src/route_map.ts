@@ -12,6 +12,7 @@ import type {
   SourceLocation,
 } from '@vn-engine/shared-types';
 import { createReturnCostLookup, indexProgramScenes, resolveTargetName } from './route_guide';
+import { analyzeSceneFlow } from './scene_flow';
 
 const IF_LABEL_PATTERN = /^(.+\.__if_\d+)_(true|else|end)$/;
 
@@ -43,12 +44,6 @@ interface NearestIfContext {
 interface InstructionBranchContext {
   inBranchOrLoop: boolean;
   nearestIf?: NearestIfContext;
-}
-
-interface SceneEntry {
-  name: string;
-  index: number;
-  loc?: SourceLocation;
 }
 
 interface CallPairCandidate {
@@ -200,137 +195,6 @@ function analyzeSceneControlBlocks(
   return contextByIndex;
 }
 
-/**
- * Duyệt luồng điều khiển trong phạm vi một scene [startIdx, endIdx) từ lệnh `SCENE`:
- * - Nhảy tới `LABEL` trong cùng scene đi theo mọi nhánh.
- * - `GOTO` tới `SCENE`, `RETURN`, `HALT`, `SCENE_END` của scene hiện tại dừng nhánh.
- * - `CALL` và `CHOICE` có lựa chọn `call` coi như quay về (đi tiếp `i + 1`).
- */
-function collectReachableSceneFlow(
-  program: ReadonlyArray<Instruction>,
-  sceneName: string,
-  startIdx: number,
-  endIdx: number,
-  sceneIndexMap: ReadonlyMap<string, number>,
-): { hasEnd: boolean; reachableSources: number[] } {
-  const sceneLen = endIdx - startIdx;
-  const visited = new Uint8Array(sceneLen);
-  const queue: number[] = [startIdx];
-  visited[0] = 1;
-
-  let hasEnd = false;
-  const reachableSources: number[] = [];
-
-  const enqueue = (idx: number): void => {
-    if (idx < startIdx || idx >= endIdx) return;
-    const offset = idx - startIdx;
-    if (visited[offset] === 0) {
-      visited[offset] = 1;
-      queue.push(idx);
-    }
-  };
-
-  let head = 0;
-  while (head < queue.length) {
-    const i = queue[head++];
-    if (i === undefined) continue;
-    const instr = program[i];
-    if (!instr) continue;
-
-    switch (instr.type) {
-      case 'GOTO': {
-        const target = resolveTargetName(instr.targetScene, sceneName, sceneIndexMap);
-        if (target !== null) {
-          const targetInstr = program[target];
-          if (target >= startIdx && target < endIdx && targetInstr?.type === 'LABEL') {
-            enqueue(target);
-          } else if (targetInstr?.type === 'SCENE') {
-            reachableSources.push(i);
-          }
-        }
-        break;
-      }
-      case 'CONDITIONAL_GOTO': {
-        const target = resolveTargetName(instr.targetScene, sceneName, sceneIndexMap);
-        if (
-          target !== null &&
-          target >= startIdx &&
-          target < endIdx &&
-          program[target]?.type === 'LABEL'
-        ) {
-          enqueue(target);
-        }
-        enqueue(i + 1);
-        break;
-      }
-      case 'LOOP_START': {
-        enqueue(i + 1);
-        const exitTarget = resolveTargetName(instr.loopEndTargetScene, sceneName, sceneIndexMap);
-        if (
-          exitTarget !== null &&
-          exitTarget >= startIdx &&
-          exitTarget < endIdx &&
-          program[exitTarget]?.type === 'LABEL'
-        ) {
-          enqueue(exitTarget);
-        }
-        break;
-      }
-      case 'LOOP_END': {
-        const startTarget = resolveTargetName(instr.loopStartTargetScene, sceneName, sceneIndexMap);
-        if (
-          startTarget !== null &&
-          startTarget >= startIdx &&
-          startTarget < endIdx &&
-          program[startTarget]?.type === 'LABEL'
-        ) {
-          enqueue(startTarget);
-        }
-        break;
-      }
-      case 'RETURN': {
-        break;
-      }
-      case 'HALT': {
-        hasEnd = true;
-        break;
-      }
-      case 'SCENE_END': {
-        if (instr.sceneName === sceneName) {
-          if (program[i + 1]?.type === 'SCENE') {
-            reachableSources.push(i);
-          }
-        } else {
-          enqueue(i + 1);
-        }
-        break;
-      }
-      case 'CALL': {
-        const target = resolveTargetName(instr.targetScene, sceneName, sceneIndexMap);
-        if (target !== null && program[target]?.type === 'SCENE') {
-          reachableSources.push(i);
-        }
-        enqueue(i + 1);
-        break;
-      }
-      case 'CHOICE': {
-        reachableSources.push(i);
-        if (instr.choices.some(c => c.action === 'call')) {
-          enqueue(i + 1);
-        }
-        break;
-      }
-      default: {
-        enqueue(i + 1);
-        break;
-      }
-    }
-  }
-
-  reachableSources.sort((a, b) => a - b);
-  return { hasEnd, reachableSources };
-}
-
 interface EdgeTarget {
   to: string;
   isNext: boolean;
@@ -397,39 +261,38 @@ function computeReachableScenes(
 /**
  * Dựng đồ thị dạng scene (`RouteMap`) từ mảng lệnh bytecode đã biên dịch:
  * - Cạnh `choice` mang `action` (`'call'` hoặc mặc định `'goto'`); các loại cạnh khác không có `action`.
+ * - Không vẽ cạnh `next` từ scene chỉ được gọi.
  * - `reachable` tính bằng BFS từ entry (bỏ qua `return`), chỉ đi qua cạnh `next` từ các scene
  *   tới được qua đường không phải lời gọi (entry, `goto`, `if`, `next`, hoặc `choice` dạng `goto`).
  */
 export function buildRouteMap(program: Instruction[], options?: { entryScene?: string }): RouteMap {
-  const sceneEntries: SceneEntry[] = [];
+  let firstSceneName: string | undefined;
   const sceneNameSet = new Set<string>();
 
-  for (let i = 0; i < program.length; i++) {
-    const instr = program[i];
-    if (instr?.type === 'SCENE') {
-      sceneEntries.push({ name: instr.name, index: i, loc: instr.loc });
+  for (const instr of program) {
+    if (instr.type === 'SCENE') {
+      if (firstSceneName === undefined) firstSceneName = instr.name;
       sceneNameSet.add(instr.name);
     }
   }
 
-  const firstScene = sceneEntries[0];
-  if (!firstScene) {
+  if (firstSceneName === undefined) {
     return { entryScene: null, nodes: [], edges: [] };
   }
 
   const resolvedEntry =
     options?.entryScene !== undefined && sceneNameSet.has(options.entryScene)
       ? options.entryScene
-      : firstScene.name;
+      : firstSceneName;
 
   const sceneIndex = indexProgramScenes(program);
   const { sceneIndexMap } = sceneIndex;
+  const sceneFlows = analyzeSceneFlow(program, { entryScene: resolvedEntry });
 
   const edges: RouteMapEdge[] = [];
   const edgeIdCounts = new Map<string, number>();
   const callPairs: CallPairCandidate[] = [];
   const seenCallPairs = new Set<string>();
-  const hasEndByScene = new Map<string, boolean>();
 
   const nextEdgeId = (from: string, kind: RouteMapEdgeKind, to: string): string => {
     const baseKey = `${from}|${kind}|${to}`;
@@ -451,27 +314,18 @@ export function buildRouteMap(program: Instruction[], options?: { entryScene?: s
     callPairs.push({ caller, callee, calleeSceneIndex, sourceIndex, loc });
   };
 
-  for (let s = 0; s < sceneEntries.length; s++) {
-    const entry = sceneEntries[s];
-    if (!entry) continue;
-    const nextEntry = sceneEntries[s + 1];
-    const startIdx = entry.index;
-    const endIdx = nextEntry ? nextEntry.index : program.length;
+  for (let s = 0; s < sceneFlows.length; s++) {
+    const flow = sceneFlows[s];
+    if (!flow) continue;
+    const nextFlow = sceneFlows[s + 1];
+    const startIdx = flow.index;
+    const endIdx = nextFlow ? nextFlow.index : program.length;
 
-    const { hasEnd, reachableSources } = collectReachableSceneFlow(
-      program,
-      entry.name,
-      startIdx,
-      endIdx,
-      sceneIndexMap,
-    );
-    hasEndByScene.set(entry.name, hasEnd);
-
-    if (reachableSources.length === 0) continue;
+    if (flow.reachableSources.length === 0) continue;
 
     const contextByIndex = analyzeSceneControlBlocks(program, startIdx, endIdx);
 
-    for (const srcIdx of reachableSources) {
+    for (const srcIdx of flow.reachableSources) {
       const instr = program[srcIdx];
       if (!instr) continue;
 
@@ -481,13 +335,13 @@ export function buildRouteMap(program: Instruction[], options?: { entryScene?: s
 
       switch (instr.type) {
         case 'GOTO': {
-          const targetIdx = resolveTargetName(instr.targetScene, entry.name, sceneIndexMap);
+          const targetIdx = resolveTargetName(instr.targetScene, flow.name, sceneIndexMap);
           const targetInstr = targetIdx !== null ? program[targetIdx] : undefined;
           if (targetInstr?.type === 'SCENE') {
             const kind: RouteMapEdgeKind = nearestIf ? 'if' : 'goto';
             const edge: RouteMapEdge = {
-              id: nextEdgeId(entry.name, kind, targetInstr.name),
-              from: entry.name,
+              id: nextEdgeId(flow.name, kind, targetInstr.name),
+              from: flow.name,
               to: targetInstr.name,
               kind,
               branchCost: inBranchOrLoop ? 1 : 0,
@@ -506,12 +360,12 @@ export function buildRouteMap(program: Instruction[], options?: { entryScene?: s
           break;
         }
         case 'CALL': {
-          const targetIdx = resolveTargetName(instr.targetScene, entry.name, sceneIndexMap);
+          const targetIdx = resolveTargetName(instr.targetScene, flow.name, sceneIndexMap);
           const targetInstr = targetIdx !== null ? program[targetIdx] : undefined;
           if (targetIdx !== null && targetInstr?.type === 'SCENE') {
             const edge: RouteMapEdge = {
-              id: nextEdgeId(entry.name, 'call', targetInstr.name),
-              from: entry.name,
+              id: nextEdgeId(flow.name, 'call', targetInstr.name),
+              from: flow.name,
               to: targetInstr.name,
               kind: 'call',
               branchCost: inBranchOrLoop ? 1 : 0,
@@ -520,7 +374,7 @@ export function buildRouteMap(program: Instruction[], options?: { entryScene?: s
             };
             if (instr.loc) edge.loc = instr.loc;
             edges.push(edge);
-            recordCallPair(entry.name, targetInstr.name, targetIdx, srcIdx, instr.loc);
+            recordCallPair(flow.name, targetInstr.name, targetIdx, srcIdx, instr.loc);
           }
           break;
         }
@@ -528,13 +382,13 @@ export function buildRouteMap(program: Instruction[], options?: { entryScene?: s
           for (let optIdx = 0; optIdx < instr.choices.length; optIdx++) {
             const choice = instr.choices[optIdx];
             if (!choice) continue;
-            const targetIdx = resolveTargetName(choice.targetScene, entry.name, sceneIndexMap);
+            const targetIdx = resolveTargetName(choice.targetScene, flow.name, sceneIndexMap);
             const targetInstr = targetIdx !== null ? program[targetIdx] : undefined;
             if (targetIdx !== null && targetInstr?.type === 'SCENE') {
               const action: 'goto' | 'call' = choice.action === 'call' ? 'call' : 'goto';
               const edge: RouteMapEdge = {
-                id: nextEdgeId(entry.name, 'choice', targetInstr.name),
-                from: entry.name,
+                id: nextEdgeId(flow.name, 'choice', targetInstr.name),
+                from: flow.name,
                 to: targetInstr.name,
                 kind: 'choice',
                 label: choice.text,
@@ -547,19 +401,18 @@ export function buildRouteMap(program: Instruction[], options?: { entryScene?: s
               if (instr.loc) edge.loc = instr.loc;
               edges.push(edge);
               if (action === 'call') {
-                recordCallPair(entry.name, targetInstr.name, targetIdx, srcIdx, instr.loc);
+                recordCallPair(flow.name, targetInstr.name, targetIdx, srcIdx, instr.loc);
               }
             }
           }
           break;
         }
         case 'SCENE_END': {
-          const nextInstr = program[srcIdx + 1];
-          if (nextInstr?.type === 'SCENE') {
+          if (flow.nextInFile !== null && !flow.callOnly) {
             const edge: RouteMapEdge = {
-              id: nextEdgeId(entry.name, 'next', nextInstr.name),
-              from: entry.name,
-              to: nextInstr.name,
+              id: nextEdgeId(flow.name, 'next', flow.nextInFile),
+              from: flow.name,
+              to: flow.nextInFile,
               kind: 'next',
               branchCost: inBranchOrLoop ? 1 : 0,
               sourceIndex: srcIdx,
@@ -596,17 +449,17 @@ export function buildRouteMap(program: Instruction[], options?: { entryScene?: s
   }
 
   const reachableScenes = computeReachableScenes(resolvedEntry, edges);
-  const nodes: RouteMapNode[] = sceneEntries.map(entry => {
-    const dotIdx = entry.name.lastIndexOf('.');
+  const nodes: RouteMapNode[] = sceneFlows.map(flow => {
+    const dotIdx = flow.name.lastIndexOf('.');
     return {
-      name: entry.name,
-      displayName: dotIdx >= 0 ? entry.name.slice(dotIdx) : entry.name,
-      fileId: entry.loc?.fileId ?? '',
-      line: entry.loc?.line ?? 0,
-      sceneIndex: entry.index,
-      isEntry: entry.name === resolvedEntry,
-      hasEnd: hasEndByScene.get(entry.name) ?? false,
-      reachable: reachableScenes.has(entry.name),
+      name: flow.name,
+      displayName: dotIdx >= 0 ? flow.name.slice(dotIdx) : flow.name,
+      fileId: flow.loc?.fileId ?? '',
+      line: flow.loc?.line ?? 0,
+      sceneIndex: flow.index,
+      isEntry: flow.name === resolvedEntry,
+      hasEnd: flow.hasEnd,
+      reachable: reachableScenes.has(flow.name),
     };
   });
 

@@ -434,6 +434,24 @@ export const EditorSettingsPanel: React.FC<EditorSettingsPanelProps> = ({
           Default: 1000ms (1 second). Range: 300ms – 5000ms.
         </span>
       </div>
+
+      <label className="flex items-center justify-between gap-3 rounded-[8px] border border-tf-border-strong bg-tf-sidetab px-3 py-2.5 cursor-pointer">
+        <div>
+          <span className="block text-tf-sm font-bold text-tf-ink">
+            Require explicit scene endings
+          </span>
+          <span className="block text-tf-xs text-tf-muted">
+            Report an error when a scene can finish without goto, end or return
+          </span>
+        </div>
+        <input
+          type="checkbox"
+          data-testid="checkbox-settings-explicit-endings"
+          checked={currentEditor.requireExplicitSceneEndings === true}
+          onChange={e => onUpdateEditor({ requireExplicitSceneEndings: e.target.checked })}
+          className="h-[15px] w-[15px] shrink-0 accent-tf-apricot cursor-pointer"
+        />
+      </label>
     </div>
   );
 };

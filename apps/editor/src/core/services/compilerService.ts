@@ -10,11 +10,13 @@ import type { CompilerWorkerRequest, CompilerWorkerResponse } from './compiler.w
 import { toEngineDiagnostics } from './compilerDiagnostics';
 import { tryBuildRouteMap } from './routeOutput';
 import { buildSceneIndex, type SceneIndex } from './sceneIndex';
+import { resolveEntrySceneName } from '../utils/entryScene';
 
 export interface CompileExecutionOptions {
   assets?: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>;
   forceSync?: boolean;
   entryScene?: string;
+  requireExplicitSceneEndings?: boolean;
 }
 
 export interface CompileOutput {
@@ -81,6 +83,9 @@ export class CompilerService {
     const compiler = new Compiler();
     const result = compiler.compile(files, {
       assets: options?.assets,
+      resolveEntryScene: program =>
+        resolveEntrySceneName({ entryScene: options?.entryScene, files }, program),
+      requireExplicitSceneEndings: options?.requireExplicitSceneEndings,
     });
 
     const compilerDiagnostics = toEngineDiagnostics(result, requestId);
@@ -274,6 +279,9 @@ export class CompilerService {
         options: {
           assets: options?.assets,
           ...(options?.entryScene !== undefined ? { entryScene: options.entryScene } : {}),
+          ...(options?.requireExplicitSceneEndings !== undefined
+            ? { requireExplicitSceneEndings: options.requireExplicitSceneEndings }
+            : {}),
         },
       };
 

@@ -71,6 +71,7 @@ function readEditorSettings(project: Project): ProjectEditorSettings {
   return {
     autoSave: project.editorSettings?.autoSave ?? true,
     autoSaveDebounceMs: project.editorSettings?.autoSaveDebounceMs ?? 1000,
+    requireExplicitSceneEndings: project.editorSettings?.requireExplicitSceneEndings ?? false,
   };
 }
 
@@ -105,7 +106,8 @@ function isSettingsDirty(current: Project, initial: Project): boolean {
   const initEditor = readEditorSettings(initial);
   if (
     curEditor.autoSave !== initEditor.autoSave ||
-    curEditor.autoSaveDebounceMs !== initEditor.autoSaveDebounceMs
+    curEditor.autoSaveDebounceMs !== initEditor.autoSaveDebounceMs ||
+    curEditor.requireExplicitSceneEndings !== initEditor.requireExplicitSceneEndings
   ) {
     return true;
   }

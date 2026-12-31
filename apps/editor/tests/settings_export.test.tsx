@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
 import 'fake-indexeddb/auto';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import type { Project } from '@vn-engine/shared-types';
 import { ProjectSettingsModal } from '../src/components/studio/ProjectSettingsModal';
 import { ExportWizardModal } from '../src/components/studio/ExportWizardModal';
 import { StudioWorkspacePage } from '../src/components/studio/StudioWorkspacePage';
 import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
+import { CompilerService } from '../src/core/services/compilerService';
 
 const sampleProject: Project = {
   id: 'proj-settings-test',
@@ -424,6 +425,94 @@ describe('Milestone 9: Project Settings & Export Wizard', () => {
       );
 
       expect(screen.queryByTestId('btn-export-project')).not.toBeInTheDocument();
+    });
+  });
+
+  // ========================================================================
+  // 4. Web export with explicit scene endings (docs/tasks/TASK-scene-endings.md, Phase 3)
+  // ========================================================================
+  describe('Web export with requireExplicitSceneEndings (TASK-scene-endings)', () => {
+    let downloads: string[] = [];
+
+    beforeEach(() => {
+      downloads = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response('not found', { status: 404 })),
+      );
+      Object.defineProperty(URL, 'createObjectURL', {
+        configurable: true,
+        writable: true,
+        value: vi.fn(() => 'blob:test-download'),
+      });
+      Object.defineProperty(URL, 'revokeObjectURL', {
+        configurable: true,
+        writable: true,
+        value: vi.fn(),
+      });
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+        this: HTMLAnchorElement,
+      ) {
+        downloads.push(this.download);
+      });
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    /** Opens the project in Studio, exports it for the web, returns the options of that compile. */
+    async function exportWeb(requireExplicitSceneEndings: boolean) {
+      const project: Project = {
+        ...sampleProject,
+        id: `proj-export-endings-${requireExplicitSceneEndings}`,
+        editorSettings: { autoSave: false, autoSaveDebounceMs: 1000, requireExplicitSceneEndings },
+        files: [
+          {
+            id: 'file-1',
+            name: 'main.vns',
+            content: 'scene start {\n  "Hello!"\n}\n',
+            order: 0,
+            version: 1,
+          },
+        ],
+      };
+      const repo = new IndexedDBProjectRepository(`studio_endings_${Date.now()}_${Math.random()}`);
+      await repo.updateProject(project);
+      const compile = vi.spyOn(CompilerService.prototype, 'compile');
+      render(
+        <StudioWorkspacePage projectId={project.id} repository={repo} initialProject={project} />,
+      );
+
+      fireEvent.click(screen.getByTestId('btn-header-export'));
+      fireEvent.click(screen.getByTestId('export-target-web'));
+      fireEvent.click(screen.getByTestId('btn-export-download'));
+
+      // Only the export compiles with forceSync.
+      const exportCompiles = () =>
+        compile.mock.calls.map(([, options]) => options).filter(o => o?.forceSync === true);
+      await waitFor(() => expect(exportCompiles()).toHaveLength(1));
+      return exportCompiles()[0];
+    }
+
+    it('TC-27: on - the export compiles with the option, is blocked and makes no ZIP', async () => {
+      const options = await exportWeb(true);
+      expect(options?.requireExplicitSceneEndings).toBe(true);
+
+      const wizard = screen.getByTestId('modal-export-wizard');
+      expect(await within(wizard).findByRole('alert')).toHaveTextContent(
+        "Scene 'start' can finish without an ending.",
+      );
+      expect(downloads).toEqual([]);
+    });
+
+    it('TC-27: off - the same project exports a web ZIP', async () => {
+      const options = await exportWeb(false);
+      expect(options?.requireExplicitSceneEndings).not.toBe(true);
+
+      await waitFor(() => expect(downloads).toHaveLength(1));
+      expect(downloads[0]).toMatch(/_web\.zip$/);
     });
   });
 });

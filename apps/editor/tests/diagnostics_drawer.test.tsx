@@ -674,4 +674,86 @@ describe('Milestone 7: Bottom Diagnostics Drawer (Column 2 Bottom)', () => {
       );
     });
   });
+
+  // ========================================================================
+  // 7. Child rows of a group with different messages (TASK-scene-endings, AC-08b)
+  // ========================================================================
+  describe('DockProblemsTable child row messages (TASK-scene-endings)', () => {
+    const runsOn = (a: string, b: string): string =>
+      `Scene '${a}' continues into '${b}', which is also reached by a choice. Add 'goto' or 'end' at the end of '${a}'.`;
+
+    function runsOnDiagnostic(id: string, line: number, message: string): EditorDiagnostic {
+      return {
+        id,
+        category: 'compiler',
+        severity: 'warning',
+        code: 'W_SCENE_RUNS_ON',
+        message,
+        fileId: 'file-1',
+        fileName: 'chapter1.vns',
+        line,
+        col: 7,
+      };
+    }
+
+    function renderExpanded(diagnostics: EditorDiagnostic[]): void {
+      render(<DockProblemsTable diagnostics={diagnostics} onDiagnosticClick={vi.fn()} />);
+      expect(screen.getByTestId('badge-group-count')).toHaveTextContent(`×${diagnostics.length}`);
+      fireEvent.click(screen.getByTestId(/btn-toggle-group-/));
+    }
+
+    function expectLocation(row: HTMLElement, line: number): void {
+      expect(within(row).getByRole('button', { name: `chapter1:${line}` })).toBeInTheDocument();
+      expect(row).toHaveTextContent(`chapter1:${line}:7`);
+    }
+
+    it('TC-14c: each child row shows its own message when the messages in the group differ', () => {
+      const first = runsOn('alpha', 'beta');
+      const second = runsOn('gamma', 'delta');
+      renderExpanded([
+        runsOnDiagnostic('diag-run-1', 3, first),
+        runsOnDiagnostic('diag-run-2', 14, second),
+      ]);
+
+      const firstRow = screen.getByTestId('problem-row-child-diag-run-1');
+      const secondRow = screen.getByTestId('problem-row-child-diag-run-2');
+      expectLocation(firstRow, 3);
+      expectLocation(secondRow, 14);
+      expect(firstRow).toHaveTextContent(first);
+      expect(firstRow).not.toHaveTextContent(second);
+      expect(secondRow).toHaveTextContent(second);
+      expect(secondRow).not.toHaveTextContent(first);
+    });
+
+    it('TC-14c: one different message is enough for every child row to show its message', () => {
+      const same = runsOn('alpha', 'beta');
+      const other = runsOn('gamma', 'delta');
+      renderExpanded([
+        runsOnDiagnostic('diag-run-1', 3, same),
+        runsOnDiagnostic('diag-run-2', 14, same),
+        runsOnDiagnostic('diag-run-3', 25, other),
+      ]);
+
+      expect(screen.getByTestId('problem-row-child-diag-run-1')).toHaveTextContent(same);
+      expect(screen.getByTestId('problem-row-child-diag-run-2')).toHaveTextContent(same);
+      expect(screen.getByTestId('problem-row-child-diag-run-3')).toHaveTextContent(other);
+    });
+
+    it('TC-14c: child rows do not repeat the message when the whole group shares it', () => {
+      const same = runsOn('alpha', 'beta');
+      renderExpanded([
+        runsOnDiagnostic('diag-run-1', 3, same),
+        runsOnDiagnostic('diag-run-2', 14, same),
+      ]);
+
+      // The parent row carries the shared message once.
+      expect(screen.getAllByText(same)).toHaveLength(1);
+      const firstRow = screen.getByTestId('problem-row-child-diag-run-1');
+      const secondRow = screen.getByTestId('problem-row-child-diag-run-2');
+      expect(firstRow).not.toHaveTextContent(same);
+      expect(secondRow).not.toHaveTextContent(same);
+      expectLocation(firstRow, 3);
+      expectLocation(secondRow, 14);
+    });
+  });
 });

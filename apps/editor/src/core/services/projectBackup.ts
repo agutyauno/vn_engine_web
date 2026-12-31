@@ -343,6 +343,7 @@ function readEditor(value: unknown): ProjectEditorSettings {
   return {
     autoSave: bool(e.autoSave, 'auto save'),
     autoSaveDebounceMs: num(e.autoSaveDebounceMs, 'auto save delay'),
+    ...optional(e, 'requireExplicitSceneEndings', bool),
   };
 }
 

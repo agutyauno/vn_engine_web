@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { ScriptFile, Instruction } from '@vn-engine/shared-types';
 import { CompilerService } from '../../src/core/services/compilerService';
+import type { CompilerWorkerRequest } from '../../src/core/services/compiler.worker';
 
 class MockWorker {
   public onmessage: ((e: MessageEvent) => void) | null = null;
@@ -359,6 +360,164 @@ describe('CompilerService (Phase 2)', () => {
       service.terminate();
 
       expect(mockWorker.terminate).toHaveBeenCalled();
+    });
+  });
+
+  // Task: docs/tasks/TASK-scene-endings.md, Phase 1.
+  describe('Scene ending warnings, sync branch (TASK-scene-endings)', () => {
+    function scriptFiles(
+      files: Array<{ id: string; name: string; content: string }>,
+    ): ScriptFile[] {
+      return files.map((f, order) => ({ ...f, order, version: 1 }));
+    }
+
+    it('TC-14: maps both new codes to warnings with a location and no quick fix', async () => {
+      const files = scriptFiles([
+        {
+          id: 'file-one',
+          name: 'one.vns',
+          content: 'scene a {\n  "a"\n}\nscene b {\n  "b"\n  end\n}\n',
+        },
+        {
+          id: 'file-two',
+          name: 'two.vns',
+          content: '\nscene hub {\n  choice {\n    "B": call b\n  }\n}\n',
+        },
+      ]);
+
+      const output = await new CompilerService().compile(files, { forceSync: true });
+
+      expect(output.success).toBe(true);
+      expect(output.bytecode).toBeDefined();
+      expect(output.diagnostics).toHaveLength(2);
+      expect(output.diagnostics[0]).toMatchObject({
+        category: 'compiler',
+        severity: 'warning',
+        code: 'W_SCENE_RUNS_ON',
+        message:
+          "Scene 'a' continues into 'b', which is also reached by a choice. Add 'goto' or 'end' at the end of 'a'.",
+        fileId: 'file-one',
+        line: 1,
+        col: 7,
+        endLine: 1,
+        endCol: 8,
+      });
+      expect(output.diagnostics[1]).toMatchObject({
+        category: 'compiler',
+        severity: 'warning',
+        code: 'W_SCENE_ENDS_AT_FILE_END',
+        message:
+          "The story ends after 'hub', the last scene in this file. Add 'goto' to continue in another scene, or 'end' to finish.",
+        fileId: 'file-two',
+        line: 2,
+        col: 7,
+        endLine: 2,
+        endCol: 10,
+      });
+      for (const diag of output.diagnostics) {
+        expect(diag).not.toHaveProperty('quickFix');
+      }
+    });
+
+    it('TC-14b: resolves the project entry, so a helper file placed first is not reported (sync)', async () => {
+      const files = scriptFiles([
+        { id: 'file-helpers', name: 'helpers.vns', content: 'scene greet {\n  "hi"\n}\n' },
+        {
+          id: 'file-main',
+          name: 'main.vns',
+          content: 'scene start {\n  call greet\n  end\n}\n',
+        },
+      ]);
+      const compileWithEntry = async (entryScene?: string) => {
+        const output = await new CompilerService().compile(files, { forceSync: true, entryScene });
+        expect(output.success).toBe(true);
+        return output.diagnostics.map(d => ({ code: d.code, fileId: d.fileId, line: d.line }));
+      };
+      const greetReported = [{ code: 'W_SCENE_ENDS_AT_FILE_END', fileId: 'file-helpers', line: 1 }];
+
+      // Controls: when `greet` is the entry (chosen, or by default as the first scene) it is reported.
+      expect(await compileWithEntry('helpers.vns')).toEqual(greetReported);
+      expect(await compileWithEntry(undefined)).toEqual(greetReported);
+      expect(await compileWithEntry('main.vns')).toEqual([]);
+    });
+  });
+
+  // Task: docs/tasks/TASK-scene-endings.md, Phase 3.
+  describe('requireExplicitSceneEndings (TASK-scene-endings)', () => {
+    const files: ScriptFile[] = [
+      {
+        id: 'file-helpers',
+        name: 'helpers.vns',
+        content: 'scene greet {\n  background bg_room\n  "hi"\n}\n',
+        order: 0,
+        version: 1,
+      },
+      {
+        id: 'file-main',
+        name: 'main.vns',
+        content: 'scene start {\n  call greet\n  end\n}\n',
+        order: 1,
+        version: 1,
+      },
+    ];
+    const options = {
+      entryScene: 'main.vns',
+      assets: [{ id: 'bg_room', category: 'background' as const }],
+    };
+
+    it('TC-23: the sync branch fails with an error, no bytecode and no route map, but keeps the indexes', async () => {
+      const service = new CompilerService();
+      // Control: with the option off the same files compile.
+      const off = await service.compile(files, { ...options, forceSync: true });
+      expect(off.success).toBe(true);
+      expect(off.routeMap).toBeDefined();
+      expect(off.diagnostics).toEqual([]);
+
+      const on = await service.compile(files, {
+        ...options,
+        forceSync: true,
+        requireExplicitSceneEndings: true,
+      });
+
+      expect(on.success).toBe(false);
+      expect(on.bytecode).toBeUndefined();
+      expect(on.routeMap).toBeUndefined();
+      expect(on.sceneIndex?.scenes.map(s => s.name)).toEqual(['greet', 'start']);
+      expect(on.sceneIndex).toEqual(off.sceneIndex);
+      expect(on.assetReferences?.map(ref => ref.assetId)).toEqual(['bg_room']);
+      expect(on.diagnostics).toHaveLength(1);
+      expect(on.diagnostics[0]).toMatchObject({
+        category: 'compiler',
+        severity: 'error',
+        code: 'E_SCENE_NO_ENDING',
+        // `greet` is only called because the project entry is `main.vns`.
+        message: "Scene 'greet' can finish without an ending. Add 'return' at the end.",
+        fileId: 'file-helpers',
+        line: 1,
+        col: 7,
+        endLine: 1,
+        endCol: 12,
+      });
+      expect(on.diagnostics[0]).not.toHaveProperty('quickFix');
+    });
+
+    it('TC-23: the worker branch sends the option in a request that can be cloned', () => {
+      const service = new CompilerService(workerFactory);
+      const lastRequest = () =>
+        mockWorker.postMessage.mock.lastCall?.[0] as CompilerWorkerRequest | undefined;
+
+      void service.compile(files, { ...options, requireExplicitSceneEndings: true });
+      const request = lastRequest();
+      expect(request?.options).toMatchObject({ ...options, requireExplicitSceneEndings: true });
+      expect(structuredClone(request)).toEqual(request);
+
+      // Control: off does not leak the previous value.
+      void service.compile(files, { ...options, requireExplicitSceneEndings: false });
+      expect(lastRequest()?.options?.requireExplicitSceneEndings).not.toBe(true);
+      void service.compile(files, options);
+      expect(lastRequest()?.options?.requireExplicitSceneEndings).not.toBe(true);
+      expect(mockWorker.postMessage).toHaveBeenCalledTimes(3);
+      service.terminate();
     });
   });
 });
