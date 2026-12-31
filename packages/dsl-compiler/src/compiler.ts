@@ -67,6 +67,8 @@ export interface CompilerOptions {
   assets?: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>;
   /** Phân giải tên scene entry từ bytecode (vì entry của project có thể là tên file). */
   resolveEntryScene?: (program: Instruction[]) => string | undefined;
+  /** Bật thì scene có thể chạy hết mà không có goto/end/return là lỗi biên dịch. */
+  requireExplicitSceneEndings?: boolean;
 }
 
 export interface CompileResult {
@@ -262,7 +264,19 @@ export class Compiler {
       // Stage 5: Sinh Bytecode (Instruction Set)
       const program = generateBytecode(mergedAst);
       const entryScene = options?.resolveEntryScene?.(program);
-      const endingWarnings = checkSceneEndings(program, { entryScene });
+      const { errors: endingErrors, warnings: endingWarnings } = checkSceneEndings(program, {
+        requireExplicit: options?.requireExplicitSceneEndings === true,
+        entryScene,
+      });
+      if (endingErrors.length > 0) {
+        return {
+          success: false,
+          ast: mergedAst,
+          errors: endingErrors,
+          warnings: semanticWarnings,
+          assetReferences,
+        };
+      }
       const warnings =
         endingWarnings.length > 0 ? [...semanticWarnings, ...endingWarnings] : semanticWarnings;
       const bytecodeChecksum = computeFastHash64(JSON.stringify(program));

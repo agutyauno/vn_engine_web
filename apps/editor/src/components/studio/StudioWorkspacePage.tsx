@@ -458,6 +458,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
           assets: currentProject.assets,
           forceSync: true,
           entryScene: currentProject.entryScene,
+          requireExplicitSceneEndings: currentProject.editorSettings?.requireExplicitSceneEndings,
         });
       } catch (err) {
         console.error('[openOrFocusPopout] On-demand compilation error:', err);
@@ -1112,6 +1113,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
             assets: activeProject.assets,
             forceSync: true,
             entryScene: activeProject.entryScene,
+            requireExplicitSceneEndings: activeProject.editorSettings?.requireExplicitSceneEndings,
           });
           commitCompileOutput(activeProject, compileResult);
 

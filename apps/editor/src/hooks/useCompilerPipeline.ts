@@ -25,6 +25,7 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
   const prevAssetsRef = useRef<Project['assets'] | null>(null);
   const prevTitleSettingsRef = useRef<Project['titleSettings']>(undefined);
   const prevEntrySceneRef = useRef<Project['entryScene']>(undefined);
+  const prevRequireExplicitEndingsRef = useRef<boolean>(false);
   const compileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const runCompile = useCallback(
@@ -33,6 +34,7 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
       const output = await compilerService.compile(currentProject.files, {
         assets: currentProject.assets,
         entryScene: currentProject.entryScene,
+        requireExplicitSceneEndings: currentProject.editorSettings?.requireExplicitSceneEndings,
       });
 
       // Bỏ qua kết quả nếu đã đổi project hoặc có yêu cầu mới hơn
@@ -67,6 +69,7 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
         prevAssetsRef.current = null;
         prevTitleSettingsRef.current = undefined;
         prevEntrySceneRef.current = undefined;
+        prevRequireExplicitEndingsRef.current = false;
         useSceneIndexStore.getState().reset();
         useRouteMapStore.getState().reset();
       }
@@ -88,21 +91,27 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
       prevAssetsRef.current = project.assets;
       prevTitleSettingsRef.current = project.titleSettings;
       prevEntrySceneRef.current = project.entryScene;
+      prevRequireExplicitEndingsRef.current =
+        project.editorSettings?.requireExplicitSceneEndings === true;
 
       void runCompile(project);
       return;
     }
 
+    const requireExplicitEndings = project.editorSettings?.requireExplicitSceneEndings === true;
     const filesChanged = project.files !== prevFilesRef.current;
     const assetsChanged = project.assets !== prevAssetsRef.current;
     const titleSettingsChanged = project.titleSettings !== prevTitleSettingsRef.current;
     const entrySceneChanged = project.entryScene !== prevEntrySceneRef.current;
+    const requireExplicitEndingsChanged =
+      requireExplicitEndings !== prevRequireExplicitEndingsRef.current;
 
     prevProjectRef.current = project;
     prevFilesRef.current = project.files;
     prevAssetsRef.current = project.assets;
     prevTitleSettingsRef.current = project.titleSettings;
     prevEntrySceneRef.current = project.entryScene;
+    prevRequireExplicitEndingsRef.current = requireExplicitEndings;
 
     if (filesChanged) {
       useSceneIndexStore.getState().markStale();
@@ -113,7 +122,12 @@ export function useCompilerPipeline(options: UseCompilerPipelineOptions): void {
         compileTimerRef.current = null;
         void runCompile(project);
       }, debounceMs);
-    } else if (assetsChanged || titleSettingsChanged || entrySceneChanged) {
+    } else if (
+      assetsChanged ||
+      titleSettingsChanged ||
+      entrySceneChanged ||
+      requireExplicitEndingsChanged
+    ) {
       if (compileTimerRef.current) {
         clearTimeout(compileTimerRef.current);
         compileTimerRef.current = null;

@@ -17,6 +17,7 @@ export interface CompilerWorkerRequest {
   options?: {
     assets?: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>;
     entryScene?: string;
+    requireExplicitSceneEndings?: boolean;
   };
 }
 
@@ -40,6 +41,7 @@ self.onmessage = (event: MessageEvent<CompilerWorkerRequest>) => {
       assets: options?.assets,
       resolveEntryScene: program =>
         resolveEntrySceneName({ entryScene: options?.entryScene, files }, program),
+      requireExplicitSceneEndings: options?.requireExplicitSceneEndings,
     });
 
     const compilerDiagnostics = toEngineDiagnostics(result, requestId);

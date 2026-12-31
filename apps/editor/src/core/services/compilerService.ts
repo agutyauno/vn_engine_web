@@ -16,6 +16,7 @@ export interface CompileExecutionOptions {
   assets?: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>;
   forceSync?: boolean;
   entryScene?: string;
+  requireExplicitSceneEndings?: boolean;
 }
 
 export interface CompileOutput {
@@ -84,6 +85,7 @@ export class CompilerService {
       assets: options?.assets,
       resolveEntryScene: program =>
         resolveEntrySceneName({ entryScene: options?.entryScene, files }, program),
+      requireExplicitSceneEndings: options?.requireExplicitSceneEndings,
     });
 
     const compilerDiagnostics = toEngineDiagnostics(result, requestId);
@@ -277,6 +279,9 @@ export class CompilerService {
         options: {
           assets: options?.assets,
           ...(options?.entryScene !== undefined ? { entryScene: options.entryScene } : {}),
+          ...(options?.requireExplicitSceneEndings !== undefined
+            ? { requireExplicitSceneEndings: options.requireExplicitSceneEndings }
+            : {}),
         },
       };
 

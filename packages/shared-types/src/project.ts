@@ -26,6 +26,8 @@ export type GameplaySettings = ProjectGameplaySettings;
 export interface ProjectEditorSettings {
   autoSave: boolean;
   autoSaveDebounceMs: number;
+  /** Bật thì scene có thể chạy hết mà không có goto/end/return là lỗi biên dịch. Không có = tắt. */
+  requireExplicitSceneEndings?: boolean;
 }
 export type EditorSettings = ProjectEditorSettings;
 

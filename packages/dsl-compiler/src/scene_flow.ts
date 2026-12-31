@@ -343,12 +343,42 @@ export function analyzeSceneFlow(
   return computeSceneFlow(program, options).scenes;
 }
 
-/** Kiểm tra cảnh báo kết thúc scene theo thứ tự bytecode (AC-05, AC-07). */
+function createEndingDiagnostic(
+  code: string,
+  message: string,
+  severity: 'error' | 'warning',
+  loc: SourceLocation | undefined,
+): CompileDiagnostic {
+  const diagnostic: CompileDiagnostic = { code, message, severity };
+  if (loc !== undefined) {
+    diagnostic.loc = loc;
+  }
+  return diagnostic;
+}
+
+/** Kiểm tra kết thúc scene theo thứ tự bytecode (AC-05, AC-07, AC-15, AC-16). */
 export function checkSceneEndings(
   program: ReadonlyArray<Instruction>,
-  options?: { entryScene?: string },
-): CompileDiagnostic[] {
-  const { scenes, externalLeadsByScene, sceneFileCount } = computeSceneFlow(program, options);
+  options: { requireExplicit: boolean; entryScene?: string },
+): { errors: CompileDiagnostic[]; warnings: CompileDiagnostic[] } {
+  const { scenes, externalLeadsByScene, sceneFileCount } = computeSceneFlow(program, {
+    entryScene: options.entryScene,
+  });
+
+  if (options.requireExplicit) {
+    const errors: CompileDiagnostic[] = [];
+    for (const scene of scenes) {
+      if (!scene.runsOut) continue;
+      const message = scene.callOnly
+        ? `Scene '${scene.name}' can finish without an ending. Add 'return' at the end.`
+        : `Scene '${scene.name}' can finish without an ending. Add 'goto', 'end' or 'return' to every path.`;
+      errors.push(
+        createEndingDiagnostic(VNS_ERROR_CODES.E_SCENE_NO_ENDING, message, 'error', scene.loc),
+      );
+    }
+    return { errors, warnings: [] };
+  }
+
   const warnings: CompileDiagnostic[] = [];
   const hasMultipleFiles = sceneFileCount >= 2;
 
@@ -358,28 +388,23 @@ export function checkSceneEndings(
     if (scene.nextInFile !== null) {
       const leadLabel = pickExternalLeadLabel(externalLeadsByScene.get(scene.nextInFile));
       if (leadLabel !== null) {
-        const diagnostic: CompileDiagnostic = {
-          code: VNS_ERROR_CODES.W_SCENE_RUNS_ON,
-          message: `Scene '${scene.name}' continues into '${scene.nextInFile}', which is also reached by ${leadLabel}. Add 'goto' or 'end' at the end of '${scene.name}'.`,
-          severity: 'warning',
-        };
-        if (scene.loc !== undefined) {
-          diagnostic.loc = scene.loc;
-        }
-        warnings.push(diagnostic);
+        const message = `Scene '${scene.name}' continues into '${scene.nextInFile}', which is also reached by ${leadLabel}. Add 'goto' or 'end' at the end of '${scene.name}'.`;
+        warnings.push(
+          createEndingDiagnostic(VNS_ERROR_CODES.W_SCENE_RUNS_ON, message, 'warning', scene.loc),
+        );
       }
     } else if (hasMultipleFiles) {
-      const diagnostic: CompileDiagnostic = {
-        code: VNS_ERROR_CODES.W_SCENE_ENDS_AT_FILE_END,
-        message: `The story ends after '${scene.name}', the last scene in this file. Add 'goto' to continue in another scene, or 'end' to finish.`,
-        severity: 'warning',
-      };
-      if (scene.loc !== undefined) {
-        diagnostic.loc = scene.loc;
-      }
-      warnings.push(diagnostic);
+      const message = `The story ends after '${scene.name}', the last scene in this file. Add 'goto' to continue in another scene, or 'end' to finish.`;
+      warnings.push(
+        createEndingDiagnostic(
+          VNS_ERROR_CODES.W_SCENE_ENDS_AT_FILE_END,
+          message,
+          'warning',
+          scene.loc,
+        ),
+      );
     }
   }
 
-  return warnings;
+  return { errors: [], warnings };
 }
