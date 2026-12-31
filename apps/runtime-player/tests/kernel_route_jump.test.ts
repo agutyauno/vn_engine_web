@@ -426,10 +426,11 @@ describe('VNRuntimeKernel: jump to a target by guided run (TASK-route-map-seek, 
       expect(text(h.kernel)).toBe('orphan after');
     });
 
-    it('TC-25: step limit after a forced condition -> forced warning dropped, only W_ROUTE_NOT_FOUND', async () => {
+    it('TC-25: endless while before the target -> left on the second pass, no W_ROUTE_NOT_FOUND', async () => {
       const file = 'tc25_loop.vns';
-      // gold = 0: the if is forced (VM records forced_condition), then `while n >= 0` is always
-      // true, so the guided run loops until the step limit -> reached: false (step_limit).
+      // gold = 0: only the true branch reaches the target -> gold = 10 (adjusted_condition).
+      // `while n >= 0` is always true, so the first pass hits the step limit; the second pass runs
+      // the body once, then leaves with n = -1 (adjusted_condition).
       const dsl = [
         'define gold = 0',
         'define n = 0',
@@ -452,8 +453,14 @@ describe('VNRuntimeKernel: jump to a target by guided run (TASK-route-map-seek, 
 
       expect(h.kernel.getState().mode).toBe('GAMEPLAY');
       expect(text(h.kernel)).toBe('loop target');
-      expect(warningCodes(h)).toEqual(['W_ROUTE_NOT_FOUND']);
-      expect(h.onWarning.mock.calls[0]?.[0].message).toMatch(/step[_ ]limit/i);
+      expect(h.kernel.getVariables().gold).toBe(10);
+      expect(h.kernel.getVariables().n).toBe(-1);
+      // One warning per condition, in route order: the if, then the while.
+      expect(warningCodes(h)).toEqual(['W_ROUTE_ADJUSTED_CONDITION', 'W_ROUTE_ADJUSTED_CONDITION']);
+      expect(h.onWarning.mock.calls.map(([diagnostic]) => diagnostic.line)).toEqual([
+        lineOf(dsl, 'if gold >= 10'),
+        lineOf(dsl, 'while n >= 0'),
+      ]);
     });
   });
 

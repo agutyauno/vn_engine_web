@@ -11,6 +11,9 @@
 // Phase I2 (bottom of the file): TC-35, TC-36, the file filter of TC-37 and the rest of TC-39
 // (AC-10, AC-11, AC-13 filter, AC-14, AC-20, AC-21). RouteMapPane takes two required props,
 // onRunToScene(sceneName) and onJumpToScene(fileId, line); the page wires them.
+//
+// TASK-route-map-loop-and-call-pins, Phase 2 (end of the file): TC-18, the drawn path goes back
+// through the return edge of a pinned call (AC-09).
 // ============================================================================
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -932,5 +935,66 @@ describe('TC-39: RouteMapPane accessibility, interaction part (AC-20)', () => {
     expect(svg).toHaveAttribute('stroke', 'currentColor');
     expect(svg).toHaveAttribute('fill', 'none');
     expect(svg).toHaveAttribute('viewBox', '0 0 24 24');
+  });
+});
+
+// ---------- TASK-route-map-loop-and-call-pins TC-18 (AC-09): path through a pinned call ----------
+
+describe('TC-18: the path through a pinned choice call is drawn with its return edge (AC-09)', () => {
+  const CALL_EDGE = 'hub|choice|talk|0';
+  const LEAVE_EDGE = 'hub|choice|finale|0';
+  const RETURN_EDGE = 'talk|return|hub|0';
+
+  const CALL_VNS = `scene hub {
+  choice {
+    "Talk": call talk
+    "Leave": goto finale
+  }
+  end
+}
+
+scene talk {
+  "talk"
+  return
+}
+
+scene finale {
+  end
+}
+`;
+
+  function loadCallMap(): void {
+    const files: ScriptFile[] = [
+      { id: 'f-main', name: 'main.vns', content: CALL_VNS, order: 0, version: 1 },
+    ];
+    setupTestStore({ project: { project: makeProject(files) } });
+    const result = new Compiler().compile(files);
+    expect(result.errors).toBeUndefined();
+    const program = result.program;
+    if (!program) throw new Error('expected a compiled program');
+    const map = buildRouteMap(program);
+    expect(map.edges.map(e => [e.id, e.action])).toEqual([
+      [CALL_EDGE, 'call'],
+      [LEAVE_EDGE, 'goto'],
+      [RETURN_EDGE, undefined],
+    ]);
+    useRouteMapStore.setState({ map, layout: layoutRouteMap(map), status: 'ready' });
+  }
+
+  it('TC-18: pin the call option, select the scene after it -> "Path: 2 branch(es)", the return edge is on the path', () => {
+    loadCallMap();
+    const pane = renderPane();
+    fireEvent.click(edgeHitPath(pane, CALL_EDGE));
+    expect(pins()).toEqual([EDGE_PIN(CALL_EDGE)]);
+    selectScene(pane, 'finale');
+
+    expect(within(pane).queryByText('No path through pinned steps')).toBeNull();
+    expect(within(pane).getByText('Path: 2 branch(es)')).toBeInTheDocument();
+    for (const id of [CALL_EDGE, RETURN_EDGE, LEAVE_EDGE]) {
+      expect(edgeOnPath(pane, id)).toBe(true);
+    }
+    for (const name of ['hub', 'talk', 'finale']) {
+      expect(nodeOnPath(pane, name)).toBe(true);
+    }
   });
 });
