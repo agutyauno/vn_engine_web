@@ -7,7 +7,7 @@ import type {
   RouteMap,
 } from '@vn-engine/shared-types';
 import type { CompilerWorkerRequest, CompilerWorkerResponse } from './compiler.worker';
-import { toEngineDiagnostics } from './compilerDiagnostics';
+import { toEngineDiagnostics, toUnreachableSceneDiagnostics } from './compilerDiagnostics';
 import { tryBuildRouteMap } from './routeOutput';
 import { buildSceneIndex, type SceneIndex } from './sceneIndex';
 import { resolveEntrySceneName } from '../utils/entryScene';
@@ -94,11 +94,18 @@ export class CompilerService {
     if (result.success && result.program) {
       this.latestProgram = result.program;
       const routeMap = tryBuildRouteMap(result.program, files, options?.entryScene);
+      const diagnostics =
+        routeMap !== null
+          ? [
+              ...compilerDiagnostics,
+              ...toUnreachableSceneDiagnostics(routeMap, result.program, requestId),
+            ]
+          : compilerDiagnostics;
       return {
         requestId,
         success: true,
         bytecode: result.program,
-        diagnostics: compilerDiagnostics,
+        diagnostics,
         ...(result.assetReferences !== undefined
           ? { assetReferences: result.assetReferences }
           : {}),
