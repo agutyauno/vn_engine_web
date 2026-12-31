@@ -126,7 +126,8 @@ function createInProcessEngine(): ElkLayoutEngine {
 
     const created = (async (): Promise<ELK> => {
       try {
-        const { default: ElkConstructor } = await import('elkjs');
+        // Không import 'elkjs': bản đó require('web-worker') không được cài, làm Vite dev sập khi khởi động.
+        const { default: ElkConstructor } = await import('elkjs/lib/elk.bundled.js');
         return new ElkConstructor();
       } catch (error) {
         if (currentToken === token) {
