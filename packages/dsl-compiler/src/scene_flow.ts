@@ -36,7 +36,7 @@ interface ExternalLeads {
  * - `GOTO` tới `SCENE`, `RETURN`, `HALT`, `SCENE_END` của scene hiện tại dừng nhánh.
  * - `CALL` và `CHOICE` có lựa chọn `call` coi như quay về (đi tiếp `i + 1`).
  */
-export function collectReachableSceneFlow(
+function collectReachableSceneFlow(
   program: ReadonlyArray<Instruction>,
   sceneName: string,
   startIdx: number,
