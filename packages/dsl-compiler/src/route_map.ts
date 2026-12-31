@@ -12,6 +12,7 @@ import type {
   SourceLocation,
 } from '@vn-engine/shared-types';
 import { createReturnCostLookup, indexProgramScenes, resolveTargetName } from './route_guide';
+import { collectReachableSceneFlow } from './scene_flow';
 
 const IF_LABEL_PATTERN = /^(.+\.__if_\d+)_(true|else|end)$/;
 
@@ -198,137 +199,6 @@ function analyzeSceneControlBlocks(
   }
 
   return contextByIndex;
-}
-
-/**
- * Duyệt luồng điều khiển trong phạm vi một scene [startIdx, endIdx) từ lệnh `SCENE`:
- * - Nhảy tới `LABEL` trong cùng scene đi theo mọi nhánh.
- * - `GOTO` tới `SCENE`, `RETURN`, `HALT`, `SCENE_END` của scene hiện tại dừng nhánh.
- * - `CALL` và `CHOICE` có lựa chọn `call` coi như quay về (đi tiếp `i + 1`).
- */
-function collectReachableSceneFlow(
-  program: ReadonlyArray<Instruction>,
-  sceneName: string,
-  startIdx: number,
-  endIdx: number,
-  sceneIndexMap: ReadonlyMap<string, number>,
-): { hasEnd: boolean; reachableSources: number[] } {
-  const sceneLen = endIdx - startIdx;
-  const visited = new Uint8Array(sceneLen);
-  const queue: number[] = [startIdx];
-  visited[0] = 1;
-
-  let hasEnd = false;
-  const reachableSources: number[] = [];
-
-  const enqueue = (idx: number): void => {
-    if (idx < startIdx || idx >= endIdx) return;
-    const offset = idx - startIdx;
-    if (visited[offset] === 0) {
-      visited[offset] = 1;
-      queue.push(idx);
-    }
-  };
-
-  let head = 0;
-  while (head < queue.length) {
-    const i = queue[head++];
-    if (i === undefined) continue;
-    const instr = program[i];
-    if (!instr) continue;
-
-    switch (instr.type) {
-      case 'GOTO': {
-        const target = resolveTargetName(instr.targetScene, sceneName, sceneIndexMap);
-        if (target !== null) {
-          const targetInstr = program[target];
-          if (target >= startIdx && target < endIdx && targetInstr?.type === 'LABEL') {
-            enqueue(target);
-          } else if (targetInstr?.type === 'SCENE') {
-            reachableSources.push(i);
-          }
-        }
-        break;
-      }
-      case 'CONDITIONAL_GOTO': {
-        const target = resolveTargetName(instr.targetScene, sceneName, sceneIndexMap);
-        if (
-          target !== null &&
-          target >= startIdx &&
-          target < endIdx &&
-          program[target]?.type === 'LABEL'
-        ) {
-          enqueue(target);
-        }
-        enqueue(i + 1);
-        break;
-      }
-      case 'LOOP_START': {
-        enqueue(i + 1);
-        const exitTarget = resolveTargetName(instr.loopEndTargetScene, sceneName, sceneIndexMap);
-        if (
-          exitTarget !== null &&
-          exitTarget >= startIdx &&
-          exitTarget < endIdx &&
-          program[exitTarget]?.type === 'LABEL'
-        ) {
-          enqueue(exitTarget);
-        }
-        break;
-      }
-      case 'LOOP_END': {
-        const startTarget = resolveTargetName(instr.loopStartTargetScene, sceneName, sceneIndexMap);
-        if (
-          startTarget !== null &&
-          startTarget >= startIdx &&
-          startTarget < endIdx &&
-          program[startTarget]?.type === 'LABEL'
-        ) {
-          enqueue(startTarget);
-        }
-        break;
-      }
-      case 'RETURN': {
-        break;
-      }
-      case 'HALT': {
-        hasEnd = true;
-        break;
-      }
-      case 'SCENE_END': {
-        if (instr.sceneName === sceneName) {
-          if (program[i + 1]?.type === 'SCENE') {
-            reachableSources.push(i);
-          }
-        } else {
-          enqueue(i + 1);
-        }
-        break;
-      }
-      case 'CALL': {
-        const target = resolveTargetName(instr.targetScene, sceneName, sceneIndexMap);
-        if (target !== null && program[target]?.type === 'SCENE') {
-          reachableSources.push(i);
-        }
-        enqueue(i + 1);
-        break;
-      }
-      case 'CHOICE': {
-        reachableSources.push(i);
-        if (instr.choices.some(c => c.action === 'call')) {
-          enqueue(i + 1);
-        }
-        break;
-      }
-      default: {
-        enqueue(i + 1);
-        break;
-      }
-    }
-  }
-
-  reachableSources.sort((a, b) => a - b);
-  return { hasEnd, reachableSources };
 }
 
 interface EdgeTarget {

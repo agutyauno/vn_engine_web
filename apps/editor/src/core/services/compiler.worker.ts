@@ -9,6 +9,7 @@ import type {
 import { toEngineDiagnostics } from './compilerDiagnostics';
 import { tryBuildRouteMap } from './routeOutput';
 import { buildSceneIndex, type SceneIndex } from './sceneIndex';
+import { resolveEntrySceneName } from '../utils/entryScene';
 
 export interface CompilerWorkerRequest {
   requestId: number;
@@ -37,6 +38,8 @@ self.onmessage = (event: MessageEvent<CompilerWorkerRequest>) => {
   try {
     const result = compiler.compile(files, {
       assets: options?.assets,
+      resolveEntryScene: program =>
+        resolveEntrySceneName({ entryScene: options?.entryScene, files }, program),
     });
 
     const compilerDiagnostics = toEngineDiagnostics(result, requestId);

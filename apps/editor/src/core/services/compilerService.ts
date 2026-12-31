@@ -10,6 +10,7 @@ import type { CompilerWorkerRequest, CompilerWorkerResponse } from './compiler.w
 import { toEngineDiagnostics } from './compilerDiagnostics';
 import { tryBuildRouteMap } from './routeOutput';
 import { buildSceneIndex, type SceneIndex } from './sceneIndex';
+import { resolveEntrySceneName } from '../utils/entryScene';
 
 export interface CompileExecutionOptions {
   assets?: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>;
@@ -81,6 +82,8 @@ export class CompilerService {
     const compiler = new Compiler();
     const result = compiler.compile(files, {
       assets: options?.assets,
+      resolveEntryScene: program =>
+        resolveEntrySceneName({ entryScene: options?.entryScene, files }, program),
     });
 
     const compilerDiagnostics = toEngineDiagnostics(result, requestId);

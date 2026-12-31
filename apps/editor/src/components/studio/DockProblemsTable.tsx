@@ -237,6 +237,7 @@ export const DockProblemsTable: React.FC<DockProblemsTableProps> = ({
             if (!firstItem) return null;
             const firstFileName = sourceNameOf(firstItem, resolveFileName);
             const firstLine = 'line' in firstItem ? firstItem.line : undefined;
+            const showChildMessages = group.items.some(it => it.message !== firstItem.message);
 
             return (
               <React.Fragment key={`group-${group.groupKey}`}>
@@ -344,14 +345,27 @@ export const DockProblemsTable: React.FC<DockProblemsTableProps> = ({
                           )}
                         </td>
 
-                        <td className="border-b border-tf-border px-2 py-1 pl-6 align-middle font-tf-mono text-tf-xs text-tf-ink-2">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-tf-muted">↳</span>
-                            <span>
-                              {childFileName ? cleanChapterName(childFileName) : '—'}
-                              {childLine ? `:${childLine}` : ''}
-                              {childCol ? `:${childCol}` : ''}
+                        <td className="border-b border-tf-border px-2 py-1 pl-6 align-middle">
+                          <div
+                            className={
+                              showChildMessages
+                                ? 'flex items-baseline gap-2'
+                                : 'flex items-center gap-1.5'
+                            }
+                          >
+                            <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-tf-mono text-tf-xs text-tf-ink-2">
+                              <span className="text-tf-muted">↳</span>
+                              <span>
+                                {childFileName ? cleanChapterName(childFileName) : '—'}
+                                {childLine ? `:${childLine}` : ''}
+                                {childCol ? `:${childCol}` : ''}
+                              </span>
                             </span>
+                            {showChildMessages && (
+                              <span className="font-sans text-tf-sm text-tf-ink">
+                                {item.message}
+                              </span>
+                            )}
                           </div>
                         </td>
 
