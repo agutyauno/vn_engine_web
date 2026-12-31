@@ -389,7 +389,7 @@ describe('CompilerService (Phase 2)', () => {
 
       expect(output.success).toBe(true);
       expect(output.bytecode).toBeDefined();
-      expect(output.diagnostics).toHaveLength(2);
+      expect(output.diagnostics).toHaveLength(3);
       expect(output.diagnostics[0]).toMatchObject({
         category: 'compiler',
         severity: 'warning',
@@ -414,6 +414,13 @@ describe('CompilerService (Phase 2)', () => {
         endLine: 2,
         endCol: 10,
       });
+      // Nothing leads to `hub` (TASK-unreachable-scene-warning).
+      expect(output.diagnostics[2]).toMatchObject({
+        severity: 'warning',
+        code: 'W_SCENE_UNREACHABLE',
+        fileId: 'file-two',
+        line: 2,
+      });
       for (const diag of output.diagnostics) {
         expect(diag).not.toHaveProperty('quickFix');
       }
@@ -433,7 +440,11 @@ describe('CompilerService (Phase 2)', () => {
         expect(output.success).toBe(true);
         return output.diagnostics.map(d => ({ code: d.code, fileId: d.fileId, line: d.line }));
       };
-      const greetReported = [{ code: 'W_SCENE_ENDS_AT_FILE_END', fileId: 'file-helpers', line: 1 }];
+      // With `greet` as the entry, nothing leads to `start` (TASK-unreachable-scene-warning).
+      const greetReported = [
+        { code: 'W_SCENE_ENDS_AT_FILE_END', fileId: 'file-helpers', line: 1 },
+        { code: 'W_SCENE_UNREACHABLE', fileId: 'file-main', line: 1 },
+      ];
 
       // Controls: when `greet` is the entry (chosen, or by default as the first scene) it is reported.
       expect(await compileWithEntry('helpers.vns')).toEqual(greetReported);

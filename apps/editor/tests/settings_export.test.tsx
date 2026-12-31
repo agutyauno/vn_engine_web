@@ -463,7 +463,10 @@ describe('Milestone 9: Project Settings & Export Wizard', () => {
     });
 
     /** Opens the project in Studio, exports it for the web, returns the options of that compile. */
-    async function exportWeb(requireExplicitSceneEndings: boolean) {
+    async function exportWeb(
+      requireExplicitSceneEndings: boolean,
+      content = 'scene start {\n  "Hello!"\n}\n',
+    ) {
       const project: Project = {
         ...sampleProject,
         id: `proj-export-endings-${requireExplicitSceneEndings}`,
@@ -472,7 +475,7 @@ describe('Milestone 9: Project Settings & Export Wizard', () => {
           {
             id: 'file-1',
             name: 'main.vns',
-            content: 'scene start {\n  "Hello!"\n}\n',
+            content,
             order: 0,
             version: 1,
           },
@@ -513,6 +516,23 @@ describe('Milestone 9: Project Settings & Export Wizard', () => {
 
       await waitFor(() => expect(downloads).toHaveLength(1));
       expect(downloads[0]).toMatch(/_web\.zip$/);
+    });
+
+    describe('Unreachable scene warnings (TASK-unreachable-scene-warning)', () => {
+      it('TC-09: a project whose only problem is an unreachable scene exports a web ZIP', async () => {
+        await exportWeb(false, 'scene start {\n  end\n}\nscene attic {\n  end\n}\n');
+
+        // The compile made by the export did report the scene.
+        const { calls, results } = vi.mocked(CompilerService.prototype.compile).mock;
+        const output = await results[calls.findIndex(([, o]) => o?.forceSync === true)]?.value;
+        expect(output?.diagnostics).toEqual([
+          expect.objectContaining({ code: 'W_SCENE_UNREACHABLE', severity: 'warning', line: 4 }),
+        ]);
+
+        await waitFor(() => expect(downloads).toHaveLength(1));
+        expect(downloads[0]).toMatch(/_web\.zip$/);
+        expect(screen.queryByTestId('btn-export-anyway')).not.toBeInTheDocument();
+      });
     });
   });
 });

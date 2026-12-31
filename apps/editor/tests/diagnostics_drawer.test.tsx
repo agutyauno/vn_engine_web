@@ -6,6 +6,7 @@ import { render, screen, fireEvent, waitFor, within, act } from '@testing-librar
 import type { EngineDiagnostic, Project } from '@vn-engine/shared-types';
 import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
 import { usePreviewStore } from '../src/core/stores/livePreviewStore';
+import { CompilerService } from '../src/core/services/compilerService';
 import type { EditorDiagnostic } from '../src/core/services/reconciliation';
 import { DockDrawer } from '../src/components/studio/DockDrawer';
 import { DockProblemsTable } from '../src/components/studio/DockProblemsTable';
@@ -754,6 +755,66 @@ describe('Milestone 7: Bottom Diagnostics Drawer (Column 2 Bottom)', () => {
       expect(secondRow).not.toHaveTextContent(same);
       expectLocation(firstRow, 3);
       expectLocation(secondRow, 14);
+    });
+  });
+
+  // ========================================================================
+  // 8. Unreachable scene warnings (docs/tasks/TASK-unreachable-scene-warning.md)
+  // ========================================================================
+  describe('Unreachable scene warnings in Problems (TASK-unreachable-scene-warning)', () => {
+    const messageFor = (scene: string): string =>
+      `Scene '${scene}' is never reached from 'start'. Add a 'goto', 'choice' or 'call' that leads to it.`;
+
+    /** Compiles `start` and the given unconnected scenes (lines 4, 7...), then shows the result. */
+    async function renderProblems(orphans: string[]) {
+      const content = ['start', ...orphans].map(name => `scene ${name} {\n  end\n}\n`).join('');
+      const { diagnostics } = await new CompilerService().compile(
+        [{ id: 'file-1', name: 'chapter1.vns', content, order: 0, version: 1 }],
+        { forceSync: true },
+      );
+      const onDiagnosticClick = vi.fn();
+      render(
+        <DockProblemsTable
+          diagnostics={diagnostics}
+          resolveFileName={id => (id === 'file-1' ? 'chapter1.vns' : undefined)}
+          onDiagnosticClick={onDiagnosticClick}
+          onQuickFix={vi.fn()}
+        />,
+      );
+      return onDiagnosticClick;
+    }
+
+    it('TC-08: one scene is a warning row that jumps to its line and has no Quick Fix', async () => {
+      const onDiagnosticClick = await renderProblems(['attic']);
+
+      const row = screen.getByTestId(/^problem-row-/);
+      expect(row).toHaveTextContent('Warning · W_SCENE_UNREACHABLE');
+      expect(row).toHaveTextContent(messageFor('attic'));
+      expect(screen.queryByTestId(/^btn-quickfix-/)).not.toBeInTheDocument();
+
+      fireEvent.click(within(row).getByRole('button', { name: 'chapter1:4' }));
+      expect(onDiagnosticClick).toHaveBeenCalledTimes(1);
+      expect(onDiagnosticClick).toHaveBeenCalledWith(
+        expect.objectContaining({ fileId: 'file-1', line: 4 }),
+      );
+    });
+
+    it('TC-08: two scenes form one group whose rows name each scene', async () => {
+      const onDiagnosticClick = await renderProblems(['attic', 'cellar']);
+
+      expect(screen.getByTestId('badge-group-count')).toHaveTextContent('×2');
+      fireEvent.click(screen.getByTestId(/^btn-toggle-group-/));
+
+      const rows = screen.getAllByTestId(/^problem-row-child-/);
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toHaveTextContent(messageFor('attic'));
+      expect(rows[1]).toHaveTextContent(messageFor('cellar'));
+      expect(screen.queryByTestId(/^btn-quickfix-/)).not.toBeInTheDocument();
+
+      fireEvent.click(within(rows[1]!).getByRole('button', { name: 'chapter1:7' }));
+      expect(onDiagnosticClick).toHaveBeenCalledWith(
+        expect.objectContaining({ fileId: 'file-1', line: 7 }),
+      );
     });
   });
 });

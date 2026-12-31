@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type * as monaco from 'monaco-editor';
 import type { EngineDiagnostic } from '@vn-engine/shared-types';
+import { CompilerService } from '../../src/core/services/compilerService';
 import { syncMonacoMarkers } from '../../src/core/services/monacoMarkerBridge';
 
 describe('monacoMarkerBridge', () => {
@@ -404,5 +405,66 @@ describe('monacoMarkerBridge', () => {
     // first word 'show' has length 4 -> endColumn = 5 + 4 = 9
     expect(markers[0].startColumn).toBe(5);
     expect(markers[0].endColumn).toBe(9);
+  });
+
+  describe('Unreachable scene warnings (TASK-unreachable-scene-warning)', () => {
+    it('TC-07: underlines exactly the scene name, in its own file only', async () => {
+      const contents = {
+        'file-main': [
+          'scene start {',
+          '  call .guard',
+          '  goto outro',
+          '',
+          '  scene .guard {',
+          '    return',
+          '  }',
+          '',
+          '  scene .locker {',
+          '    end',
+          '  }',
+          '}',
+        ],
+        'file-outro': ['scene outro {', '  "The end."', '  end', '}'],
+      };
+      const output = await new CompilerService().compile(
+        Object.entries(contents).map(([id, lines], order) => ({
+          id,
+          name: `${id}.vns`,
+          content: lines.join('\n'),
+          order,
+          version: 1,
+        })),
+        { forceSync: true },
+      );
+      expect(output.success).toBe(true);
+
+      const markersOf = (fileId: keyof typeof contents): monaco.editor.IMarkerData[] => {
+        const lines = contents[fileId];
+        mockModel.getLineCount = () => lines.length;
+        mockModel.getLineContent = line => lines[line - 1] ?? '';
+        mockModel.getLineMaxColumn = line => (lines[line - 1] ?? '').length + 1;
+        syncMonacoMarkers({
+          monacoInstance: mockMonaco,
+          model: mockModel,
+          activeFileId: fileId,
+          diagnostics: output.diagnostics,
+        });
+        return mockMonaco.editor.setModelMarkers.mock.lastCall?.[2];
+      };
+
+      const markers = markersOf('file-main');
+      expect(markers).toHaveLength(1);
+      const marker = markers[0]!;
+      expect(marker).toMatchObject({
+        severity: mockMonaco.MarkerSeverity.Warning,
+        code: 'W_SCENE_UNREACHABLE',
+        startLineNumber: 9,
+        endLineNumber: 9,
+      });
+      const line = contents['file-main'][marker.startLineNumber - 1]!;
+      expect(line.slice(marker.startColumn - 1, marker.endColumn - 1)).toBe('.locker');
+
+      expect(markersOf('file-outro')).toEqual([]);
+    });
   });
 });

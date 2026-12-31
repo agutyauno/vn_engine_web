@@ -510,8 +510,10 @@ describe('Scene ending warnings, worker branch (TASK-scene-endings)', () => {
   }
 
   it('TC-14b: resolves the project entry, so a helper file placed first is not reported (worker)', () => {
+    // With `greet` as the entry, nothing leads to `start` (TASK-unreachable-scene-warning).
     const greetReported = [
       { severity: 'warning', code: 'W_SCENE_ENDS_AT_FILE_END', fileId: 'file-helpers', line: 1 },
+      { severity: 'warning', code: 'W_SCENE_UNREACHABLE', fileId: 'file-main', line: 1 },
     ];
 
     // Controls: when `greet` is the entry (chosen, or by default as the first scene) it is reported.
@@ -565,5 +567,47 @@ describe('requireExplicitSceneEndings, worker branch (TASK-scene-endings)', () =
       expect(off.routeMap).toBeDefined();
       expect(off.diagnostics).toEqual([]);
     }
+  });
+});
+
+// Task: docs/tasks/TASK-unreachable-scene-warning.md.
+describe('Unreachable scene warnings, worker and sync branches (TASK-unreachable-scene-warning)', () => {
+  // The missing asset is below an unreachable scene and `draft_b` comes before `draft_a`, so
+  // sorting by line or by name would give another order.
+  const files: ScriptFile[] = [
+    {
+      id: 'file-drafts',
+      name: 'drafts.vns',
+      content:
+        'scene draft_b {\n  goto draft_a\n}\nscene draft_a {\n  background bg_missing\n  end\n}\n',
+      order: 0,
+      version: 1,
+    },
+    {
+      id: 'file-main',
+      name: 'main.vns',
+      content: 'scene start {\n  end\n\n  scene .locker {\n    end\n  }\n}\n',
+      order: 1,
+      version: 1,
+    },
+  ];
+
+  it('TC-06: both branches give the same list, after the compiler warnings and in bytecode order', async () => {
+    const options = { assets: [], entryScene: 'main.vns' };
+    const worker = sendWorkerRequest({ requestId: 801, files, options });
+    const sync = await new CompilerService().compile(files, { ...options, forceSync: true });
+    const stable = (diagnostics: EngineDiagnostic[]) =>
+      diagnostics.map(({ id: _id, timestamp: _ts, ...rest }) => rest);
+
+    for (const output of [worker, sync]) {
+      expect(output.success).toBe(true);
+      expect(output.diagnostics.map(d => [d.code, d.fileId, d.line])).toEqual([
+        ['W_ASSET_MISSING', 'file-drafts', 5],
+        ['W_SCENE_UNREACHABLE', 'file-drafts', 1],
+        ['W_SCENE_UNREACHABLE', 'file-drafts', 4],
+        ['W_SCENE_UNREACHABLE', 'file-main', 4],
+      ]);
+    }
+    expect(stable(worker.diagnostics)).toEqual(stable(sync.diagnostics));
   });
 });

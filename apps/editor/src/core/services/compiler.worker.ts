@@ -6,7 +6,7 @@ import type {
   AssetRef,
   RouteMap,
 } from '@vn-engine/shared-types';
-import { toEngineDiagnostics } from './compilerDiagnostics';
+import { toEngineDiagnostics, toUnreachableSceneDiagnostics } from './compilerDiagnostics';
 import { tryBuildRouteMap } from './routeOutput';
 import { buildSceneIndex, type SceneIndex } from './sceneIndex';
 import { resolveEntrySceneName } from '../utils/entryScene';
@@ -49,11 +49,18 @@ self.onmessage = (event: MessageEvent<CompilerWorkerRequest>) => {
 
     if (result.success && result.program) {
       const routeMap = tryBuildRouteMap(result.program, files, options?.entryScene);
+      const diagnostics =
+        routeMap !== null
+          ? [
+              ...compilerDiagnostics,
+              ...toUnreachableSceneDiagnostics(routeMap, result.program, requestId),
+            ]
+          : compilerDiagnostics;
       const response: CompilerWorkerResponse = {
         requestId,
         success: true,
         bytecode: result.program,
-        diagnostics: compilerDiagnostics,
+        diagnostics,
         ...(result.assetReferences !== undefined
           ? { assetReferences: result.assetReferences }
           : {}),

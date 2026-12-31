@@ -4,7 +4,12 @@ import {
   type CompileDiagnostic,
   type CompileResult,
 } from '@vn-engine/dsl-compiler';
-import type { AssetCategory, EngineDiagnostic } from '@vn-engine/shared-types';
+import type {
+  AssetCategory,
+  EngineDiagnostic,
+  Instruction,
+  RouteMap,
+} from '@vn-engine/shared-types';
 
 function inferAssetCategory(kind?: AssetReferenceKind): AssetCategory | undefined {
   switch (kind) {
@@ -92,4 +97,39 @@ export function toEngineDiagnostics(result: CompileResult, requestId: number): E
       mapCompileDiagnostic(warn, `diag-compile-warn-${requestId}-${idx}`, 'warning', timestamp),
     ),
   ];
+}
+
+/**
+ * Chuyển các scene có `reachable === false` trong `RouteMap` thành cảnh báo `W_SCENE_UNREACHABLE`.
+ */
+export function toUnreachableSceneDiagnostics(
+  routeMap: RouteMap,
+  program: ReadonlyArray<Instruction>,
+  requestId: number,
+): EngineDiagnostic[] {
+  if (routeMap.entryScene === null) {
+    return [];
+  }
+
+  const timestamp = Date.now();
+  const entryScene = routeMap.entryScene;
+
+  return routeMap.nodes
+    .filter(node => node.reachable === false)
+    .map((node, index) => {
+      const loc = program[node.sceneIndex]?.loc;
+      return {
+        id: `diag-unreachable-${requestId}-${index}`,
+        timestamp,
+        category: 'compiler',
+        severity: 'warning',
+        code: VNS_ERROR_CODES.W_SCENE_UNREACHABLE,
+        message: `Scene '${node.name}' is never reached from '${entryScene}'. Add a 'goto', 'choice' or 'call' that leads to it.`,
+        fileId: loc?.fileId,
+        line: loc?.line,
+        col: loc?.col,
+        endLine: loc?.endLine,
+        endCol: loc?.endCol,
+      };
+    });
 }
