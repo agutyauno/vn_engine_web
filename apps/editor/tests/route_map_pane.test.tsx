@@ -17,10 +17,13 @@
 //
 // TASK-route-map-elk-layout, Phase 2 (end of the file): layoutRouteMap returns a Promise, and its
 // own TC-18, edges with rounded corners (AC-18).
+//
+// TASK-route-map-return-source, Phase 2 (end of the file): its own TC-18, TC-19 and TC-20, the
+// labels of return edges (AC-06, AC-09, AC-10, AC-12, AC-13).
 // ============================================================================
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, cleanup, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import type React from 'react';
 import type { Project, RouteMap, ScriptFile } from '@vn-engine/shared-types';
 import { Compiler, buildRouteMap } from '@vn-engine/dsl-compiler';
@@ -1181,5 +1184,318 @@ describe('TC-18: edges are drawn with rounded corners (AC-18)', () => {
     expect(last).toEqual([100, 300]);
     expect(curves).toEqual([]);
     expect(stops.every(([x]) => x === 100)).toBe(true);
+  });
+});
+
+// ---------- TASK-route-map-return-source TC-18, TC-19, TC-20: labels of return edges ----------
+
+describe('TASK-route-map-return-source: labels of return edges', () => {
+  /** Compiles one file with the real compiler. */
+  function compileMap(content: string): RouteMap {
+    const files: ScriptFile[] = [{ id: 'f-main', name: 'main.vns', content, order: 0, version: 1 }];
+    const result = new Compiler().compile(files);
+    expect(result.errors).toBeUndefined();
+    if (!result.program) throw new Error('expected a compiled program');
+    return buildRouteMap(result.program);
+  }
+
+  /** Applies a map like a finished compile and waits until the store shows it. */
+  async function applyMap(map: RouteMap): Promise<RouteLayout> {
+    act(() => useRouteMapStore.getState().apply({ routeMap: map }));
+    await waitFor(() => expect(useRouteMapStore.getState().map).toBe(map), { timeout: 10_000 });
+    const { layout, status } = useRouteMapStore.getState();
+    expect(status).toBe('ready');
+    if (!layout) throw new Error('expected a layout');
+    return layout;
+  }
+
+  function edgeGroup(pane: HTMLElement, id: string): Element {
+    const group = pane.querySelector(`[data-edge-id="${id}"]`);
+    if (!group) throw new Error(`no [data-edge-id="${id}"] in the pane`);
+    return group;
+  }
+
+  /** The text drawn on an edge: labels and pin numbers, without the <title>. */
+  function edgeTexts(pane: HTMLElement, id: string): string[] {
+    return Array.from(edgeGroup(pane, id).querySelectorAll('text')).map(t => t.textContent ?? '');
+  }
+
+  function edgeTitles(pane: HTMLElement, id: string): string[] {
+    return Array.from(edgeGroup(pane, id).querySelectorAll('title')).map(t => t.textContent ?? '');
+  }
+
+  function returnLabels(map: RouteMap): Record<string, string | undefined> {
+    return Object.fromEntries(map.edges.filter(e => e.kind === 'return').map(e => [e.id, e.label]));
+  }
+
+  describe('TC-18: a changed list of called scenes lays the map out again (AC-12)', () => {
+    // counter is the last scene of the file: without `return` only the direct call comes back.
+    const script = (line: string, end: string): string => `scene start {
+  "start"
+  call counter
+  call shop
+}
+
+scene shop {
+  goto counter
+}
+
+scene counter {
+  "${line}"
+${end}}
+`;
+    const WITHOUT_RETURN = script('counter', '');
+    const WITH_RETURN = script('counter', '  return\n');
+    const RETURN_EDGE = 'counter|return|start|0';
+    const LABEL = 'return (counter, shop)';
+
+    it('TC-18: adding `return` keeps the edge ids, and the new label shows at its place', async () => {
+      const before = compileMap(WITHOUT_RETURN);
+      const after = compileMap(WITH_RETURN);
+      // Precondition: only the label tells the two maps apart.
+      expect(after.edges.map(e => e.id)).toEqual(before.edges.map(e => e.id));
+      expect(after.nodes.map(n => n.name)).toEqual(before.nodes.map(n => n.name));
+      expect(returnLabels(before)).toEqual({ [RETURN_EDGE]: undefined });
+      expect(returnLabels(after)).toEqual({ [RETURN_EDGE]: LABEL });
+
+      const pane = renderPane();
+      const oldLayout = await applyMap(before);
+      expect(edgeTexts(pane, RETURN_EDGE)).toEqual([]);
+
+      const newLayout = await applyMap(after);
+      expect(newLayout).not.toBe(oldLayout);
+      const labelAt = newLayout.edges[RETURN_EDGE]?.labelAt;
+      if (!labelAt) throw new Error('the return edge has no labelAt');
+      expect(edgeTexts(pane, RETURN_EDGE)).toEqual([LABEL]);
+      const text = edgeGroup(pane, RETURN_EDGE).querySelector('text');
+      expect(Number(text?.getAttribute('x'))).toBeCloseTo(labelAt[0]);
+      expect(Math.abs(Number(text?.getAttribute('y')) - labelAt[1])).toBeLessThan(9);
+    });
+
+    it('TC-18: editing a line of dialogue keeps the layout', async () => {
+      renderPane();
+      const oldLayout = await applyMap(compileMap(WITH_RETURN));
+      const newLayout = await applyMap(compileMap(script('another line', '  return\n')));
+      expect(newLayout).toBe(oldLayout);
+    });
+  });
+
+  describe('TC-19: the label and the <title> of return edges (AC-09, AC-10)', () => {
+    async function drawMap(
+      content: string,
+      labels: Record<string, string | undefined>,
+    ): Promise<HTMLElement> {
+      const map = compileMap(content);
+      expect(returnLabels(map)).toEqual(labels);
+      const pane = renderPane();
+      await applyMap(map);
+      return pane;
+    }
+
+    it('TC-19: one called scene: `return (shop)` in the call colour, the sentence in <title>; a plain return edge has neither', async () => {
+      const pane = await drawMap(
+        `scene start {
+  call shop
+  call bell
+  end
+}
+
+scene shop {
+  goto counter
+}
+
+scene counter {
+  return
+}
+
+scene bell {
+  return
+}
+`,
+        { 'counter|return|start|0': 'return (shop)', 'bell|return|start|0': undefined },
+      );
+      expect(edgeTexts(pane, 'counter|return|start|0')).toEqual(['return (shop)']);
+      expect(edgeTitles(pane, 'counter|return|start|0')).toEqual([
+        "Returns to 'start' after 'call shop'",
+      ]);
+      expect(
+        edgeGroup(pane, 'counter|return|start|0').querySelector('text')?.getAttribute('fill'),
+      ).toBe('var(--tf-route-call)');
+
+      expect(edgeTexts(pane, 'bell|return|start|0')).toEqual([]);
+      expect(edgeTitles(pane, 'bell|return|start|0')).toEqual([]);
+    });
+
+    it('TC-19: two called scenes are joined with " or " in <title>', async () => {
+      const pane = await drawMap(
+        `scene start {
+  call shop
+  call bank
+  end
+}
+
+scene shop {
+  goto counter
+}
+
+scene bank {
+  goto counter
+}
+
+scene counter {
+  return
+}
+`,
+        { 'counter|return|start|0': 'return (shop, bank)' },
+      );
+      expect(edgeTexts(pane, 'counter|return|start|0')).toEqual(['return (shop, bank)']);
+      expect(edgeTitles(pane, 'counter|return|start|0')).toEqual([
+        "Returns to 'start' after 'call shop' or 'call bank'",
+      ]);
+    });
+
+    it('TC-19: sub-scenes have their short name in the label and their full name in <title>', async () => {
+      const pane = await drawMap(
+        `scene start {
+  call .guard
+  end
+  scene .guard {
+    call shop
+    goto vault
+  }
+}
+
+scene shop {
+  goto counter
+}
+
+scene counter {
+  return
+}
+
+scene vault {
+  return
+}
+`,
+        {
+          'vault|return|start|0': 'return (.guard)',
+          'counter|return|start.guard|0': 'return (shop)',
+        },
+      );
+      expect(edgeTexts(pane, 'vault|return|start|0')).toEqual(['return (.guard)']);
+      expect(edgeTitles(pane, 'vault|return|start|0')).toEqual([
+        "Returns to 'start' after 'call start.guard'",
+      ]);
+      expect(edgeTitles(pane, 'counter|return|start.guard|0')).toEqual([
+        "Returns to 'start.guard' after 'call shop'",
+      ]);
+    });
+
+    it('TC-19: a label longer than 24 characters is cut, <title> keeps every scene', async () => {
+      const full = 'return (shop, bank, library)';
+      const pane = await drawMap(
+        `scene start {
+  call shop
+  call bank
+  call library
+  end
+}
+
+scene shop {
+  goto counter
+}
+
+scene bank {
+  goto counter
+}
+
+scene library {
+  goto counter
+}
+
+scene counter {
+  return
+}
+`,
+        { 'counter|return|start|0': full },
+      );
+      expect(edgeTexts(pane, 'counter|return|start|0')).toEqual([`${full.slice(0, 24)}…`]);
+      expect(edgeTitles(pane, 'counter|return|start|0')).toEqual([
+        "Returns to 'start' after 'call shop' or 'call bank' or 'call library'",
+      ]);
+    });
+  });
+
+  describe('TC-20: clicks and the drawn path (AC-06, AC-13)', () => {
+    const CALL_EDGE = 'hub|choice|shop|0';
+    const LEAVE_EDGE = 'hub|choice|finale|0';
+    const GOTO_EDGE = 'shop|goto|counter|0';
+    const RETURN_EDGE = 'counter|return|hub|0';
+
+    async function drawHub(): Promise<HTMLElement> {
+      const map = compileMap(`scene hub {
+  choice {
+    "Shop": call shop
+    "Leave": goto finale
+  }
+  end
+}
+
+scene shop {
+  goto counter
+}
+
+scene counter {
+  return
+}
+
+scene finale {
+  end
+}
+`);
+      expect(map.edges.map(e => [e.id, e.label])).toEqual([
+        [CALL_EDGE, 'Shop'],
+        [LEAVE_EDGE, 'Leave'],
+        [GOTO_EDGE, undefined],
+        [RETURN_EDGE, 'return (shop)'],
+      ]);
+      const pane = renderPane();
+      await applyMap(map);
+      return pane;
+    }
+
+    it('TC-20: clicking a labeled return edge pins nothing', async () => {
+      const pane = await drawHub();
+      fireEvent.click(edgeGroup(pane, RETURN_EDGE));
+      fireEvent.click(edgeHitPath(pane, RETURN_EDGE));
+      expect(pins()).toEqual([]);
+
+      // Control: the same click on a goto edge pins it, and the return edge leaves the pin alone.
+      fireEvent.click(edgeGroup(pane, GOTO_EDGE));
+      expect(pins()).toEqual([EDGE_PIN(GOTO_EDGE)]);
+      fireEvent.click(edgeGroup(pane, RETURN_EDGE));
+      expect(pins()).toEqual([EDGE_PIN(GOTO_EDGE)]);
+    });
+
+    it('TC-20: clicking the label of a return edge pins nothing', async () => {
+      const pane = await drawHub();
+      fireEvent.click(within(pane).getByText('return (shop)'));
+      expect(pins()).toEqual([]);
+    });
+
+    it('TC-20: with the call option pinned, the goto inside the call and the return edge are on the path', async () => {
+      const pane = await drawHub();
+      fireEvent.click(edgeHitPath(pane, CALL_EDGE));
+      expect(pins()).toEqual([EDGE_PIN(CALL_EDGE)]);
+      expect(edgeOnPath(pane, GOTO_EDGE)).toBe(false);
+      selectScene(pane, 'finale');
+
+      for (const id of [CALL_EDGE, GOTO_EDGE, RETURN_EDGE, LEAVE_EDGE]) {
+        expect(edgeOnPath(pane, id), id).toBe(true);
+      }
+      for (const name of ['hub', 'shop', 'counter', 'finale']) {
+        expect(nodeOnPath(pane, name), name).toBe(true);
+      }
+    });
   });
 });

@@ -20,6 +20,7 @@ import type { RouteLayout, RouteLayoutBox } from '../src/core/services/routeLayo
 // The layout runs the real elkjs in this process (no Worker in vitest).
 // The routeStructureKey tests (named TC-25) and the two compiled/synthetic fixtures come from
 // docs/tasks/TASK-route-map-ui.md (TC-25, TC-26).
+// The last two describes are TASK-route-map-return-source, Phase 2: TC-16 and TC-17.
 
 const NODE_WIDTH = 190;
 const NODE_HEIGHT = 60;
@@ -183,6 +184,7 @@ interface EdgeSpec {
   kind: RouteMapEdgeKind;
   label?: string;
   action?: 'goto' | 'call';
+  callees?: string[];
 }
 
 /** Edges in declaration order, with ids like buildRouteMap: `from|kind|to|n`. */
@@ -202,6 +204,7 @@ function makeEdges(specs: EdgeSpec[]): RouteMapEdge[] {
       pinnable: spec.kind !== 'return',
     };
     if (spec.label !== undefined) edge.label = spec.label;
+    if (spec.callees !== undefined) edge.callees = spec.callees;
     if (spec.kind === 'choice') {
       edge.optionIndex = n;
       edge.action = spec.action ?? 'goto';
@@ -255,6 +258,12 @@ const branch = (from: string, to: string, label: string): EdgeSpec => ({
 const next = (from: string, to: string): EdgeSpec => ({ from, to, kind: 'next' });
 const call = (from: string, to: string): EdgeSpec => ({ from, to, kind: 'call' });
 const ret = (from: string, to: string): EdgeSpec => ({ from, to, kind: 'return' });
+/** A return edge for calls to `callees`, which lead on to `from`; labeled like buildRouteMap. */
+const retVia = (from: string, to: string, callees: string[]): EdgeSpec => ({
+  ...ret(from, to),
+  label: `return (${callees.join(', ')})`,
+  callees,
+});
 
 /** The five-file map of section 5.1: 33 scenes and 39 edges in the order of the spec. */
 function sampleProjectMap(): RouteMap {
@@ -440,7 +449,8 @@ const LABEL_HEIGHT = 18;
 const MAX_EDGE_LABEL_CHARS = 24;
 
 function labelOf(edge: RouteMapEdge): string | undefined {
-  return (edge.kind === 'choice' || edge.kind === 'if') && edge.label ? edge.label : undefined;
+  const canShow = edge.kind === 'choice' || edge.kind === 'if' || edge.kind === 'return';
+  return canShow && edge.label ? edge.label : undefined;
 }
 
 /** AC-04: the label box as the canvas draws it; longer than 24 chars is cut to 24 chars + "…". */
@@ -554,7 +564,7 @@ function overlapProblems(map: RouteMap, layout: RouteLayout): string[] {
   return problems;
 }
 
-/** AC-04: labelAt on exactly the labeled choice/if edges; label boxes are free of everything. */
+/** AC-04: labelAt on exactly the labeled choice/if/return edges; label boxes are free of everything. */
 function labelProblems(map: RouteMap, layout: RouteLayout): string[] {
   const problems: string[] = [];
   const segments = map.edges.flatMap(e => segmentsOf(layout, e.id));
@@ -807,6 +817,8 @@ interface HandEdge {
   from: string;
   to: string;
   points: Point[];
+  /** Default: `choice` with a label, `goto` without one. */
+  kind?: RouteMapEdgeKind;
   label?: string;
   labelAt?: Point;
 }
@@ -920,7 +932,7 @@ function realize(hand: HandLayout): { map: RouteMap; layout: RouteLayout } {
       id: e.id,
       from: e.from,
       to: e.to,
-      kind: e.label === undefined ? 'goto' : 'choice',
+      kind: e.kind ?? (e.label === undefined ? 'goto' : 'choice'),
       branchCost: 0,
       sourceIndex: i,
       pinnable: true,
@@ -1655,5 +1667,227 @@ describe('TC-25: routeStructureKey', () => {
     if (!finale) throw new Error('finale not found');
     finale.fileId = 'f-main';
     expect(routeStructureKey(moved)).not.toBe(key);
+  });
+});
+
+// ---------- TASK-route-map-return-source, Phase 2 ----------
+
+describe('TASK-route-map-return-source TC-16: labels of return edges (AC-11)', () => {
+  // shop goes on to counter (same file) and back to start; bank goes on to vault (other file).
+  const RETURN_MAIN_VNS = `define flag = false
+
+scene start {
+  "start"
+  call shop
+  call bell
+  call bank
+  if flag {
+    return
+  }
+  choice {
+    "Look around": goto yard
+    "Leave": goto yard
+  }
+}
+
+scene shop {
+  if flag {
+    goto start
+  }
+  goto counter
+}
+
+scene counter {
+  "counter"
+  return
+}
+
+scene bell {
+  "bell"
+  return
+}
+
+scene yard {
+  end
+}
+`;
+  const RETURN_BANK_VNS = `scene bank {
+  goto vault
+}
+
+scene vault {
+  "vault"
+  return
+}
+`;
+  const IN_FILE = 'counter|return|start|0';
+  const CROSS_FILE = 'vault|return|start|0';
+  const SELF = 'start|return|start|0';
+  const PLAIN = 'bell|return|start|0';
+
+  function returnMap(): RouteMap {
+    const files: ScriptFile[] = [
+      { id: 'f-main', name: 'main.vns', content: RETURN_MAIN_VNS, order: 0, version: 1 },
+      { id: 'f-bank', name: 'bank.vns', content: RETURN_BANK_VNS, order: 1, version: 1 },
+    ];
+    const result = new Compiler().compile(files);
+    expect(result.errors).toBeUndefined();
+    if (!result.program) throw new Error('expected a compiled program');
+    const map = buildRouteMap(result.program);
+    // Guard the fixture: three labeled return edges and a plain one.
+    const returns = map.edges.filter(e => e.kind === 'return');
+    expect(Object.fromEntries(returns.map(e => [e.id, e.label]))).toEqual({
+      [IN_FILE]: 'return (shop)',
+      [CROSS_FILE]: 'return (bank)',
+      [SELF]: 'return (shop)',
+      [PLAIN]: undefined,
+    });
+    return map;
+  }
+
+  it('TC-16: return edges in one file, between files and to the scene itself get a place for their label', async () => {
+    const map = returnMap();
+    const layout = await layoutRouteMap(map);
+    for (const id of [IN_FILE, CROSS_FILE, SELF]) {
+      expect(layout.edges[id]?.labelAt, id).toBeDefined();
+    }
+    expect(layout.edges[PLAIN]).toBeDefined();
+    expect(layout.edges[PLAIN]?.labelAt).toBeUndefined();
+    expectNoProblems([
+      ...layoutProblems(map, layout),
+      ...labelOffRouteProblems(map, layout),
+      ...aboveEntryProblems(map, layout),
+    ]);
+  });
+
+  it('TC-16: several returns into one scene, short and longer than 24 characters, keep every invariant', async () => {
+    const map = makeMap(
+      'start',
+      [
+        ['main', ['start', 'shop', 'counter', 'bell', 'after']],
+        ['lib', ['bank', 'library', 'vault']],
+      ],
+      [
+        call('start', 'shop'),
+        call('start', 'bank'),
+        call('start', 'library'),
+        call('start', 'bell'),
+        choice('start', 'after', 'Leave'),
+        goto('shop', 'counter'),
+        branch('shop', 'vault', 'if rich'),
+        goto('bank', 'vault'),
+        goto('library', 'vault'),
+        retVia('counter', 'start', ['shop']),
+        retVia('vault', 'start', ['shop', 'bank', 'library']),
+        ret('bell', 'start'),
+      ],
+    );
+    const layout = await layoutRouteMap(map);
+    expectNoProblems([
+      ...layoutProblems(map, layout),
+      ...labelOffRouteProblems(map, layout),
+      ...aboveEntryProblems(map, layout),
+    ]);
+  });
+
+  it.each([
+    ['a', 'return (a)'],
+    ['short', 'return (shop)'],
+    ['24 characters', 'return (abcdefghijklmno)'],
+    ['25 characters', 'return (abcdefghijklmnop)'],
+    ['much longer', 'return (shop, bank, library, counter)'],
+  ])(
+    'TC-16: buildElkGraph reserves the same box for a return label as for a choice label (%s)',
+    (_name, label) => {
+      const map = makeMap(
+        'start',
+        [['main', ['start', 'shop', 'counter', 'bell']]],
+        [
+          choice('start', 'shop', label),
+          { ...ret('counter', 'start'), label, callees: ['shop'] },
+          ret('bell', 'start'),
+        ],
+      );
+      const { graph } = buildElkGraph(map);
+      const labelsOf = (id: string) => graph.edges?.find(e => e.id.endsWith(id))?.labels;
+      const reserved = labelsOf('counter|return|start|0');
+      expect(reserved).toHaveLength(1);
+      expect(reserved?.[0]?.width).toBeCloseTo(labelBox(label, [0, 0]).width);
+      expect(reserved?.[0]?.height).toBe(LABEL_HEIGHT);
+      expect(reserved).toEqual(labelsOf('start|choice|shop|0'));
+      expect(labelsOf('bell|return|start|0')).toBeUndefined();
+    },
+  );
+
+  it('TC-16: an edge end is not straightened when the new line would touch the label of a return edge', () => {
+    // Same drawing as for the choice label in TC-06.
+    expectKept(neighbour(230, { kind: 'return', label: 'Ten chars!', labelAt: [230, 130] }));
+    expectStraightened(neighbour(230, { kind: 'return', label: 'Go', labelAt: [230, 130] }));
+  });
+});
+
+describe('TASK-route-map-return-source TC-17: routeStructureKey and callees (AC-12)', () => {
+  const COUNTER_RETURN = 'counter|return|start|0';
+  const VAULT_RETURN = 'vault|return|start|0';
+
+  function calleesMap(): RouteMap {
+    return makeMap(
+      'start',
+      [['main', ['start', 'shop', 'bank', 'counter', 'vault']]],
+      [
+        call('start', 'shop'),
+        call('start', 'bank'),
+        choice('shop', 'counter', 'Ask'),
+        branch('bank', 'counter', 'if rich'),
+        goto('bank', 'vault'),
+        retVia('counter', 'start', ['shop', 'bank']),
+        ret('vault', 'start'),
+      ],
+    );
+  }
+
+  /** The key after setting `callees` of the given edges; undefined removes the field. */
+  function keyWith(callees: Record<string, string[] | undefined>): string {
+    const map = calleesMap();
+    for (const [id, names] of Object.entries(callees)) {
+      const edge = map.edges.find(e => e.id === id);
+      if (!edge) throw new Error(`no edge ${id}`);
+      if (names) edge.callees = names;
+      else delete edge.callees;
+    }
+    return routeStructureKey(map);
+  }
+
+  it.each<[string, Record<string, string[] | undefined>]>([
+    ['a scene is added', { [COUNTER_RETURN]: ['shop', 'bank', 'counter'] }],
+    ['a scene is removed', { [COUNTER_RETURN]: ['shop'] }],
+    ['the whole list is removed', { [COUNTER_RETURN]: undefined }],
+    ['a plain return edge gets a list', { [VAULT_RETURN]: ['bank'] }],
+    ['the order changes', { [COUNTER_RETURN]: ['bank', 'shop'] }],
+    [
+      'the list moves to another return edge',
+      { [COUNTER_RETURN]: undefined, [VAULT_RETURN]: ['shop', 'bank'] },
+    ],
+  ])('TC-17: the key changes when %s', (_name, callees) => {
+    expect(keyWith(callees)).not.toBe(routeStructureKey(calleesMap()));
+  });
+
+  it('TC-17: choice and if labels and lines do not change the key of a map with callees', () => {
+    const map = calleesMap();
+    const edited = structuredClone(map);
+    for (const node of edited.nodes) node.line += 3;
+    for (const edge of edited.edges) {
+      edge.sourceIndex += 5;
+      edge.loc = { fileId: 'main', line: 40 };
+      if (edge.kind === 'choice' || edge.kind === 'if') edge.label = `${edge.label} (edited)`;
+    }
+    expect(routeStructureKey(edited)).toBe(routeStructureKey(map));
+  });
+
+  it('TC-17: a map without callees has a stable key', () => {
+    const map = sampleProjectMap();
+    expect(map.edges.some(e => e.callees !== undefined)).toBe(false);
+    expect(routeStructureKey(sampleProjectMap())).toBe(routeStructureKey(map));
+    expect(routeStructureKey(structuredClone(map))).toBe(routeStructureKey(map));
   });
 });
