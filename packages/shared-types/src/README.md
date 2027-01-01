@@ -15,7 +15,7 @@ Core monorepo shared contract library defining TypeScript types, interfaces, con
 - `PUBLISHED_BUNDLE_FORMAT_VERSION`: Hằng số phiên bản định dạng bundle đã xuất bản (hiện tại là 1).
 - `PublishedGameBundle`: Hợp đồng gói game đã xuất bản chạy độc lập trên Web/Desktop player (`formatVersion: 1`, `projectId`, `title`, `titleSettings?`, `entryScene?`, `displaySettings?`, `gameplaySettings?` (đã chuẩn hoá theo đơn vị TASK-APPLY-SETTINGS §4: ms, 0–1, ký tự/giây), `author?`, `gameVersion?` (tác giả và phiên bản game do tác giả nhập, tuỳ chọn; `formatVersion` vẫn 1), `program`, `assets`, `publishedAt`).
 - `RouteCallFrame`, `RoutePosition`, `RouteGuide` (`route.ts`): contract của bộ tìm đường trên bytecode (cài đặt `createRouteGuide` ở `dsl-compiler`); `distance(position)` trả số điểm rẽ tối thiểu tới lệnh đích hoặc `null`.
-- `RouteMap`, `RouteMapNode`, `RouteMapEdge`, `RouteMapEdgeKind` (`route.ts`): đồ thị dạng scene cho Route Map (dựng bằng `buildRouteMap` ở `dsl-compiler`). `RouteWaypoint` (`route.ts`): điểm dừng của lượt chạy có dẫn đường (`VisualNovelVM.runGuided`).
+- `RouteMap`, `RouteMapNode`, `RouteMapEdge`, `RouteMapEdgeKind` (`route.ts`): đồ thị dạng scene cho Route Map (dựng bằng `buildRouteMap` ở `dsl-compiler`). Cạnh `return` đi từ scene thật sự quay về; `callees?: string[]` liệt kê các scene được gọi khi danh sách đó khác chính `from`. `RouteWaypoint` (`route.ts`): điểm dừng của lượt chạy có dẫn đường (`VisualNovelVM.runGuided`).
 
 ## Invariants
 
