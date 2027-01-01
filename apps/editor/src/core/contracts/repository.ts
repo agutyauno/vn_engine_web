@@ -59,7 +59,8 @@ export interface ProjectRepository {
   /** File của asset được lưu riêng theo từng project: hai project dùng cùng assetId không đụng nhau. */
   getAssetBlob(projectId: string, assetId: string): Promise<Blob | null>;
   saveAssetBlob(projectId: string, assetId: string, blob: Blob): Promise<void>;
-  deleteAssetBlob(projectId: string, assetId: string): Promise<void>;
+  /** Lưu project và xoá file của các asset trong một transaction; lỗi thì không đổi gì. */
+  saveProjectWithAssetDeletions(project: Project, assetIds: readonly string[]): Promise<void>;
   /**
    * Ghi project mới cùng mọi file asset (khoá là assetId) trong một transaction: thất bại thì
    * không ghi gì. Từ chối nếu ID project đã tồn tại.

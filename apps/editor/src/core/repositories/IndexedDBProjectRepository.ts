@@ -524,6 +524,68 @@ export class IndexedDBProjectRepository implements ProjectRepository {
     });
   }
 
+  async saveProjectWithAssetDeletions(
+    project: Project,
+    assetIds: readonly string[],
+  ): Promise<void> {
+    const db = await this.getDB();
+    const updated: Project = {
+      ...project,
+      updatedAt: Date.now(),
+    };
+
+    return new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([PROJECTS, ASSET_BLOBS], 'readwrite');
+      let settled = false;
+
+      const fail = (err: unknown): void => {
+        if (settled) return;
+        settled = true;
+        try {
+          tx.abort();
+        } catch {
+          // Transaction may already be aborted or completed
+        }
+        reject(err instanceof Error ? err : new Error(String(err)));
+      };
+
+      tx.oncomplete = () => {
+        if (!settled) {
+          settled = true;
+          resolve();
+        }
+      };
+      tx.onabort = () => {
+        if (!settled) {
+          settled = true;
+          reject(
+            tx.error || new Error(`Failed to save project ${project.id} with asset deletions`),
+          );
+        }
+      };
+      tx.onerror = () => {
+        if (!settled) {
+          settled = true;
+          reject(
+            tx.error || new Error(`Failed to save project ${project.id} with asset deletions`),
+          );
+        }
+      };
+
+      try {
+        const projectStore = tx.objectStore(PROJECTS);
+        const blobStore = tx.objectStore(ASSET_BLOBS);
+
+        for (const assetId of assetIds) {
+          blobStore.delete([project.id, assetId]);
+        }
+        projectStore.put(updated);
+      } catch (err) {
+        fail(err);
+      }
+    });
+  }
+
   async getAssetBlob(projectId: string, assetId: string): Promise<Blob | null> {
     const db = await this.getDB();
     return new Promise((resolve, reject) => {
@@ -546,14 +608,6 @@ export class IndexedDBProjectRepository implements ProjectRepository {
     const tx = db.transaction(ASSET_BLOBS, 'readwrite');
     const done = transactionDone(tx, `Failed to save blob ${assetId}`);
     tx.objectStore(ASSET_BLOBS).put(toBlobRecord(projectId, assetId, blob));
-    return done;
-  }
-
-  async deleteAssetBlob(projectId: string, assetId: string): Promise<void> {
-    const db = await this.getDB();
-    const tx = db.transaction(ASSET_BLOBS, 'readwrite');
-    const done = transactionDone(tx, `Failed to delete blob ${assetId}`);
-    tx.objectStore(ASSET_BLOBS).delete([projectId, assetId]);
     return done;
   }
 

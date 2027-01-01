@@ -78,7 +78,7 @@ function createMockRepository(): ProjectRepository {
     getStorageUsage: vi.fn().mockResolvedValue({ usedBytes: 0, quotaBytes: 1000000 }),
     getAssetBlob: vi.fn().mockResolvedValue(new Blob(['test'], { type: 'image/png' })),
     saveAssetBlob: vi.fn().mockResolvedValue(undefined),
-    deleteAssetBlob: vi.fn().mockResolvedValue(undefined),
+    saveProjectWithAssetDeletions: vi.fn().mockResolvedValue(undefined),
     createProjectWithAssets: vi.fn().mockResolvedValue(undefined),
     saveProjectWithAssetRenames: vi.fn().mockResolvedValue(undefined),
   };
@@ -276,10 +276,12 @@ describe('projectStore', () => {
     expect(useProjectStore.getState().project?.assets.some(a => a.id === 'bg-forest')).toBe(true);
 
     await useProjectStore.getState().deleteAsset('bg-forest');
-    expect(mockRepo.deleteAssetBlob).toHaveBeenCalledWith(
-      useProjectStore.getState().project?.id,
-      'bg-forest',
-    );
+    expect(mockRepo.saveProjectWithAssetDeletions).toHaveBeenCalledTimes(1);
+    const deleteCall = vi.mocked(mockRepo.saveProjectWithAssetDeletions).mock.calls[0];
+    expect(deleteCall?.[0].id).toBe(project.id);
+    // Project được ghi đã gỡ asset, các asset khác còn nguyên
+    expect(deleteCall?.[0].assets.map(a => a.id)).toEqual(['bg-room']);
+    expect(deleteCall?.[1]).toEqual(['bg-forest']);
     expect(useProjectStore.getState().project?.assets.some(a => a.id === 'bg-forest')).toBe(false);
   });
 

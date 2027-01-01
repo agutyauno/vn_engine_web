@@ -30,6 +30,10 @@ export type RenameAssetResult =
   | { ok: true }
   | { ok: false; reason: 'stale_index' | 'not_found' | 'storage_error' | AssetIdError };
 
+/** 'project_changed': project đã đóng hoặc đổi trong lúc chờ, nơi gọi không làm gì thêm. */
+export type DeleteAssetsResult =
+  { ok: true } | { ok: false; reason: 'storage_error' | 'project_changed' };
+
 export interface ProjectStoreState {
   project: Project | null;
   lastSavedProject: Project | null;
@@ -58,7 +62,7 @@ export interface ProjectStoreState {
   restoreDraftFiles: (files: ScriptFile[]) => void;
 
   saveAsset: (asset: AssetRef, blob?: Blob) => Promise<void>;
-  deleteAsset: (assetId: string) => Promise<void>;
+  deleteAsset: (assetId: string) => Promise<DeleteAssetsResult>;
   /**
    * Đổi id của một asset: kiểm tra id mới, cập nhật tham chiếu khớp chính xác trong script,
    * `titleSettings` và khoá blob trong một transaction; bị chặn khi chỉ mục đã cũ.
@@ -70,9 +74,9 @@ export interface ProjectStoreState {
    */
   renameSprite: (oldName: string, newName: string) => Promise<RenameAssetResult>;
   /** Xoá mọi asset sprite thuộc `name` cùng blob và tham chiếu trong `titleSettings`. */
-  deleteSprite: (name: string) => Promise<void>;
+  deleteSprite: (name: string) => Promise<DeleteAssetsResult>;
   /** Xoá hàng loạt asset theo danh sách id (blob, metadata, `titleSettings`), bỏ qua id lạ, một lần cập nhật store. */
-  deleteAssets: (ids: ReadonlyArray<string>) => Promise<void>;
+  deleteAssets: (ids: ReadonlyArray<string>) => Promise<DeleteAssetsResult>;
   /** Đổi category cho các asset theo danh sách id, bỏ qua id lạ, một lần cập nhật store. */
   setAssetsCategory: (ids: ReadonlyArray<string>, category: AssetCategory) => void;
   /** Đặt lại store về trạng thái ban đầu và huỷ timer auto-save đang chờ. */
@@ -128,6 +132,7 @@ let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
 // Bumped whenever a project is (re)loaded, so an in-flight save can tell that
 // the state it would clean up has already been reset.
 let projectLoadGeneration = 0;
+let assetDeleteQueue: Promise<void> = Promise.resolve();
 
 const DEFAULT_EDITOR_SETTINGS: ProjectEditorSettings = {
   autoSave: true,
@@ -139,6 +144,17 @@ function clearAutoSaveTimer(): void {
     clearTimeout(autoSaveTimer);
     autoSaveTimer = null;
   }
+}
+
+function scheduleAutoSave(project: Project, saveProject: () => Promise<boolean>): void {
+  if (project.editorSettings?.autoSave === false) {
+    return;
+  }
+  clearAutoSaveTimer();
+  const delayMs = project.editorSettings?.autoSaveDebounceMs ?? 1000;
+  autoSaveTimer = setTimeout(() => {
+    void saveProject();
+  }, delayMs);
 }
 
 function normalizeVnsExtension(name: string): string {
@@ -324,6 +340,114 @@ async function applyAndSaveAssetRenames(
   return { ok: true };
 }
 
+function buildProjectWithoutAssets(project: Project, deletedIds: ReadonlySet<string>): Project {
+  let next: Project = {
+    ...project,
+    assets: project.assets.filter(a => !deletedIds.has(a.id)),
+    updatedAt: Date.now(),
+  };
+  for (const id of deletedIds) {
+    next = removeAssetFromTitleSettings(next, id);
+  }
+  return next;
+}
+
+async function executeAssetDelete(
+  set: (partial: Partial<ProjectStoreState>) => void,
+  get: () => ProjectStoreState,
+  selectIds: (project: Project) => readonly string[],
+  generation: number,
+): Promise<DeleteAssetsResult> {
+  if (projectLoadGeneration !== generation) {
+    return { ok: false, reason: 'project_changed' };
+  }
+
+  const before = get().project;
+  if (!before) {
+    return { ok: true };
+  }
+
+  const requestedSet = new Set(selectIds(before));
+  const targetIds = before.assets.filter(a => requestedSet.has(a.id)).map(a => a.id);
+  if (targetIds.length === 0) {
+    return { ok: true };
+  }
+
+  const deletedIdSet = new Set(targetIds);
+  const newProject = buildProjectWithoutAssets(before, deletedIdSet);
+
+  if (activeRepository) {
+    const hadAutoSaveTimer = autoSaveTimer !== null;
+    clearAutoSaveTimer();
+
+    try {
+      await activeRepository.saveProjectWithAssetDeletions(newProject, targetIds);
+    } catch {
+      const latest = get().project;
+      if (
+        hadAutoSaveTimer &&
+        projectLoadGeneration === generation &&
+        latest !== null &&
+        latest.editorSettings?.autoSave !== false &&
+        autoSaveTimer === null
+      ) {
+        scheduleAutoSave(latest, () => get().saveProject());
+      }
+      return { ok: false, reason: 'storage_error' };
+    }
+
+    if (projectLoadGeneration !== generation) {
+      return { ok: false, reason: 'project_changed' };
+    }
+
+    const latest = get().project;
+    if (!latest) {
+      return { ok: false, reason: 'project_changed' };
+    }
+
+    if (latest === before) {
+      set({
+        project: newProject,
+        lastSavedProject: newProject,
+        isDirty: false,
+        dirtyFileIds: [],
+      });
+      return { ok: true };
+    }
+
+    set({
+      project: buildProjectWithoutAssets(latest, deletedIdSet),
+      lastSavedProject: newProject,
+      isDirty: true,
+    });
+    return { ok: true };
+  }
+
+  set({
+    project: newProject,
+    isDirty: true,
+  });
+  return { ok: true };
+}
+
+function enqueueAssetDelete(
+  set: (partial: Partial<ProjectStoreState>) => void,
+  get: () => ProjectStoreState,
+  selectIds: (project: Project) => readonly string[],
+): Promise<DeleteAssetsResult> {
+  const generationAtCall = projectLoadGeneration;
+
+  const run = (): Promise<DeleteAssetsResult> =>
+    executeAssetDelete(set, get, selectIds, generationAtCall);
+
+  const resultPromise = assetDeleteQueue.then(run, run);
+  assetDeleteQueue = resultPromise.then(
+    () => undefined,
+    () => undefined,
+  );
+  return resultPromise;
+}
+
 export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   ...initialProjectState,
 
@@ -400,13 +524,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     });
 
     // Schedule debounced auto-save if enabled
-    if (currentProject.editorSettings?.autoSave !== false) {
-      clearAutoSaveTimer();
-      const delayMs = currentProject.editorSettings?.autoSaveDebounceMs ?? 1000;
-      autoSaveTimer = setTimeout(() => {
-        void get().saveProject();
-      }, delayMs);
-    }
+    scheduleAutoSave(currentProject, () => get().saveProject());
   },
 
   saveProject: async repo => {
@@ -733,27 +851,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     });
   },
 
-  deleteAsset: async assetId => {
-    const currentProject = get().project;
-    if (!currentProject) return;
-
-    if (activeRepository) {
-      await activeRepository.deleteAssetBlob(currentProject.id, assetId);
-    }
-
-    const updatedProject: Project = {
-      ...currentProject,
-      assets: currentProject.assets.filter(a => a.id !== assetId),
-      updatedAt: Date.now(),
-    };
-
-    const finalProject = removeAssetFromTitleSettings(updatedProject, assetId);
-
-    set({
-      project: finalProject,
-      isDirty: true,
-    });
-  },
+  deleteAsset: assetId => enqueueAssetDelete(set, get, () => [assetId]),
 
   renameAsset: async (oldId, newId) => {
     const currentProject = get().project;
@@ -846,73 +944,14 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     return applyAndSaveAssetRenames(set, get, currentProject, edits, renames);
   },
 
-  deleteSprite: async name => {
-    const currentProject = get().project;
-    if (!currentProject) return;
+  deleteSprite: name =>
+    enqueueAssetDelete(set, get, project =>
+      project.assets
+        .filter(a => a.category === 'sprite' && parseAssetId(a.id).sprite === name)
+        .map(a => a.id),
+    ),
 
-    const toDelete = currentProject.assets.filter(
-      a => a.category === 'sprite' && parseAssetId(a.id).sprite === name,
-    );
-    if (toDelete.length === 0) return;
-
-    const deletedIds = new Set(toDelete.map(a => a.id));
-
-    if (activeRepository) {
-      for (const asset of toDelete) {
-        await activeRepository.deleteAssetBlob(currentProject.id, asset.id);
-      }
-    }
-
-    let updatedProject: Project = {
-      ...currentProject,
-      assets: currentProject.assets.filter(a => !deletedIds.has(a.id)),
-      updatedAt: Date.now(),
-    };
-
-    for (const id of deletedIds) {
-      updatedProject = removeAssetFromTitleSettings(updatedProject, id);
-    }
-
-    set({
-      project: updatedProject,
-      isDirty: true,
-    });
-  },
-
-  deleteAssets: async ids => {
-    const currentProject = get().project;
-    if (!currentProject) return;
-
-    const idSet = new Set(ids);
-    const toDelete = currentProject.assets.filter(a => idSet.has(a.id));
-    if (toDelete.length === 0) return;
-
-    const deletedIds = new Set(toDelete.map(a => a.id));
-
-    if (activeRepository) {
-      for (const asset of toDelete) {
-        await activeRepository.deleteAssetBlob(currentProject.id, asset.id);
-      }
-    }
-
-    const latest = get().project;
-    if (!latest || latest.id !== currentProject.id) return;
-
-    let updatedProject: Project = {
-      ...latest,
-      assets: latest.assets.filter(a => !deletedIds.has(a.id)),
-      updatedAt: Date.now(),
-    };
-
-    for (const id of deletedIds) {
-      updatedProject = removeAssetFromTitleSettings(updatedProject, id);
-    }
-
-    set({
-      project: updatedProject,
-      isDirty: true,
-    });
-  },
+  deleteAssets: ids => enqueueAssetDelete(set, get, () => ids),
 
   setAssetsCategory: (ids, category) => {
     const currentProject = get().project;

@@ -124,6 +124,12 @@ export const SafeDeleteModal: React.FC<SafeDeleteModalProps> = ({
               {`Remove sprite ${target.sprite} and all variants (${variants.length}) from this project?`}
             </p>
 
+            {assetUsage === null && (
+              <p className="text-xs font-medium text-tf-warning-fg">
+                Waiting for the script check to finish.
+              </p>
+            )}
+
             <div className="space-y-1.5">
               <span className="block text-[11px] font-semibold uppercase tracking-wider text-tf-muted">
                 {`Variants to delete (${variants.length})`}
@@ -138,9 +144,11 @@ export const SafeDeleteModal: React.FC<SafeDeleteModalProps> = ({
                       className="flex items-center justify-between rounded border border-tf-border bg-tf-canvas px-2.5 py-1.5 text-xs text-tf-ink-2"
                     >
                       <span className="font-mono truncate pr-2">{v.id}</span>
-                      <span className="font-mono text-[11px] text-tf-muted shrink-0">
-                        {refLabel}
-                      </span>
+                      {assetUsage !== null && (
+                        <span className="font-mono text-[11px] text-tf-muted shrink-0">
+                          {refLabel}
+                        </span>
+                      )}
                     </div>
                   );
                 })}
@@ -165,7 +173,7 @@ export const SafeDeleteModal: React.FC<SafeDeleteModalProps> = ({
               onClick={() => onConfirmDelete(target)}
               className="rounded-[7px] bg-tf-danger px-3.5 py-1.5 text-xs font-semibold text-tf-danger-on hover:bg-tf-danger-fg transition cursor-pointer"
             >
-              Delete Sprite
+              {assetUsage === null ? 'Delete Anyway' : 'Delete Sprite'}
             </button>
           </div>
         </div>

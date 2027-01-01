@@ -1,6 +1,6 @@
 // apps/editor/tests/project_store_bulk.test.ts
 // TASK-asset-identity Pha D2a - TC-34b (AC-30, AC-17): store `deleteAssets` và `setAssetsCategory`.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import 'fake-indexeddb/auto';
 import type { AssetCategory, AssetRef, Project, ScriptFile } from '@vn-engine/shared-types';
 import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
@@ -123,7 +123,7 @@ describe('projectStore.deleteAssets (TC-34b, AC-30, AC-17)', () => {
     });
   });
 
-  it('TC-34b: marks the project dirty with a single store update and leaves the script untouched', async () => {
+  it('TC-34b: deletes and saves with a single store update and leaves the script untouched', async () => {
     expect(useProjectStore.getState().isDirty).toBe(false);
 
     const updates = await countStoreUpdates(() =>
@@ -131,7 +131,8 @@ describe('projectStore.deleteAssets (TC-34b, AC-30, AC-17)', () => {
     );
 
     expect(updates).toBe(1);
-    expect(useProjectStore.getState().isDirty).toBe(true);
+    // Xoá và lưu cùng lúc nên không còn gì chưa lưu (AC-06)
+    expect(useProjectStore.getState().isDirty).toBe(false);
     const files = useProjectStore.getState().project?.files;
     expect(files).toHaveLength(1);
     expect(files?.[0]).toBe(scriptFile);
@@ -172,21 +173,21 @@ describe('projectStore.setAssetsCategory (TC-34b, AC-30)', () => {
   });
 });
 
-describe('projectStore.deleteAssets during slow blob deletes (goldfish D2a F1)', () => {
-  it('TC-34b: keeps project edits made while blobs are being deleted', async () => {
-    const originalDelete = repo.deleteAssetBlob.bind(repo);
+describe('projectStore.deleteAssets during a slow delete (goldfish D2a F1)', () => {
+  it('TC-34b: keeps project edits made while the delete is being written', async () => {
+    const original = repo.saveProjectWithAssetDeletions;
     let release: () => void = () => undefined;
     const gate = new Promise<void>(resolve => {
       release = resolve;
     });
-    repo.deleteAssetBlob = async (projectId: string, assetId: string) => {
+    vi.spyOn(repo, 'saveProjectWithAssetDeletions').mockImplementation(async (next, ids) => {
       await gate;
-      await originalDelete(projectId, assetId);
-    };
+      await original.call(repo, next, ids);
+    });
 
     const pending = useProjectStore.getState().deleteAssets(['bg_b', 'logo_main']);
 
-    // Người dùng sửa script và đổi category trong lúc blob còn đang được xoá.
+    // Người dùng sửa script và đổi category trong lúc lần xoá còn đang ghi.
     useProjectStore.getState().updateFileContent('file-main', 'scene intro {\n  "edited"\n}');
     useProjectStore.getState().setAssetsCategory(['alice'], 'background');
 
@@ -200,5 +201,70 @@ describe('projectStore.deleteAssets during slow blob deletes (goldfish D2a F1)',
     expect(categoryOf('alice')).toBe('background');
     expect(storeAssetIds()).toEqual(['alice', 'alice.happy', 'bg_a', 'theme']);
     expect(state?.titleSettings?.logoAssetId).toBeUndefined();
+  });
+});
+
+// ==========================================================================
+// TASK-safe-asset-delete Pha 1: TC-03, TC-04 (AC-01)
+// ==========================================================================
+describe('projectStore.deleteAssets saves together with the delete (TASK-safe-asset-delete)', () => {
+  async function savedProject(): Promise<Project> {
+    const saved = await repo.getProject(PROJECT_ID);
+    if (!saved) throw new Error('project is missing from the repository');
+    return saved;
+  }
+
+  it('TC-03: assets, files and title settings are gone from the saved data without another save', async () => {
+    const updateProject = vi.spyOn(repo, 'updateProject');
+
+    const result = await useProjectStore
+      .getState()
+      .deleteAssets(['bg_a', 'logo_main', 'theme', 'alice.happy']);
+
+    expect(result).toEqual({ ok: true });
+    expect(updateProject).not.toHaveBeenCalled();
+    const saved = await savedProject();
+    expect(saved.assets.map(a => a.id)).toEqual(['bg_b', 'alice']);
+    expect(saved.titleSettings).toBeUndefined();
+    expect(saved.files).toEqual([scriptFile]);
+    for (const id of ['bg_a', 'logo_main', 'theme', 'alice.happy']) {
+      expect(await repo.getAssetBlob(PROJECT_ID, id)).toBeNull();
+    }
+    expect(await (await repo.getAssetBlob(PROJECT_ID, 'bg_b'))?.text()).toBe('bytes-bg_b');
+    expect(await (await repo.getAssetBlob(PROJECT_ID, 'alice'))?.text()).toBe('bytes-alice');
+  });
+
+  it('TC-04: unknown ids are skipped next to a real id', async () => {
+    const saveDeletions = vi.spyOn(repo, 'saveProjectWithAssetDeletions');
+
+    const result = await useProjectStore.getState().deleteAssets(['ghost', 'bg_b', 'phantom']);
+
+    expect(result).toEqual({ ok: true });
+    expect(saveDeletions).toHaveBeenCalledTimes(1);
+    expect(saveDeletions.mock.calls[0]?.[1]).toEqual(['bg_b']);
+    expect((await savedProject()).assets.map(a => a.id)).toEqual([
+      'bg_a',
+      'alice',
+      'alice.happy',
+      'logo_main',
+      'theme',
+    ]);
+    expect(await repo.getAssetBlob(PROJECT_ID, 'bg_b')).toBeNull();
+  });
+
+  it.each([
+    ['deleteAssets', () => useProjectStore.getState().deleteAssets(['ghost', 'phantom'])],
+    ['deleteAsset', () => useProjectStore.getState().deleteAsset('ghost')],
+    ['deleteSprite', () => useProjectStore.getState().deleteSprite('ghost')],
+  ] as const)('TC-04: %s with only unknown ids writes nothing', async (_name, run) => {
+    const saveDeletions = vi.spyOn(repo, 'saveProjectWithAssetDeletions');
+    const updateProject = vi.spyOn(repo, 'updateProject');
+
+    await run();
+
+    expect(saveDeletions).not.toHaveBeenCalled();
+    expect(updateProject).not.toHaveBeenCalled();
+    expect(useProjectStore.getState().project).toBe(project);
+    expect(useProjectStore.getState().isDirty).toBe(false);
   });
 });

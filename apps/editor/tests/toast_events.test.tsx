@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // apps/editor/tests/toast_events.test.tsx
 // TASK-editor-ui-redesign Pha 6b - TC-31 phần Studio (AC-T02, mục 4.4 "Lưu Settings ở Studio").
-// Phần Hub (Duplicate/Delete project): Pha 9, cuối file.
+// Phần Hub (Duplicate/Delete project): Pha 9.
+// TASK-safe-asset-delete Pha 1 - TC-10, TC-11 (xoá asset ở trang Studio): cuối file.
 //
 // Contract chọn:
 //   - Play / Run from Cursor bị chặn vì lỗi compile → toast error "Fix compile errors before playing" có
@@ -15,8 +16,9 @@ import '@testing-library/jest-dom/vitest';
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, within, waitFor, act } from '@testing-library/react';
-import type { Project } from '@vn-engine/shared-types';
+import type { AssetCategory, AssetRef, Project } from '@vn-engine/shared-types';
 import type { ProjectRepository } from '../src/core/contracts/repository';
+import { IndexedDBProjectRepository } from '../src/core/repositories/IndexedDBProjectRepository';
 import { StudioWorkspacePage } from '../src/components/studio/StudioWorkspacePage';
 import { ToastHost } from '../src/components/common/ToastHost';
 import { PreviewBridge } from '../src/core/services/previewBridge';
@@ -69,7 +71,7 @@ function createRepo(project: Project): ProjectRepository {
     getStorageUsage: vi.fn().mockResolvedValue({ usedBytes: 0, quotaBytes: 1000 }),
     getAssetBlob: vi.fn().mockResolvedValue(null),
     saveAssetBlob: vi.fn().mockResolvedValue(undefined),
-    deleteAssetBlob: vi.fn().mockResolvedValue(undefined),
+    saveProjectWithAssetDeletions: vi.fn().mockResolvedValue(undefined),
     createProjectWithAssets: vi.fn().mockResolvedValue(undefined),
     saveProjectWithAssetRenames: vi.fn().mockResolvedValue(undefined),
   };
@@ -446,4 +448,235 @@ describe('TC-31: Hub duplicate / delete toasts (AC-T02)', () => {
     expect(screen.queryByText(/Deleted project/)).toBeNull();
     expect(screen.getByTestId('card-project-proj-alpha')).toBeInTheDocument();
   });
+});
+
+// ---------------------------------------------------------------------------
+// TASK-safe-asset-delete Pha 1: xoá asset ở trang Studio (TC-10, TC-11)
+// ---------------------------------------------------------------------------
+
+const DELETE_FAILED = 'Failed to delete. No assets were removed.';
+
+function makeAsset(id: string, category: AssetCategory, ext = 'png'): AssetRef {
+  return { id, category, ext, storageUrl: `blob:${id}`, sizeBytes: 5 };
+}
+
+function makeAssetProject(overrides: Partial<Project> = {}): Project {
+  return makeProject({
+    assets: [
+      makeAsset('bg_a', 'background'),
+      makeAsset('bg_b', 'background'),
+      makeAsset('alice', 'sprite'),
+      makeAsset('alice.happy', 'sprite'),
+      makeAsset('logo', 'ui'),
+    ],
+    ...overrides,
+  });
+}
+
+/** Mở hộp xác nhận bằng giao diện thật; trả nút xác nhận. */
+interface StudioDelete {
+  name: string;
+  open: () => HTMLElement;
+  deletedIds: string[];
+  keptIds: string[];
+  isShown: () => boolean;
+}
+
+const STUDIO_DELETES: StudioDelete[] = [
+  {
+    name: 'one asset',
+    open: () => {
+      const card = screen.getByTestId('asset-item-bg_a');
+      fireEvent.click(within(card).getByRole('button', { name: 'Asset actions for bg_a' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete…' }));
+      const dialog = screen.getByRole('dialog', { name: 'Delete Asset' });
+      return within(dialog).getByTestId('btn-confirm-delete-asset');
+    },
+    deletedIds: ['bg_a'],
+    keptIds: ['bg_b', 'alice', 'alice.happy', 'logo'],
+    isShown: () => screen.queryByTestId('asset-item-bg_a') !== null,
+  },
+  {
+    name: 'a sprite',
+    open: () => {
+      const card = screen.getByRole('group', { name: 'Sprite alice' });
+      fireEvent.click(within(card).getByRole('button', { name: 'Sprite actions' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete Sprite…' }));
+      const dialog = screen.getByRole('dialog', { name: 'Delete sprite alice' });
+      return within(dialog).getByTestId('btn-confirm-delete-asset');
+    },
+    deletedIds: ['alice', 'alice.happy'],
+    keptIds: ['bg_a', 'bg_b', 'logo'],
+    isShown: () => screen.queryByRole('group', { name: 'Sprite alice' }) !== null,
+  },
+  {
+    name: 'selected assets',
+    open: () => {
+      fireEvent.click(screen.getByTestId('btn-select-assets'));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Select bg_a' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Select logo' }));
+      fireEvent.click(screen.getByTestId('btn-bulk-delete'));
+      const dialog = screen.getByRole('dialog', { name: 'Delete 2 assets' });
+      return within(dialog).getByRole('button', { name: 'Delete 2 assets' });
+    },
+    deletedIds: ['bg_a', 'logo'],
+    keptIds: ['bg_b', 'alice', 'alice.happy'],
+    isShown: () =>
+      screen.queryByTestId('asset-item-bg_a') !== null &&
+      screen.queryByTestId('asset-item-logo') !== null,
+  },
+];
+
+function storeAssetIds(): string[] | undefined {
+  return useProjectStore.getState().project?.assets.map(a => a.id);
+}
+
+function openAssetsTab(): void {
+  fireEvent.click(screen.getByRole('tab', { name: /^Assets/ }));
+}
+
+describe.each(STUDIO_DELETES)('TC-10: deleting $name in the Studio (AC-03)', target => {
+  it('TC-10: a rejected delete shows one error toast, keeps the assets and saves nothing', async () => {
+    const repo = await renderStudio(makeAssetProject());
+    openAssetsTab();
+    expect(target.isShown()).toBe(true);
+    const confirm = target.open();
+    vi.mocked(repo.saveProjectWithAssetDeletions).mockRejectedValue(new Error('quota exceeded'));
+
+    fireEvent.click(confirm);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(DELETE_FAILED);
+    await settle();
+    expect(screen.getAllByText(DELETE_FAILED)).toHaveLength(1);
+    expect(toastMessages()).toEqual([DELETE_FAILED]);
+    expect(useToastStore.getState().toasts[0]?.variant).toBe('error');
+    expect(repo.saveProjectWithAssetDeletions).toHaveBeenCalledTimes(1);
+    expect(repo.updateProject).not.toHaveBeenCalled();
+    expect(target.isShown()).toBe(true);
+    expect(storeAssetIds()).toEqual(makeAssetProject().assets.map(a => a.id));
+  });
+
+  it('TC-10: a successful delete shows no toast and still saves the project afterwards', async () => {
+    const repo = await renderStudio(makeAssetProject());
+    openAssetsTab();
+    fireEvent.click(target.open());
+
+    await waitFor(() => expect(repo.updateProject).toHaveBeenCalledTimes(1));
+    await settle();
+
+    const saveDeletions = vi.mocked(repo.saveProjectWithAssetDeletions);
+    const updateProject = vi.mocked(repo.updateProject);
+    expect(saveDeletions).toHaveBeenCalledTimes(1);
+    expect(saveDeletions.mock.calls[0]?.[1]).toEqual(target.deletedIds);
+    expect(saveDeletions.mock.invocationCallOrder[0]).toBeLessThan(
+      updateProject.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(updateProject).toHaveBeenCalledTimes(1);
+    expect(updateProject.mock.calls[0]?.[0].assets.map(a => a.id)).toEqual(target.keptIds);
+    expect(target.isShown()).toBe(false);
+    expect(toastMessages()).toEqual([]);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe.each(STUDIO_DELETES)('TC-11: deleting $name while it is being written', target => {
+  let repo: IndexedDBProjectRepository;
+  let releaseDelete: () => void = () => undefined;
+
+  beforeEach(() => {
+    repo = new IndexedDBProjectRepository(`toast_delete_${Date.now()}_${Math.random()}`);
+    releaseDelete = () => undefined;
+  });
+
+  afterEach(async () => {
+    // Nhả lần xoá cả khi test fail sớm: src xếp hàng các lần xoá ở cấp module
+    releaseDelete();
+    await settle();
+    await repo.close();
+  });
+
+  async function savedAssetIds(projectId: string): Promise<string[] | undefined> {
+    return (await repo.getProject(projectId))?.assets.map(a => a.id);
+  }
+
+  /**
+   * Render trang, mở hộp xác nhận rồi xoá. Trả về khi giao dịch xoá đã ghi xong xuống
+   * IndexedDB nhưng promise của nó còn bị giữ lại.
+   */
+  async function deleteAndHoldAfterWrite(project: Project) {
+    await repo.updateProject(project);
+    for (const a of project.assets) {
+      await repo.saveAssetBlob(project.id, a.id, new Blob([`bytes-${a.id}`]));
+    }
+    render(
+      <>
+        <StudioWorkspacePage projectId={project.id} repository={repo} initialProject={project} />
+        <ToastHost />
+      </>,
+    );
+    await waitFor(() => expect(useProjectStore.getState().project?.id).toBe(project.id));
+    openAssetsTab();
+    const confirm = target.open();
+
+    const original = repo.saveProjectWithAssetDeletions;
+    const hold = new Promise<void>(resolve => {
+      releaseDelete = resolve;
+    });
+    let written = false;
+    vi.spyOn(repo, 'saveProjectWithAssetDeletions').mockImplementation(async (next, ids) => {
+      await original.call(repo, next, ids);
+      written = true;
+      await hold;
+    });
+    const updateProject = vi.spyOn(repo, 'updateProject');
+
+    fireEvent.click(confirm);
+    await waitFor(() => expect(written).toBe(true));
+
+    // Đã ghi xong thật: project đã lưu và kho file đều mất các asset đó
+    expect(await savedAssetIds(project.id)).toEqual(target.keptIds);
+    for (const id of target.deletedIds) {
+      expect(await repo.getAssetBlob(project.id, id)).toBeNull();
+    }
+    expect(updateProject).not.toHaveBeenCalled();
+    return { updateProject };
+  }
+
+  it('TC-11: Ctrl+S in between cannot bring the deleted assets back (AC-01)', async () => {
+    const project = makeAssetProject();
+    const { updateProject } = await deleteAndHoldAfterWrite(project);
+
+    fireEvent.keyDown(window, { key: 's', code: 'KeyS', ctrlKey: true });
+    await waitFor(() => expect(updateProject.mock.settledResults[0]?.type).toBe('fulfilled'));
+    // Lần lưu này ghi lại danh sách cũ: đúng tình huống cần sửa
+    expect(await savedAssetIds(project.id)).toEqual(project.assets.map(a => a.id));
+
+    releaseDelete();
+
+    await waitFor(async () => expect(await savedAssetIds(project.id)).toEqual(target.keptIds));
+    await settle();
+    expect(await savedAssetIds(project.id)).toEqual(target.keptIds);
+    expect(storeAssetIds()).toEqual(target.keptIds);
+    expect(toastMessages()).toEqual([]);
+  });
+
+  it.each(['initProject', 'setProject'] as const)(
+    'TC-11: switching projects through %s in between never saves the new project (AC-05)',
+    async method => {
+      const { updateProject } = await deleteAndHoldAfterWrite(makeAssetProject());
+      const other = makeAssetProject({ id: 'proj-toast-other', title: 'Other Project' });
+
+      act(() => {
+        if (method === 'initProject') useProjectStore.getState().initProject(other, repo);
+        else useProjectStore.getState().setProject(other);
+      });
+      releaseDelete();
+      await settle(100);
+
+      expect(updateProject).not.toHaveBeenCalled();
+      expect(await repo.getProject(other.id)).toBeNull();
+      expect(useProjectStore.getState().project).toBe(other);
+      expect(toastMessages()).toEqual([]);
+    },
+  );
 });

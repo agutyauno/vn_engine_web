@@ -89,7 +89,7 @@ export function createFakeHubRepository(
     getStorageUsage: vi.fn(async () => ({ usedBytes: 0, quotaBytes: 1000 })),
     getAssetBlob: vi.fn(async () => null),
     saveAssetBlob: vi.fn(async () => undefined),
-    deleteAssetBlob: vi.fn(async () => undefined),
+    saveProjectWithAssetDeletions: vi.fn(async () => undefined),
     createProjectWithAssets: vi.fn(async () => undefined),
     saveProjectWithAssetRenames: vi.fn(async () => undefined),
   };

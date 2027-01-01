@@ -98,7 +98,7 @@ function createMockRepository(initialProject: Project): ProjectRepository {
     getStorageUsage: vi.fn().mockResolvedValue({ usedBytes: 1024, quotaBytes: 1000000 }),
     getAssetBlob: vi.fn().mockResolvedValue(null),
     saveAssetBlob: vi.fn().mockResolvedValue(undefined),
-    deleteAssetBlob: vi.fn().mockResolvedValue(undefined),
+    saveProjectWithAssetDeletions: vi.fn().mockResolvedValue(undefined),
     createProjectWithAssets: vi.fn().mockResolvedValue(undefined),
     saveProjectWithAssetRenames: vi.fn().mockResolvedValue(undefined),
   };

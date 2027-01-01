@@ -38,7 +38,7 @@ import { UnsavedChangesModal } from './UnsavedChangesModal';
 import { SafeDeleteScriptModal } from './SafeDeleteScriptModal';
 import { DraftRecoveryModal } from './DraftRecoveryModal';
 import { ShortcutsHelpModal } from './ShortcutsHelpModal';
-import { useProjectStore } from '../../core/stores/projectStore';
+import { useProjectStore, type DeleteAssetsResult } from '../../core/stores/projectStore';
 import { useEditorUIStore, type StageMode } from '../../core/stores/uiStore';
 import { useDiagnosticsStore } from '../../core/stores/diagnosticsStore';
 import { usePreviewStore } from '../../core/stores/livePreviewStore';
@@ -880,40 +880,41 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
     [saveAsset, saveProject, repository],
   );
 
-  const handleDeleteAsset = useCallback(
-    async (assetId: string) => {
+  const finalizeAssetDelete = useCallback(
+    async (run: () => Promise<DeleteAssetsResult>) => {
       try {
-        await deleteAsset(assetId);
-        await saveProject(repository);
-      } catch (err) {
-        console.error('Failed to delete asset:', err);
-      }
-    },
-    [deleteAsset, saveProject, repository],
-  );
-
-  const handleDeleteSprite = useCallback(
-    async (spriteName: string) => {
-      try {
-        await deleteSprite(spriteName);
-        await saveProject(repository);
-      } catch (err) {
-        console.error('Failed to delete sprite:', err);
-      }
-    },
-    [deleteSprite, saveProject, repository],
-  );
-
-  const handleDeleteAssets = useCallback(
-    async (ids: string[]) => {
-      try {
-        await deleteAssets(ids);
-        await saveProject(repository);
+        const result = await run();
+        if (result.ok) {
+          // Luôn lưu kể cả khi isDirty là false để sửa dữ liệu nếu Ctrl+S xen lúc chờ xoá
+          await saveProject(repository);
+          return;
+        }
+        if (result.reason === 'storage_error') {
+          useToastStore.getState().show({
+            variant: 'error',
+            message: 'Failed to delete. No assets were removed.',
+          });
+        }
       } catch (err) {
         console.error('Failed to delete assets:', err);
       }
     },
-    [deleteAssets, saveProject, repository],
+    [saveProject, repository],
+  );
+
+  const handleDeleteAsset = useCallback(
+    (assetId: string) => finalizeAssetDelete(() => deleteAsset(assetId)),
+    [finalizeAssetDelete, deleteAsset],
+  );
+
+  const handleDeleteSprite = useCallback(
+    (spriteName: string) => finalizeAssetDelete(() => deleteSprite(spriteName)),
+    [finalizeAssetDelete, deleteSprite],
+  );
+
+  const handleDeleteAssets = useCallback(
+    (ids: string[]) => finalizeAssetDelete(() => deleteAssets(ids)),
+    [finalizeAssetDelete, deleteAssets],
   );
 
   const handleChangeAssetsCategory = useCallback(
