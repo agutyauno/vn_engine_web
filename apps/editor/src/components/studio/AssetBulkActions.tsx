@@ -227,11 +227,11 @@ export const BulkDeleteDialog: React.FC<BulkDeleteDialogProps> = ({
     >
       <div
         onClick={e => e.stopPropagation()}
-        className="flex w-full max-w-md flex-col rounded-[14px] border border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float overflow-hidden font-sans"
+        className="flex w-full max-w-md max-h-full flex-col rounded-[14px] border border-tf-border-strong bg-tf-canvas text-tf-ink shadow-tf-float overflow-hidden font-sans"
       >
         <div
           data-tf-surface="header"
-          className="flex items-center justify-between border-b border-tf-header-border bg-tf-header px-[18px] py-[13px] text-tf-header-ink"
+          className="flex shrink-0 items-center justify-between border-b border-tf-header-border bg-tf-header px-[18px] py-[13px] text-tf-header-ink"
         >
           <div className="flex items-center gap-2 min-w-0">
             {hasInUseWarning ? (
@@ -261,7 +261,7 @@ export const BulkDeleteDialog: React.FC<BulkDeleteDialogProps> = ({
           </button>
         </div>
 
-        <div className="bg-tf-canvas p-5 space-y-3.5">
+        <div className="min-h-0 overflow-y-auto bg-tf-canvas p-5 space-y-3.5">
           <p className="text-xs text-tf-ink-2">
             {count === 1
               ? 'Remove the selected asset from this project? Scripts will not be modified.'
@@ -288,7 +288,7 @@ export const BulkDeleteDialog: React.FC<BulkDeleteDialogProps> = ({
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-tf-border-strong bg-tf-sidetab px-[18px] py-3">
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-tf-border-strong bg-tf-sidetab px-[18px] py-3">
           <button
             ref={cancelButtonRef}
             type="button"

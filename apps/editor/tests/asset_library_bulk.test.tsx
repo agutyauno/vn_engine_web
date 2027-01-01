@@ -534,6 +534,23 @@ describe('TC-13: bulk delete groups at the edges (AC-08, AC-09)', () => {
     selected.forEach(id => expectInScrollList(dialog, id));
   });
 
+  // jsdom không tính layout nên chỉ kiểm class; chiều cao thật được đo trên trình duyệt.
+  it('TC-13: the body scrolls in a short window so the buttons stay reachable', () => {
+    renderPane();
+    const dialog = openDeleteDialog(['bg_school', 'bg_park']);
+
+    const panel = within(dialog).getByText('In use (1)').closest('.overflow-hidden');
+    expect(panel).toHaveClass('max-h-full');
+    const body = within(dialog).getByText('In use (1)').closest('.overflow-y-auto');
+    expect(body).toHaveClass('min-h-0');
+    expect(body).toContainElement(within(dialog).getByText('Not in use (1)'));
+    for (const name of ['Cancel', 'Delete 2 assets', 'Close delete confirmation']) {
+      const button = within(dialog).getByRole('button', { name });
+      expect(body).not.toContainElement(button);
+      expect(button.parentElement).toHaveClass('shrink-0');
+    }
+  });
+
   it('TC-13: without a usage index lists every id under "Selected", in a scrolling list, and says nothing about use', () => {
     renderPane({
       assetUsage: null,
