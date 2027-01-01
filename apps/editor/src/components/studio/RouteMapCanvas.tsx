@@ -1,5 +1,10 @@
 import React, { useId, useMemo } from 'react';
-import type { RouteMap, RouteMapEdgeKind, RouteMapNode } from '@vn-engine/shared-types';
+import type {
+  RouteMap,
+  RouteMapEdge,
+  RouteMapEdgeKind,
+  RouteMapNode,
+} from '@vn-engine/shared-types';
 import type { RouteLayout } from '../../core/services/routeLayout';
 import type { RoutePathResult } from '../../core/services/routePins';
 import type { RoutePin } from '../../core/stores/routeMapStore';
@@ -161,6 +166,17 @@ function truncateEdgeLabel(label: string): string {
   return `${label.slice(0, MAX_EDGE_LABEL_CHARS)}…`;
 }
 
+/**
+ * Tạo nội dung `<title>` cho cạnh có nhãn: riêng cạnh `return` có `callees` nêu rõ đích và lời gọi.
+ */
+function buildEdgeTitle(edge: RouteMapEdge, fullLabel: string): string {
+  if (edge.kind === 'return' && edge.callees && edge.callees.length > 0) {
+    const calls = edge.callees.map(callee => `'call ${callee}'`).join(' or ');
+    return `Returns to '${edge.to}' after ${calls}`;
+  }
+  return fullLabel;
+}
+
 function buildNodeAriaLabel(node: RouteMapNode, fileName: string, pinNumber?: number): string {
   const parts = [node.displayName, `${fileName} line ${node.line}`];
   if (node.isEntry) parts.push('entry');
@@ -297,11 +313,12 @@ const RouteMapCanvasComponent: React.FC<RouteMapCanvasProps> = ({
             const strokeColor = `var(--tf-route-${colorKind})`;
             const dashArray = edgeDashArray(edge.kind);
             const hasVisibleLabel =
-              (edge.kind === 'choice' || edge.kind === 'if') &&
+              (edge.kind === 'choice' || edge.kind === 'if' || edge.kind === 'return') &&
               edge.label !== undefined &&
               edge.label.length > 0;
             const fullLabel = hasVisibleLabel ? edge.label : undefined;
             const shortLabel = fullLabel !== undefined ? truncateEdgeLabel(fullLabel) : undefined;
+            const edgeTitle = fullLabel !== undefined ? buildEdgeTitle(edge, fullLabel) : undefined;
             const labelAt = edgeLayout.labelAt;
             const labelWidth =
               shortLabel !== undefined ? Math.max(44, shortLabel.length * 6.8 + 14) : 0;
@@ -337,7 +354,7 @@ const RouteMapCanvasComponent: React.FC<RouteMapCanvasProps> = ({
                   }
                 }}
               >
-                {fullLabel !== undefined && <title>{fullLabel}</title>}
+                {edgeTitle !== undefined && <title>{edgeTitle}</title>}
                 {/* Vùng bấm trong suốt rộng 12 px dọc theo đường cạnh */}
                 <path
                   d={d}
