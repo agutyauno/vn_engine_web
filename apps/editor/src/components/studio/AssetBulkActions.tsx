@@ -96,10 +96,42 @@ export interface BulkDeleteDialogProps {
   onClose: () => void;
 }
 
-interface BulkInUseItem {
+interface BulkDeleteListItem {
   id: string;
-  summary: string;
+  summary?: string;
 }
+
+interface BulkDeleteAssetGroupProps {
+  title: string;
+  items: ReadonlyArray<BulkDeleteListItem>;
+}
+
+const BulkDeleteAssetGroup: React.FC<BulkDeleteAssetGroupProps> = ({ title, items }) => {
+  if (items.length === 0) return null;
+
+  return (
+    <div className="space-y-1.5">
+      <span className="block text-[11px] font-semibold uppercase tracking-wider text-tf-muted">
+        {`${title} (${items.length})`}
+      </span>
+      <div className="max-h-48 overflow-y-auto rounded-[8px] border border-tf-border bg-tf-sidetab p-1.5 space-y-1">
+        {items.map(item => (
+          <div
+            key={item.id}
+            className="flex items-center justify-between gap-2 rounded border border-tf-border bg-tf-canvas px-2.5 py-1.5 text-xs text-tf-ink-2"
+          >
+            <span className="font-mono truncate">{item.id}</span>
+            {item.summary && (
+              <span className="text-[11px] font-semibold text-tf-warning-fg shrink-0">
+                {item.summary}
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
 
 /**
  * Dialog xác nhận xoá nhiều asset, liệt kê các asset đang được dùng trong script hoặc màn tiêu đề (AC-30).
@@ -136,13 +168,24 @@ export const BulkDeleteDialog: React.FC<BulkDeleteDialogProps> = ({
     };
   }, [isOpen]);
 
-  const inUseItems = useMemo<BulkInUseItem[]>(() => {
-    if (assetUsage === null) return [];
-    const items: BulkInUseItem[] = [];
+  const { inUseItems, notInUseItems, selectedItems } = useMemo(() => {
+    if (assetUsage === null) {
+      return {
+        inUseItems: [] as BulkDeleteListItem[],
+        notInUseItems: [] as BulkDeleteListItem[],
+        selectedItems: assets.map(asset => ({ id: asset.id })),
+      };
+    }
+
+    const inUse: BulkDeleteListItem[] = [];
+    const notInUse: BulkDeleteListItem[] = [];
     for (const asset of assets) {
       const refCount = assetUsage.resolvedById.get(asset.id)?.length ?? 0;
       const titleRoles = getTitleAssetRoles(project, asset.id);
-      if (refCount === 0 && titleRoles.length === 0) continue;
+      if (refCount === 0 && titleRoles.length === 0) {
+        notInUse.push({ id: asset.id });
+        continue;
+      }
 
       const parts: string[] = [];
       if (refCount > 0) {
@@ -151,9 +194,14 @@ export const BulkDeleteDialog: React.FC<BulkDeleteDialogProps> = ({
       if (titleRoles.length > 0) {
         parts.push(`Title screen: ${formatTitleAssetRoles(titleRoles)}`);
       }
-      items.push({ id: asset.id, summary: parts.join(' · ') });
+      inUse.push({ id: asset.id, summary: parts.join(' · ') });
     }
-    return items;
+
+    return {
+      inUseItems: inUse,
+      notInUseItems: notInUse,
+      selectedItems: [] as BulkDeleteListItem[],
+    };
   }, [assetUsage, assets, project]);
 
   if (!isOpen) return null;
@@ -221,32 +269,22 @@ export const BulkDeleteDialog: React.FC<BulkDeleteDialogProps> = ({
           </p>
 
           {assetUsage === null ? (
-            <p className="text-xs font-medium text-tf-warning-fg">
-              Waiting for the script check to finish; references are not listed.
-            </p>
-          ) : inUseItems.length > 0 ? (
-            <div className="space-y-1.5">
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-tf-muted">
-                {`In use (${inUseItems.length})`}
-              </span>
-              <div className="max-h-48 overflow-y-auto rounded-[8px] border border-tf-border bg-tf-sidetab p-1.5 space-y-1">
-                {inUseItems.map(item => (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between gap-2 rounded border border-tf-border bg-tf-canvas px-2.5 py-1.5 text-xs text-tf-ink-2"
-                  >
-                    <span className="font-mono truncate">{item.id}</span>
-                    <span className="text-[11px] font-semibold text-tf-warning-fg shrink-0">
-                      {item.summary}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <>
+              <p className="text-xs font-medium text-tf-warning-fg">
+                Waiting for the script check to finish; references are not listed.
+              </p>
+              <BulkDeleteAssetGroup title="Selected" items={selectedItems} />
+            </>
           ) : (
-            <p className="text-xs text-tf-muted">
-              None of the selected assets are referenced in scripts or the title screen.
-            </p>
+            <>
+              <BulkDeleteAssetGroup title="In use" items={inUseItems} />
+              {inUseItems.length === 0 && (
+                <p className="text-xs text-tf-muted">
+                  None of the selected assets are referenced in scripts or the title screen.
+                </p>
+              )}
+              <BulkDeleteAssetGroup title="Not in use" items={notInUseItems} />
+            </>
           )}
         </div>
 
