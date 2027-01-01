@@ -209,6 +209,8 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
   useMenuDismiss(isAddMenuOpen, addMenuRef, () => setIsAddMenuOpen(false));
 
   const normalizedUsage = assetUsage ?? null;
+  // Chỉ mục cũ có thể thiếu chỗ dùng vừa thêm: hai hộp xoá coi như chưa kiểm tra xong
+  const deleteDialogUsage = assetUsageStale ? null : normalizedUsage;
   const unusedActive = filter.unusedOnly && normalizedUsage !== null;
   const activeCategoryLabel =
     CATEGORY_OPTIONS.find(opt => opt.value === filter.category)?.label ?? 'All';
@@ -920,7 +922,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
       <SafeDeleteModal
         target={deleteTarget}
         project={project}
-        assetUsage={normalizedUsage}
+        assetUsage={deleteDialogUsage}
         onJumpToReference={ref => {
           setIsGalleryOpen(false);
           setEditingSprite(null);
@@ -1193,7 +1195,7 @@ export const AssetLibraryPane: React.FC<AssetLibraryPaneProps> = ({
         isOpen={isBulkDeleteOpen}
         assets={selectedAssets}
         project={project}
-        assetUsage={normalizedUsage}
+        assetUsage={deleteDialogUsage}
         onConfirm={handleConfirmBulkDelete}
         onClose={() => setIsBulkDeleteOpen(false)}
       />
