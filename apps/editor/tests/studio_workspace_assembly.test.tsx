@@ -65,7 +65,7 @@ describe('StudioWorkspacePage Assembly & Cutover (Phase 5 TDD)', () => {
       getStorageUsage: vi.fn().mockResolvedValue({ usedBytes: 0, quotaBytes: 1000000 }),
       getAssetBlob: vi.fn().mockResolvedValue(null),
       saveAssetBlob: vi.fn().mockResolvedValue(undefined),
-      deleteAssetBlob: vi.fn().mockResolvedValue(undefined),
+      saveProjectWithAssetDeletions: vi.fn().mockResolvedValue(undefined),
       createProjectWithAssets: vi.fn().mockResolvedValue(undefined),
       saveProjectWithAssetRenames: vi.fn().mockResolvedValue(undefined),
     };

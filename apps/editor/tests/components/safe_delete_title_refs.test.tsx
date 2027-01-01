@@ -113,7 +113,7 @@ function createMockRepository(): ProjectRepository {
     getStorageUsage: vi.fn().mockResolvedValue({ usedBytes: 0, quotaBytes: 1000000 }),
     getAssetBlob: vi.fn().mockResolvedValue(new Blob(['test'], { type: 'image/png' })),
     saveAssetBlob: vi.fn().mockResolvedValue(undefined),
-    deleteAssetBlob: vi.fn().mockResolvedValue(undefined),
+    saveProjectWithAssetDeletions: vi.fn().mockResolvedValue(undefined),
     createProjectWithAssets: vi.fn().mockResolvedValue(undefined),
     saveProjectWithAssetRenames: vi.fn().mockResolvedValue(undefined),
   };
@@ -306,7 +306,8 @@ describe('Phase E3: SafeDelete Title References Warning & Store Cleanup (TDD RED
       expect(state.project?.titleSettings).toEqual({
         bgmAssetId: 'aud_theme',
       });
-      expect(state.isDirty).toBe(true);
+      // Xoá và lưu cùng lúc nên không còn gì chưa lưu
+      expect(state.isDirty).toBe(false);
     });
 
     it('preserves titleSettings when deleting an unrelated asset not referenced in titleSettings', async () => {

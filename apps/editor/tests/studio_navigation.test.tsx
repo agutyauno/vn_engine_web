@@ -467,7 +467,7 @@ describe('Studio Shell & Navigation (Milestone 3 TDD)', () => {
         getStorageUsage: vi.fn().mockResolvedValue({ usedBytes: 100, quotaBytes: 1000 }),
         getAssetBlob: vi.fn().mockResolvedValue(null),
         saveAssetBlob: vi.fn().mockResolvedValue(undefined),
-        deleteAssetBlob: vi.fn().mockResolvedValue(undefined),
+        saveProjectWithAssetDeletions: vi.fn().mockResolvedValue(undefined),
         createProjectWithAssets: vi.fn().mockResolvedValue(undefined),
         saveProjectWithAssetRenames: vi.fn().mockResolvedValue(undefined),
       };
