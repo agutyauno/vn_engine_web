@@ -54,6 +54,19 @@ interface CallPairCandidate {
   loc?: SourceLocation;
 }
 
+interface ReturnEdgeGroup {
+  from: string;
+  to: string;
+  callees: string[];
+  sourceIndex: number;
+  loc?: SourceLocation;
+}
+
+function getDisplayName(sceneName: string): string {
+  const dotIdx = sceneName.lastIndexOf('.');
+  return dotIdx >= 0 ? sceneName.slice(dotIdx) : sceneName;
+}
+
 function getBinaryPrecedence(operator: string): number {
   return BINARY_PRECEDENCE[operator] ?? 0;
 }
@@ -262,6 +275,7 @@ function computeReachableScenes(
  * Dựng đồ thị dạng scene (`RouteMap`) từ mảng lệnh bytecode đã biên dịch:
  * - Cạnh `choice` mang `action` (`'call'` hoặc mặc định `'goto'`); các loại cạnh khác không có `action`.
  * - Không vẽ cạnh `next` từ scene chỉ được gọi.
+ * - Cạnh `return` xuất phát từ mỗi scene thật sự quay về tới scene gọi (mang `callees` và `label` khi khác nguồn).
  * - `reachable` tính bằng BFS từ entry (bỏ qua `return`), chỉ đi qua cạnh `next` từ các scene
  *   tới được qua đường không phải lời gọi (entry, `goto`, `if`, `next`, hoặc `choice` dạng `goto`).
  */
@@ -431,37 +445,60 @@ export function buildRouteMap(program: Instruction[], options?: { entryScene?: s
 
   if (callPairs.length > 0) {
     const returnLookup = createReturnCostLookup(program, sceneIndex);
+    const returnGroups: ReturnEdgeGroup[] = [];
+    const groupByKey = new Map<string, ReturnEdgeGroup>();
+
     for (const pair of callPairs) {
-      if (returnLookup.canSceneReturn(pair.calleeSceneIndex, pair.callee)) {
-        const edge: RouteMapEdge = {
-          id: nextEdgeId(pair.callee, 'return', pair.caller),
-          from: pair.callee,
-          to: pair.caller,
-          kind: 'return',
-          branchCost: 0,
-          sourceIndex: pair.sourceIndex,
-          pinnable: false,
-        };
-        if (pair.loc) edge.loc = pair.loc;
-        edges.push(edge);
+      const returningScenes = returnLookup.getReturningScenes(pair.calleeSceneIndex, pair.callee);
+      for (const retScene of returningScenes) {
+        const key = `${retScene}\0${pair.caller}`;
+        const existing = groupByKey.get(key);
+        if (existing) {
+          existing.callees.push(pair.callee);
+        } else {
+          const group: ReturnEdgeGroup = {
+            from: retScene,
+            to: pair.caller,
+            callees: [pair.callee],
+            sourceIndex: pair.sourceIndex,
+          };
+          if (pair.loc) group.loc = pair.loc;
+          groupByKey.set(key, group);
+          returnGroups.push(group);
+        }
       }
+    }
+
+    for (const group of returnGroups) {
+      const edge: RouteMapEdge = {
+        id: nextEdgeId(group.from, 'return', group.to),
+        from: group.from,
+        to: group.to,
+        kind: 'return',
+        branchCost: 0,
+        sourceIndex: group.sourceIndex,
+        pinnable: false,
+      };
+      if (group.callees.length !== 1 || group.callees[0] !== group.from) {
+        edge.callees = group.callees;
+        edge.label = `return (${group.callees.map(getDisplayName).join(', ')})`;
+      }
+      if (group.loc) edge.loc = group.loc;
+      edges.push(edge);
     }
   }
 
   const reachableScenes = computeReachableScenes(resolvedEntry, edges);
-  const nodes: RouteMapNode[] = sceneFlows.map(flow => {
-    const dotIdx = flow.name.lastIndexOf('.');
-    return {
-      name: flow.name,
-      displayName: dotIdx >= 0 ? flow.name.slice(dotIdx) : flow.name,
-      fileId: flow.loc?.fileId ?? '',
-      line: flow.loc?.line ?? 0,
-      sceneIndex: flow.index,
-      isEntry: flow.name === resolvedEntry,
-      hasEnd: flow.hasEnd,
-      reachable: reachableScenes.has(flow.name),
-    };
-  });
+  const nodes: RouteMapNode[] = sceneFlows.map(flow => ({
+    name: flow.name,
+    displayName: getDisplayName(flow.name),
+    fileId: flow.loc?.fileId ?? '',
+    line: flow.loc?.line ?? 0,
+    sceneIndex: flow.index,
+    isEntry: flow.name === resolvedEntry,
+    hasEnd: flow.hasEnd,
+    reachable: reachableScenes.has(flow.name),
+  }));
 
   return {
     entryScene: resolvedEntry,

@@ -56,11 +56,16 @@ export interface RouteMapEdge {
   from: string;
   to: string;
   kind: RouteMapEdgeKind;
-  /** Chỉ có với `choice` (nội dung lựa chọn) và `if` (`if <điều kiện>` hoặc `else`). */
+  /** Có ở `choice` (nội dung lựa chọn), `if` (`if <điều kiện>` hoặc `else`) và `return` có `callees`. */
   label?: string;
+  /**
+   * Chỉ có với `return`: các scene được `to` gọi mà quay về qua `from` (tên đầy đủ, thứ tự lời gọi).
+   * Không có nghĩa là chỉ gồm chính `from`.
+   */
+  callees?: string[];
   /** 1 với choice và cạnh nằm trong nhánh if/else hoặc thân while, ngược lại 0. */
   branchCost: 0 | 1;
-  /** Chỉ số lệnh nguồn: GOTO, CALL, CHOICE, SCENE_END; với `return` là lệnh gọi đầu tiên trong `to`. */
+  /** Chỉ số lệnh nguồn: GOTO, CALL, CHOICE, SCENE_END; với `return` là lời gọi đầu tiên trong `to` tới một scene trong danh sách. */
   sourceIndex: number;
   /** Chỉ có với `choice`. */
   optionIndex?: number;
