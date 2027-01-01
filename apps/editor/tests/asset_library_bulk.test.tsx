@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // apps/editor/tests/asset_library_bulk.test.tsx
 // TASK-asset-identity Pha D2a - TC-34, TC-34b (AC-30): chọn nhiều trong thư viện asset.
+// TASK-safe-asset-delete Pha 2 - TC-12, TC-13 (AC-08, AC-09): hộp xoá liệt kê mọi asset sắp xoá.
 import '@testing-library/jest-dom';
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -141,6 +142,48 @@ function isMixed(el: HTMLElement): boolean {
 function openGallery(): HTMLElement {
   fireEvent.click(screen.getByRole('button', { name: 'Expand asset gallery' }));
   return screen.getByRole('dialog', { name: 'Expanded Asset Studio' });
+}
+
+const GROUP_HEADING = /^(In use|Not in use|Selected) \(\d+\)$/;
+
+interface DialogGroup {
+  heading: string;
+  ids: string[];
+}
+
+/** Các nhóm trong hộp xoá theo thứ tự hiển thị; id thuộc về tiêu đề gần nhất đứng trước nó. */
+function dialogGroups(dialog: HTMLElement): DialogGroup[] {
+  const headings = within(dialog).queryAllByText(GROUP_HEADING);
+  const groups = headings.map(el => ({
+    heading: el.textContent?.trim() ?? '',
+    ids: [] as string[],
+  }));
+  for (const { id } of libraryAssets) {
+    for (const row of within(dialog).queryAllByText(id, { exact: true })) {
+      const index = headings.filter(
+        h => h.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).length;
+      const group = groups[index - 1];
+      if (!group) throw new Error(`"${id}" is listed outside of any group`);
+      group.ids.push(id);
+    }
+  }
+  return groups.map(g => ({ heading: g.heading, ids: g.ids.sort() }));
+}
+
+/** Dòng của asset nằm trong một danh sách cuộn có giới hạn chiều cao, bên trong hộp. */
+function expectInScrollList(dialog: HTMLElement, id: string): void {
+  const list = within(dialog).getByText(id, { exact: true }).closest('.overflow-y-auto');
+  expect(list).not.toBeNull();
+  expect(dialog).toContainElement(list as HTMLElement);
+  expect(list?.className).toMatch(/(^|\s)max-h-\S+/);
+}
+
+function openDeleteDialog(ids: readonly string[]): HTMLElement {
+  enterSelectMode();
+  ids.forEach(id => toggle(`Select ${id}`));
+  fireEvent.click(screen.getByTestId('btn-bulk-delete'));
+  return screen.getByRole('dialog', { name: `Delete ${ids.length} assets` });
 }
 
 beforeEach(() => {
@@ -420,5 +463,94 @@ describe('TC-34b: multi-select edge cases (AC-30)', () => {
       ),
     ).toBeInTheDocument();
     expect(within(dialog).queryByText(/In use \(/)).not.toBeInTheDocument();
+  });
+});
+
+// ==========================================================================
+// TC-12 (TASK-safe-asset-delete): liệt kê cả asset đang bị ô tìm che.
+// ==========================================================================
+describe('TC-12: bulk delete lists every selected asset (AC-08)', () => {
+  it('TC-12: assets hidden by the search are still listed, split by use, and deleted on confirm', () => {
+    const onDeleteAssets = vi.fn();
+    renderPane({ onDeleteAssets });
+    enterSelectMode();
+    // Chọn asset không dùng trước, để thứ tự nhóm không đến từ thứ tự chọn.
+    toggle('Select bg_park');
+    toggle('Select click');
+    toggle('Select bg_school');
+
+    fireEvent.change(screen.getByTestId('input-asset-search'), { target: { value: 'bg_school' } });
+    expect(checkbox('Select bg_school')).toBeInTheDocument();
+    for (const hidden of ['bg_park', 'click']) {
+      expect(screen.queryByRole('checkbox', { name: `Select ${hidden}` })).not.toBeInTheDocument();
+      expect(screen.queryByText(hidden, { exact: true })).not.toBeInTheDocument();
+    }
+    expect(bulkBar()).toHaveTextContent('3 selected');
+
+    fireEvent.click(screen.getByTestId('btn-bulk-delete'));
+    const dialog = screen.getByRole('dialog', { name: 'Delete 3 assets' });
+    expect(dialogGroups(dialog)).toEqual([
+      { heading: 'In use (1)', ids: ['bg_school'] },
+      { heading: 'Not in use (2)', ids: ['bg_park', 'click'] },
+    ]);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete 3 assets' }));
+    expect(onDeleteAssets).toHaveBeenCalledTimes(1);
+    const ids: string[] = onDeleteAssets.mock.calls[0]?.[0] ?? [];
+    expect([...ids].sort()).toEqual(['bg_park', 'bg_school', 'click']);
+  });
+
+  it('TC-12: an asset used only on the title screen is listed under "In use"', () => {
+    renderPane({ project: makeProject(libraryAssets, { logoAssetId: 'btn_start' }) });
+    const dialog = openDeleteDialog(['bg_park', 'btn_start']);
+
+    expect(dialogGroups(dialog)).toEqual([
+      { heading: 'In use (1)', ids: ['btn_start'] },
+      { heading: 'Not in use (1)', ids: ['bg_park'] },
+    ]);
+  });
+});
+
+// ==========================================================================
+// TC-13 (TASK-safe-asset-delete): chỉ một nhóm, và khi chưa kiểm tra xong script.
+// ==========================================================================
+describe('TC-13: bulk delete groups at the edges (AC-08, AC-09)', () => {
+  it('TC-13: shows only "In use" when every selected asset is in use', () => {
+    renderPane();
+    const dialog = openDeleteDialog(['bg_school', 'alice.happy']);
+
+    expect(dialogGroups(dialog)).toEqual([
+      { heading: 'In use (2)', ids: ['alice.happy', 'bg_school'] },
+    ]);
+    expect(dialog).not.toHaveTextContent(/not in use/i);
+  });
+
+  it('TC-13: shows only "Not in use", in a scrolling list, when no selected asset is in use', () => {
+    renderPane();
+    const selected = ['alice.sad', 'bg_park', 'click'];
+    const dialog = openDeleteDialog(selected);
+
+    expect(dialogGroups(dialog)).toEqual([{ heading: 'Not in use (3)', ids: selected }]);
+    selected.forEach(id => expectInScrollList(dialog, id));
+  });
+
+  it('TC-13: without a usage index lists every id under "Selected", in a scrolling list, and says nothing about use', () => {
+    renderPane({
+      assetUsage: null,
+      project: makeProject(libraryAssets, { logoAssetId: 'btn_start' }),
+    });
+    const selected = ['bg_park', 'bg_school', 'btn_start'];
+    const dialog = openDeleteDialog(selected);
+
+    expect(
+      within(dialog).getByText(
+        'Waiting for the script check to finish; references are not listed.',
+      ),
+    ).toBeInTheDocument();
+    expect(dialogGroups(dialog)).toEqual([{ heading: 'Selected (3)', ids: selected }]);
+    selected.forEach(id => expectInScrollList(dialog, id));
+    expect(dialog).not.toHaveTextContent(/in use/i);
+    expect(dialog).not.toHaveTextContent(/\d+ references?/);
+    expect(dialog).not.toHaveTextContent(/title screen/i);
   });
 });

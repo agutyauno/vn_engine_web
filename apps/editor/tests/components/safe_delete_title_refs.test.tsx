@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { Project, AssetRef } from '@vn-engine/shared-types';
+import type { AssetReference } from '@vn-engine/dsl-compiler';
 import type { ProjectRepository } from '../../src/core/contracts/repository';
+import type { AssetUsageIndex } from '../../src/core/services/assetUsage';
+import { SafeDeleteModal } from '../../src/components/studio/SafeDeleteModal';
 import { useProjectStore } from '../../src/core/stores/projectStore';
 import { setupTestStore } from '../testStoreHelpers';
 import {
@@ -280,7 +284,82 @@ describe('Phase E3: SafeDelete Title References Warning & Store Cleanup (TDD RED
     });
   });
 
-  // Part B (SafeDeleteModal) chuyển sang tests/safe_delete_modal.test.tsx (TC-29, props mới).
+  // Các test khác của SafeDeleteModal nằm ở tests/safe_delete_modal.test.tsx (TC-29).
+  describe('Part B: SafeDeleteModal for a whole sprite (TASK-safe-asset-delete, AC-10)', () => {
+    const variantIds = ['alice', 'alice.happy', 'alice.sad'];
+
+    function spriteRef(assetId: string, line: number): AssetReference {
+      return { assetId, kind: 'sprite', loc: { fileId: 'file-1', line, col: 6 } };
+    }
+
+    function makeUsage(): AssetUsageIndex {
+      const resolvedById = new Map<string, AssetReference[]>([
+        ['alice', [spriteRef('alice', 1)]],
+        ['alice.happy', [spriteRef('alice.happy', 2), spriteRef('alice.happy', 3)]],
+      ]);
+      return {
+        exactById: new Map(resolvedById),
+        resolvedById,
+        bySprite: new Map(),
+        unused: new Set(['alice.sad']),
+      };
+    }
+
+    function renderSpriteModal(assetUsage: AssetUsageIndex | null) {
+      const onConfirmDelete = vi.fn();
+      const assets = variantIds.map((id): AssetRef => ({
+        id,
+        ext: 'png',
+        category: 'sprite',
+        storageUrl: `blob:${id}`,
+        sizeBytes: 1000,
+      }));
+      render(
+        <SafeDeleteModal
+          target={{ mode: 'sprite', sprite: 'alice' }}
+          project={createTestProject({ assets })}
+          assetUsage={assetUsage}
+          onConfirmDelete={onConfirmDelete}
+          onJumpToReference={vi.fn()}
+          onClose={vi.fn()}
+        />,
+      );
+      return { dialog: screen.getByTestId('safe-delete-modal'), onConfirmDelete };
+    }
+
+    it('TC-14: before the script check finishes, says so, shows no reference counts and offers "Delete Anyway"', () => {
+      const { dialog, onConfirmDelete } = renderSpriteModal(null);
+
+      expect(
+        within(dialog).getByText('Waiting for the script check to finish.'),
+      ).toBeInTheDocument();
+      for (const id of variantIds) {
+        expect(within(dialog).getByText(id, { exact: true })).toBeInTheDocument();
+      }
+      expect(dialog).not.toHaveTextContent(/reference/i);
+
+      const confirm = within(dialog).getByRole('button', { name: 'Delete Anyway' });
+      fireEvent.click(confirm);
+      expect(onConfirmDelete).toHaveBeenCalledTimes(1);
+      expect(onConfirmDelete).toHaveBeenCalledWith({ mode: 'sprite', sprite: 'alice' });
+    });
+
+    it('TC-14: once the script check is done, shows the count of each variant and offers "Delete Sprite"', () => {
+      const { dialog } = renderSpriteModal(makeUsage());
+
+      const expected = {
+        alice: '1 reference',
+        'alice.happy': '2 references',
+        'alice.sad': '0 references',
+      };
+      for (const [id, label] of Object.entries(expected)) {
+        const row = within(dialog).getByText(id, { exact: true }).parentElement;
+        expect(row?.textContent).toBe(`${id}${label}`);
+      }
+      expect(within(dialog).getByRole('button', { name: 'Delete Sprite' })).toBeInTheDocument();
+      expect(dialog).not.toHaveTextContent(/waiting for the script check/i);
+    });
+  });
 
   describe('Part C: useProjectStore.deleteAsset integration with titleSettings', () => {
     let mockRepo: ProjectRepository;
