@@ -613,16 +613,9 @@ export class VNSParser extends CstParser {
     // 3. Ranh giới toán hạng (operand boundary) và câu thoại ẩn danh:
     // Trong cú pháp biểu thức hợp lệ, một toán hạng không thể đi liền ngay sau một toán hạng khác mà không có toán tử.
     if (prevTok) {
+      // Toán hạng kết thúc bằng chữ, số, dấu nháy hoặc ')', kể cả biến trùng tên từ khoá (`x`, `end`).
       const isPrevOperand =
-        prevTok.tokenType === Identifier ||
-        prevTok.tokenType === DotIdentifier ||
-        prevTok.tokenType === NumberLiteral ||
-        prevTok.tokenType === StringLiteral ||
-        prevTok.tokenType === DurationLiteral ||
-        prevTok.tokenType === True ||
-        prevTok.tokenType === False ||
-        prevTok.tokenType === Pause ||
-        prevTok.tokenType === RParen;
+        prevTok.tokenType !== If && prevTok.tokenType !== While && /[\w")]$/.test(prevTok.image);
 
       if (isPrevOperand) {
         // StringLiteral đứng sau một toán hạng là câu thoại ẩn danh (hoặc cú pháp không hợp lệ)
@@ -630,8 +623,9 @@ export class VNSParser extends CstParser {
           return false;
         }
 
-        // Identifier hoặc Pause đứng sau một toán hạng trên một dòng mới (không phải gọi hàm func(...))
-        if ((nextType === Identifier || nextType === Pause) && this.LA(2).tokenType !== LParen) {
+        // Identifier, Pause hoặc End đứng sau một toán hạng trên một dòng mới (không phải gọi hàm func(...))
+        const canStartStatement = nextType === Identifier || nextType === Pause || nextType === End;
+        if (canStartStatement && this.LA(2).tokenType !== LParen) {
           if (
             nextTok.startLine !== undefined &&
             prevTok.startLine !== undefined &&
