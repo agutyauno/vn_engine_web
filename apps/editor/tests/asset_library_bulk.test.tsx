@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // apps/editor/tests/asset_library_bulk.test.tsx
 // TASK-asset-identity Pha D2a - TC-34, TC-34b (AC-30): chọn nhiều trong thư viện asset.
-// TASK-safe-asset-delete Pha 2 - TC-12, TC-13 (AC-08, AC-09): hộp xoá liệt kê mọi asset sắp xoá.
+// TASK-safe-asset-delete Pha 2 - TC-12, TC-13 (AC-08, AC-09): hộp xoá liệt kê mọi asset sắp xoá;
+// TC-15, TC-16 (AC-11): chỉ mục đã cũ.
 import '@testing-library/jest-dom';
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -85,6 +86,7 @@ function makeUsage(): AssetUsageIndex {
 interface PaneOptions {
   project?: Project;
   assetUsage?: AssetUsageIndex | null;
+  assetUsageStale?: boolean;
   onDeleteAssets?: (ids: string[]) => void | Promise<void>;
   onChangeAssetsCategory?: (ids: string[], category: AssetCategory) => void | Promise<void>;
 }
@@ -95,7 +97,7 @@ function buildPane(options: PaneOptions = {}) {
     <AssetLibraryPane
       project={options.project ?? makeProject()}
       assetUsage={assetUsage}
-      assetUsageStale={false}
+      assetUsageStale={options.assetUsageStale ?? false}
       onAddAsset={vi.fn()}
       onUpdateAsset={vi.fn()}
       onDeleteAsset={vi.fn()}
@@ -569,5 +571,86 @@ describe('TC-13: bulk delete groups at the edges (AC-08, AC-09)', () => {
     expect(dialog).not.toHaveTextContent(/in use/i);
     expect(dialog).not.toHaveTextContent(/\d+ references?/);
     expect(dialog).not.toHaveTextContent(/title screen/i);
+  });
+});
+
+// ==========================================================================
+// TC-15, TC-16 (TASK-safe-asset-delete): chỉ mục asset đã cũ.
+// ==========================================================================
+describe('TC-15, TC-16: delete dialogs with a stale usage index (AC-11)', () => {
+  const BULK_WAITING = 'Waiting for the script check to finish; references are not listed.';
+  const WAITING = 'Waiting for the script check to finish.';
+
+  /** Chỉ mục mới: bg_park và bob.happy, trước đó không dùng, nay có một tham chiếu. */
+  function makeFreshUsage(): AssetUsageIndex {
+    const usage = makeUsage();
+    const resolvedById = new Map(usage.resolvedById);
+    resolvedById.set('bg_park', [ref('bg_park', 7)]);
+    resolvedById.set('bob.happy', [
+      { assetId: 'bob.happy', kind: 'sprite', loc: { fileId: 'f1', line: 8, col: 6 } },
+    ]);
+    const unused = new Set([...usage.unused].filter(id => !resolvedById.has(id)));
+    return { ...usage, exactById: new Map(resolvedById), resolvedById, unused };
+  }
+
+  function openAssetDialog(): HTMLElement {
+    const card = screen.getByTestId('asset-item-bg_park');
+    fireEvent.click(within(card).getByRole('button', { name: 'Asset actions for bg_park' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete…' }));
+    return screen.getByRole('dialog', { name: 'Delete Asset' });
+  }
+
+  function openSpriteDialog(): HTMLElement {
+    const card = screen.getByRole('group', { name: 'Sprite bob' });
+    fireEvent.click(within(card).getByRole('button', { name: 'Sprite actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete Sprite…' }));
+    return screen.getByRole('dialog', { name: 'Delete sprite bob' });
+  }
+
+  it('TC-15, TC-16: bulk delete waits while stale, then lists the new use', () => {
+    const utils = renderPane({ assetUsageStale: true });
+    const dialog = openDeleteDialog(['bg_park', 'click']);
+
+    expect(within(dialog).getByText(BULK_WAITING)).toBeInTheDocument();
+    expect(dialogGroups(dialog)).toEqual([{ heading: 'Selected (2)', ids: ['bg_park', 'click'] }]);
+    expect(dialog).not.toHaveTextContent(/in use|\d+ references?|None of the selected/i);
+
+    utils.rerender(buildPane({ assetUsage: makeFreshUsage() }));
+    expect(dialog).toBeInTheDocument();
+    expect(dialogGroups(dialog)).toEqual([
+      { heading: 'In use (1)', ids: ['bg_park'] },
+      { heading: 'Not in use (1)', ids: ['click'] },
+    ]);
+    expect(within(dialog).queryByText(BULK_WAITING)).not.toBeInTheDocument();
+  });
+
+  it('TC-15, TC-16: deleting one asset waits while stale, then shows the new reference', () => {
+    const utils = renderPane({ assetUsageStale: true });
+    const dialog = openAssetDialog();
+
+    expect(within(dialog).getByText(WAITING)).toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent(/reference/i);
+    expect(within(dialog).getByRole('button', { name: 'Delete Anyway' })).toBeInTheDocument();
+
+    utils.rerender(buildPane({ assetUsage: makeFreshUsage() }));
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).getByText('Script references (1)')).toBeInTheDocument();
+    expect(within(dialog).queryByText(WAITING)).not.toBeInTheDocument();
+  });
+
+  it('TC-15, TC-16: deleting a sprite waits while stale, then shows the new count', () => {
+    const utils = renderPane({ assetUsageStale: true });
+    const dialog = openSpriteDialog();
+
+    expect(within(dialog).getByText(WAITING)).toBeInTheDocument();
+    expect(within(dialog).getByText('bob.happy', { exact: true })).toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent(/reference/i);
+    expect(within(dialog).getByRole('button', { name: 'Delete Anyway' })).toBeInTheDocument();
+
+    utils.rerender(buildPane({ assetUsage: makeFreshUsage() }));
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).getByText('1 reference')).toBeInTheDocument();
+    expect(within(dialog).queryByText(WAITING)).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Delete Sprite' })).toBeInTheDocument();
   });
 });
