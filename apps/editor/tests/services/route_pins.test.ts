@@ -5,6 +5,8 @@
 // Task: docs/tasks/TASK-route-map-loop-and-call-pins.md, Phase 2 (pins across calls): TC-10..TC-17
 // at the bottom of the file (AC-06..AC-10).
 // Task: docs/tasks/TASK-scene-endings.md, Phase 2: TC-19 (no `next` edge from call-only scenes).
+// Task: docs/tasks/TASK-route-map-return-source.md, Phase 1: TC-12..TC-15 (same ids, different task),
+// in the last describe.
 // Maps are built by the real buildRouteMap from real .vns, so sourceIndex / sceneIndex match
 // codegen.ts.
 import { describe, it, expect } from 'vitest';
@@ -1061,6 +1063,420 @@ scene finale {
           'a|goto|finale|0',
         ],
         branches: 2,
+      });
+    });
+  });
+});
+
+describe('the way back from a call is drawn without gaps (TASK-route-map-return-source, Phase 1)', () => {
+  function mapOf(content: string, fileName: string, edgeIds: readonly string[]): RouteMap {
+    const map = buildRouteMap(compileProgram(content, fileName));
+    for (const id of edgeIds) expectEdge(map, id);
+    return map;
+  }
+
+  /** nodes[i] -edgeIds[i]-> nodes[i + 1] for every edge, from the entry to the last node. */
+  function expectConnected(map: RouteMap, path: ReturnType<typeof computeRoutePath>): void {
+    expect(path.reachable).toBe(true);
+    expect(path.edgeIds.length).toBeGreaterThan(0);
+    expect(path.nodes[0]).toBe(map.entryScene);
+
+    const edges = path.edgeIds.map(id => {
+      const edge = map.edges.find(e => e.id === id);
+      if (!edge) throw new Error(`edge ${id} is not in the map`);
+      return edge;
+    });
+    expect(edges.map(e => e.from)).toEqual(path.nodes.slice(0, -1));
+    expect(edges.map(e => e.to)).toEqual(path.nodes.slice(1));
+    expect(path.branches).toBe(edges.reduce((sum, e) => sum + e.branchCost, 0));
+  }
+
+  const START_AND_FINALE = `
+define flag = false
+
+scene start {
+  call shop
+  goto finale
+}
+
+scene finale {
+  end
+}
+`;
+  const COUNTER = `
+scene counter {
+  "counter"
+  return
+}
+`;
+  const VAULT = `
+scene vault {
+  "vault"
+  return
+}
+`;
+  const SHOP_COUNTER_VNS = `${START_AND_FINALE}
+scene shop {
+  goto counter
+}
+${COUNTER}`;
+  const SHOP_COUNTER_EDGES = ['start|call|shop|0', 'shop|goto|counter|0', 'start|goto|finale|0'];
+
+  describe('TC-12: pin a called scene that returns through another scene (AC-06)', () => {
+    it('TC-12: pin shop, target start, then the scene after the call', () => {
+      const map = mapOf(SHOP_COUNTER_VNS, 'rs12.vns', SHOP_COUNTER_EDGES);
+
+      const back = computeRoutePath(map, [scenePin('shop')], 'start');
+      expect(back).toEqual({
+        reachable: true,
+        nodes: ['start', 'shop', 'counter', 'start'],
+        edgeIds: ['start|call|shop|0', 'shop|goto|counter|0', 'counter|return|start|0'],
+        branches: 0,
+      });
+      expectConnected(map, back);
+
+      const after = computeRoutePath(map, [scenePin('shop')], 'finale');
+      expect(after).toEqual({
+        reachable: true,
+        nodes: ['start', 'shop', 'counter', 'start', 'finale'],
+        edgeIds: [
+          'start|call|shop|0',
+          'shop|goto|counter|0',
+          'counter|return|start|0',
+          'start|goto|finale|0',
+        ],
+        branches: 0,
+      });
+      expectConnected(map, after);
+      // Pinning the call edge instead of the scene gives the same path.
+      expect(computeRoutePath(map, [edgePin('start|call|shop|0')], 'finale')).toEqual(after);
+    });
+
+    it('TC-12: counter runs on into secret, which returns -> the way back uses the next edge', () => {
+      const map = mapOf(
+        `${START_AND_FINALE}
+scene shop {
+  goto counter
+}
+
+scene counter {
+  "counter"
+}
+
+scene secret {
+  "secret"
+  return
+}
+`,
+        'rs12_next.vns',
+        [...SHOP_COUNTER_EDGES, 'counter|next|secret|0'],
+      );
+
+      const path = computeRoutePath(map, [scenePin('shop')], 'finale');
+      expect(path.nodes).toEqual(['start', 'shop', 'counter', 'secret', 'start', 'finale']);
+      expect(path.edgeIds).toContain('counter|next|secret|0');
+      expectConnected(map, path);
+    });
+  });
+
+  describe('TC-13: the way back with the fewest branches is used, and its branches count (AC-07)', () => {
+    it('TC-13: the choice on the way back is counted in branches', () => {
+      const map = mapOf(
+        `
+scene start {
+  choice {
+    "Shop": call shop
+    "Leave": goto finale
+  }
+  goto finale
+}
+
+scene finale {
+  end
+}
+
+scene shop {
+  choice {
+    "Pay": goto counter
+    "Look around": goto counter
+  }
+}
+${COUNTER}`,
+        'rs13_choice.vns',
+        ['start|choice|shop|0', 'shop|choice|counter|0', 'start|goto|finale|0'],
+      );
+
+      const path = computeRoutePath(map, [scenePin('shop')], 'finale');
+      expect(path).toEqual({
+        reachable: true,
+        nodes: ['start', 'shop', 'counter', 'start', 'finale'],
+        edgeIds: [
+          'start|choice|shop|0',
+          'shop|choice|counter|0',
+          'counter|return|start|0',
+          'start|goto|finale|0',
+        ],
+        branches: 2,
+      });
+      expectConnected(map, path);
+    });
+
+    it('TC-13: two returning scenes: three edges without a branch win over one edge with a branch', () => {
+      const map = mapOf(
+        `${START_AND_FINALE}
+scene shop {
+  if flag {
+    goto counter
+  }
+  goto hall
+}
+${COUNTER}
+scene hall {
+  goto stairs
+}
+
+scene stairs {
+  goto vault
+}
+${VAULT}`,
+        'rs13_cheapest.vns',
+        ['shop|if|counter|0', 'shop|goto|hall|0', 'hall|goto|stairs|0', 'stairs|goto|vault|0'],
+      );
+      // Both ends of the choice are there, so picking vault is a decision.
+      expectEdge(map, 'counter|return|start|0');
+      expectEdge(map, 'vault|return|start|0');
+
+      const path = computeRoutePath(map, [scenePin('shop')], 'finale');
+      expect(path.nodes).toEqual(['start', 'shop', 'hall', 'stairs', 'vault', 'start', 'finale']);
+      expect(path.branches).toBe(0);
+      expectConnected(map, path);
+    });
+
+    it('TC-13: same number of branches: the way back with fewer edges is used', () => {
+      const map = mapOf(
+        `${START_AND_FINALE}
+scene shop {
+  choice {
+    "Hall": goto hall
+    "Vault": goto vault
+  }
+}
+
+scene hall {
+  goto counter
+}
+${COUNTER}${VAULT}`,
+        'rs13_shortest.vns',
+        ['shop|choice|hall|0', 'hall|goto|counter|0', 'shop|choice|vault|0'],
+      );
+      expectEdge(map, 'counter|return|start|0');
+
+      const path = computeRoutePath(map, [scenePin('shop')], 'finale');
+      expect(path.nodes).toEqual(['start', 'shop', 'vault', 'start', 'finale']);
+      expect(path.branches).toBe(1);
+      expectConnected(map, path);
+    });
+
+    it('TC-13: the way back does not cut through a scene that shop only calls', () => {
+      // shop -call-> bank -goto-> counter is shorter, but leaves the call to bank open.
+      const map = mapOf(
+        `${START_AND_FINALE}
+scene shop {
+  call bank
+  goto hall
+}
+
+scene bank {
+  goto counter
+}
+
+scene hall {
+  goto stairs
+}
+
+scene stairs {
+  goto counter
+}
+${COUNTER}`,
+        'rs13_call.vns',
+        ['shop|call|bank|0', 'bank|goto|counter|0', 'shop|goto|hall|0', 'stairs|goto|counter|0'],
+      );
+
+      const path = computeRoutePath(map, [scenePin('shop')], 'finale');
+      expect(path.nodes).toEqual(['start', 'shop', 'hall', 'stairs', 'counter', 'start', 'finale']);
+      expectConnected(map, path);
+    });
+  });
+
+  describe('TC-14: own return first, and nested calls (AC-06)', () => {
+    it('TC-14: shop can return by itself and through counter -> its own return edge is used', () => {
+      const map = mapOf(
+        `${START_AND_FINALE}
+scene shop {
+  if flag {
+    return
+  }
+  goto counter
+}
+${COUNTER}`,
+        'rs14_own.vns',
+        [...SHOP_COUNTER_EDGES, 'shop|return|start|0'],
+      );
+      // The other way back exists and is free too, so using shop's own edge is a decision.
+      expectEdge(map, 'counter|return|start|0');
+
+      const path = computeRoutePath(map, [scenePin('shop')], 'finale');
+      expect(path).toEqual({
+        reachable: true,
+        nodes: ['start', 'shop', 'start', 'finale'],
+        edgeIds: ['start|call|shop|0', 'shop|return|start|0', 'start|goto|finale|0'],
+        branches: 0,
+      });
+      expectConnected(map, path);
+    });
+
+    it('TC-14: two nested calls that both return through another scene -> still no gap', () => {
+      const map = mapOf(
+        `${START_AND_FINALE}
+scene shop {
+  call bank
+  goto counter
+}
+${COUNTER}
+scene bank {
+  choice {
+    "Vault": goto vault
+    "Vault again": goto vault
+  }
+}
+${VAULT}`,
+        'rs14_nested.vns',
+        [...SHOP_COUNTER_EDGES, 'shop|call|bank|0', 'bank|choice|vault|0'],
+      );
+
+      const path = computeRoutePath(map, [scenePin('bank')], 'finale');
+      expect(path).toEqual({
+        reachable: true,
+        nodes: ['start', 'shop', 'bank', 'vault', 'shop', 'counter', 'start', 'finale'],
+        edgeIds: [
+          'start|call|shop|0',
+          'shop|call|bank|0',
+          'bank|choice|vault|0',
+          'vault|return|shop|0',
+          'shop|goto|counter|0',
+          'counter|return|start|0',
+          'start|goto|finale|0',
+        ],
+        branches: 1,
+      });
+      expectConnected(map, path);
+      // Same trip when the inner call is pinned by its edge.
+      expect(computeRoutePath(map, [edgePin('shop|call|bank|0')], 'finale')).toEqual(path);
+    });
+  });
+
+  describe('TC-15: unchanged results (AC-06, AC-07)', () => {
+    it('TC-15: no pins: the return edges are not used', () => {
+      const map = mapOf(SHOP_COUNTER_VNS, 'rs15.vns', SHOP_COUNTER_EDGES);
+
+      expect(computeRoutePath(map, [], 'finale')).toEqual({
+        reachable: true,
+        nodes: ['start', 'finale'],
+        edgeIds: ['start|goto|finale|0'],
+        branches: 0,
+      });
+      expect(computeRoutePath(map, [], 'counter')).toEqual({
+        reachable: true,
+        nodes: ['start', 'shop', 'counter'],
+        edgeIds: ['start|call|shop|0', 'shop|goto|counter|0'],
+        branches: 0,
+      });
+    });
+
+    it('TC-15: a pinned goto or scene inside the call still has no way back', () => {
+      const map = mapOf(SHOP_COUNTER_VNS, 'rs15.vns', SHOP_COUNTER_EDGES);
+
+      for (const pin of [edgePin('shop|goto|counter|0'), scenePin('counter')]) {
+        expect(computeRoutePath(map, [pin], 'counter').reachable).toBe(true);
+        expect(computeRoutePath(map, [pin], 'finale').reachable).toBe(false);
+      }
+    });
+
+    describe('maps made by hand', () => {
+      const handEdge = (
+        from: string,
+        kind: RouteMapEdge['kind'],
+        to: string,
+        extra: Partial<RouteMapEdge> = {},
+      ): RouteMapEdge => ({
+        id: `${from}|${kind}|${to}|0`,
+        from,
+        to,
+        kind,
+        branchCost: 0,
+        sourceIndex: 0,
+        pinnable: kind !== 'return',
+        ...extra,
+      });
+      const handMap = (names: string[], edges: RouteMapEdge[]): RouteMap => ({
+        entryScene: names[0] ?? null,
+        nodes: names.map((name, i): RouteMapNode => ({
+          name,
+          displayName: name,
+          fileId: 'file-main',
+          line: i + 1,
+          sceneIndex: i,
+          isEntry: i === 0,
+          hasEnd: false,
+          reachable: true,
+        })),
+        edges,
+      });
+
+      it('TC-15: a return edge without callees belongs to the call of its own scene, as before', () => {
+        const map = handMap(
+          ['start', 'shop', 'counter', 'finale'],
+          [
+            handEdge('start', 'call', 'shop'),
+            handEdge('shop', 'goto', 'counter'),
+            handEdge('start', 'goto', 'finale'),
+            handEdge('shop', 'return', 'start'),
+          ],
+        );
+        const path = computeRoutePath(map, [scenePin('shop')], 'finale');
+        expect(path).toEqual({
+          reachable: true,
+          nodes: ['start', 'shop', 'start', 'finale'],
+          edgeIds: ['start|call|shop|0', 'shop|return|start|0', 'start|goto|finale|0'],
+          branches: 0,
+        });
+
+        // Only counter -> start, without callees: it says nothing about the call to shop.
+        const otherReturn: RouteMap = {
+          ...map,
+          edges: [
+            ...map.edges.filter(e => e.kind !== 'return'),
+            handEdge('counter', 'return', 'start'),
+          ],
+        };
+        expect(computeRoutePath(otherReturn, [scenePin('shop')], 'finale').reachable).toBe(false);
+      });
+
+      it('TC-15: callees name shop but nothing leads from shop to counter -> the return edge alone is used', () => {
+        const map = handMap(
+          ['start', 'shop', 'counter', 'finale'],
+          [
+            handEdge('start', 'call', 'shop'),
+            handEdge('start', 'goto', 'finale'),
+            handEdge('counter', 'return', 'start', { callees: ['shop'], label: 'return (shop)' }),
+          ],
+        );
+        expect(computeRoutePath(map, [scenePin('shop')], 'finale')).toEqual({
+          reachable: true,
+          nodes: ['start', 'shop', 'start', 'finale'],
+          edgeIds: ['start|call|shop|0', 'counter|return|start|0', 'start|goto|finale|0'],
+          branches: 0,
+        });
       });
     });
   });
