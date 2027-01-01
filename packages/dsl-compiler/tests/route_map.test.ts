@@ -7,9 +7,12 @@ import type {
   ScriptFile,
 } from '@vn-engine/shared-types';
 import { Compiler, compileString } from '../src/compiler';
+import { createReturnCostLookup } from '../src/route_guide';
 import { buildRouteMap, findSceneAtLine } from '../src/route_map';
 
 // Task: docs/tasks/TASK-route-map-ui.md, Phase A (scene-level route map), TC-01 -> TC-11.
+// Task: docs/tasks/TASK-route-map-return-source.md, Phase 1: TC-01 -> TC-11, in its own describe at
+// the end of the file (same ids, different task).
 // Fixtures are real .vns compiled by the compiler, so the tests stay in step with codegen.ts.
 
 function compileProgram(dsl: string, fileName: string): Instruction[] {
@@ -1447,5 +1450,784 @@ scene tail {
 
     expect(map?.nodes).toHaveLength(sceneCount);
     expect(times[1]).toBeLessThan(200);
+  }, 60_000);
+});
+
+describe('return edges leave the scene that really returns (TASK-route-map-return-source, Phase 1)', () => {
+  interface ExpectedReturn {
+    from: string;
+    to: string;
+    /** Index of the first CALL / CHOICE in `to` that calls one of the scenes in the list. */
+    sourceIndex: number;
+    /** Left out: the plain edge, without `callees` and `label`. */
+    via?: { callees: string[]; label: string };
+  }
+
+  /** The whole expected edge, so that any extra or missing key shows up in toEqual. */
+  function returnEdge(program: Instruction[], spec: ExpectedReturn): RouteMapEdge {
+    const loc = program[spec.sourceIndex]?.loc;
+    if (!loc) throw new Error(`instruction ${spec.sourceIndex} has no loc`);
+    return {
+      id: `${spec.from}|return|${spec.to}|0`,
+      from: spec.from,
+      to: spec.to,
+      kind: 'return',
+      branchCost: 0,
+      sourceIndex: spec.sourceIndex,
+      pinnable: false,
+      loc,
+      ...spec.via,
+    };
+  }
+
+  /** All `return` edges sorted by id: the order between edges is not part of the contract. */
+  function returnEdges(map: RouteMap): RouteMapEdge[] {
+    return map.edges
+      .filter(e => e.kind === 'return')
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  }
+
+  /** toEqual ignores keys set to undefined, so check the keys themselves. */
+  function expectPlain(edge: RouteMapEdge): void {
+    expect(edge).not.toHaveProperty('callees');
+    expect(edge).not.toHaveProperty('label');
+  }
+
+  function firstCall(program: Instruction[], targetScene: string): number {
+    const index = callIndices(program, targetScene)[0];
+    if (index === undefined) throw new Error(`CALL ${targetScene} not found`);
+    return index;
+  }
+
+  function returningScenes(program: Instruction[], scene: string, calledAs = scene): string[] {
+    const index = sceneIndex(program, scene);
+    return [...createReturnCostLookup(program).getReturningScenes(index, calledAs)];
+  }
+
+  function canReturn(program: Instruction[], scene: string, calledAs = scene): boolean {
+    return createReturnCostLookup(program).canSceneReturn(sceneIndex(program, scene), calledAs);
+  }
+
+  const DEFINES = `
+define flag = false
+define done = false
+`;
+  const FINALE = `
+scene finale {
+  end
+}
+`;
+  const SHOP_GOTO = `
+scene shop {
+  "shop"
+  goto counter
+}
+`;
+  const COUNTER_RETURN = `
+scene counter {
+  "counter"
+  return
+}
+`;
+  const START_CALLS_SHOP = `
+scene start {
+  call shop
+  goto finale
+}
+`;
+  const VIA_SHOP = { callees: ['shop'], label: 'return (shop)' };
+
+  const BASIC_VNS = [START_CALLS_SHOP, SHOP_GOTO, COUNTER_RETURN, FINALE].join('');
+
+  /** `counter` has no ending and runs on into `secret`. */
+  const fallThroughVns = (secretEnding: 'end' | 'return'): string =>
+    [
+      START_CALLS_SHOP,
+      SHOP_GOTO,
+      `
+scene counter {
+  "counter"
+}
+
+scene secret {
+  "secret"
+  ${secretEnding}
+}
+`,
+      FINALE,
+    ].join('');
+
+  /** `vault` is found first when walking `shop`, but comes after `counter` in the bytecode. */
+  const branchingVns = (selfReturn: string): string =>
+    [
+      DEFINES,
+      START_CALLS_SHOP,
+      `
+scene shop {
+  ${selfReturn}
+  if flag {
+    goto vault
+  }
+  choice {
+    "Pay": goto counter
+    "Ask again": goto counter
+  }
+}
+`,
+      COUNTER_RETURN,
+      `
+scene vault {
+  "vault"
+  return
+}
+`,
+      FINALE,
+    ].join('');
+
+  /** `bank` is declared before `shop` but called after it. */
+  const sharedCounterVns = (calls: string[]): string =>
+    [
+      `
+scene start {
+  ${calls.join('\n  ')}
+  goto finale
+}
+
+scene bank {
+  "bank"
+  goto counter
+}
+`,
+      SHOP_GOTO,
+      COUNTER_RETURN,
+      FINALE,
+    ].join('');
+
+  const nestedVns = (bankEnding: 'end' | 'return'): string =>
+    [
+      START_CALLS_SHOP,
+      `
+scene shop {
+  call bank
+  goto counter
+}
+
+scene bank {
+  "bank"
+  ${bankEnding}
+}
+`,
+      COUNTER_RETURN,
+      FINALE,
+    ].join('');
+
+  const RECURSIVE_VNS = [
+    DEFINES,
+    START_CALLS_SHOP,
+    `
+scene shop {
+  if flag {
+    call shop
+  }
+  goto counter
+}
+`,
+    COUNTER_RETURN,
+    FINALE,
+  ].join('');
+
+  const BACK_TO_SHOP_VNS = [
+    DEFINES,
+    START_CALLS_SHOP,
+    `
+scene shop {
+  "shop"
+  if flag {
+    goto counter
+  }
+}
+
+scene counter {
+  "counter"
+  goto shop
+}
+`,
+    FINALE,
+  ].join('');
+
+  const SELF_LOOP_VNS = `
+define flag = false
+
+scene start {
+  if flag {
+    return
+  }
+  call shop
+  end
+}
+
+scene shop {
+  goto start
+}
+`;
+
+  it('TC-01: shop goes to counter and counter returns -> one edge, counter -> start, labelled with shop', () => {
+    const program = compileProgram(BASIC_VNS, 'rs01.vns');
+    const map = buildRouteMap(program);
+
+    expect(returnEdges(map)).toEqual([
+      returnEdge(program, {
+        from: 'counter',
+        to: 'start',
+        sourceIndex: firstCall(program, 'shop'),
+        via: VIA_SHOP,
+      }),
+    ]);
+    expect(edgesWhere(map, 'shop').map(e => e.id)).toEqual(['shop|goto|counter|0']);
+  });
+
+  describe('TC-02: the end of a scene other than the called one runs on into the next scene', () => {
+    it('TC-02: counter runs on into secret, which ends the story -> no return edge', () => {
+      const program = compileProgram(fallThroughVns('end'), 'rs02_end.vns');
+      const map = buildRouteMap(program);
+
+      oneEdge(map, 'start', 'call', 'shop');
+      oneEdge(map, 'counter', 'next', 'secret');
+      expect(returnEdges(map)).toEqual([]);
+    });
+
+    it('TC-02: control: secret returns -> the edge leaves secret', () => {
+      const program = compileProgram(fallThroughVns('return'), 'rs02_return.vns');
+      const map = buildRouteMap(program);
+
+      oneEdge(map, 'counter', 'next', 'secret');
+      expect(returnEdges(map)).toEqual([
+        returnEdge(program, {
+          from: 'secret',
+          to: 'start',
+          sourceIndex: firstCall(program, 'shop'),
+          via: VIA_SHOP,
+        }),
+      ]);
+    });
+  });
+
+  describe('TC-03: one call with several returning scenes', () => {
+    it('TC-03: shop branches to counter and vault -> two edges with the same label', () => {
+      const program = compileProgram(branchingVns(''), 'rs03.vns');
+      const sourceIndex = firstCall(program, 'shop');
+
+      expect(returnEdges(buildRouteMap(program))).toEqual([
+        returnEdge(program, { from: 'counter', to: 'start', sourceIndex, via: VIA_SHOP }),
+        returnEdge(program, { from: 'vault', to: 'start', sourceIndex, via: VIA_SHOP }),
+      ]);
+    });
+
+    it('TC-03: shop can also return by itself -> one more edge from shop, without callees and label', () => {
+      const program = compileProgram(branchingVns('if done {\n    return\n  }'), 'rs03_self.vns');
+      const map = buildRouteMap(program);
+      const sourceIndex = firstCall(program, 'shop');
+
+      expect(returnEdges(map)).toEqual([
+        returnEdge(program, { from: 'counter', to: 'start', sourceIndex, via: VIA_SHOP }),
+        returnEdge(program, { from: 'shop', to: 'start', sourceIndex }),
+        returnEdge(program, { from: 'vault', to: 'start', sourceIndex, via: VIA_SHOP }),
+      ]);
+      expectPlain(oneEdge(map, 'shop', 'return', 'start'));
+    });
+
+    it('TC-03: getReturningScenes lists the scenes in bytecode order, not in the order they are found', () => {
+      const program = compileProgram(branchingVns(''), 'rs03.vns');
+      expect(returningScenes(program, 'shop')).toEqual(['counter', 'vault']);
+
+      const withSelf = compileProgram(branchingVns('if done {\n    return\n  }'), 'rs03_self.vns');
+      expect(returningScenes(withSelf, 'shop')).toEqual(['shop', 'counter', 'vault']);
+    });
+  });
+
+  describe('TC-04: several calls from one scene return through the same scene', () => {
+    it('TC-04: shop, bank, then shop again -> one edge, callees in call order without repeats', () => {
+      const program = compileProgram(
+        sharedCounterVns(['call shop', 'call bank', 'call shop']),
+        'rs04.vns',
+      );
+      expect(callIndices(program, 'shop')).toHaveLength(2);
+
+      expect(returnEdges(buildRouteMap(program))).toEqual([
+        returnEdge(program, {
+          from: 'counter',
+          to: 'start',
+          sourceIndex: firstCall(program, 'shop'),
+          via: { callees: ['shop', 'bank'], label: 'return (shop, bank)' },
+        }),
+      ]);
+    });
+
+    it('TC-04: start also calls counter itself -> counter is in the list too, at its place in call order', () => {
+      const last = compileProgram(sharedCounterVns(['call shop', 'call counter']), 'rs04_last.vns');
+      expect(returnEdges(buildRouteMap(last))).toEqual([
+        returnEdge(last, {
+          from: 'counter',
+          to: 'start',
+          sourceIndex: firstCall(last, 'shop'),
+          via: { callees: ['shop', 'counter'], label: 'return (shop, counter)' },
+        }),
+      ]);
+
+      const first = compileProgram(
+        sharedCounterVns(['call counter', 'call shop']),
+        'rs04_first.vns',
+      );
+      expect(returnEdges(buildRouteMap(first))).toEqual([
+        returnEdge(first, {
+          from: 'counter',
+          to: 'start',
+          sourceIndex: firstCall(first, 'counter'),
+          via: { callees: ['counter', 'shop'], label: 'return (counter, shop)' },
+        }),
+      ]);
+    });
+  });
+
+  it('TC-05: start and street both call shop -> counter has one edge to each of them', () => {
+    const program = compileProgram(
+      [
+        `
+scene start {
+  call shop
+  goto street
+}
+
+scene street {
+  call shop
+  goto finale
+}
+`,
+        SHOP_GOTO,
+        COUNTER_RETURN,
+        FINALE,
+      ].join(''),
+      'rs05.vns',
+    );
+    const [fromStart, fromStreet] = callIndices(program, 'shop');
+    if (fromStart === undefined || fromStreet === undefined) throw new Error('expected two calls');
+
+    expect(returnEdges(buildRouteMap(program))).toEqual([
+      returnEdge(program, {
+        from: 'counter',
+        to: 'start',
+        sourceIndex: fromStart,
+        via: VIA_SHOP,
+      }),
+      returnEdge(program, {
+        from: 'counter',
+        to: 'street',
+        sourceIndex: fromStreet,
+        via: VIA_SHOP,
+      }),
+    ]);
+  });
+
+  describe('TC-06: nested and recursive calls', () => {
+    it('TC-06: shop calls bank, which returns, then goes to counter -> counter -> start', () => {
+      const program = compileProgram(nestedVns('return'), 'rs06_return.vns');
+      const map = buildRouteMap(program);
+
+      expect(returnEdges(map)).toEqual([
+        returnEdge(program, {
+          from: 'bank',
+          to: 'shop',
+          sourceIndex: firstCall(program, 'bank'),
+        }),
+        returnEdge(program, {
+          from: 'counter',
+          to: 'start',
+          sourceIndex: firstCall(program, 'shop'),
+          via: VIA_SHOP,
+        }),
+      ]);
+      expectPlain(oneEdge(map, 'bank', 'return', 'shop'));
+    });
+
+    it('TC-06: bank only ends the story -> shop never gets to counter, no return edge', () => {
+      const program = compileProgram(nestedVns('end'), 'rs06_end.vns');
+      const map = buildRouteMap(program);
+
+      oneEdge(map, 'start', 'call', 'shop');
+      oneEdge(map, 'shop', 'call', 'bank');
+      expect(returnEdges(map)).toEqual([]);
+      expect(returningScenes(program, 'shop')).toEqual([]);
+    });
+
+    it('TC-06: shop calls itself -> finishes, counter returns to start and to shop', () => {
+      const program = compileProgram(RECURSIVE_VNS, 'rs06_recursive.vns');
+      const [fromStart, fromShop] = callIndices(program, 'shop');
+      if (fromStart === undefined || fromShop === undefined) throw new Error('expected two calls');
+
+      expect(returnEdges(buildRouteMap(program))).toEqual([
+        returnEdge(program, {
+          from: 'counter',
+          to: 'shop',
+          sourceIndex: fromShop,
+          via: VIA_SHOP,
+        }),
+        returnEdge(program, {
+          from: 'counter',
+          to: 'start',
+          sourceIndex: fromStart,
+          via: VIA_SHOP,
+        }),
+      ]);
+    });
+
+    it('TC-06: shop always calls itself first -> can never return, no edge', () => {
+      const program = compileProgram(
+        [
+          START_CALLS_SHOP,
+          `
+scene shop {
+  call shop
+  goto counter
+}
+`,
+          COUNTER_RETURN,
+          FINALE,
+        ].join(''),
+        'rs06_endless.vns',
+      );
+      const map = buildRouteMap(program);
+
+      oneEdge(map, 'shop', 'call', 'shop');
+      expect(returnEdges(map)).toEqual([]);
+    });
+
+    it('TC-06: hand-made bytecode with CALL ".sub": the scene called as ".sub" cannot return by running out', () => {
+      const compiled = compileProgram(
+        `
+scene start {
+  call outer
+  end
+}
+
+scene outer {
+  call .sub
+  return
+
+  scene .sub {
+    "runs out"
+  }
+}
+`,
+        'rs06_raw.vns',
+      );
+      // The compiler writes the full name; nothing but this rewrite gives the raw one.
+      expect(callIndices(compiled, 'outer.sub')).toHaveLength(1);
+      const raw = compiled.map(ins =>
+        ins.type === 'CALL' && ins.targetScene === 'outer.sub'
+          ? { ...ins, targetScene: '.sub' }
+          : ins,
+      );
+
+      // Control: with full names both calls return.
+      expect(returningScenes(compiled, 'outer.sub')).toEqual(['outer.sub']);
+      expect(returningScenes(compiled, 'outer')).toEqual(['outer']);
+      expect(canReturn(compiled, 'outer')).toBe(true);
+
+      expect(returningScenes(raw, 'outer.sub', '.sub')).toEqual([]);
+      expect(canReturn(raw, 'outer.sub', '.sub')).toBe(false);
+      // The nested call is looked up with the raw name too, so `outer` never gets to its return.
+      expect(returningScenes(raw, 'outer')).toEqual([]);
+      expect(canReturn(raw, 'outer')).toBe(false);
+    });
+  });
+
+  it('TC-07: counter goes back to shop, which runs out -> the edge leaves shop only, without callees', () => {
+    const program = compileProgram(BACK_TO_SHOP_VNS, 'rs07.vns');
+    const map = buildRouteMap(program);
+
+    oneEdge(map, 'shop', 'if', 'counter');
+    oneEdge(map, 'counter', 'goto', 'shop');
+    expect(returnEdges(map)).toEqual([
+      returnEdge(program, { from: 'shop', to: 'start', sourceIndex: firstCall(program, 'shop') }),
+    ]);
+    expectPlain(oneEdge(map, 'shop', 'return', 'start'));
+  });
+
+  describe('TC-08: names, choice calls and files', () => {
+    it('TC-08: sub-scenes: the label uses the short name, callees the full name', () => {
+      const program = compileProgram(
+        `
+scene start {
+  call .guard
+  end
+
+  scene .guard {
+    goto .post
+  }
+
+  scene .post {
+    "post"
+    return
+  }
+}
+`,
+        'rs08_sub.vns',
+      );
+
+      expect(returnEdges(buildRouteMap(program))).toEqual([
+        returnEdge(program, {
+          from: 'start.post',
+          to: 'start',
+          sourceIndex: firstCall(program, 'start.guard'),
+          via: { callees: ['start.guard'], label: 'return (.guard)' },
+        }),
+      ]);
+    });
+
+    it('TC-08: a choice option of kind call gives the same edge as `call`', () => {
+      const program = compileProgram(
+        [
+          `
+scene start {
+  choice {
+    "Shop": call shop
+    "Leave": goto finale
+  }
+  goto finale
+}
+`,
+          SHOP_GOTO,
+          COUNTER_RETURN,
+          FINALE,
+        ].join(''),
+        'rs08_choice.vns',
+      );
+
+      expect(returnEdges(buildRouteMap(program))).toEqual([
+        returnEdge(program, {
+          from: 'counter',
+          to: 'start',
+          sourceIndex: choiceIndex(program),
+          via: VIA_SHOP,
+        }),
+      ]);
+    });
+
+    it('TC-08: the returning scene is in another file', () => {
+      const program = compileFiles([
+        { id: 'f-main', name: 'main.vns', content: [START_CALLS_SHOP, SHOP_GOTO].join('') },
+        { id: 'f-town', name: 'town.vns', content: [COUNTER_RETURN, FINALE].join('') },
+      ]);
+      const map = buildRouteMap(program);
+
+      expect(nodeOf(map, 'counter').fileId).toBe('f-town');
+      expect(returnEdges(map)).toEqual([
+        returnEdge(program, {
+          from: 'counter',
+          to: 'start',
+          sourceIndex: firstCall(program, 'shop'),
+          via: VIA_SHOP,
+        }),
+      ]);
+    });
+  });
+
+  it('TC-09: shop goes back to start, which returns in one branch -> start -> start, labelled with shop', () => {
+    const program = compileProgram(SELF_LOOP_VNS, 'rs09.vns');
+
+    expect(returnEdges(buildRouteMap(program))).toEqual([
+      returnEdge(program, {
+        from: 'start',
+        to: 'start',
+        sourceIndex: firstCall(program, 'shop'),
+        via: VIA_SHOP,
+      }),
+    ]);
+  });
+
+  it('TC-10: sample project (shortened): the three return edges, reachable and hasEnd are unchanged', () => {
+    // The scenes around the three calls of test-assets/route-map-check/{main,school}.vns.
+    const program = compileFiles([
+      {
+        id: 'f-main',
+        name: 'main.vns',
+        content: `
+scene start {
+  choice {
+    "Ask the guard": call .guard
+    "Sneak into the lab": goto mirror_in
+  }
+  goto hallway
+
+  scene .guard {
+    "the guard tells an old story"
+  }
+
+  scene .locker {
+    "nobody may come in here"
+    goto hallway
+  }
+}
+
+scene hallway {
+  call bell
+  goto gate
+}
+
+scene bell {
+  "ring"
+  return
+}
+`,
+      },
+      {
+        id: 'f-school',
+        name: 'school.vns',
+        content: `
+define again = true
+
+scene mirror_in {
+  call mirror
+  end
+}
+
+scene mirror_back {
+  ~ again = false
+  goto mirror
+}
+
+scene mirror {
+  "in the mirror"
+  if again {
+    goto mirror_back
+  }
+}
+
+scene gate {
+  end
+}
+`,
+      },
+    ]);
+    const map = buildRouteMap(program);
+
+    const returns = returnEdges(map);
+    expect(returns).toEqual([
+      returnEdge(program, {
+        from: 'bell',
+        to: 'hallway',
+        sourceIndex: firstCall(program, 'bell'),
+      }),
+      returnEdge(program, {
+        from: 'mirror',
+        to: 'mirror_in',
+        sourceIndex: firstCall(program, 'mirror'),
+      }),
+      returnEdge(program, {
+        from: 'start.guard',
+        to: 'start',
+        sourceIndex: choiceIndex(program),
+      }),
+    ]);
+    returns.forEach(expectPlain);
+
+    expect(map.nodes.filter(n => !n.reachable).map(n => n.name)).toEqual(['start.locker']);
+    expect(map.nodes.filter(n => n.hasEnd).map(n => n.name)).toEqual(['mirror_in', 'gate']);
+  });
+
+  it('a call has a return edge that lists the called scene exactly when canSceneReturn says so (AC-01, AC-02)', () => {
+    const fixtures: Array<[name: string, source: string]> = [
+      ['basic', BASIC_VNS],
+      ['fall_end', fallThroughVns('end')],
+      ['fall_return', fallThroughVns('return')],
+      ['branching', branchingVns('if done {\n    return\n  }')],
+      ['shared', sharedCounterVns(['call shop', 'call bank', 'call counter'])],
+      ['nested_return', nestedVns('return')],
+      ['nested_end', nestedVns('end')],
+      ['recursive', RECURSIVE_VNS],
+      ['back_to_shop', BACK_TO_SHOP_VNS],
+      ['self_loop', SELF_LOOP_VNS],
+    ];
+    const seen = { returning: 0, notReturning: 0 };
+
+    for (const [name, source] of fixtures) {
+      const program = compileProgram(source, `${name}.vns`);
+      const map = buildRouteMap(program);
+      const calls = map.edges.filter(
+        e => e.kind === 'call' || (e.kind === 'choice' && e.action === 'call'),
+      );
+      expect(calls.length, name).toBeGreaterThan(0);
+      const returns = returnEdges(map);
+
+      for (const call of calls) {
+        const expected = canReturn(program, call.to);
+        seen[expected ? 'returning' : 'notReturning']++;
+        const sources = returns
+          .filter(e => e.to === call.from && (e.callees ?? [e.from]).includes(call.to))
+          .map(e => e.from);
+        expect(sources.length > 0, `${name}: ${call.id}`).toBe(expected);
+        expect([...sources].sort(), `${name}: ${call.id}`).toEqual(
+          returningScenes(program, call.to).sort(),
+        );
+      }
+      // The other way round: one edge per (from, to), and no scene listed that `to` does not call.
+      expect(new Set(returns.map(e => `${e.from}>${e.to}`)).size, name).toBe(returns.length);
+      for (const edge of returns) {
+        for (const callee of edge.callees ?? [edge.from]) {
+          expect(
+            calls.some(c => c.from === edge.to && c.to === callee),
+            `${name}: ${edge.id} lists ${callee}`,
+          ).toBe(true);
+        }
+      }
+    }
+
+    expect(seen.returning).toBeGreaterThan(0);
+    expect(seen.notReturning).toBeGreaterThan(0);
+  });
+
+  it('TC-11: 200 called scenes that each go through a chain of 100 scenes before returning: under 400 ms', () => {
+    const CALLERS = 100;
+    const CALLED = 200;
+    const CHAIN = 100;
+    const parts: string[] = [];
+    const addScene = (name: string, lastLines: string[]): void => {
+      parts.push(`scene ${name} {`);
+      for (let d = 0; d < 49; d++) parts.push(`  "${name} line ${d}"`);
+      parts.push(...lastLines.map(line => `  ${line}`), '}', '');
+    };
+    for (let c = 0; c < CALLERS; c++) {
+      addScene(`caller${c}`, [
+        `call called${2 * c}`,
+        `call called${2 * c + 1}`,
+        c + 1 < CALLERS ? `goto caller${c + 1}` : 'end',
+      ]);
+    }
+    for (let c = 0; c < CALLED; c++) addScene(`called${c}`, ['goto chain0']);
+    for (let c = 0; c < CHAIN; c++) {
+      addScene(`chain${c}`, [c + 1 < CHAIN ? `goto chain${c + 1}` : 'return']);
+    }
+    const program = compileProgram(parts.join('\n'), 'rs11_chain.vns');
+    expect(program.length).toBeGreaterThanOrEqual(20_000);
+    expect(program.length).toBeLessThanOrEqual(25_000);
+
+    // Warm-up (JIT), then the median of three timed runs; compile time is not measured.
+    buildRouteMap(program);
+    const times: number[] = [];
+    let map: RouteMap | undefined;
+    for (let run = 0; run < 3; run++) {
+      const t0 = performance.now();
+      map = buildRouteMap(program);
+      times.push(performance.now() - t0);
+    }
+    times.sort((x, y) => x - y);
+    if (!map) throw new Error('expected a map');
+
+    expect(map.nodes).toHaveLength(CALLERS + CALLED + CHAIN);
+    const returns = map.edges.filter(e => e.kind === 'return');
+    expect(returns).toHaveLength(CALLERS);
+    expect(new Set(returns.map(e => e.from))).toEqual(new Set([`chain${CHAIN - 1}`]));
+    expect(returns.find(e => e.to === 'caller7')?.callees).toEqual(['called14', 'called15']);
+    expect(times[1]).toBeLessThan(400);
   }, 60_000);
 });

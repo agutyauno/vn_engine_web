@@ -92,7 +92,7 @@ interface EdgeGeometry {
 }
 
 function getLabeledEdgeWidth(edge: RouteMapEdge): number | undefined {
-  if (edge.kind !== 'choice' && edge.kind !== 'if') return undefined;
+  if (edge.kind !== 'choice' && edge.kind !== 'if' && edge.kind !== 'return') return undefined;
   if (edge.label === undefined || edge.label === '') return undefined;
   const visibleLen =
     edge.label.length > MAX_EDGE_LABEL_CHARS ? MAX_EDGE_LABEL_CHARS + 1 : edge.label.length;
@@ -907,12 +907,13 @@ export async function layoutRouteMap(map: RouteMap): Promise<RouteLayout> {
 
 /**
  * Tạo khoá đại diện cho cấu trúc đồ thị (`entryScene`, `name`/`fileId` của mọi nút,
- * `id` của mọi cạnh), bỏ qua `line` và `label` để tránh bố trí lại khi chỉ sửa thoại/nhãn.
+ * `id` và `callees` nếu có của mọi cạnh), bỏ qua `line` và `label` để tránh bố trí lại khi chỉ
+ * sửa thoại/nhãn.
  */
 export function routeStructureKey(map: RouteMap): string {
   return JSON.stringify([
     map.entryScene,
     map.nodes.map(node => [node.name, node.fileId]),
-    map.edges.map(edge => edge.id),
+    map.edges.map(edge => (edge.callees !== undefined ? [edge.id, edge.callees] : edge.id)),
   ]);
 }

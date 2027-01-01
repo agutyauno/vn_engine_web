@@ -20,10 +20,15 @@ const INF_COST = 0x3fffffff;
 // Giữ tối đa 4 lời gọi đang mở: lời gọi ngoài cùng chiếm 1 tầng, bên trong tối đa 3 tầng.
 const MAX_OUTER_NESTED = 3;
 
+interface ReturnPath {
+  edges: RouteMapEdge[];
+  cost: number;
+}
+
 interface OutgoingEdge {
   edge: RouteMapEdge;
   toIdx: number;
-  returnEdge: RouteMapEdge | undefined;
+  returnPath: ReturnPath | undefined;
 }
 
 type ResolvedPin =
@@ -35,7 +40,7 @@ interface ExcursionStep {
   callEdge?: RouteMapEdge;
   childTrip?: ExcursionResult;
   childOut: number;
-  returnEdge?: RouteMapEdge;
+  returnPath?: ReturnPath;
 }
 
 interface ExcursionResult {
@@ -49,7 +54,7 @@ interface GraphContext {
   numStages: number;
   resolvedPins: ResolvedPin[];
   outgoing: OutgoingEdge[][];
-  firstReturnEdge: Map<number, RouteMapEdge>;
+  getReturnPath: (calleeIdx: number, callerIdx: number) => ReturnPath | undefined;
 }
 
 function isCallEdge(edge: RouteMapEdge): boolean {
@@ -91,10 +96,138 @@ function resolvePins(
   return resolved;
 }
 
+function createReturnPathFinder(
+  numNodes: number,
+  nodeIndexByName: ReadonlyMap<string, number>,
+  nodeNameByIndex: readonly string[],
+  outgoing: ReadonlyArray<ReadonlyArray<OutgoingEdge>>,
+  returnCandidatesByCaller: ReadonlyArray<ReadonlyArray<RouteMapEdge>>,
+): (calleeIdx: number, callerIdx: number) => ReturnPath | undefined {
+  const memo = new Map<number, ReturnPath | null>();
+  const visitStamp = new Int32Array(numNodes);
+  const bestWeight = new Float64Array(numNodes);
+  const parentNode = new Int32Array(numNodes);
+  const parentEdge = new Array<RouteMapEdge | undefined>(numNodes);
+  let currentStamp = 0;
+
+  return (calleeIdx: number, callerIdx: number): ReturnPath | undefined => {
+    const key = calleeIdx * numNodes + callerIdx;
+    const cached = memo.get(key);
+    if (cached !== undefined) {
+      return cached ?? undefined;
+    }
+
+    const allToCaller = returnCandidatesByCaller[callerIdx];
+    const calleeName = nodeNameByIndex[calleeIdx];
+    if (!allToCaller || allToCaller.length === 0 || calleeName === undefined) {
+      memo.set(key, null);
+      return undefined;
+    }
+
+    const candidates: RouteMapEdge[] = [];
+    for (const edge of allToCaller) {
+      const matches =
+        edge.callees !== undefined ? edge.callees.includes(calleeName) : edge.from === calleeName;
+      if (matches) {
+        candidates.push(edge);
+      }
+    }
+
+    if (candidates.length === 0) {
+      memo.set(key, null);
+      return undefined;
+    }
+
+    // Ưu tiên cạnh return xuất phát trực tiếp từ chính scene được gọi.
+    for (const edge of candidates) {
+      if (edge.from === calleeName) {
+        const result: ReturnPath = { edges: [edge], cost: 0 };
+        memo.set(key, result);
+        return result;
+      }
+    }
+
+    currentStamp += 1;
+    const stamp = currentStamp;
+    const queue: number[] = [calleeIdx];
+    visitStamp[calleeIdx] = stamp;
+    bestWeight[calleeIdx] = 0;
+    parentNode[calleeIdx] = -1;
+    parentEdge[calleeIdx] = undefined;
+
+    let head = 0;
+    while (head < queue.length) {
+      const node = queue[head++];
+      if (node === undefined) continue;
+      const weightHere = bestWeight[node];
+      if (weightHere === undefined) continue;
+
+      const edges = outgoing[node];
+      if (!edges) continue;
+      for (const item of edges) {
+        if (isCallEdge(item.edge)) continue;
+        const v = item.toIdx;
+        const nw = weightHere + item.edge.branchCost * numNodes + 1;
+        const prevWeight = bestWeight[v];
+        if (visitStamp[v] !== stamp || prevWeight === undefined || nw < prevWeight) {
+          visitStamp[v] = stamp;
+          bestWeight[v] = nw;
+          parentNode[v] = node;
+          parentEdge[v] = item.edge;
+          queue.push(v);
+        }
+      }
+    }
+
+    let bestCandidate: RouteMapEdge | undefined;
+    let bestFromIdx = -1;
+    let minWeight = Infinity;
+    for (const edge of candidates) {
+      const fromIdx = nodeIndexByName.get(edge.from);
+      if (fromIdx === undefined || visitStamp[fromIdx] !== stamp) continue;
+      const w = bestWeight[fromIdx];
+      if (w !== undefined && w < minWeight) {
+        minWeight = w;
+        bestCandidate = edge;
+        bestFromIdx = fromIdx;
+      }
+    }
+
+    if (bestCandidate !== undefined) {
+      const connecting: RouteMapEdge[] = [];
+      let totalCost = bestCandidate.branchCost;
+      let cur = bestFromIdx;
+      while (cur !== calleeIdx) {
+        const pe = parentEdge[cur];
+        const pn = parentNode[cur];
+        if (pe === undefined || pn === undefined || pn < 0) break;
+        connecting.push(pe);
+        totalCost += pe.branchCost;
+        cur = pn;
+      }
+      connecting.reverse();
+      connecting.push(bestCandidate);
+      const result: ReturnPath = { edges: connecting, cost: totalCost };
+      memo.set(key, result);
+      return result;
+    }
+
+    // Không có đoạn nối (ví dụ map dựng tay): dùng riêng ứng viên đầu tiên.
+    const fallback = candidates[0];
+    if (!fallback) {
+      memo.set(key, null);
+      return undefined;
+    }
+    const result: ReturnPath = { edges: [fallback], cost: 0 };
+    memo.set(key, result);
+    return result;
+  };
+}
+
 function createExcursionSolver(
   ctx: GraphContext,
 ): (nested: number, nodeIdx: number, enter: number) => ExcursionResult {
-  const { numNodes, numStages, resolvedPins, outgoing, firstReturnEdge } = ctx;
+  const { numNodes, numStages, resolvedPins, outgoing, getReturnPath } = ctx;
   const memo = new Map<number, ExcursionResult>();
   const nodeStride = numNodes * numStages;
 
@@ -116,13 +249,13 @@ function createExcursionSolver(
       callEdge: RouteMapEdge,
       toIdx: number,
       enterChild: number,
-      returnEdge: RouteMapEdge,
+      returnPath: ReturnPath,
     ): void => {
       const childTrip = solve(nested - 1, toIdx, enterChild);
       for (let out = fromStage + 1; out < numStages; out += 1) {
         const childCost = childTrip.costs[out];
         if (childCost === undefined || childCost >= INF_COST) continue;
-        const nd = baseCost + callEdge.branchCost + childCost + returnEdge.branchCost;
+        const nd = baseCost + callEdge.branchCost + childCost + returnPath.cost;
         const prevBest = costs[out] ?? INF_COST;
         if (nd < prevBest) {
           costs[out] = nd;
@@ -131,7 +264,7 @@ function createExcursionSolver(
             callEdge,
             childTrip,
             childOut: out,
-            returnEdge,
+            returnPath,
           };
         }
       }
@@ -155,9 +288,9 @@ function createExcursionSolver(
         pin.fromIdx === nodeIdx &&
         isCallEdge(pin.edge)
       ) {
-        const returnEdge = firstReturnEdge.get(pin.toIdx * numNodes + nodeIdx);
-        if (returnEdge !== undefined) {
-          relaxCall(s, costHere, pin.edge, pin.toIdx, s + 1, returnEdge);
+        const returnPath = getReturnPath(pin.toIdx, nodeIdx);
+        if (returnPath !== undefined) {
+          relaxCall(s, costHere, pin.edge, pin.toIdx, s + 1, returnPath);
         }
       }
 
@@ -165,8 +298,8 @@ function createExcursionSolver(
         const edges = outgoing[nodeIdx];
         if (edges) {
           for (const item of edges) {
-            if (!isCallEdge(item.edge) || item.returnEdge === undefined) continue;
-            relaxCall(s, costHere, item.edge, item.toIdx, s, item.returnEdge);
+            if (!isCallEdge(item.edge) || item.returnPath === undefined) continue;
+            relaxCall(s, costHere, item.edge, item.toIdx, s, item.returnPath);
           }
         }
       }
@@ -201,15 +334,17 @@ function appendExcursionPath(
       step === undefined ||
       step.callEdge === undefined ||
       step.childTrip === undefined ||
-      step.returnEdge === undefined
+      step.returnPath === undefined
     ) {
       continue;
     }
     edgeIds.push(step.callEdge.id);
     nodes.push(step.callEdge.to);
     appendExcursionPath(step.childTrip, step.childOut, nodes, edgeIds);
-    edgeIds.push(step.returnEdge.id);
-    nodes.push(step.returnEdge.to);
+    for (const retEdge of step.returnPath.edges) {
+      edgeIds.push(retEdge.id);
+      nodes.push(retEdge.to);
+    }
   }
 }
 
@@ -224,12 +359,15 @@ function appendExcursionPath(
  * - Cạnh `next` chỉ đi được khi `normal = 1`; cạnh `return` không tự đi trong vòng chính và
  *   không thể ghim.
  * - Khi `pins` rỗng: bỏ qua mọi cạnh `return`.
- * - Khi có ghim: tại mỗi cạnh gọi `A -> B` có cạnh `return` `B -> A` tương ứng, ngoài bước đi
- *   thẳng sang `(B, 0)`, còn xét bước nhảy gọi-rồi-về tới `(out, A, normal)` (`out > đoạn hiện
- *   tại`) bằng quy hoạch động `excursion` (tối đa 3 tầng lồng nhau bên trong, ứng với tối đa 4
- *   lời gọi đang mở). Mọi cạnh không phải `call`/`return` đều xoá chuỗi lời gọi nên giữa lúc
- *   gọi và lúc `return` chỉ có ghim scene và các chuyến gọi-rồi-về lồng bên trong; nhờ vậy
- *   con trỏ luôn quay lại đúng `(A, normal)` cũ và chuyến gọi-rồi-về chỉ làm tăng đoạn.
+ * - Khi có ghim: tại mỗi cạnh gọi `A -> B` có đường quay về tới `A` (ưu tiên cạnh `return` trực
+ *   tiếp từ `B`, nếu không có thì tìm đoạn nối ít rẽ nhánh nhất qua các cạnh không phải
+ *   `return`/lời gọi tới một cạnh `return` có `(callees ?? [from])` chứa `B`, hoặc dùng riêng ứng
+ *   viên đầu tiên nếu không có đoạn nối), ngoài bước đi thẳng sang `(B, 0)`, còn xét bước nhảy
+ *   gọi-rồi-về tới `(out, A, normal)` (`out > đoạn hiện tại`) bằng quy hoạch động `excursion` (tối
+ *   đa 3 tầng lồng nhau bên trong, ứng với tối đa 4 lời gọi đang mở). Mọi cạnh không phải
+ *   `call`/`return` đều xoá chuỗi lời gọi nên giữa lúc gọi và lúc `return` chỉ có ghim scene và
+ *   các chuyến gọi-rồi-về lồng bên trong; nhờ vậy con trỏ luôn quay lại đúng `(A, normal)` cũ và
+ *   chuyến gọi-rồi-về chỉ làm tăng đoạn.
  */
 export function computeRoutePath(
   map: RouteMap,
@@ -241,9 +379,11 @@ export function computeRoutePath(
   }
 
   const nodeIndexByName = new Map<string, number>();
+  const nodeNameByIndex: string[] = [];
   for (const node of map.nodes) {
     if (!nodeIndexByName.has(node.name)) {
       nodeIndexByName.set(node.name, nodeIndexByName.size);
+      nodeNameByIndex.push(node.name);
     }
   }
 
@@ -256,7 +396,9 @@ export function computeRoutePath(
   const trackCalls = pins.length > 0;
   const numNodes = nodeIndexByName.size;
   const edgeById = new Map<string, RouteMapEdge>();
-  const firstReturnEdge = new Map<number, RouteMapEdge>();
+  const returnCandidatesByCaller: RouteMapEdge[][] | undefined = trackCalls
+    ? Array.from({ length: numNodes }, () => [])
+    : undefined;
   const outgoing: OutgoingEdge[][] = Array.from({ length: numNodes }, () => []);
 
   for (const edge of map.edges) {
@@ -266,13 +408,10 @@ export function computeRoutePath(
     const toIdx = nodeIndexByName.get(edge.to);
     if (fromIdx === undefined || toIdx === undefined) continue;
     if (edge.kind === 'return') {
-      const returnKey = fromIdx * numNodes + toIdx;
-      if (!firstReturnEdge.has(returnKey)) {
-        firstReturnEdge.set(returnKey, edge);
-      }
+      returnCandidatesByCaller?.[toIdx]?.push(edge);
       continue;
     }
-    outgoing[fromIdx]?.push({ edge, toIdx, returnEdge: undefined });
+    outgoing[fromIdx]?.push({ edge, toIdx, returnPath: undefined });
   }
 
   const resolvedPins = resolvePins(pins, nodeIndexByName, edgeById);
@@ -280,13 +419,24 @@ export function computeRoutePath(
     return UNREACHABLE_RESULT;
   }
 
-  if (trackCalls) {
+  const getReturnPath =
+    trackCalls && returnCandidatesByCaller !== undefined
+      ? createReturnPathFinder(
+          numNodes,
+          nodeIndexByName,
+          nodeNameByIndex,
+          outgoing,
+          returnCandidatesByCaller,
+        )
+      : undefined;
+
+  if (getReturnPath !== undefined) {
     for (let fromIdx = 0; fromIdx < numNodes; fromIdx += 1) {
       const list = outgoing[fromIdx];
       if (!list) continue;
       for (const item of list) {
         if (isCallEdge(item.edge)) {
-          item.returnEdge = firstReturnEdge.get(item.toIdx * numNodes + fromIdx);
+          item.returnPath = getReturnPath(item.toIdx, fromIdx);
         }
       }
     }
@@ -300,7 +450,7 @@ export function computeRoutePath(
   const parentState = new Int32Array(numStates);
   parentState.fill(-1);
   const parentEdge = new Array<RouteMapEdge | undefined>(numStates);
-  const parentReturn = new Array<RouteMapEdge | undefined>(numStates);
+  const parentReturn = new Array<ReturnPath | undefined>(numStates);
   const parentTrip = new Array<ExcursionResult | undefined>(numStates);
   const parentTripOut = new Int32Array(numStates);
   parentTripOut.fill(-1);
@@ -314,9 +464,10 @@ export function computeRoutePath(
   let currentCost = 0;
   let goalState = -1;
 
-  const getExcursion = trackCalls
-    ? createExcursionSolver({ numNodes, numStages, resolvedPins, outgoing, firstReturnEdge })
-    : undefined;
+  const getExcursion =
+    getReturnPath !== undefined
+      ? createExcursionSolver({ numNodes, numStages, resolvedPins, outgoing, getReturnPath })
+      : undefined;
 
   const enqueue = (state: number, dist: number): void => {
     let bucket = buckets[dist];
@@ -335,7 +486,7 @@ export function computeRoutePath(
     edge: RouteMapEdge | undefined,
     trip?: ExcursionResult,
     tripOut = -1,
-    returnEdge?: RouteMapEdge,
+    returnPath?: ReturnPath,
   ): void => {
     const nd = currentCost + cost;
     const prevBest = bestDist[nextState] ?? INF_COST;
@@ -345,7 +496,7 @@ export function computeRoutePath(
       parentEdge[nextState] = edge;
       parentTrip[nextState] = trip;
       parentTripOut[nextState] = tripOut;
-      parentReturn[nextState] = returnEdge;
+      parentReturn[nextState] = returnPath;
       enqueue(nextState, nd);
     }
   };
@@ -358,7 +509,7 @@ export function computeRoutePath(
     normal: number,
     edge: RouteMapEdge,
     toIdx: number,
-    returnEdge: RouteMapEdge | undefined,
+    returnPath: ReturnPath | undefined,
   ): void => {
     if (edge.kind === 'next' && normal === 0) return;
 
@@ -366,14 +517,14 @@ export function computeRoutePath(
       relaxState(prevState, encodeBaseState(nextStage, toIdx, 0, numNodes), edge.branchCost, edge);
 
       // Giữa lúc gọi và lúc return không có cạnh thường nên chuyến gọi-rồi-về chỉ tăng đoạn.
-      if (getExcursion !== undefined && returnEdge !== undefined) {
+      if (getExcursion !== undefined && returnPath !== undefined) {
         const trip = getExcursion(MAX_OUTER_NESTED, toIdx, nextStage);
         for (let out = stage + 1; out < numStages; out += 1) {
           const tripCost = trip.costs[out];
           if (tripCost === undefined || tripCost >= INF_COST) continue;
           const jumpState = encodeBaseState(out, nodeIdx, normal, numNodes);
-          const jumpCost = edge.branchCost + tripCost + returnEdge.branchCost;
-          relaxState(prevState, jumpState, jumpCost, edge, trip, out, returnEdge);
+          const jumpCost = edge.branchCost + tripCost + returnPath.cost;
+          relaxState(prevState, jumpState, jumpCost, edge, trip, out, returnPath);
         }
       }
       return;
@@ -411,18 +562,18 @@ export function computeRoutePath(
         if (pin?.type === 'scene' && pin.sceneIdx === nodeIdx) {
           relaxState(state, encodeBaseState(stage + 1, nodeIdx, normal, numNodes), 0, undefined);
         } else if (pin?.type === 'edge' && pin.fromIdx === nodeIdx) {
-          const returnEdge =
-            trackCalls && isCallEdge(pin.edge)
-              ? firstReturnEdge.get(pin.toIdx * numNodes + nodeIdx)
+          const returnPath =
+            getReturnPath !== undefined && isCallEdge(pin.edge)
+              ? getReturnPath(pin.toIdx, nodeIdx)
               : undefined;
-          tryStepEdge(state, stage, stage + 1, nodeIdx, normal, pin.edge, pin.toIdx, returnEdge);
+          tryStepEdge(state, stage, stage + 1, nodeIdx, normal, pin.edge, pin.toIdx, returnPath);
         }
       }
 
       const edges = outgoing[nodeIdx];
       if (edges) {
         for (const item of edges) {
-          tryStepEdge(state, stage, stage, nodeIdx, normal, item.edge, item.toIdx, item.returnEdge);
+          tryStepEdge(state, stage, stage, nodeIdx, normal, item.edge, item.toIdx, item.returnPath);
         }
       }
     }
@@ -461,12 +612,14 @@ export function computeRoutePath(
     nodes.push(edge.to);
 
     const trip = parentTrip[state];
-    const returnEdge = parentReturn[state];
+    const returnPath = parentReturn[state];
     const out = parentTripOut[state] ?? -1;
-    if (trip !== undefined && returnEdge !== undefined && out >= 0) {
+    if (trip !== undefined && returnPath !== undefined && out >= 0) {
       appendExcursionPath(trip, out, nodes, edgeIds);
-      edgeIds.push(returnEdge.id);
-      nodes.push(returnEdge.to);
+      for (const retEdge of returnPath.edges) {
+        edgeIds.push(retEdge.id);
+        nodes.push(retEdge.to);
+      }
     }
   }
 

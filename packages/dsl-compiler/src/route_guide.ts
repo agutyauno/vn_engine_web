@@ -130,6 +130,8 @@ export interface ReturnCostLookup {
   getCtxName(ctxId: number): string | null;
   getReturnCost(startIdx: number, startCtxId: number): number | null;
   canSceneReturn(sceneIndex: number, sceneName: string): boolean;
+  /** Các scene chứa điểm quay về của lời gọi tới scene này, theo thứ tự bytecode. */
+  getReturningScenes(sceneIndex: number, sceneName: string): readonly string[];
 }
 
 /**
@@ -465,11 +467,117 @@ export function createReturnCostLookup(
   const canSceneReturn = (sceneIndexNum: number, sceneName: string): boolean =>
     getReturnCost(sceneIndexNum, getCtxId(sceneName)) !== null;
 
+  const returningScenesMemo = new Map<number, readonly string[]>();
+  let visitStamp: Uint32Array | undefined;
+  let currentStamp = 0;
+
+  /**
+   * Liệt kê các scene chứa điểm quay về (`RETURN`, hoặc `SCENE_END` khớp `sceneName`) của lời gọi
+   * tới `(sceneIndexNum, sceneName)`, theo thứ tự bytecode và không trùng lặp.
+   */
+  const getReturningScenes = (sceneIndexNum: number, sceneName: string): readonly string[] => {
+    if (sceneIndexNum < 0 || sceneIndexNum >= n) return [];
+    const ctxId = getCtxId(sceneName);
+    const memoKey = encode(sceneIndexNum, ctxId);
+    const cached = returningScenesMemo.get(memoKey);
+    if (cached !== undefined) return cached;
+
+    if (visitStamp === undefined) {
+      visitStamp = new Uint32Array(n);
+    }
+    if (currentStamp === 0xffffffff) {
+      visitStamp.fill(0);
+      currentStamp = 0;
+    }
+    currentStamp += 1;
+    const stamp = currentStamp;
+    const stampBuf = visitStamp;
+
+    const foundByName = new Map<string, number>();
+    const queue: number[] = [sceneIndexNum];
+    stampBuf[sceneIndexNum] = stamp;
+
+    const enqueue = (toIdx: number): void => {
+      if (toIdx < 0 || toIdx >= n) return;
+      if (stampBuf[toIdx] !== stamp) {
+        stampBuf[toIdx] = stamp;
+        queue.push(toIdx);
+      }
+    };
+
+    const recordContainingScene = (instrIdx: number): void => {
+      const containing = containingScenes[instrIdx];
+      if (containing === undefined || containing === '') return;
+      if (!foundByName.has(containing)) {
+        foundByName.set(containing, sceneIndexMap.get(containing) ?? instrIdx);
+      }
+    };
+
+    let head = 0;
+    while (head < queue.length) {
+      const i = queue[head++];
+      if (i === undefined) continue;
+      const instr = program[i];
+      if (!instr) continue;
+
+      switch (instr.type) {
+        case 'RETURN': {
+          recordContainingScene(i);
+          break;
+        }
+        case 'SCENE_END': {
+          if (instr.sceneName === sceneName) {
+            recordContainingScene(i);
+          } else {
+            enqueue(i + 1);
+          }
+          break;
+        }
+        case 'HALT': {
+          break;
+        }
+        case 'CALL': {
+          const calledIdx = resolveAt(instr.targetScene, i);
+          if (calledIdx !== null && canSceneReturn(calledIdx, instr.targetScene)) {
+            enqueue(i + 1);
+          }
+          break;
+        }
+        case 'CHOICE': {
+          for (const choice of instr.choices) {
+            const target = resolveAt(choice.targetScene, i);
+            if (target === null) continue;
+            if (choice.action === 'call') {
+              if (canSceneReturn(target, choice.targetScene)) {
+                enqueue(i + 1);
+              }
+            } else {
+              enqueue(target);
+            }
+          }
+          break;
+        }
+        default: {
+          emitIntraCtxEdges(instr, i, ctxId, containingScenes[i] ?? '', sceneIndexMap, enqueue);
+          break;
+        }
+      }
+    }
+
+    const result: readonly string[] = Array.from(foundByName.entries())
+      .sort((a, b) => a[1] - b[1])
+      .map(entry => entry[0]);
+
+    returningScenesMemo.set(memoKey, result);
+    return result;
+  };
+
   return {
     getCtxId,
     getCtxName,
     getReturnCost,
     canSceneReturn,
+    getReturningScenes,
   };
 }
 
