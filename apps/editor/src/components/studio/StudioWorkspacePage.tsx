@@ -56,7 +56,10 @@ import {
   buildPreviewUrl,
   resolvePreviewUrl,
 } from '../../core/services/previewBridge';
-import { buildHotReloadPayload } from '../../core/services/hotReloadPayload';
+import {
+  buildHotReloadPayload,
+  type HotReloadPayloadExtra,
+} from '../../core/services/hotReloadPayload';
 import { toRouteWaypoints } from '../../core/services/routePins';
 import { type EditorDiagnostic } from '../../core/services/reconciliation';
 import { buildPublishedGameZip } from '../../core/services/publishedBundle';
@@ -263,6 +266,11 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
 
   // Pop-out Window Reference
   const popoutWindowRef = useRef<Window | null>(null);
+  // Lưu extra của lần bấm chạy gần nhất để trang mới của cửa sổ tái sử dụng
+  // vẫn nhận đủ khi trang cũ trả PLAYER_READY trước và lấy hết pendingProgram.
+  const lastLaunchRef = useRef<{ program: Instruction[]; extra: HotReloadPayloadExtra } | null>(
+    null,
+  );
 
   // Pending navigation target callback for unsaved guard
   const pendingNavRef = useRef<(() => void) | null>(null);
@@ -349,7 +357,14 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
           const activeProgram = compilerService.getLatestProgram?.();
           const proj = useProjectStore.getState().project;
           if (activeProgram && activeProgram.length > 0 && proj) {
-            return buildHotReloadPayload(proj, activeProgram);
+            const lastLaunch = lastLaunchRef.current;
+            const matchesLastLaunch =
+              lastLaunch !== null &&
+              (lastLaunch.program === activeProgram ||
+                JSON.stringify(lastLaunch.program) === JSON.stringify(activeProgram));
+            return matchesLastLaunch
+              ? buildHotReloadPayload(proj, activeProgram, lastLaunch.extra)
+              : buildHotReloadPayload(proj, activeProgram);
           }
           return null;
         },
@@ -495,14 +510,15 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
         }
       }
 
-      const payload = buildHotReloadPayload(currentProject, activeProgram, {
+      const launchExtra: HotReloadPayloadExtra = {
         scene: targetOptions?.scene,
         line: targetOptions?.line,
         fileId: targetFileId,
         startMode,
         restart: isRunFromCursor ? undefined : true,
         routeWaypoints,
-      });
+      };
+      const payload = buildHotReloadPayload(currentProject, activeProgram, launchExtra);
 
       useDiagnosticsStore.getState().clearPlayerDiagnostics();
 
@@ -541,6 +557,7 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       }
 
       setIsPlaying(true);
+      lastLaunchRef.current = { program: activeProgram, extra: launchExtra };
       // Đặt hotReload trước probeReady để pendingProgram giữ payload mới
       // đề phòng player trả PLAYER_READY ngay khi nhận QUERY_READY.
       previewBridge.hotReload(payload);
