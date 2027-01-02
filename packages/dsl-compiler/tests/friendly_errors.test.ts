@@ -194,6 +194,40 @@ function expectFriendly({ source, message, line, col, code }: FriendlyCase): voi
   expect(error.rawMessage).toBe(raw[0]);
 }
 
+interface ExpectedError {
+  code?: string;
+  line: number;
+  col: number;
+  message: string;
+}
+
+function file(id: string, content: string, order: number): ScriptFile {
+  return { id, name: id, content, order, version: 1 };
+}
+
+function summary(result: CompileResult): Array<[string | undefined, string]> {
+  return syntaxErrorsOf(result).map(error => [
+    error.code,
+    `${error.loc?.fileId}:${error.loc?.line}:${error.loc?.col} ${error.message}`,
+  ]);
+}
+
+/** So toàn bộ danh sách lỗi cú pháp, đúng thứ tự. */
+function expectOnlyErrors(source: string, expected: ExpectedError[]): void {
+  expect(summary(compileString(source, FILE_ID))).toEqual(
+    expected.map(({ code, line, col, message }) => [
+      code ?? 'ERR_SYNTAX_GENERIC',
+      `${FILE_ID}:${line}:${col} ${message}`,
+    ]),
+  );
+}
+
+/** Như trên; `rawCount` chốt rằng kịch bản thật sự có bấy nhiêu lỗi gốc. */
+function expectErrors(source: string, rawCount: number, expected: ExpectedError[]): void {
+  expect(rawSyntaxMessages(source)).toHaveLength(rawCount);
+  expectOnlyErrors(source, expected);
+}
+
 const CURLY_QUOTE_MESSAGE = 'Curly quotes are not supported. Use straight quotes (") instead.';
 const MISSING_QUOTE_MESSAGE = 'Missing closing quote (") on this line.';
 const COMPARE_MESSAGE = "Use '==' to compare two values.";
@@ -211,6 +245,12 @@ function outsideMessage(shown: string): string {
 }
 function reservedMessage(word: string): string {
   return `'${word}' is a reserved word and cannot be used as a name. Choose another name.`;
+}
+function speakerMessage(word: string): string {
+  return `'${word}' is a reserved word. Put it in double quotes to use it as a character name.`;
+}
+function unclosedBraceMessage(line: number): string {
+  return `Missing closing brace '}' for block starting on line ${line}.`;
 }
 function quotedNameMessage(quoted: string): string {
   return `Names are written without quotes. Remove the quotes around ${quoted}.`;
@@ -230,13 +270,6 @@ describe('TASK-beginner-usability TC-09: lexer errors (AC-08)', () => {
 
   const cases: FriendlyCase[] = [
     ...curlyCases,
-    {
-      label: 'missing closing quote before another string',
-      source: inScene('"Hello', '"World"'),
-      message: MISSING_QUOTE_MESSAGE,
-      line: 3,
-      col: 9,
-    },
     {
       label: 'missing closing quote on the last string of the file',
       source: inScene('"Hello'),
@@ -637,13 +670,6 @@ describe('TASK-beginner-usability TC-09: parser errors (AC-08)', () => {
       col: 1,
     },
     {
-      label: "h: a reserved word after a command that is not in row c's list",
-      source: inScene('play music loop'),
-      message: "Expected a name before 'loop'.",
-      line: 2,
-      col: 14,
-    },
-    {
       label: "h: a name that starts with '.'",
       source: inScene('scene b {', '  "x"', '}'),
       message: "Expected a name that starts with '.' before 'b'.",
@@ -1016,6 +1042,22 @@ describe('TASK-beginner-usability TC-10: broken variants of a valid script (AC-0
       .map(({ label }) => label);
     expect(lost).toEqual([]);
   });
+
+  // Chuỗi dưới của SAMPLE đều mở đầu bằng chữ hoặc '{' nên luôn có dấu hiệu AC-17, hoặc là chuỗi cuối file.
+  it('TC-24: without any one closing quote, only that line is reported', () => {
+    const wrong = VNSLexer.tokenize(SAMPLE)
+      .tokens.filter(token => token.image.startsWith('"'))
+      .flatMap(token => {
+        const quote = token.startOffset + token.image.length - 1;
+        const source = SAMPLE.slice(0, quote) + SAMPLE.slice(quote + 1);
+        const found = syntaxErrorsOf(new Compiler().compileString(source, FILE_ID)).map(
+          error => `${error.loc?.line} ${error.message}`,
+        );
+        const expected = `${token.startLine} ${MISSING_QUOTE_MESSAGE}`;
+        return found.length === 1 && found[0] === expected ? [] : [{ expected, found }];
+      });
+    expect(wrong).toEqual([]);
+  });
 });
 
 // ----------------------------------------------------------------------------
@@ -1023,32 +1065,6 @@ describe('TASK-beginner-usability TC-10: broken variants of a valid script (AC-0
 // ----------------------------------------------------------------------------
 
 describe('TASK-beginner-usability TC-11: one error per line, at its own line (AC-09, AC-09b)', () => {
-  function file(id: string, content: string, order: number): ScriptFile {
-    return { id, name: id, content, order, version: 1 };
-  }
-
-  function summary(result: CompileResult): Array<[string | undefined, string]> {
-    return syntaxErrorsOf(result).map(error => [
-      error.code,
-      `${error.loc?.fileId}:${error.loc?.line}:${error.loc?.col} ${error.message}`,
-    ]);
-  }
-
-  /** So toàn bộ danh sách lỗi cú pháp; `rawCount` chốt rằng kịch bản thật sự có bấy nhiêu lỗi gốc. */
-  function expectErrors(
-    source: string,
-    rawCount: number,
-    expected: Array<{ code?: string; line: number; col: number; message: string }>,
-  ): void {
-    expect(rawSyntaxMessages(source)).toHaveLength(rawCount);
-    expect(summary(compileString(source, FILE_ID))).toEqual(
-      expected.map(({ code, line, col, message }) => [
-        code ?? 'ERR_SYNTAX_GENERIC',
-        `${FILE_ID}:${line}:${col} ${message}`,
-      ]),
-    );
-  }
-
   it('TC-11: a line in curly quotes gives exactly one error, the curly quote one', () => {
     expectErrors(inScene('Lan: “Xin chào”'), 3, [
       { line: 2, col: 8, message: CURLY_QUOTE_MESSAGE },
@@ -1175,5 +1191,596 @@ describe('TASK-beginner-usability TC-11: one error per line, at its own line (AC
     expect(syntaxErrorsOf(result).map(error => error.loc?.line)).toEqual([2]);
     const assetErrors = (result.errors ?? []).filter(e => e.code === 'E_ASSET_WRONG_CATEGORY');
     expect(assetErrors.map(error => error.loc?.line)).toEqual([2]);
+  });
+});
+
+// ============================================================================
+// TASK-beginner-usability, Pha 3 (AC-17, AC-18, AC-19; TC-24 đến TC-27).
+// ============================================================================
+
+interface ErrorListCase {
+  label: string;
+  source: string;
+  expected: ExpectedError[];
+}
+
+function byListLabel(cases: ErrorListCase[]): Array<[string, ErrorListCase]> {
+  return cases.map(testCase => [testCase.label, testCase]);
+}
+
+function missingQuote(line: number, col: number): ExpectedError {
+  return { line, col, message: MISSING_QUOTE_MESSAGE };
+}
+
+describe('TASK-beginner-usability TC-24: a missing closing quote is reported where it opens (AC-17)', () => {
+  // Câu thiếu nháy ở dòng 3; câu dưới mở đầu theo nhiều cách.
+  const nextLines = [
+    ['a letter with an accent', '"Ấm quá."'],
+    ['a letter without an accent', '"Hello."'],
+    ['three dots', '"...Ừ."'],
+    ['a variable', '"{ten} ơi!"'],
+    ['a parenthesis', '"(cười) Ừ."'],
+    ['a letter with an accent, spoken', 'An: "Ấm quá."'],
+    ['a letter without an accent, spoken', 'An: "Hello."'],
+    ['three dots, spoken', 'An: "...Ừ."'],
+    ['a variable, spoken', 'An: "{ten} ơi!"'],
+    ['a parenthesis, spoken', 'An: "(cười) Ừ."'],
+  ] as const;
+
+  const cases: ErrorListCase[] = nextLines.flatMap(([start, next]) => [
+    {
+      label: `narration, then text starting with ${start}`,
+      source: inScene('"Một."', '"Xin chào', next, '"Hết."'),
+      expected: [missingQuote(3, 3)],
+    },
+    {
+      label: `character line, then text starting with ${start}`,
+      source: inScene('"Một."', 'Lan: "Xin chào', next, '"Hết."'),
+      expected: [missingQuote(3, 8)],
+    },
+  ]);
+
+  cases.push(
+    {
+      label: 'two unaccented lines',
+      source: inScene('"Hello', '"World"'),
+      expected: [missingQuote(2, 3)],
+    },
+    {
+      label: 'commands between the two strings',
+      source: inScene('Lan: "Xin chào', 'show lan', 'play music bai', 'Lan: "Ừ."'),
+      expected: [missingQuote(2, 8)],
+    },
+    {
+      label: 'the next string is in another scene',
+      source: script(
+        'scene a {',
+        '  "Một."',
+        '  "Xin chào',
+        '}',
+        'scene b {',
+        '  "Ừ."',
+        '}',
+        'scene c {',
+        '  "Hết."',
+        '}',
+      ),
+      expected: [missingQuote(3, 3)],
+    },
+    {
+      label: 'an option of a choice',
+      source: inScene('choice {', '  "Đi tiếp: goto a', '  "Ở lại": goto a', '}'),
+      expected: [missingQuote(3, 5)],
+    },
+    {
+      label: 'the last option of a choice, text in the scene below',
+      source: script(
+        'scene a {',
+        '  choice {',
+        '    "Go": goto b',
+        '    "Stay: goto a',
+        '  }',
+        '}',
+        'scene b {',
+        '  "Hello"',
+        '}',
+      ),
+      expected: [missingQuote(4, 5)],
+    },
+    {
+      label: 'two lines in a row, unaccented, no string after them',
+      source: inScene('"Mot', '"Hai'),
+      expected: [missingQuote(2, 3)],
+    },
+    {
+      label: 'two lines in a row, accented, another string after them',
+      source: inScene('Lan: "Một', 'An: "Ừ', '"Hết."'),
+      expected: [missingQuote(2, 8)],
+    },
+    {
+      label: 'the last string of the file',
+      source: inScene('"Một."', 'Lan: "Xin chào'),
+      expected: [missingQuote(3, 8)],
+    },
+    {
+      label: 'the last characters of the file',
+      source: 'scene a {\n  "Một."\n  "Xin chào',
+      expected: [missingQuote(3, 3)],
+    },
+    {
+      label: 'Windows line ends',
+      source: inScene('"Một."', 'Lan: "Xin chào', 'An: "Ừ."', '"Hết."').replaceAll('\n', '\r\n'),
+      expected: [missingQuote(3, 8)],
+    },
+    {
+      label: 'Windows line ends, two lines in a row',
+      source: inScene('"Mot', '"Hai').replaceAll('\n', '\r\n'),
+      expected: [missingQuote(2, 3)],
+    },
+  );
+
+  it.each(byListLabel(cases))('TC-24: %s', (_label, { source, expected }) => {
+    expectOnlyErrors(source, expected);
+    // Nội dung gốc là một trong các lỗi thật của lexer hoặc parser.
+    expect(rawSyntaxMessages(source)).toContain(firstSyntaxError(source).rawMessage);
+  });
+
+  it('TC-24: in the second file of a project', () => {
+    const result = new Compiler().compile([
+      file('one.vns', script('scene a {', '  "Một."', '}'), 0),
+      file('two.vns', script('scene b {', '  "Xin chào', '  "Ừ."', '}'), 1),
+    ]);
+    expect(summary(result)).toEqual([
+      ['ERR_SYNTAX_GENERIC', `two.vns:2:3 ${MISSING_QUOTE_MESSAGE}`],
+    ]);
+  });
+
+  const unknownAbove: ExpectedError = {
+    line: 2,
+    col: 3,
+    message: unknownCommandMessage('backgroud'),
+  };
+  const aboveCases: ErrorListCase[] = [
+    {
+      label: 'an accented name in the scene above',
+      source: script('scene a {', '  Mẹ: "Hi"', '}', 'scene b {', '  "Xin chào', '  "Ừ."', '}'),
+      expected: [{ line: 2, col: 4, message: letterMessage('ẹ') }, missingQuote(5, 3)],
+    },
+    {
+      label: 'a misspelled command in the scene above, one quote missing',
+      source: script('scene a {', '  backgroud x', '}', 'scene b {', '  "Xin chào', '  "Ừ."', '}'),
+      expected: [unknownAbove, missingQuote(5, 3)],
+    },
+    {
+      label: 'a misspelled command in the scene above, two quotes missing',
+      source: script('scene a {', '  backgroud x', '}', 'scene b {', '  "Mot', '  "Hai', '}'),
+      expected: [unknownAbove, missingQuote(5, 3)],
+    },
+    {
+      label: 'a misspelled command earlier in the same scene',
+      source: inScene('backgroud x', '"Xin chào', '"Ừ."'),
+      expected: [unknownAbove, missingQuote(3, 3)],
+    },
+  ];
+
+  it.each(byListLabel(aboveCases))(
+    'TC-24: an error above is kept and comes first: %s',
+    (_label, { source, expected }) => {
+      expectOnlyErrors(source, expected);
+    },
+  );
+
+  const belowCases: ErrorListCase[] = [
+    {
+      label: 'a misspelled command',
+      source: script('scene a {', '  "Mot', '  "Hai', '}', 'scene b {', '  backgroud x', '}'),
+      expected: [missingQuote(2, 3)],
+    },
+    {
+      label: 'an accented name',
+      source: script('scene a {', '  "Mot', '  "Hai"', '}', 'scene b {', '  Mẹ: "Hi"', '}'),
+      expected: [missingQuote(2, 3)],
+    },
+    {
+      label: "an extra '}'",
+      source: script('scene a {', '  "Mot', '  "Hai', '}', '}'),
+      expected: [missingQuote(2, 3)],
+    },
+    {
+      label: 'something else on the same line',
+      source: inScene('@ "Mot', '"Hai"'),
+      expected: [missingQuote(2, 5)],
+    },
+  ];
+
+  it.each(byListLabel(belowCases))(
+    'TC-24: nothing else is reported from that line down: %s',
+    (_label, { source, expected }) => {
+      expectOnlyErrors(source, expected);
+    },
+  );
+
+  it.each([
+    { label: 'one quote missing', lines: ['  "Mot', '  "Hai"'] },
+    { label: 'two quotes missing', lines: ['  "Mot', '  "Hai'] },
+  ])(
+    'TC-24: $label: no asset diagnostics from that file, those of a valid file stay',
+    ({ lines }) => {
+      const result = new Compiler().compile(
+        [
+          file(
+            'one.vns',
+            script('scene a {', '  background missing_a', '  background lan', ...lines, '}'),
+            0,
+          ),
+          file(
+            'two.vns',
+            script('scene b {', '  background missing_b', '  background lan', '}'),
+            1,
+          ),
+        ],
+        { assets: [{ id: 'lan', category: 'sprite' }] },
+      );
+      expect(summary(result)).toEqual([
+        ['ERR_SYNTAX_GENERIC', `one.vns:4:3 ${MISSING_QUOTE_MESSAGE}`],
+      ]);
+      const others = [
+        ...(result.errors ?? []).filter(error => !isSyntaxError(error)),
+        ...(result.warnings ?? []),
+      ];
+      expect(others.map(({ code, targetId, loc }) => [code, targetId, loc?.fileId])).toEqual([
+        ['E_ASSET_WRONG_CATEGORY', 'lan', 'two.vns'],
+        ['W_ASSET_MISSING', 'missing_b', 'two.vns'],
+      ]);
+    },
+  );
+});
+
+describe('TASK-beginner-usability TC-25: text on several lines is not a missing quote (AC-17)', () => {
+  function unknown(word: string, line: number, col: number): ExpectedError {
+    return { line, col, message: unknownCommandMessage(word) };
+  }
+
+  const cases: ErrorListCase[] = [
+    {
+      label: 'another error above',
+      source: inScene('hello', '"a', 'b"', '"c"'),
+      expected: [unknown('hello', 2, 3)],
+    },
+    {
+      label: 'another error below',
+      source: inScene('"a', 'b"', 'hello'),
+      expected: [unknown('hello', 4, 3)],
+    },
+    {
+      label: 'an accented name below',
+      source: inScene('Lan: "a', 'b"', 'Mẹ: "c"'),
+      expected: [{ line: 4, col: 4, message: letterMessage('ẹ') }],
+    },
+    {
+      label: 'Windows line ends',
+      source: inScene('"a', 'b"', 'hello').replaceAll('\n', '\r\n'),
+      expected: [unknown('hello', 4, 3)],
+    },
+    {
+      label: "followed by ')'",
+      source: inScene('show lan (position: "le', 'ft")', 'hello'),
+      expected: [unknown('hello', 4, 3)],
+    },
+    {
+      label: "followed by ','",
+      source: inScene('show lan (position: "le', 'ft", x 1)'),
+      expected: [{ line: 3, col: 10, message: "Expected ':' before '1'." }],
+    },
+    {
+      label: "followed by ':'",
+      source: inScene('"La', 'n": hello'),
+      expected: [{ line: 3, col: 7, message: "Expected text in double quotes before 'hello'." }],
+    },
+    {
+      label: "followed by ';'",
+      source: inScene('"a', 'b";'),
+      expected: [{ line: 3, col: 5, message: "Unexpected character ';'." }],
+    },
+    {
+      label: "followed by '}'",
+      source: inScene('if d { "a', 'b"}', 'hello'),
+      expected: [unknown('hello', 4, 3)],
+    },
+    {
+      label: 'followed by a note',
+      source: inScene('"a', 'b"# note', 'hello'),
+      expected: [unknown('hello', 4, 3)],
+    },
+    {
+      label: 'followed by the end of the file',
+      source: 'hello\nscene a {\n  "a\nb"',
+      expected: [
+        { line: 1, col: 1, message: outsideMessage("'hello'") },
+        {
+          code: 'ERR_SYNTAX_UNCLOSED_BRACE',
+          line: 2,
+          col: 9,
+          message: unclosedBraceMessage(2),
+        },
+      ],
+    },
+    {
+      label: 'with an escaped quote right before a letter',
+      source: inScene('"a \\"b', 'c\\"d e"', 'hello'),
+      expected: [unknown('hello', 4, 3)],
+    },
+    {
+      label: 'in triple quotes',
+      source: inScene('"""a', 'b"""', 'hello'),
+      expected: [unknown('hello', 4, 3)],
+    },
+    {
+      label: 'in triple quotes, a word right after them',
+      source: inScene('"""a', 'b"""abc'),
+      expected: [{ line: 3, col: 7, message: "Unexpected 'abc'." }],
+    },
+    {
+      label: 'the quote that is really missing is further down',
+      source: inScene('"a', 'b"', '"Xin chào'),
+      expected: [missingQuote(4, 3)],
+    },
+  ];
+
+  it.each(byListLabel(cases))('TC-25: %s', (_label, { source, expected }) => {
+    expectOnlyErrors(source, expected);
+  });
+
+  it('TC-25: a valid file with text on several lines still compiles', () => {
+    const source = script(
+      'define ten = "An"',
+      'scene a {',
+      '  "Một',
+      '  hai"',
+      '  Lan: "Ba \\"bốn\\"',
+      '  năm" # note',
+      '  """Sáu',
+      '  "bảy" tám"""',
+      '  "Bà',
+      '  Tư": "Ừ."',
+      '  if ten == "An" { "a',
+      '  b"}',
+      '  choice {',
+      '    "Đi',
+      '    tiếp": goto b',
+      '  }',
+      '}',
+      'scene b {',
+      '  "{ten}"',
+      '  end',
+      '}',
+    );
+    const result = compileString(source, FILE_ID);
+    expect(result.errors).toBeUndefined();
+    expect(result.success).toBe(true);
+  });
+
+  // Có đúng dấu hiệu của AC-17, nhưng file không có lỗi nào nên không được xét.
+  it.each(['"a\n  b"lan: "c"', '"a\n  b""c"'])('TC-25: valid without a space: %j', line => {
+    const result = compileString(inScene(line), FILE_ID);
+    expect(result.errors).toBeUndefined();
+    expect(result.success).toBe(true);
+  });
+});
+
+describe("TASK-beginner-usability TC-26: '}' missing up to the end of the file (AC-18)", () => {
+  function unclosed(line: number, col: number): ExpectedError {
+    return {
+      code: 'ERR_SYNTAX_UNCLOSED_BRACE',
+      line,
+      col,
+      message: unclosedBraceMessage(line),
+    };
+  }
+
+  const cases: ErrorListCase[] = [
+    {
+      label: "'{' on line 1",
+      source: script('scene a {', '  "x"'),
+      expected: [unclosed(1, 9)],
+    },
+    {
+      label: "'{' on line 3",
+      source: script('define d = 1', '', 'scene a {', '  "x"'),
+      expected: [unclosed(3, 9)],
+    },
+    {
+      label: 'in the second scene',
+      source: script('scene a {', '  "x"', '}', 'scene b {', '  "y"'),
+      expected: [unclosed(4, 9)],
+    },
+    {
+      label: 'in an if',
+      source: script('scene a {', '  "x"', '  if d {', '    "y"'),
+      expected: [unclosed(3, 8)],
+    },
+    {
+      label: 'notes at the top of the file',
+      source: script('# note', '# scene x {', 'scene a {', '  "x"'),
+      expected: [unclosed(3, 9)],
+    },
+    {
+      label: 'no line end at the end of the file',
+      source: 'define d = 1\nscene a {\n  "x"',
+      expected: [unclosed(2, 9)],
+    },
+  ];
+
+  it.each(byListLabel(cases))('TC-26: %s', (_label, { source, expected }) => {
+    expectOnlyErrors(source, expected);
+  });
+
+  it('TC-26: another error on line 1 does not hide it', () => {
+    expectErrors(script('play music bai', 'scene a {', '  "x"'), 2, [
+      { line: 1, col: 1, message: outsideMessage("'play'") },
+      unclosed(2, 9),
+    ]);
+    expectErrors(script('define x 1', 'scene a {', '  "x"'), 2, [
+      { line: 1, col: 10, message: "Expected '=' before '1'." },
+      unclosed(2, 9),
+    ]);
+  });
+});
+
+describe('TASK-beginner-usability TC-27: reserved words in play, stop and speaker names (AC-19)', () => {
+  const nameCases: FriendlyCase[] = [
+    ['play x bai', 'x', 8] as const,
+    ['play music end', 'end', 14] as const,
+    ['play music loop', 'loop', 14] as const,
+    ['play intro show', 'show', 14] as const,
+    ['stop x', 'x', 8] as const,
+  ].map(([statement, word, col]) => ({
+    label: statement,
+    source: inScene(statement),
+    message: reservedMessage(word),
+    line: 2,
+    col,
+  }));
+
+  it.each(byLabel(nameCases))('TC-27: %s', (_label, testCase) => {
+    expectFriendly(testCase);
+    const word = testCase.source.slice(testCase.source.indexOf('\n') + testCase.col).split(/\s/)[0];
+    expect(firstSyntaxError(testCase.source).loc?.endCol).toBe(testCase.col + (word ?? '').length);
+  });
+
+  const notNameCases: FriendlyCase[] = [
+    {
+      label: 'play music, then end on the next line',
+      source: inScene('play music', 'end'),
+      message: "Expected a name before 'end'.",
+      line: 3,
+      col: 3,
+    },
+    {
+      label: 'play bai_1, then show on the next line',
+      source: inScene('play bai_1', 'show lan'),
+      message: "Expected a name before 'show'.",
+      line: 3,
+      col: 3,
+    },
+    {
+      label: 'stop, then end on the next line',
+      source: inScene('stop', 'end'),
+      message: "Expected a name before 'end'.",
+      line: 3,
+      col: 3,
+    },
+    {
+      label: 'a word after the channel of stop',
+      source: inScene('stop music x'),
+      message: "Unexpected 'x'.",
+      line: 2,
+      col: 14,
+    },
+    {
+      label: 'a word after the sound name of play',
+      source: inScene('play music a x'),
+      message: "Unexpected 'x'.",
+      line: 2,
+      col: 16,
+    },
+  ];
+
+  it.each(byLabel(notNameCases))('TC-27: not a reserved name: %s', (_label, testCase) => {
+    expectFriendly(testCase);
+  });
+
+  /** Đúng một lỗi, phủ đúng từ khoá dùng làm tên người nói. */
+  function expectSpeakerError(source: string, word: string, line: number, col: number): void {
+    expectOnlyErrors(source, [{ line, col, message: speakerMessage(word) }]);
+    const error = firstSyntaxError(source);
+    expect(error.loc).toMatchObject({ endLine: line, endCol: col + word.length });
+    expect(error.rawMessage).toBe(rawSyntaxMessages(source)[0]);
+  }
+
+  it.each(['show', 'play', 'if', 'scene'])('TC-27: %s: "Chào"', word => {
+    expectSpeakerError(inScene('"x"', `${word}: "Chào"`, 'lan: "y"'), word, 3, 3);
+  });
+
+  it('TC-27: a reserved speaker in an if block, after a brace, and with its text below', () => {
+    expectSpeakerError(inScene('if d {', '  show: "Chào"', '}', '"x"'), 'show', 3, 5);
+    expectSpeakerError(script('scene a { show: "Chào"', '}'), 'show', 1, 11);
+    expectSpeakerError(inScene('show:', '"Chào"'), 'show', 2, 3);
+  });
+
+  // Mọi cách viết của mọi từ khoá trong lexer, ví dụ `fade_in` và `fadeIn`.
+  const KEYWORDS = allTokens.flatMap(({ PATTERN }) =>
+    PATTERN instanceof RegExp && PATTERN.source.startsWith('\\b')
+      ? PATTERN.source.replace(/\\b|[()]/g, '').split('|')
+      : [],
+  );
+  function speaksWith(word: string): boolean {
+    return new Compiler().compileString(inScene(`${word}: "a"`), FILE_ID).success;
+  }
+  const refused = KEYWORDS.filter(word => !speaksWith(word));
+
+  it('TC-27: keywords that already work as a speaker name still do', () => {
+    expect(KEYWORDS.length).toBeGreaterThan(50);
+    for (const word of KEYWORDS) {
+      expect(VNSLexer.tokenize(word).tokens.map(token => token.image)).toEqual([word]);
+    }
+    expect(KEYWORDS.filter(speaksWith)).toEqual(
+      expect.arrayContaining(['title', 'x', 'y', 'loop', 'end', 'pause', 'intro', 'default', 'ui']),
+    );
+    expect(compileString(inScene('end: "Chào"'), FILE_ID).success).toBe(true);
+    expect(compileString(inScene('"show": "Chào"'), FILE_ID).success).toBe(true);
+  });
+
+  it.each(refused)('TC-27: %s cannot be a speaker name without quotes', word => {
+    expectSpeakerError(inScene(`${word}: "a"`), word, 2, 3);
+  });
+
+  const notSpeakerCases: FriendlyCase[] = [
+    {
+      label: 'inspect without a name before title:',
+      source: inScene('inspect title: "x" {', '  "y"', '}'),
+      message: reservedMessage('title'),
+      line: 2,
+      col: 11,
+    },
+    {
+      label: 'volume: without a number',
+      source: inScene('play music a volume:'),
+      message: "Expected a number before '}'.",
+      line: 3,
+      col: 1,
+    },
+    {
+      label: 'fade_out: in play',
+      source: inScene('play music a fade_out: 1'),
+      message: "Unexpected 'fade_out'.",
+      line: 2,
+      col: 16,
+    },
+    {
+      label: 'fade_in: in stop',
+      source: inScene('stop music fade_in: 1'),
+      message: "Unexpected 'fade_in'.",
+      line: 2,
+      col: 14,
+    },
+    {
+      label: 'hide dialogue:',
+      source: inScene('hide dialogue: "x"'),
+      message: "Unexpected ':'.",
+      line: 2,
+      col: 16,
+    },
+    {
+      label: 'an option of a choice, where nobody speaks',
+      source: inScene('choice {', '  show: goto a', '}'),
+      message: "Unexpected 'show'.",
+      line: 3,
+      col: 5,
+    },
+  ];
+
+  it.each(byLabel(notSpeakerCases))('TC-27: not a speaker name: %s', (_label, testCase) => {
+    expectFriendly(testCase);
   });
 });
