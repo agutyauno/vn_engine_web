@@ -812,6 +812,36 @@ describe('TASK-beginner-usability TC-09: where each row applies (AC-08)', () => 
     expect(error.loc).toMatchObject({ line: testCase.line, col: testCase.col });
   });
 
+  // `intro` và `default` là tên hợp lệ dù có token riêng.
+  it.each(['intro', 'default'])(
+    "TC-09: 'scene %s' inside a scene is not called a reserved word",
+    name => {
+      expect(compileString(script(`scene ${name} {`, '  "x"', '}'), FILE_ID).success).toBe(true);
+      expectFriendly({
+        label: name,
+        source: inScene(`scene ${name} {`, '  "x"', '}'),
+        message: `Expected a name that starts with '.' before '${name}'.`,
+        line: 2,
+        col: 9,
+      });
+    },
+  );
+
+  // Thoại viết ở dòng dưới dấu ':' là hợp lệ, nên lỗi thuộc về lệnh phía trước (AC-09b).
+  it.each([
+    { before: 'wait', message: "Unexpected 'lan'." },
+    { before: 'show bob (x: 1', message: "Expected ')' before 'lan'." },
+  ])("TC-09: '$before' before a character line with its text below", ({ before, message }) => {
+    expect(compileString(inScene('lan:', '"Hi"'), FILE_ID).success).toBe(true);
+    expectFriendly({
+      label: before,
+      source: inScene(before, 'lan:', '"Hi"'),
+      message,
+      line: 3,
+      col: 3,
+    });
+  });
+
   const keptCases: FriendlyCase[] = [
     {
       label: 'ERR_SYNTAX_MISSING_DIALOGUE',
