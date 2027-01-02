@@ -895,6 +895,52 @@ describe('StudioWorkspacePage: launching the player (TASK-beginner-usability)', 
       },
     );
 
+    // window.open reuses the named window of an earlier Studio session: the old page answers the
+    // probe and takes the program, then the page that replaces it reports ready in its turn.
+    it.each(launches)(
+      'TC-06: $label, the old page of a reused window answers first -> the new page gets the same launch',
+      async ({ run, navigation, absent }) => {
+        const player = createFakePlayer({ answersProbe: true });
+        mockOpen(() => player.asWindow);
+        await prepareOldProgram(true);
+
+        await launchAndSettle(run);
+        expect(player.programs).toHaveLength(1);
+        act(() => sendFromPlayer({ type: 'PLAYER_READY' }));
+        expect(player.programs).toHaveLength(2);
+        expectOnlyProgram(player.programs.slice(1), { navigation, absent });
+
+        // The debounced recompile of the same text may also come before the new page is ready.
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(300);
+        });
+        player.programs.length = 0;
+        act(() => sendFromPlayer({ type: 'PLAYER_READY' }));
+        expectOnlyProgram(player.programs, { navigation, absent });
+      },
+    );
+
+    it('TC-06: once the script has changed, a page that reports ready gets the newest program without the old launch', async () => {
+      const player = createFakePlayer({ answersProbe: true });
+      mockOpen(() => player.asWindow);
+      await prepareOldProgram(true);
+      await launchAndSettle(launches[1]!.run);
+
+      editScript(VALID_VNS);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(300);
+      });
+      player.programs.length = 0;
+      act(() => sendFromPlayer({ type: 'PLAYER_READY' }));
+
+      expect(player.programs.map(payload => dialogueTexts(payload.program))).toEqual([
+        [INITIAL_TEXT],
+      ]);
+      for (const key of ['line', 'scene', 'fileId', 'restart', 'startMode'] as const) {
+        expect(player.programs[0]).not.toHaveProperty(key);
+      }
+    });
+
     it.each([
       ['at once', true],
       ['late', false],
