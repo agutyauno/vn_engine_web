@@ -27,9 +27,24 @@ import { checkSceneEndings } from './scene_flow';
 import {
   formatLexerError,
   formatParserError,
+  isOutsideSceneError,
   cleanMessage,
   VNS_ERROR_CODES,
 } from './error_formatter';
+
+function appendFilteredSyntaxError(
+  fileErrors: CompileError[],
+  seenLines: Set<number>,
+  formatted: CompileError,
+): void {
+  const line = formatted.loc?.line;
+  if (fileErrors.length === 0 || line === undefined || !seenLines.has(line)) {
+    fileErrors.push(formatted);
+    if (line !== undefined) {
+      seenLines.add(line);
+    }
+  }
+}
 
 const SAFE_PARTIAL_CODES: ReadonlySet<string> = new Set<string>([
   VNS_ERROR_CODES.ERR_SEMANTIC_RESERVED_VAR_NAME,
@@ -142,9 +157,16 @@ export class Compiler {
         // Stage 1: Phân tích từ vựng (Lexer)
         const lexResult = VNSLexer.tokenize(file.content);
         if (lexResult.errors.length > 0) {
+          const fileErrors: CompileError[] = [];
+          const seenLines = new Set<number>();
           for (const err of lexResult.errors) {
-            errors.push(formatLexerError(err, file.content, file.id));
+            appendFilteredSyntaxError(
+              fileErrors,
+              seenLines,
+              formatLexerError(err, file.content, file.id),
+            );
           }
+          errors.push(...fileErrors);
           continue;
         }
 
@@ -153,9 +175,22 @@ export class Compiler {
         const cst = parserInstance.program();
 
         if (parserInstance.errors.length > 0) {
-          for (const err of parserInstance.errors) {
-            errors.push(formatParserError(err, file.content, file.id));
+          const fileErrors: CompileError[] = [];
+          const seenLines = new Set<number>();
+          for (let i = 0; i < parserInstance.errors.length; i++) {
+            const err = parserInstance.errors[i];
+            if (!err) continue;
+            // Lỗi nhóm a, b (ngoài cảnh) chỉ giữ khi là lỗi cú pháp đầu tiên của file
+            if (i > 0 && isOutsideSceneError(err)) {
+              continue;
+            }
+            appendFilteredSyntaxError(
+              fileErrors,
+              seenLines,
+              formatParserError(err, file.content, file.id, lexResult.tokens),
+            );
           }
+          errors.push(...fileErrors);
           // Thử dựng AST một phần với chế độ tolerant (không ghi vào cache)
           try {
             const partialAst = new VNSAstBuilder(file.id, { tolerant: true }).visit(
