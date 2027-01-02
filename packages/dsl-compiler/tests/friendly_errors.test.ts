@@ -1357,6 +1357,11 @@ describe('TASK-beginner-usability TC-24: a missing closing quote is reported whe
       expected: [unknownAbove, missingQuote(5, 3)],
     },
     {
+      label: "a misspelled command, and a '}' that has become part of the text",
+      source: inScene('backgroud x', 'if d {', '  "Mot', '}', '"Hai"'),
+      expected: [unknownAbove, missingQuote(4, 5)],
+    },
+    {
       label: 'a misspelled command earlier in the same scene',
       source: inScene('backgroud x', '"Xin chào', '"Ừ."'),
       expected: [unknownAbove, missingQuote(3, 3)],
