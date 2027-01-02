@@ -480,7 +480,9 @@ function checkReservedSpeakerName(
     !inChoiceBody &&
     isReservedWordToken(token) &&
     isAtStatementStart(token, neighbors.prev) &&
-    neighbors.next?.tokenType === Colon
+    neighbors.next?.tokenType === Colon &&
+    // Chỉ bắt dạng (ii) khi parser thật sự đang chờ đầu câu lệnh, tránh nhận nhầm đối số/tên lệnh
+    isParserExpectingStatementStart(err)
   ) {
     speakerToken = token;
   }
@@ -548,18 +550,8 @@ function isQuotedNameError(
   return topRule === 'sceneDeclaration' && prevToken?.tokenType === Scene;
 }
 
-// Dòng g: từ lạ ở đầu câu lệnh (không áp dụng trong thân choice)
-function isUnknownCommandError(
-  err: IRecognitionException,
-  token: IToken | undefined,
-  prevToken: IToken | undefined,
-): boolean {
-  if (!token || isEofToken(token) || !WORD_TOKEN_REGEX.test(token.image)) {
-    return false;
-  }
-  if (!isAtStatementStart(token, prevToken)) {
-    return false;
-  }
+// Kiểm tra parser đang chờ đầu câu lệnh (hoặc dấu '}' kết thúc khối) tại vị trí lỗi
+function isParserExpectingStatementStart(err: IRecognitionException): boolean {
   const stack = err.context?.ruleStack ?? [];
   const topRule = stack[stack.length - 1];
   if (
@@ -574,6 +566,21 @@ function isUnknownCommandError(
     topRule !== undefined &&
     BLOCK_RULES_WITH_RCURLY.has(topRule)
   );
+}
+
+// Dòng g: từ lạ ở đầu câu lệnh (không áp dụng trong thân choice)
+function isUnknownCommandError(
+  err: IRecognitionException,
+  token: IToken | undefined,
+  prevToken: IToken | undefined,
+): boolean {
+  if (!token || isEofToken(token) || !WORD_TOKEN_REGEX.test(token.image)) {
+    return false;
+  }
+  if (!isAtStatementStart(token, prevToken)) {
+    return false;
+  }
+  return isParserExpectingStatementStart(err);
 }
 
 // Dòng h: MismatchedTokenException cần đúng một thứ (trừ '}' khi chưa hết file)

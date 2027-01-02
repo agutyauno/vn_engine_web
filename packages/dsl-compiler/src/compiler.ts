@@ -85,21 +85,22 @@ function collectParserErrors(
   for (let i = 0; i < parserErrors.length; i++) {
     const err = parserErrors[i];
     if (!err) continue;
-    if (beforeLine !== undefined) {
-      const line = getFiniteTokenLine(err.token);
-      if (line === undefined || line >= beforeLine) {
-        continue;
-      }
+    if (beforeLine !== undefined && getFiniteTokenLine(err.token) === undefined) {
+      continue;
     }
     // Lỗi nhóm a, b (ngoài cảnh) chỉ giữ khi là lỗi cú pháp đầu tiên của file
     if (i > 0 && isOutsideSceneError(err)) {
       continue;
     }
-    appendFilteredSyntaxError(
-      fileErrors,
-      seenLines,
-      formatParserError(err, fileContent, fileId, tokens, { skipUnclosedBrace }),
-    );
+    const formatted = formatParserError(err, fileContent, fileId, tokens, { skipUnclosedBrace });
+    // Định dạng trước rồi mới so loc.line: lỗi thiếu thoại đặt ở dòng ':' phía trên token lỗi
+    if (beforeLine !== undefined) {
+      const locLine = formatted.loc?.line;
+      if (locLine === undefined || locLine >= beforeLine) {
+        continue;
+      }
+    }
+    appendFilteredSyntaxError(fileErrors, seenLines, formatted);
   }
   return fileErrors;
 }
