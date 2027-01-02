@@ -4,7 +4,7 @@
 // ==========================================
 
 import type { IRecognitionException, IToken, TokenType } from 'chevrotain';
-import { EOF } from 'chevrotain';
+import { EOF, tokenMatcher } from 'chevrotain';
 import type { CompileError } from './semantic';
 import {
   VNSLexer,
@@ -77,6 +77,7 @@ const QUOTED_NAME_RULES: ReadonlySet<string> = new Set([
   'hideStatement',
 ]);
 
+// Cố ý không có choiceStatement/choiceOption vì thân choice không chứa câu lệnh
 const BLOCK_RULES_WITH_RCURLY: ReadonlySet<string> = new Set([
   'sceneDeclaration',
   'subSceneStatement',
@@ -93,70 +94,6 @@ const EXPECTED_TOKEN_LABELS: Readonly<Record<string, string>> = {
   RParen: "')'",
   Colon: "':'",
   Equals: "'='",
-  Dot: "'.'",
-  Comma: "','",
-  Tilde: "'~'",
-  Plus: "'+'",
-  Minus: "'-'",
-  Star: "'*'",
-  Slash: "'/'",
-  Percent: "'%'",
-  Less: "'<'",
-  Greater: "'>'",
-  Exclamation: "'!'",
-  LessEquals: "'<='",
-  GreaterEquals: "'>='",
-  DoubleEquals: "'=='",
-  NotEquals: "'!='",
-  And: "'&&'",
-  Or: "'||'",
-  Scene: "'scene'",
-  Background: "'background'",
-  Show: "'show'",
-  Hide: "'hide'",
-  Play: "'play'",
-  Stop: "'stop'",
-  Choice: "'choice'",
-  Goto: "'goto'",
-  Call: "'call'",
-  Return: "'return'",
-  End: "'end'",
-  If: "'if'",
-  Else: "'else'",
-  While: "'while'",
-  Wait: "'wait'",
-  Pause: "'pause'",
-  Input: "'input'",
-  Define: "'define'",
-  Dialogue: "'dialogue'",
-  Inspect: "'inspect'",
-  Title: "'title'",
-  Volume: "'volume'",
-  FadeIn: "'fade_in'",
-  FadeOut: "'fade_out'",
-  Position: "'position'",
-  Transition: "'transition'",
-  Duration: "'duration'",
-  Loop: "'loop'",
-  Intro: "'intro'",
-  Default: "'default'",
-  Ui: "'ui'",
-  True: "'true'",
-  False: "'false'",
-  Scale: "'scale'",
-  ScaleX: "'scale_x'",
-  ScaleY: "'scale_y'",
-  Rotate: "'rotate'",
-  FlipX: "'flip_x'",
-  FlipY: "'flip_y'",
-  CoordX: "'x'",
-  CoordY: "'y'",
-  OffsetX: "'offset_x'",
-  OffsetY: "'offset_y'",
-  Alpha: "'alpha'",
-  Easing: "'easing'",
-  AnchorX: "'anchor_x'",
-  AnchorY: "'anchor_y'",
   StringLiteral: 'text in double quotes',
   Identifier: 'a name',
   NumberLiteral: 'a number',
@@ -272,10 +209,30 @@ function matchMissingDialogueLine(
   };
 }
 
+function isLineTrailingColonFollowedByString(
+  tokens: ReadonlyArray<IToken>,
+  lineNumber: number,
+): boolean {
+  let lastIndexOnLine = -1;
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t && t.startLine === lineNumber) {
+      lastIndexOnLine = i;
+    } else if (t && typeof t.startLine === 'number' && t.startLine > lineNumber) {
+      break;
+    }
+  }
+  if (lastIndexOnLine < 0 || tokens[lastIndexOnLine]?.tokenType !== Colon) {
+    return false;
+  }
+  return tokens[lastIndexOnLine + 1]?.tokenType === StringLiteral;
+}
+
 function checkMissingDialogue(
   token: IToken | undefined,
   prevToken: IToken | undefined,
   lines: ReadonlyArray<string>,
+  tokens: ReadonlyArray<IToken>,
   rawMessage: string,
   fileId: string,
 ): CompileError | null {
@@ -290,7 +247,11 @@ function checkMissingDialogue(
 
   if (!isEofToken(token)) {
     const currLine = token?.startLine;
-    if (typeof currLine === 'number' && Number.isFinite(currLine)) {
+    if (
+      typeof currLine === 'number' &&
+      Number.isFinite(currLine) &&
+      !isLineTrailingColonFollowedByString(tokens, currLine)
+    ) {
       const hit = matchMissingDialogueLine(lines, currLine, rawMessage, fileId);
       if (hit) return hit;
     }
@@ -334,7 +295,7 @@ function isReservedWordAsName(token: IToken | undefined, prevToken: IToken | und
   }
   return (
     WORD_TOKEN_REGEX.test(token.image) &&
-    token.tokenType !== Identifier &&
+    !tokenMatcher(token, Identifier) &&
     token.tokenType !== AlphanumericIdentifier &&
     token.tokenType !== DotIdentifier
   );
@@ -404,9 +365,6 @@ function isUnknownCommandError(
     return false;
   }
   const stack = err.context?.ruleStack ?? [];
-  if (stack.includes('choiceStatement') || stack.includes('choiceOption')) {
-    return false;
-  }
   const topRule = stack[stack.length - 1];
   if (
     err.name === 'NoViableAltException' &&
@@ -611,7 +569,14 @@ export function formatParserError(
         : undefined;
 
   // 1. Kiểm tra thiếu chuỗi thoại sau dấu hai chấm (TC-FE-01)
-  const missingDialogue = checkMissingDialogue(err.token, prevToken, lines, err.message, fileId);
+  const missingDialogue = checkMissingDialogue(
+    err.token,
+    prevToken,
+    lines,
+    tokenList,
+    err.message,
+    fileId,
+  );
   if (missingDialogue) {
     return missingDialogue;
   }
