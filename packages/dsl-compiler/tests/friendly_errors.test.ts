@@ -1357,6 +1357,21 @@ describe('TASK-beginner-usability TC-24: a missing closing quote is reported whe
       expected: [unknownAbove, missingQuote(5, 3)],
     },
     {
+      // Parser dừng ở `Lan`, cùng dòng với câu thiếu nháy, nhưng lỗi thuộc về dòng của `alice:`.
+      label: 'a character line without text right above it',
+      source: inScene('alice:', 'Lan: "Xin chào', '"Ừ."'),
+      expected: [
+        {
+          code: 'ERR_SYNTAX_MISSING_DIALOGUE',
+          line: 2,
+          col: 8,
+          message:
+            "Missing dialogue text after character colon ':' on line 2. Expected a string literal.",
+        },
+        missingQuote(3, 8),
+      ],
+    },
+    {
       label: "a misspelled command, and a '}' that has become part of the text",
       source: inScene('backgroud x', 'if d {', '  "Mot', '}', '"Hai"'),
       expected: [unknownAbove, missingQuote(4, 5)],
@@ -1782,6 +1797,27 @@ describe('TASK-beginner-usability TC-27: reserved words in play, stop and speake
       message: "Unexpected 'show'.",
       line: 3,
       col: 5,
+    },
+    {
+      label: 'an option of show on its own line, after a missing comma',
+      source: inScene('show lan (', '  x: 10', '  y: 5', ')'),
+      message: "Expected ')' before 'y'.",
+      line: 4,
+      col: 5,
+    },
+    {
+      label: 'the valid speaker end:, after play without a sound name',
+      source: inScene('play music', 'end: "Chào"'),
+      message: "Expected a name before 'end'.",
+      line: 3,
+      col: 3,
+    },
+    {
+      label: 'the valid speaker x:, after background without a name',
+      source: inScene('background', 'x: "Hi"'),
+      message: "Expected a name before 'x'.",
+      line: 3,
+      col: 3,
     },
     {
       label: 'if: in a choice, while its condition is read',
