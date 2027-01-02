@@ -439,3 +439,46 @@ describe('TC-29b: a route map failure keeps the compile successful', () => {
     });
   });
 });
+
+// ===========================================================================
+// TASK-beginner-usability, TC-15 (AC-12): entry given as a file name whose first scene name
+// starts with a digit. The entry file is not the first file of the project.
+// ===========================================================================
+describe('TASK-beginner-usability TC-15: a file entry whose first scene starts with a digit', () => {
+  function filesStartingWith(...header: string[]): ScriptFile[] {
+    return [
+      scriptFile('file-helpers', 'helpers.vns', 'scene greet {\n  "hi"\n  end\n}\n', 0),
+      scriptFile(
+        'file-main',
+        'main.vns',
+        [...header, '  goto later', '}', '', 'scene later {', '  end', '}', ''].join('\n'),
+        1,
+      ),
+    ];
+  }
+
+  it.each([
+    ['1_intro', ['scene 1_intro {']],
+    ['2', ['scene 2 {']],
+    ['opening', ['# scene old {', 'scene opening {']],
+  ])(
+    'TC-15: main.vns starting with scene %s is the route map entry, and only the helper scene is unreachable',
+    async (expected, header) => {
+      const output = await new CompilerService().compile(filesStartingWith(...header), {
+        forceSync: true,
+        entryScene: 'main.vns',
+      });
+      expectSuccess(output);
+
+      expect(output.routeMap?.entryScene).toBe(expected);
+      expect(nodeNamed(output.routeMap, expected).isEntry).toBe(true);
+      expect(
+        output.diagnostics
+          .filter(diag => diag.code === 'W_SCENE_UNREACHABLE')
+          .map(diag => diag.message),
+      ).toEqual([
+        `Scene 'greet' is never reached from '${expected}'. Add a 'goto', 'choice' or 'call' that leads to it.`,
+      ]);
+    },
+  );
+});

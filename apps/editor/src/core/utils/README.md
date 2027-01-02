@@ -31,7 +31,7 @@ Core utility functions for asset validation, slugification, and file extension c
 - `removeAssetFromTitleSettings(project: Project, assetId: string): Project`: Pure immutability helper removing an asset ID from all title settings roles and dropping the property if empty
 
 - `resolveEntryFileId(project: Project, sceneIndex: SceneIndex | null): string | null` (`entryFile.ts`): entry script id; empty `entryScene` → `main.vns`, else the file whose name matches `entryScene` (with or without `.vns`, case-insensitive), else the file declaring that scene in `sceneIndex`, else `null`
-- `resolveEntrySceneName(project: Pick<Project, 'entryScene' | 'files'>, program: Instruction[]): string | undefined` (`entryScene.ts`): pure helper resolving the entry scene name from `project.entryScene` (scene name present in `program`, or `.vns` file name → first scene declared in that file), returning `undefined` when absent or unresolvable
+- `resolveEntrySceneName(project: Pick<Project, 'entryScene' | 'files'>, program: Instruction[]): string | undefined` (`entryScene.ts`): pure helper resolving the entry scene name from `project.entryScene` (scene name present in `program`, or `.vns` file name → first scene declared in that file, including names that start with a digit), returning `undefined` when absent or unresolvable
 
 ## Invariants
 

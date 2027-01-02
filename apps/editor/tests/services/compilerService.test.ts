@@ -139,6 +139,47 @@ describe('CompilerService (Phase 2)', () => {
     });
   });
 
+  describe('TASK-beginner-usability TC-12: missing asset wording (AC-10)', () => {
+    it.each([
+      ['background hall', 'hall', 'background', 'background'],
+      ['show alice.happy', 'alice.happy', 'show', 'sprite'],
+      ['hide alice', 'alice', 'hide', 'sprite'],
+      ['inspect clue { "A clue." }', 'clue', 'inspect', undefined],
+      ['play music bai_1', 'bai_1', 'play music', 'bgm'],
+      ['play sound knock', 'knock', 'play sound', 'sfx'],
+      ['play voice line_1', 'line_1', 'play voice', 'voice'],
+      ['play mua bai_1', 'bai_1', 'play mua', undefined],
+      ['play music known intro: lead', 'lead', 'intro', 'bgm'],
+    ])(
+      'TC-12: %s names the command the author wrote, and Quick Fix opens the same kind',
+      async (statement, assetId, shown, category) => {
+        const files: ScriptFile[] = [
+          {
+            id: 'file-1',
+            name: 'main.vns',
+            content: `scene start {\n  ${statement}\n  end\n}\n`,
+            order: 0,
+            version: 1,
+          },
+        ];
+        const output = await new CompilerService().compile(files, {
+          forceSync: true,
+          assets: [{ id: 'known', category: 'bgm' }],
+        });
+
+        expect(output.success).toBe(true);
+        const missing = output.diagnostics.filter(d => d.code === 'W_ASSET_MISSING');
+        expect(missing).toHaveLength(1);
+        expect(missing[0]?.message).toBe(`Missing asset '${assetId}' for '${shown}'.`);
+        expect(missing[0]?.quickFix).toEqual({
+          type: 'create_asset',
+          targetId: assetId,
+          ...(category ? { prefillData: { category } } : {}),
+        });
+      },
+    );
+  });
+
   describe('Syntax Error Diagnostics', () => {
     it('returns success: false with compiler diagnostics when script has syntax errors', async () => {
       const service = new CompilerService();

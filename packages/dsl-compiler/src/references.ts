@@ -23,6 +23,8 @@ export interface AssetReference {
   /** Khoá đầy đủ như trong script, ví dụ 'alice.happy'. */
   assetId: string;
   kind: AssetReferenceKind;
+  /** Tên kênh như tác giả viết, chỉ có ở play-*. */
+  channel?: string;
   /** Bao trọn khoá trong script. */
   loc?: ScriptReferenceLocation;
 }
@@ -88,6 +90,7 @@ function visitStatement(stmt: StatementAST | SceneASTNode, assets: AssetReferenc
       assets.push({
         assetId: stmt.assetId,
         kind: playChannelKind(stmt.channel),
+        channel: stmt.channel,
         loc: stmt.assetLoc,
       });
       if (stmt.intro !== undefined && stmt.intro.length > 0) {

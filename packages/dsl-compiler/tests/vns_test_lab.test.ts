@@ -299,7 +299,7 @@ describe('VNS Test Lab Suite (vns_test_lab.vns)', () => {
       expect(res.errors![0]?.message).toMatch(/cannot contain '\.'/i);
     });
 
-    it('[C19] Ký tự lạ ngoài bảng chữ cái DSL -> báo lỗi Lexer error', () => {
+    it('[C19] Ký tự lạ ngoài bảng chữ cái DSL -> báo đúng ký tự lạ', () => {
       const script = `
         scene err_c19 {
             narrator: "x" $
@@ -308,7 +308,7 @@ describe('VNS Test Lab Suite (vns_test_lab.vns)', () => {
       const res = compileString(script);
       expect(res.success).toBe(false);
       expect(res.errors).toBeDefined();
-      expect(res.errors![0]?.message).toMatch(/Lexer error/i);
+      expect(res.errors![0]?.message).toBe("Unexpected character '$'.");
     });
 
     it('[C20] define local trùng trong cùng scene -> báo lỗi defined multiple times in scene', () => {

@@ -140,3 +140,22 @@ describe('TASK-asset-identity A2: extractScriptReferences (AC-08)', () => {
     expect(sliceByLoc(SOURCE, intro!.loc!)).toBe('bgm_intro');
   });
 });
+
+describe('TASK-beginner-usability TC-12: channel of an asset reference (AC-10)', () => {
+  it('TC-12: every play-* reference carries the channel as written, and no other kind does', () => {
+    const refs = extractScriptReferences(buildAst(SOURCE, FILE_ID)).assets;
+
+    const plays = refs.filter(ref => ref.kind.startsWith('play-'));
+    expect(plays.map(ref => [ref.kind, ref.channel])).toEqual([
+      ['play-music', 'music'],
+      ['play-sound', 'sound'],
+      ['play-voice', 'voice'],
+      ['play-other', 'ambient'],
+    ]);
+
+    const others = refs.filter(ref => !ref.kind.startsWith('play-'));
+    // Có cả `intro`, tham chiếu nằm trong một câu lệnh play.
+    expect(others.map(ref => ref.kind)).toContain('intro');
+    expect(others.filter(ref => ref.channel !== undefined)).toEqual([]);
+  });
+});

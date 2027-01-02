@@ -11,6 +11,7 @@ import {
   type StatementAST,
   type GotoStatement,
   type CallStatement,
+  type ChoiceOption,
   type ChoiceStatement,
   type DialogueStatement,
   type IfStatement,
@@ -295,11 +296,35 @@ export interface SemanticOptions {
   assets?: ReadonlyArray<Pick<AssetRef, 'id' | 'category'>>;
 }
 
+/** Trả về tên lệnh như tác giả viết để hiển thị trong cảnh báo thiếu asset. */
+function formatMissingAssetCommand(ref: AssetReference): string {
+  switch (ref.kind) {
+    case 'background':
+      return 'background';
+    case 'sprite':
+      return 'show';
+    case 'sprite-name':
+      return 'hide';
+    case 'inspect':
+      return 'inspect';
+    case 'intro':
+      return 'intro';
+    case 'play-music':
+      return `play ${ref.channel ?? 'music'}`;
+    case 'play-sound':
+      return `play ${ref.channel ?? 'sound'}`;
+    case 'play-voice':
+      return `play ${ref.channel ?? 'voice'}`;
+    case 'play-other':
+      return ref.channel ? `play ${ref.channel}` : 'play';
+  }
+}
+
 function createMissingAssetDiagnostic(ref: AssetReference): CompileDiagnostic {
   return {
     code: VNS_ERROR_CODES.W_ASSET_MISSING,
     severity: 'warning',
-    message: `Missing asset '${ref.assetId}' for '${ref.kind}'.`,
+    message: `Missing asset '${ref.assetId}' for '${formatMissingAssetCommand(ref)}'.`,
     loc: ref.loc,
     targetId: ref.assetId,
     assetKind: ref.kind,
@@ -378,6 +403,100 @@ function validateAssetReferences(
       errors.push(createWrongCategoryDiagnostic(ref, actualCategory, expected));
     }
   }
+}
+
+const OPPOSITE_BINARY_OPERATORS = new Map<string, string>([
+  ['==', '!='],
+  ['!=', '=='],
+  ['>', '<='],
+  ['<=', '>'],
+  ['<', '>='],
+  ['>=', '<'],
+]);
+
+/** So sánh hai ExpressionAST theo cấu trúc, bỏ qua trường `raw` của Literal. */
+function expressionsEqual(a: ExpressionAST, b: ExpressionAST): boolean {
+  if (a.type !== b.type) {
+    return false;
+  }
+  switch (a.type) {
+    case 'Literal':
+      return b.type === 'Literal' && a.value === b.value;
+    case 'Identifier':
+      return b.type === 'Identifier' && a.name === b.name;
+    case 'BinaryExpression':
+      return (
+        b.type === 'BinaryExpression' &&
+        a.operator === b.operator &&
+        expressionsEqual(a.left, b.left) &&
+        expressionsEqual(a.right, b.right)
+      );
+    case 'UnaryExpression':
+      return (
+        b.type === 'UnaryExpression' &&
+        a.operator === b.operator &&
+        a.prefix === b.prefix &&
+        expressionsEqual(a.argument, b.argument)
+      );
+    case 'CallExpression': {
+      if (b.type !== 'CallExpression') {
+        return false;
+      }
+      if (!expressionsEqual(a.callee, b.callee) || a.arguments.length !== b.arguments.length) {
+        return false;
+      }
+      return a.arguments.every((arg, index) => {
+        const other = b.arguments[index];
+        return other !== undefined && expressionsEqual(arg, other);
+      });
+    }
+  }
+}
+
+/** Kiểm tra hai điều kiện có trái ngược rõ ràng (x / !x hoặc cặp toán tử so sánh ngược). */
+function areOppositeConditions(a: ExpressionAST, b: ExpressionAST): boolean {
+  if (a.type === 'UnaryExpression' && a.operator === '!' && expressionsEqual(a.argument, b)) {
+    return true;
+  }
+  if (b.type === 'UnaryExpression' && b.operator === '!' && expressionsEqual(b.argument, a)) {
+    return true;
+  }
+  if (a.type === 'BinaryExpression' && b.type === 'BinaryExpression') {
+    return (
+      OPPOSITE_BINARY_OPERATORS.get(a.operator) === b.operator &&
+      expressionsEqual(a.left, b.left) &&
+      expressionsEqual(a.right, b.right)
+    );
+  }
+  return false;
+}
+
+/** Kiểm tra mọi lựa chọn của choice đều có điều kiện và không bảo đảm có lựa chọn mở. */
+function isChoiceAllConditional(choices: ReadonlyArray<ChoiceOption>): boolean {
+  if (choices.length === 0) {
+    return false;
+  }
+  const conditions: ExpressionAST[] = [];
+  for (const opt of choices) {
+    if (!opt.condition) {
+      return false;
+    }
+    if (opt.condition.type === 'Literal' && opt.condition.value === true) {
+      return false;
+    }
+    conditions.push(opt.condition);
+  }
+  for (let i = 0; i < conditions.length; i++) {
+    const left = conditions[i];
+    if (!left) continue;
+    for (let j = i + 1; j < conditions.length; j++) {
+      const right = conditions[j];
+      if (right && areOppositeConditions(left, right)) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 export function validateSemantics(
@@ -462,6 +581,15 @@ export function validateSemantics(
         }
       } else if (stmt.type === 'ChoiceStatement') {
         const ch = stmt as ChoiceStatement;
+        if (isChoiceAllConditional(ch.choices)) {
+          warnings.push({
+            code: VNS_ERROR_CODES.W_CHOICE_ALL_CONDITIONAL,
+            severity: 'warning',
+            message:
+              "Every option in this choice has a condition. If none is met, the reader cannot continue. Add an option outside 'if'.",
+            loc: ch.loc,
+          });
+        }
         for (const opt of ch.choices) {
           checkInterpolatedVariables(opt.text, globals, sceneLocals, sceneName, opt.loc, errors);
           if (opt.condition) {

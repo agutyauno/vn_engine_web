@@ -47,7 +47,7 @@ export function resolveEntrySceneName(
       continue;
     }
 
-    const match = rawLine.match(/^\s*scene\s+([A-Za-z_][A-Za-z0-9_]*)/);
+    const match = rawLine.match(/^\s*scene\s+([A-Za-z0-9_]+)/);
     if (match && match[1]) {
       const sceneName = match[1];
       return sceneNames.has(sceneName) ? sceneName : undefined;
