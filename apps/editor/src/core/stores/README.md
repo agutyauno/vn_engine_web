@@ -14,9 +14,9 @@ Centralized state management stores built with Zustand. Manages active project d
 - `useSceneIndexStore`, `SceneIndexState`, `SceneIndexStatus` (`ready | stale | unavailable`): latest `SceneIndex` from the compiler; `apply(index, compiledFiles)` marks it `stale` when the project files changed since that compile, `markStale()` on edits, `reset()`
 - `useRouteMapStore`, `RouteMapStoreState`, `RouteMapStatus` (`ready | stale | empty`), `RoutePin`, `initialRouteMapState`: compiled `RouteMap` and `RouteLayout`, `selectedScene`, ordered `pins` (`scene` / `edge`), `showPath` (default `true`), `fileFilter` (`'all'` or `fileId`), and `zoom` (default `0.9`); `apply(output)` accepts `Pick<CompileOutput, 'routeMap'>` and schedules layout via `createRouteLayoutQueue`, `select`, `togglePin`, `removePin`, `clearPins`, `setShowPath`, `setFileFilter`, `setZoom`, `reset()`
 - `useDiagnosticsStore`: Zustand store for compiler, reconciliation, and runtime diagnostics
-- `DiagnosticsStoreState`: State and actions interface for diagnosticsStore
+- `DiagnosticsStoreState`: State and actions interface for diagnosticsStore; `clearPlayerDiagnostics()` drops what the player reported in earlier runs and keeps the editor's own `E_STORAGE_SAVE`
 - `usePreviewStore`: Zustand store for live preview playback, variables, and preview console logs
-- `LivePreviewStoreState`, `HotReloadPayload`, `ConsoleLogLevel`, `ConsoleLogEntry`, `MAX_CONSOLE_LOGS`: State and actions interface for previewStore (with `fileId`, branding `title`, `titleSettings`, `startMode`, resolved `entryScene`, normalized `displaySettings` / `gameplaySettings`, `routeWaypoints`, plus `consoleLogs`, `appendConsoleLog`, `clearConsoleLogs`, `resetPreviewSession`)
+- `LivePreviewStoreState`, `HotReloadPayload`, `ConsoleLogLevel`, `ConsoleLogEntry`, `MAX_CONSOLE_LOGS`: State and actions interface for previewStore (with `fileId`, branding `title`, `titleSettings`, `startMode`, resolved `entryScene`, normalized `displaySettings` / `gameplaySettings`, `routeWaypoints`, `fileNames`, plus `consoleLogs`, `appendConsoleLog`, `clearConsoleLogs`, `resetPreviewSession`)
 
 ## Invariants
 

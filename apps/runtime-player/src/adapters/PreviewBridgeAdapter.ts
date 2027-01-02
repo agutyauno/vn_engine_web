@@ -46,8 +46,19 @@ export function isAllowedEditorOrigin(origin: string, editorOrigin: string): boo
   return editorOrigin !== '*' && origin === editorOrigin;
 }
 
-function isWaypointRecord(value: unknown): value is Record<string, unknown> {
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Chỉ giữ các cặp chuỗi từ map tên file; không phải object thường thì bỏ qua. */
+function sanitizeFileNames(raw: unknown): Record<string, string> | undefined {
+  if (!isPlainRecord(raw)) {
+    return undefined;
+  }
+  const entries = Object.entries(raw).filter(
+    (entry): entry is [string, string] => typeof entry[1] === 'string',
+  );
+  return Object.fromEntries(entries);
 }
 
 function isNonNegativeInt(value: unknown): value is number {
@@ -62,7 +73,7 @@ function sanitizeRouteWaypoints(raw: unknown): RouteWaypoint[] | undefined {
   const items: readonly unknown[] = raw;
   const result: RouteWaypoint[] = [];
   for (const item of items) {
-    if (!isWaypointRecord(item)) {
+    if (!isPlainRecord(item)) {
       return undefined;
     }
     const instructionIndex = Object.prototype.hasOwnProperty.call(item, 'instructionIndex')
@@ -89,6 +100,8 @@ export interface HotReloadOptions {
   line?: number;
   /** ID file kịch bản cho đích `line`. */
   fileId?: string;
+  /** Tên file theo id, chỉ để hiển thị trong hộp lỗi. */
+  fileNames?: Record<string, string>;
   /** Các điểm dừng cần đi qua theo thứ tự khi chạy tới đích. */
   routeWaypoints?: RouteWaypoint[];
   preserveState?: boolean;
@@ -194,6 +207,7 @@ export class PreviewBridgeAdapter {
         const line = (payload?.line ?? data.line) as number | undefined;
         const rawFileId = payload?.fileId ?? data.fileId;
         const fileId = typeof rawFileId === 'string' ? rawFileId : undefined;
+        const fileNames = sanitizeFileNames(payload?.fileNames ?? data.fileNames);
         const routeWaypoints = sanitizeRouteWaypoints(
           payload?.routeWaypoints ?? data.routeWaypoints,
         );
@@ -226,6 +240,7 @@ export class PreviewBridgeAdapter {
           if (scene !== undefined) opts.scene = scene;
           if (line !== undefined) opts.line = line;
           if (fileId !== undefined) opts.fileId = fileId;
+          if (fileNames !== undefined) opts.fileNames = fileNames;
           if (routeWaypoints !== undefined) opts.routeWaypoints = routeWaypoints;
           if (preserveState !== undefined) opts.preserveState = preserveState;
           if (restart !== undefined) opts.restart = restart;

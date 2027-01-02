@@ -285,4 +285,46 @@ describe('buildHotReloadPayload (TASK-editor-title-branding E5)', () => {
       );
     });
   });
+
+  describe('TASK-beginner-usability: file names for the error box (AC-07)', () => {
+    const file = (id: string, name: string, order: number): Project['files'][number] => ({
+      id,
+      name,
+      content: '',
+      order,
+      version: 1,
+    });
+
+    it('TC-07: fileNames maps the id of every project file to its name', () => {
+      const project: Project = {
+        ...baseProject,
+        files: [
+          file('file-abc123', 'chuong_1.vns', 0),
+          file('file-def456', 'Chương 2.vns', 1),
+          file('file-empty', 'ghi_chu.vns', 2),
+        ],
+      };
+
+      const expected = {
+        'file-abc123': 'chuong_1.vns',
+        'file-def456': 'Chương 2.vns',
+        'file-empty': 'ghi_chu.vns',
+      };
+      expect(buildHotReloadPayload(project, sampleProgram).fileNames).toEqual(expected);
+      expect(
+        buildHotReloadPayload(project, sampleProgram, { line: 3, fileId: 'file-def456' }).fileNames,
+      ).toEqual(expected);
+    });
+
+    it('TC-07: fileNames follows a renamed file', () => {
+      const renamed: Project = { ...baseProject, files: [file('file-1', 'mo_dau.vns', 0)] };
+
+      expect(buildHotReloadPayload(baseProject, sampleProgram).fileNames).toEqual({
+        'file-1': 'main.vns',
+      });
+      expect(buildHotReloadPayload(renamed, sampleProgram).fileNames).toEqual({
+        'file-1': 'mo_dau.vns',
+      });
+    });
+  });
 });

@@ -295,7 +295,9 @@ describe('TC-10: Scene Outline inside StudioWorkspacePage (AC-09, 4.4)', () => {
       configurable: true,
       writable: true,
     });
-    vi.spyOn(window, 'open').mockImplementation(() => null);
+    vi.spyOn(window, 'open').mockImplementation(
+      () => ({ closed: false, focus: vi.fn(), postMessage: vi.fn() }) as unknown as Window,
+    );
     hotReloadSpy = vi.spyOn(PreviewBridge.prototype, 'hotReload');
   });
 

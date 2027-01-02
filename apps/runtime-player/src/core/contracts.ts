@@ -175,7 +175,8 @@ export interface RuntimeErrorInfo {
   code: string;
   message: string;
   sceneName?: string;
-  fileId?: string;
+  /** Tên file trong project; không biết thì không có. */
+  fileName?: string;
   line?: number;
   showDetails: boolean;
 }
@@ -347,6 +348,8 @@ export interface LoadProgramOptions {
   line?: number;
   /** File chứa `line`; có thì chỉ tìm lệnh đích trong file đó. */
   fileId?: string;
+  /** Tên file theo id, chỉ để hiển thị trong hộp lỗi. */
+  fileNames?: Record<string, string>;
   /** Các điểm dừng cần đi qua theo thứ tự khi chạy tới đích. */
   routeWaypoints?: RouteWaypoint[];
   preserveState?: boolean;
