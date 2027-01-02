@@ -82,6 +82,14 @@ const STAGE_MODE_OPTIONS: ReadonlyArray<{ mode: StageMode; label: string }> = [
   { mode: 'route', label: 'Route Map' },
 ];
 
+function reportLaunchError(message: string): void {
+  usePreviewStore.getState().appendConsoleLog('error', message);
+  useToastStore.getState().show({
+    variant: 'error',
+    message,
+  });
+}
+
 function toAssetCategory(value: unknown): AssetCategory | undefined {
   return typeof value === 'string' ? ASSET_CATEGORIES.find(c => c === value) : undefined;
 }
@@ -429,28 +437,6 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
   const openOrFocusPopout = useCallback(
     async (targetOptions?: { scene?: string; line?: number }) => {
       if (!currentProject) return;
-      const url = buildPreviewUrl(previewTarget.url, currentProject.id, {
-        isPopout: true,
-      });
-
-      const isNewWindow = !popoutWindowRef.current || popoutWindowRef.current.closed;
-      if (typeof window !== 'undefined') {
-        if (isNewWindow) {
-          usePreviewStore.getState().setConnectionStatus('standby');
-          popoutWindowRef.current = window.open(
-            url,
-            'VN_Preview_Popout',
-            'width=1280,height=720,menubar=no,toolbar=no,location=no,status=no',
-          );
-        } else {
-          popoutWindowRef.current?.focus?.();
-        }
-      }
-      setIsPlaying(true);
-      // Chỉ probe khi mở cửa sổ mới hoặc chưa kết nối; gửi QUERY_READY khi đã kết nối sẽ kích hoạt hot-reload dự phòng đè mất payload Play.
-      if (isNewWindow || usePreviewStore.getState().connectionStatus !== 'connected') {
-        previewBridge.probeReady();
-      }
 
       let compileResult: CompileOutput;
       try {
@@ -474,47 +460,94 @@ export const StudioWorkspacePage: React.FC<StudioWorkspacePageProps> = ({
       }
 
       const activeProgram = compileResult.bytecode;
-      if (activeProgram.length > 0) {
-        const isRunFromCursor =
-          targetOptions?.line !== undefined || targetOptions?.scene !== undefined;
-        const startMode = isRunFromCursor ? 'scene' : previewStartMode;
-        const targetFileId =
-          targetOptions?.line !== undefined
-            ? activeFileId ||
-              useEditorUIStore.getState().activeFileId ||
-              currentProject.files[0]?.id ||
-              undefined
-            : undefined;
+      if (!activeProgram.some(instruction => instruction.type === 'SCENE')) {
+        reportLaunchError('Nothing to play yet. Add a scene to your script first.');
+        return;
+      }
 
-        let routeWaypoints: RouteWaypoint[] | undefined;
-        if (isRunFromCursor && compileResult.routeMap) {
-          const { selectedScene, pins } = useRouteMapStore.getState();
-          if (selectedScene !== null && pins.length > 0) {
-            const targetScene =
-              targetOptions?.scene !== undefined
-                ? targetOptions.scene
-                : targetOptions?.line !== undefined
-                  ? findSceneAtLine(activeProgram, targetOptions.line, targetFileId)
-                  : null;
-            if (targetScene === selectedScene) {
-              const computed = toRouteWaypoints(compileResult.routeMap, pins);
-              if (computed.length > 0) {
-                routeWaypoints = computed;
-              }
+      const isRunFromCursor =
+        targetOptions?.line !== undefined || targetOptions?.scene !== undefined;
+      const startMode = isRunFromCursor ? 'scene' : previewStartMode;
+      const targetFileId =
+        targetOptions?.line !== undefined
+          ? activeFileId ||
+            useEditorUIStore.getState().activeFileId ||
+            currentProject.files[0]?.id ||
+            undefined
+          : undefined;
+
+      let routeWaypoints: RouteWaypoint[] | undefined;
+      if (isRunFromCursor && compileResult.routeMap) {
+        const { selectedScene, pins } = useRouteMapStore.getState();
+        if (selectedScene !== null && pins.length > 0) {
+          const targetScene =
+            targetOptions?.scene !== undefined
+              ? targetOptions.scene
+              : targetOptions?.line !== undefined
+                ? findSceneAtLine(activeProgram, targetOptions.line, targetFileId)
+                : null;
+          if (targetScene === selectedScene) {
+            const computed = toRouteWaypoints(compileResult.routeMap, pins);
+            if (computed.length > 0) {
+              routeWaypoints = computed;
             }
           }
         }
+      }
 
-        previewBridge.hotReload(
-          buildHotReloadPayload(currentProject, activeProgram, {
-            scene: targetOptions?.scene,
-            line: targetOptions?.line,
-            fileId: targetFileId,
-            startMode,
-            restart: isRunFromCursor ? undefined : true,
-            routeWaypoints,
-          }),
-        );
+      const payload = buildHotReloadPayload(currentProject, activeProgram, {
+        scene: targetOptions?.scene,
+        line: targetOptions?.line,
+        fileId: targetFileId,
+        startMode,
+        restart: isRunFromCursor ? undefined : true,
+        routeWaypoints,
+      });
+
+      useDiagnosticsStore.getState().clearPlayerDiagnostics();
+
+      const previewStore = usePreviewStore.getState();
+      const isNewWindow = !popoutWindowRef.current || popoutWindowRef.current.closed;
+      if (typeof window !== 'undefined') {
+        if (isNewWindow) {
+          const url = buildPreviewUrl(previewTarget.url, currentProject.id, {
+            isPopout: true,
+          });
+          previewStore.setConnectionStatus('standby');
+          let openedWindow: Window | null = null;
+          try {
+            openedWindow = window.open(
+              url,
+              'VN_Preview_Popout',
+              'width=1280,height=720,menubar=no,toolbar=no,location=no,status=no',
+            );
+          } catch {
+            openedWindow = null;
+          }
+          if (!openedWindow || openedWindow.closed) {
+            popoutWindowRef.current = null;
+            previewStore.setConnectionStatus('disconnected');
+            setIsPlaying(false);
+            previewStore.clearPendingProgram();
+            reportLaunchError(
+              'The browser blocked the player window. Allow pop-ups for this site, then press Play again.',
+            );
+            return;
+          }
+          popoutWindowRef.current = openedWindow;
+        } else {
+          popoutWindowRef.current?.focus?.();
+        }
+      }
+
+      setIsPlaying(true);
+      // Đặt hotReload trước probeReady để pendingProgram giữ payload mới
+      // đề phòng player trả PLAYER_READY ngay khi nhận QUERY_READY.
+      previewBridge.hotReload(payload);
+      // Chỉ probe khi mở cửa sổ mới hoặc chưa kết nối; gửi QUERY_READY khi đã kết nối
+      // sẽ kích hoạt hot-reload dự phòng đè mất payload Play.
+      if (isNewWindow || usePreviewStore.getState().connectionStatus !== 'connected') {
+        previewBridge.probeReady();
       }
     },
     [

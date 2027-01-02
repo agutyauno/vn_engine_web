@@ -12,6 +12,8 @@ export interface DiagnosticsStoreState {
   setReconciliationDiagnostics: (diags: EngineDiagnostic[]) => void;
   setAllDiagnostics: (compiler: EngineDiagnostic[], reconciliation: EngineDiagnostic[]) => void;
   addRuntimeDiagnostic: (diag: EngineDiagnostic) => void;
+  /** Bỏ chẩn đoán của player ở các lần chạy trước; giữ E_STORAGE_SAVE. */
+  clearPlayerDiagnostics: () => void;
   clearDiagnostics: () => void;
 }
 
@@ -21,6 +23,7 @@ export const initialDiagnosticsState: Omit<
   | 'setReconciliationDiagnostics'
   | 'setAllDiagnostics'
   | 'addRuntimeDiagnostic'
+  | 'clearPlayerDiagnostics'
   | 'clearDiagnostics'
 > = {
   compilerDiagnostics: [],
@@ -99,6 +102,20 @@ export const useDiagnosticsStore = create<DiagnosticsStoreState>(set => ({
       );
       return {
         runtimeDiagnostics: updatedRuntime,
+        ...counts,
+      };
+    }),
+
+  clearPlayerDiagnostics: () =>
+    set(state => {
+      const keptRuntime = state.runtimeDiagnostics.filter(d => d.code === 'E_STORAGE_SAVE');
+      const counts = calculateCounts(
+        state.compilerDiagnostics,
+        keptRuntime,
+        state.reconciliationDiagnostics,
+      );
+      return {
+        runtimeDiagnostics: keptRuntime,
         ...counts,
       };
     }),

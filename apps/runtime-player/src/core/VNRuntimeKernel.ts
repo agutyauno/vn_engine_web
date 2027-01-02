@@ -111,6 +111,8 @@ export class VNRuntimeKernel {
   private heldTimedAdvance: 'auto' | 'skip' | 'other' | null = null;
   private program: Instruction[];
   private entryScene?: string;
+  /** Tên file theo id để hiển thị trong hộp lỗi runtime. */
+  private fileNames: Record<string, string> = {};
   /** Cài đặt dự án hiện tại (mặc định của player, TASK-APPLY-SETTINGS AC-07). */
   private projectSettings: ProjectRuntimeSettings = {};
   /** Các mục người chơi đã đổi; luôn khớp với overrides trong storage. */
@@ -384,11 +386,16 @@ export class VNRuntimeKernel {
     const message = error instanceof Error ? error.message : String(error);
     const vmState = this.vm.getState();
     const loc = this.program[vmState.instructionPointer]?.loc;
+    const fileId = loc?.fileId;
+    const fileName =
+      fileId !== undefined && Object.prototype.hasOwnProperty.call(this.fileNames, fileId)
+        ? this.fileNames[fileId]
+        : undefined;
     const info: RuntimeErrorInfo = {
       code,
       message,
       sceneName: vmState.currentScene,
-      fileId: loc?.fileId,
+      fileName,
       line: loc?.line,
       showDetails: this.options?.showRuntimeErrorDetails ?? true,
     };
@@ -1666,6 +1673,8 @@ export class VNRuntimeKernel {
 
   public async loadProgram(program: Instruction[], options?: LoadProgramOptions): Promise<void> {
     this.executionGeneration++;
+    // Gán trước mọi chỗ có thể lỗi; lần nạp thiếu fileNames sẽ xoá tên cũ.
+    this.fileNames = options?.fileNames ?? {};
     this.clearRuntimeError();
     this.program = program;
     this.clearTimers();

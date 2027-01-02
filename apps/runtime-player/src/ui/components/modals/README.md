@@ -22,7 +22,7 @@ Houses modal dialogs and slide-out drawers for user interaction during gameplay:
 ## Invariants
 
 - All modal components retrieve state and dispatch actions via `usePlayerState` and `usePlayerActions`.
-- `RuntimeErrorModal` shows technical details (message, code, scene, file, line, as plain text in mono font) only when `runtimeError.showDetails` is `true`; with `false` (published build) none of them reach the DOM, including attributes. It has no close button: Escape goes through `GameplayOverlay` to `closeModal()`, which the kernel ignores in the error state. Its backdrop (`.modal-runtime-error-backdrop`, `z-index: 30`) covers the stage so the dialogue box and control bar behind it cannot be clicked.
+- `RuntimeErrorModal` shows technical details (message, code, scene, file name when known, line, as plain text in mono font; never the file id) only when `runtimeError.showDetails` is `true`; with `false` (published build) none of them reach the DOM, including attributes. It has no close button: Escape goes through `GameplayOverlay` to `closeModal()`, which the kernel ignores in the error state. Its backdrop (`.modal-runtime-error-backdrop`, `z-index: 30`) covers the stage so the dialogue box and control bar behind it cannot be clicked.
 - `SaveLoadModal` manages exactly 6 slots (1-indexed for player display and storage).
 - `SaveLoadModal` enforces three safety guards before destructive actions:
   - **Overwrite Guard**: In save mode, clicking an occupied slot prompts confirmation (`Overwrite slot ${n}? The existing save will be replaced.`) before calling `actions.saveSlot(n)`.

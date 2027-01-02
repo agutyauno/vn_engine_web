@@ -45,8 +45,8 @@ export function RuntimeErrorModal(): JSX.Element {
             {runtimeError.sceneName && (
               <div className="runtime-error-meta">Scene: {runtimeError.sceneName}</div>
             )}
-            {runtimeError.fileId && (
-              <div className="runtime-error-meta">File: {runtimeError.fileId}</div>
+            {runtimeError.fileName && (
+              <div className="runtime-error-meta">File: {runtimeError.fileName}</div>
             )}
             {runtimeError.line !== undefined && (
               <div className="runtime-error-meta">Line: {runtimeError.line}</div>

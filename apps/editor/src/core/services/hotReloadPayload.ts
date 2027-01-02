@@ -27,6 +27,7 @@ export function buildHotReloadPayload(
     ...(project.gameVersion ? { gameVersion: project.gameVersion } : {}),
     displaySettings: normalizeDisplaySettings(project.displaySettings),
     gameplaySettings: normalizeGameplaySettings(project.gameplaySettings),
+    fileNames: Object.fromEntries(project.files.map(file => [file.id, file.name])),
   };
 
   if (project.titleSettings !== undefined) {

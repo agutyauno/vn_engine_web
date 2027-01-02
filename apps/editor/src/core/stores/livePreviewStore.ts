@@ -32,6 +32,8 @@ export interface HotReloadPayload {
   gameplaySettings?: ProjectGameplaySettings;
   /** Các điểm dừng dẫn đường trên Route Map (TASK-route-map-ui AC-19). */
   routeWaypoints?: RouteWaypoint[];
+  /** Tên file theo id, chỉ để hiển thị trong hộp lỗi. */
+  fileNames?: Record<string, string>;
 }
 
 export type ConsoleLogLevel = 'info' | 'warn' | 'error' | 'debug';
