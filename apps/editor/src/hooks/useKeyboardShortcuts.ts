@@ -16,6 +16,10 @@ export function isAnyModalOpen(doc: Document = document): boolean {
   return doc.querySelector('[aria-modal="true"]') !== null;
 }
 
+function isMonacoFocused(doc: Document = document): boolean {
+  return Boolean(doc.activeElement?.closest('.monaco-editor'));
+}
+
 export function useKeyboardShortcuts(options?: KeyboardShortcutOptions): void {
   const {
     onSave,
@@ -32,12 +36,33 @@ export function useKeyboardShortcuts(options?: KeyboardShortcutOptions): void {
   useEffect(() => {
     if (!enabled) return;
 
+    // Monaco bắt Ctrl+Enter và Alt+W trước khi sự kiện nổi lên window, nên cần pha capture.
+    const handleMonacoCaptureKeyDown = (e: KeyboardEvent) => {
+      if (!isMonacoFocused()) return;
+
+      const isCtrlOrCmd = e.ctrlKey || e.metaKey;
+      const isTogglePlay = isCtrlOrCmd && !e.shiftKey && !e.altKey && e.key === 'Enter';
+      const isCloseTab =
+        e.altKey && !isCtrlOrCmd && !e.shiftKey && (e.key === 'w' || e.key === 'W');
+      if (!isTogglePlay && !isCloseTab) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      if (isAnyModalOpen()) return;
+      if (isTogglePlay) {
+        onTogglePlay?.();
+      } else {
+        onCloseTab?.();
+      }
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       const isCtrlOrCmd = e.ctrlKey || e.metaKey;
       const active = document.activeElement;
+      const monacoFocused = isMonacoFocused();
       const isTextFocused = Boolean(
-        active?.closest('.monaco-editor') ||
+        monacoFocused ||
         ['INPUT', 'TEXTAREA'].includes(active?.tagName ?? '') ||
         (active as HTMLElement)?.isContentEditable,
       );
@@ -98,6 +123,8 @@ export function useKeyboardShortcuts(options?: KeyboardShortcutOptions): void {
 
       // 7. ? or Ctrl + / (Open Shortcuts Help)
       if (isCtrlOrCmd && e.key === '/') {
+        // Phím tắt toggle comment của Monaco: nhường lại khi ô kịch bản đang focus.
+        if (monacoFocused) return;
         guardModal(() => onOpenShortcuts?.());
         return;
       }
@@ -110,8 +137,12 @@ export function useKeyboardShortcuts(options?: KeyboardShortcutOptions): void {
       }
     };
 
+    window.addEventListener('keydown', handleMonacoCaptureKeyDown, true);
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleMonacoCaptureKeyDown, true);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [
     enabled,
     onSave,
