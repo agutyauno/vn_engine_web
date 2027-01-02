@@ -85,7 +85,7 @@ describe('Decoupled Studio Preview Runner (TASK-decouple-preview-and-hotreload)'
     expect(screen.queryByTestId('select-header-scene')).not.toBeInTheDocument();
   });
 
-  it('opens popout window when Play (F5) button is clicked', () => {
+  it('opens popout window when Play (F5) button is clicked', async () => {
     render(
       <StudioWorkspacePage
         projectId={testProject.id}
@@ -93,18 +93,24 @@ describe('Decoupled Studio Preview Runner (TASK-decouple-preview-and-hotreload)'
         initialProject={testProject}
       />,
     );
+
+    await waitFor(() => {
+      expect(useProjectStore.getState().project).not.toBeNull();
+    });
 
     const playBtn = screen.getByTestId('btn-header-play');
     fireEvent.click(playBtn);
 
-    expect(openSpy).toHaveBeenCalledWith(
-      expect.stringContaining('popout=true'),
-      'VN_Preview_Popout',
-      expect.any(String),
-    );
+    await waitFor(() => {
+      expect(openSpy).toHaveBeenCalledWith(
+        expect.stringContaining('popout=true'),
+        'VN_Preview_Popout',
+        expect.any(String),
+      );
+    });
   });
 
-  it('opens popout window when Run from Cursor (Alt+F5) button is clicked', () => {
+  it('opens popout window when Run from Cursor (Alt+F5) button is clicked', async () => {
     render(
       <StudioWorkspacePage
         projectId={testProject.id}
@@ -112,18 +118,24 @@ describe('Decoupled Studio Preview Runner (TASK-decouple-preview-and-hotreload)'
         initialProject={testProject}
       />,
     );
+
+    await waitFor(() => {
+      expect(useProjectStore.getState().project).not.toBeNull();
+    });
 
     const runCursorBtn = screen.getByTestId('btn-header-run-cursor');
     fireEvent.click(runCursorBtn);
 
-    expect(openSpy).toHaveBeenCalledWith(
-      expect.stringContaining('popout=true'),
-      'VN_Preview_Popout',
-      expect.any(String),
-    );
+    await waitFor(() => {
+      expect(openSpy).toHaveBeenCalledWith(
+        expect.stringContaining('popout=true'),
+        'VN_Preview_Popout',
+        expect.any(String),
+      );
+    });
   });
 
-  it('TC-RUN-01: resets connectionStatus to standby when opening a new popout window', () => {
+  it('TC-RUN-01: resets connectionStatus to standby when opening a new popout window', async () => {
     render(
       <StudioWorkspacePage
         projectId={testProject.id}
@@ -131,6 +143,10 @@ describe('Decoupled Studio Preview Runner (TASK-decouple-preview-and-hotreload)'
         initialProject={testProject}
       />,
     );
+
+    await waitFor(() => {
+      expect(useProjectStore.getState().project).not.toBeNull();
+    });
 
     // TC-19 (TASK-studio-cheat-injector-console): Studio resets the preview store on mount
     // (AC-10), so the previously-connected state must be simulated after render.
@@ -143,6 +159,9 @@ describe('Decoupled Studio Preview Runner (TASK-decouple-preview-and-hotreload)'
     fireEvent.click(playBtn);
 
     // Opening a new popout must reset connectionStatus to standby for handshake
+    await waitFor(() => {
+      expect(openSpy).toHaveBeenCalledTimes(1);
+    });
     expect(usePreviewStore.getState().connectionStatus).toBe('standby');
   });
 
@@ -368,7 +387,7 @@ describe('Decoupled Studio Preview Runner (TASK-decouple-preview-and-hotreload)'
       return popout.postMessage;
     }
 
-    it('TC-ORG-01: Play opens the default player URL and probes it with its exact origin, not "*"', () => {
+    it('TC-ORG-01: Play opens the default player URL and probes it with its exact origin, not "*"', async () => {
       render(
         <StudioWorkspacePage
           projectId={testProject.id}
@@ -377,7 +396,14 @@ describe('Decoupled Studio Preview Runner (TASK-decouple-preview-and-hotreload)'
         />,
       );
 
+      await waitFor(() => {
+        expect(useProjectStore.getState().project).not.toBeNull();
+      });
+
       fireEvent.click(screen.getByTestId('btn-header-play'));
+      await waitFor(() => {
+        expect(openSpy).toHaveBeenCalledTimes(1);
+      });
 
       expect(String(openSpy.mock.calls[0]?.[0])).toMatch(/^http:\/\/localhost:3000\/\?/);
       expect(popoutPostMessage()).toHaveBeenCalledWith(
@@ -389,7 +415,7 @@ describe('Decoupled Studio Preview Runner (TASK-decouple-preview-and-hotreload)'
       }
     });
 
-    it('TC-ORG-02: VITE_PREVIEW_URL sets both the popout URL and the bridge origin', () => {
+    it('TC-ORG-02: VITE_PREVIEW_URL sets both the popout URL and the bridge origin', async () => {
       vi.stubEnv('VITE_PREVIEW_URL', 'http://127.0.0.1:4173/');
       render(
         <StudioWorkspacePage
@@ -399,7 +425,14 @@ describe('Decoupled Studio Preview Runner (TASK-decouple-preview-and-hotreload)'
         />,
       );
 
+      await waitFor(() => {
+        expect(useProjectStore.getState().project).not.toBeNull();
+      });
+
       fireEvent.click(screen.getByTestId('btn-header-play'));
+      await waitFor(() => {
+        expect(openSpy).toHaveBeenCalledTimes(1);
+      });
 
       expect(String(openSpy.mock.calls[0]?.[0])).toMatch(/^http:\/\/127\.0\.0\.1:4173\/\?/);
       expect(popoutPostMessage()).toHaveBeenCalledWith(

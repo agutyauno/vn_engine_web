@@ -32,8 +32,9 @@ const devtoolsProject: Project = {
     {
       id: 'file-main',
       name: 'main.vns',
-      // References an uncreated asset so the Problems tab has rows (dock-problems-table).
-      content: 'scene "bg_missing.png"\n"Alice" "Hello world!"\n',
+      // References an uncreated asset so the Problems tab has rows (dock-problems-table). It is
+      // only a warning: the script must compile, or Play does not open the player window.
+      content: 'scene main {\n  background bg_missing\n  "Hello world!"\n}\n',
       order: 0,
       version: 1,
     },
@@ -188,7 +189,7 @@ describe('TASK-studio-cheat-injector-console Phase 2: Watch and Console drawer t
     it('TC-16: Inject while connected posts SET_VM_VARIABLE to the popout window', async () => {
       const postMessageSpy = vi.fn();
       // Same fake-window cast as studio_preview_runner.test.tsx: window.open must return Window.
-      vi.spyOn(window, 'open').mockImplementation(() => {
+      const openSpy = vi.spyOn(window, 'open').mockImplementation(() => {
         return {
           closed: false,
           focus: vi.fn(),
@@ -203,6 +204,9 @@ describe('TASK-studio-cheat-injector-console Phase 2: Watch and Console drawer t
       });
 
       fireEvent.click(screen.getByTestId('btn-header-play'));
+      await waitFor(() => {
+        expect(openSpy).toHaveBeenCalledTimes(1);
+      });
 
       act(() => {
         usePreviewStore.getState().setConnectionStatus('connected');

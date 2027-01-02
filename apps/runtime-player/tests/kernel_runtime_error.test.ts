@@ -15,6 +15,7 @@ import type {
 
 const PROJECT_ID = 'kernel-runtime-error-test';
 const FILE_ID = 'main.vns';
+const FILE_NAMES = { [FILE_ID]: 'chuong_1.vns' };
 const loc = (line: number) => ({ fileId: FILE_ID, line });
 
 // ---------------------------------------------------------------------------
@@ -25,7 +26,7 @@ interface RuntimeErrorInfoView {
   code: string;
   message: string;
   sceneName?: string;
-  fileId?: string;
+  fileName?: string;
   line?: number;
   showDetails: boolean;
 }
@@ -229,6 +230,7 @@ describe('VNRuntimeKernel: runtime error surface (TASK-vm-runtime-error-surface,
   it('TC-03: advance() into a failing ASSIGN resolves and enters the runtime error state with location', async () => {
     const adapters = createAdapters();
     const kernel = createKernel(buildFailingAssignProgram(), {}, adapters);
+    await kernel.loadProgram(buildFailingAssignProgram(), { fileNames: FILE_NAMES });
     await enterErrorViaAdvance(kernel);
 
     expectErrorState(kernel);
@@ -236,7 +238,7 @@ describe('VNRuntimeKernel: runtime error surface (TASK-vm-runtime-error-surface,
     expect(error?.code).toBe('VariableNotFoundError');
     expect(error?.message).toContain('missing');
     expect(error?.sceneName).toBe('start');
-    expect(error?.fileId).toBe(FILE_ID);
+    expect(error?.fileName).toBe('chuong_1.vns');
     expect(error?.line).toBe(5);
     expect(adapters.audio.stopVoice).toHaveBeenCalled();
   });
@@ -305,6 +307,7 @@ describe('VNRuntimeKernel: runtime error surface (TASK-vm-runtime-error-surface,
 
   it('TC-06: submitInput into an INPUT on __proto__ enters the error state with PrototypePollutionError', async () => {
     const kernel = createKernel(buildProtoInputProgram());
+    await kernel.loadProgram(buildProtoInputProgram(), { fileNames: FILE_NAMES });
     await kernel.startNewGame();
     await clickThrough(kernel);
     expect(kernel.getState().activeInput).not.toBeNull();
@@ -314,13 +317,14 @@ describe('VNRuntimeKernel: runtime error surface (TASK-vm-runtime-error-surface,
     expectErrorState(kernel);
     const error = errorOf(kernel);
     expect(error?.code).toBe('PrototypePollutionError');
-    expect(error?.fileId).toBe(FILE_ID);
+    expect(error?.fileName).toBe('chuong_1.vns');
     expect(error?.line).toBe(4);
   });
 
   describe('TC-07: preamble and loadProgram', () => {
     it('TC-07: startNewGame() with a preamble failing at its second line enters the error state at line 2', async () => {
       const kernel = createKernel(buildFailingPreambleProgram());
+      await kernel.loadProgram(buildFailingPreambleProgram(), { fileNames: FILE_NAMES });
 
       await expect(kernel.startNewGame()).resolves.toBeUndefined();
 
@@ -328,7 +332,7 @@ describe('VNRuntimeKernel: runtime error surface (TASK-vm-runtime-error-surface,
       const error = errorOf(kernel);
       expect(error?.code).toBe('VariableNotFoundError');
       expect(error?.message).toContain('undefinedVar');
-      expect(error?.fileId).toBe(FILE_ID);
+      expect(error?.fileName).toBe('chuong_1.vns');
       expect(error?.line).toBe(2);
     });
 
@@ -715,4 +719,101 @@ describe('VNRuntimeKernel: runtime error surface (TASK-vm-runtime-error-surface,
       expect(errorOf(kernel)?.showDetails).toBe(true);
     });
   });
+});
+
+// Task: docs/tasks/TASK-beginner-usability.md, Phase 1 (AC-07).
+describe('VNRuntimeKernel: file name in the runtime error (TASK-beginner-usability)', () => {
+  const PROJECT_FILE_ID = 'file-abc123';
+
+  /** buildFailingAssignProgram with every instruction in the file `fileId`. */
+  function buildFailingProgramIn(fileId: string): Instruction[] {
+    return buildFailingAssignProgram().map(ins => ({
+      ...ins,
+      loc: { fileId, line: ins.loc?.line ?? 0 },
+    }));
+  }
+
+  /** Loads the program as Play does and clicks through to the failing line. */
+  async function playToError(
+    kernel: VNRuntimeKernel,
+    program: Instruction[],
+    fileNames?: Record<string, string>,
+  ): Promise<RuntimeErrorInfoView> {
+    await kernel.loadProgram(program, {
+      restart: true,
+      ...(fileNames !== undefined ? { fileNames } : {}),
+    });
+    expect(errorOf(kernel)).toBeNull();
+    expect(text(kernel)).toBe('D1');
+    await clickThrough(kernel);
+    expectErrorState(kernel);
+    const error = errorOf(kernel);
+    if (!error) throw new Error('no runtime error');
+    expect(error.line).toBe(5);
+    return error;
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it('TC-07: fileNames of loadProgram gives runtimeError.fileName; the diagnostic keeps fileId', async () => {
+    const onRuntimeError = vi.fn<(diagnostic: EngineDiagnostic) => void>();
+    const program = buildFailingProgramIn(PROJECT_FILE_ID);
+    const kernel = createKernel(program, { onRuntimeError });
+
+    const error = await playToError(kernel, program, {
+      'file-other': 'chuong_2.vns',
+      [PROJECT_FILE_ID]: 'chuong_1.vns',
+    });
+
+    expect(onRuntimeError).toHaveBeenCalledTimes(1);
+    expect(onRuntimeError.mock.calls[0]?.[0]).toMatchObject({ fileId: PROJECT_FILE_ID, line: 5 });
+    expect(error.fileName).toBe('chuong_1.vns');
+    expect(error).not.toHaveProperty('fileId');
+  });
+
+  it('TC-07: an error raised while loadProgram runs to its target already uses the new names', async () => {
+    const kernel = createKernel(buildBadSceneProgram(), { initialMode: 'STANDBY' });
+
+    await kernel.loadProgram(buildBadSceneProgram(), { scene: 'bad', fileNames: FILE_NAMES });
+
+    expectErrorState(kernel);
+    expect(errorOf(kernel)?.line).toBe(12);
+    expect(errorOf(kernel)?.fileName).toBe('chuong_1.vns');
+  });
+
+  it('TC-07: a reload with other names uses them, and a reload without names forgets the old ones', async () => {
+    const program = buildFailingProgramIn(PROJECT_FILE_ID);
+    const kernel = createKernel(program);
+
+    const first = await playToError(kernel, program, { [PROJECT_FILE_ID]: 'chuong_1.vns' });
+    expect(first.fileName).toBe('chuong_1.vns');
+
+    const renamed = await playToError(kernel, program, { [PROJECT_FILE_ID]: 'mo_dau.vns' });
+    expect(renamed.fileName).toBe('mo_dau.vns');
+
+    const unnamed = await playToError(kernel, program);
+    expect(unnamed.fileName).toBeUndefined();
+    expect(unnamed).not.toHaveProperty('fileId');
+  });
+
+  it.each(['file-unknown', 'constructor', 'toString', '__proto__'])(
+    'TC-07: a file id without a name (%s) gives no fileName and no fileId',
+    async fileId => {
+      const program = buildFailingProgramIn(fileId);
+      const kernel = createKernel(program);
+
+      const error = await playToError(kernel, program, { [PROJECT_FILE_ID]: 'chuong_1.vns' });
+
+      expect(error.fileName).toBeUndefined();
+      expect(error).not.toHaveProperty('fileId');
+    },
+  );
 });

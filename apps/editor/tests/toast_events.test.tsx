@@ -222,6 +222,9 @@ describe('TC-31: Play blocked by compile errors (AC-T02)', () => {
   });
 
   it('TC-31: a successful Play shows no toast', async () => {
+    vi.spyOn(window, 'open').mockImplementation(
+      () => ({ closed: false, focus: vi.fn(), postMessage: vi.fn() }) as unknown as Window,
+    );
     const hotReloadSpy = vi.spyOn(PreviewBridge.prototype, 'hotReload');
     await renderStudio();
     await waitFor(() => {

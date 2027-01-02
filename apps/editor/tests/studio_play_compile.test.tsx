@@ -3,15 +3,17 @@ import '@testing-library/jest-dom/vitest';
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, within, cleanup, act, fireEvent } from '@testing-library/react';
-import type { Project, ScriptFile } from '@vn-engine/shared-types';
+import type { EngineDiagnostic, Project, ScriptFile } from '@vn-engine/shared-types';
 import type { ProjectRepository } from '../src/core/contracts/repository';
 import { StudioWorkspacePage } from '../src/components/studio/StudioWorkspacePage';
 import { PreviewBridge } from '../src/core/services/previewBridge';
-import { CompilerService } from '../src/core/services/compilerService';
+import { CompilerService, type CompileOutput } from '../src/core/services/compilerService';
 import { useDiagnosticsStore } from '../src/core/stores/diagnosticsStore';
 import { useProjectStore } from '../src/core/stores/projectStore';
 import { useRouteMapStore } from '../src/core/stores/routeMapStore';
-import { usePreviewStore } from '../src/core/stores/livePreviewStore';
+import { usePreviewStore, type HotReloadPayload } from '../src/core/stores/livePreviewStore';
+import { useToastStore } from '../src/core/stores/toastStore';
+import { useEditorUIStore } from '../src/core/stores/uiStore';
 import { setupTestStore } from './testStoreHelpers';
 
 const PROJECT_ID = 'proj-studio-play-compile';
@@ -99,15 +101,19 @@ beforeEach(() => {
     writable: true,
   });
   setupTestStore();
+  useToastStore.setState({ toasts: [] });
   window.HTMLElement.prototype.setPointerCapture = vi.fn();
   window.HTMLElement.prototype.releasePointerCapture = vi.fn();
-  vi.spyOn(window, 'open').mockImplementation(() => null);
+  vi.spyOn(window, 'open').mockImplementation(
+    () => ({ closed: false, focus: vi.fn(), postMessage: vi.fn() }) as unknown as Window,
+  );
 });
 
 afterEach(() => {
   vi.useRealTimers();
   cleanup();
   setupTestStore();
+  useToastStore.setState({ toasts: [] });
   vi.restoreAllMocks();
 });
 
@@ -413,5 +419,516 @@ describe('StudioWorkspacePage — launches with requireExplicitSceneEndings (TAS
     fireEvent.click(screen.getByTestId('btn-header-play'));
     await waitFor(() => expect(playBlockedLogs()).toHaveLength(1));
     expect(launchPayloads()).toEqual([]);
+  });
+});
+
+// Task: docs/tasks/TASK-beginner-usability.md, Phase 1 (AC-01..AC-06). Real PreviewBridge; the
+// player is a fake window that records postMessage and answers through window `message` events.
+describe('StudioWorkspacePage: launching the player (TASK-beginner-usability)', () => {
+  const PLAYER_ORIGIN = 'http://localhost:3000';
+  const PLAY_BLOCKED = 'Fix compile errors before playing';
+  const POPUP_BLOCKED =
+    'The browser blocked the player window. Allow pop-ups for this site, then press Play again.';
+  const NOTHING_TO_PLAY = 'Nothing to play yet. Add a scene to your script first.';
+
+  /** jsdom accepts only a real Window as `source`, so the bridge falls back to its targetWindow. */
+  function sendFromPlayer(data: Record<string, unknown>): void {
+    window.dispatchEvent(new MessageEvent('message', { origin: PLAYER_ORIGIN, data }));
+  }
+
+  interface FakePlayerOptions {
+    /** Send PLAYER_READY synchronously, inside the QUERY_READY postMessage. */
+    answersProbe: boolean;
+    /** Called inside the postMessage of every HOT_RELOAD_PROGRAM. */
+    onProgram?: () => void;
+  }
+
+  function createFakePlayer({ answersProbe, onProgram }: FakePlayerOptions) {
+    const programs: HotReloadPayload[] = [];
+    const postMessage = vi.fn((message: { type: string; payload?: HotReloadPayload }) => {
+      if (message.type === 'HOT_RELOAD_PROGRAM' && message.payload) {
+        programs.push(message.payload);
+        onProgram?.();
+      }
+      if (message.type === 'QUERY_READY' && answersProbe) {
+        sendFromPlayer({ type: 'PLAYER_READY' });
+      }
+    });
+    const fake = { closed: false, focus: vi.fn(), postMessage };
+    return { programs, fake, asWindow: fake as unknown as Window };
+  }
+
+  /** Results of the next window.open calls, in order. */
+  function mockOpen(...results: Array<() => Window | null>) {
+    const open = vi.mocked(window.open);
+    for (const result of results) open.mockImplementationOnce(result);
+    return open;
+  }
+
+  /** Renders the Studio and waits until the pipeline has compiled and staged the first program. */
+  async function renderCompiledStudio(content: string = VALID_VNS) {
+    const base = makeProject();
+    const project: Project = { ...base, files: base.files.map(file => ({ ...file, content })) };
+    const hotReload = vi.spyOn(PreviewBridge.prototype, 'hotReload');
+    const compile = vi.spyOn(CompilerService.prototype, 'compile');
+    render(
+      <StudioWorkspacePage
+        projectId={PROJECT_ID}
+        repository={createMockRepository(project)}
+        initialProject={project}
+      />,
+    );
+    await waitFor(() => expect(hotReload).toHaveBeenCalledTimes(1));
+    expect(usePreviewStore.getState().pendingProgram).not.toBeNull();
+    const service = compile.mock.contexts[0];
+    if (!(service instanceof CompilerService)) throw new Error('no CompilerService instance');
+    return { hotReload, compile, service };
+  }
+
+  function editScript(content: string): void {
+    act(() => {
+      useProjectStore.getState().updateFileContent('file-1', content);
+    });
+  }
+
+  const clickPlay = () => fireEvent.click(screen.getByTestId('btn-header-play'));
+
+  interface Launch {
+    label: string;
+    run: () => void;
+    /** Navigation fields of the program this launch must send (previewStartMode is 'title'). */
+    navigation: Partial<HotReloadPayload>;
+    absent: ReadonlyArray<keyof HotReloadPayload>;
+  }
+
+  const launches: readonly Launch[] = [
+    {
+      label: 'Play',
+      run: clickPlay,
+      navigation: { restart: true, startMode: 'title' },
+      absent: ['line', 'scene', 'fileId'],
+    },
+    {
+      label: 'Run from Cursor',
+      run: () => fireEvent.click(screen.getByTestId('btn-header-run-cursor')),
+      navigation: { line: 1, fileId: 'file-1', startMode: 'scene' },
+      absent: ['restart', 'scene'],
+    },
+    {
+      label: 'Run to Scene',
+      run: () =>
+        fireEvent.click(
+          within(screen.getByTestId('outline-row-main')).getByRole('button', { name: /Run/ }),
+        ),
+      navigation: { scene: 'main', startMode: 'scene' },
+      absent: ['restart', 'line'],
+    },
+  ];
+
+  async function launchAndSettle(launch: () => void): Promise<void> {
+    launch();
+    await flushMicrotasks();
+  }
+
+  const toasts = () => useToastStore.getState().toasts;
+  const logs = () => usePreviewStore.getState().consoleLogs;
+  const errorLogs = () =>
+    logs()
+      .filter(entry => entry.level === 'error')
+      .map(entry => entry.message);
+  const dialogueTexts = (program: HotReloadPayload['program'] | null | undefined) =>
+    (program ?? []).flatMap(ins => (ins.type === 'DIALOGUE' ? [ins.text] : []));
+  const previewState = () => {
+    const { connectionStatus, isPlaying } = usePreviewStore.getState();
+    return { connectionStatus, isPlaying };
+  };
+
+  // -------------------------------------------------------------------------
+  // TC-02
+  // -------------------------------------------------------------------------
+  describe('TC-02: player diagnostics of earlier runs', () => {
+    const SAVE_ERROR: EngineDiagnostic = {
+      id: 'save-1',
+      timestamp: 1,
+      category: 'storage',
+      severity: 'error',
+      code: 'E_STORAGE_SAVE',
+      message: 'Failed to save project.',
+    };
+
+    function sendDiagnostic(code: string, severity: EngineDiagnostic['severity'] = 'error'): void {
+      const diagnostic: EngineDiagnostic = {
+        id: `player-${code}`,
+        timestamp: 1,
+        category: severity === 'error' ? 'runtime' : 'asset',
+        severity,
+        code,
+        message: `${code} message`,
+      };
+      sendFromPlayer({ type: 'ENGINE_DIAGNOSTIC', diagnostic });
+    }
+
+    const runtimeCodes = () =>
+      useDiagnosticsStore.getState().runtimeDiagnostics.map(diagnostic => diagnostic.code);
+
+    function seedOldDiagnostics(): void {
+      act(() => {
+        sendDiagnostic('OLD_ERROR');
+        useDiagnosticsStore.getState().addRuntimeDiagnostic(SAVE_ERROR);
+        sendDiagnostic('OLD_WARNING', 'warning');
+      });
+      expect(runtimeCodes()).toEqual(['OLD_ERROR', 'E_STORAGE_SAVE', 'OLD_WARNING']);
+    }
+
+    it.each(launches)(
+      'TC-02: $label clears them before the program is sent and keeps the ones that come later',
+      async ({ run }) => {
+        // What Problems holds at the very moment HOT_RELOAD_PROGRAM is posted.
+        const atSend: Array<{ codes: unknown[]; errors: number; warnings: number }> = [];
+        const player = createFakePlayer({
+          answersProbe: true,
+          onProgram: () => {
+            const { errorCount, warningCount } = useDiagnosticsStore.getState();
+            atSend.push({ codes: runtimeCodes(), errors: errorCount, warnings: warningCount });
+            sendDiagnostic(`DURING_SEND_${atSend.length}`);
+          },
+        });
+        mockOpen(() => player.asWindow);
+        await renderCompiledStudio();
+        seedOldDiagnostics();
+
+        await launchAndSettle(run);
+        const cleared = { codes: ['E_STORAGE_SAVE'], errors: 1, warnings: 0 };
+        expect(atSend[0]).toEqual(cleared);
+        expect(atSend).toHaveLength(1);
+        act(() => sendDiagnostic('LATER'));
+        expect(runtimeCodes()).toEqual(['E_STORAGE_SAVE', 'DURING_SEND_1', 'LATER']);
+        expect(useDiagnosticsStore.getState().errorCount).toBe(3);
+
+        // Second run, in the window that is already connected.
+        await launchAndSettle(run);
+        expect(atSend).toEqual([cleared, cleared]);
+        expect(runtimeCodes()).toEqual(['E_STORAGE_SAVE', 'DURING_SEND_2']);
+      },
+    );
+
+    it('TC-02: the automatic recompile while typing clears nothing', async () => {
+      const { hotReload } = await renderCompiledStudio();
+      seedOldDiagnostics();
+
+      editScript(UPDATED_VNS);
+      await waitFor(() => expect(hotReload).toHaveBeenCalledTimes(2));
+      await flushMicrotasks();
+
+      expect(dialogueTexts(hotReload.mock.calls[1]?.[0].program)).toEqual([UPDATED_TEXT]);
+      expect(runtimeCodes()).toEqual(['OLD_ERROR', 'E_STORAGE_SAVE', 'OLD_WARNING']);
+    });
+
+    it('TC-02: Play blocked by a script error clears nothing', async () => {
+      await renderCompiledStudio();
+      seedOldDiagnostics();
+      vi.useFakeTimers();
+      editScript(INVALID_VNS);
+
+      await launchAndSettle(clickPlay);
+
+      expect(errorLogs()).toContain(PLAY_BLOCKED);
+      expect(runtimeCodes()).toEqual(['OLD_ERROR', 'E_STORAGE_SAVE', 'OLD_WARNING']);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // TC-03
+  // -------------------------------------------------------------------------
+  const blockedOpens: ReadonlyArray<readonly [string, () => Window | null]> = [
+    ['returns null', () => null],
+    [
+      'throws',
+      () => {
+        throw new Error('blocked');
+      },
+    ],
+    [
+      'returns a closed window',
+      () => ({ closed: true, focus: vi.fn(), postMessage: vi.fn() }) as unknown as Window,
+    ],
+  ];
+
+  it.each(blockedOpens)(
+    'TC-03: window.open %s -> says the browser blocked it, and the next Play works',
+    async (_label, blockedOpen) => {
+      const player = createFakePlayer({ answersProbe: false });
+      const open = mockOpen(blockedOpen, () => player.asWindow);
+      // Also checks that the pipeline has staged a program, so the null check below means something.
+      await renderCompiledStudio();
+
+      await launchAndSettle(clickPlay);
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(toasts().map(({ variant, message }) => ({ variant, message }))).toEqual([
+        { variant: 'error', message: POPUP_BLOCKED },
+      ]);
+      expect(errorLogs()).toEqual([POPUP_BLOCKED]);
+      expect(previewState()).toEqual({ connectionStatus: 'disconnected', isPlaying: false });
+      expect(usePreviewStore.getState().pendingProgram).toBeNull();
+
+      await launchAndSettle(clickPlay);
+      expect(open).toHaveBeenCalledTimes(2);
+      expect(usePreviewStore.getState().isPlaying).toBe(true);
+      expect(player.programs).toEqual([]);
+
+      act(() => sendFromPlayer({ type: 'PLAYER_READY' }));
+      expect(player.programs).toHaveLength(1);
+      expect(player.programs[0]?.restart).toBe(true);
+      expect(dialogueTexts(player.programs[0]?.program)).toEqual([INITIAL_TEXT]);
+      expect(previewState()).toEqual({ connectionStatus: 'connected', isPlaying: true });
+    },
+  );
+
+  // -------------------------------------------------------------------------
+  // TC-04
+  // -------------------------------------------------------------------------
+  const realCompile = CompilerService.prototype.compile;
+
+  /** Only the compile of a launch (forceSync) fails; the pipeline keeps working. */
+  function failLaunchCompiles(): void {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(CompilerService.prototype, 'compile').mockImplementation(function (
+      this: CompilerService,
+      files,
+      options,
+    ) {
+      if (options?.forceSync === true) return Promise.reject(new Error('compiler crashed'));
+      return realCompile.call(this, files, options);
+    });
+  }
+
+  const compileFailures: ReadonlyArray<readonly [string, () => void]> = [
+    ['a script error', () => editScript(INVALID_VNS)],
+    ['a compiler crash', failLaunchCompiles],
+  ];
+
+  /** Opens the player with a successful Play and clears what it recorded. */
+  async function connectPlayer() {
+    const player = createFakePlayer({ answersProbe: true });
+    const open = mockOpen(() => player.asWindow);
+    await renderCompiledStudio();
+    await launchAndSettle(clickPlay);
+    expect(previewState()).toEqual({ connectionStatus: 'connected', isPlaying: true });
+    expect(player.programs.length).toBeGreaterThan(0);
+    player.fake.focus.mockClear();
+    player.fake.postMessage.mockClear();
+    open.mockClear();
+    // A value that a launch would change, so that "not changed" means something.
+    act(() => usePreviewStore.getState().setIsPlaying(false));
+    return { player, open };
+  }
+
+  /** No player window yet; 'disconnected' is a value that opening a window would change. */
+  function setDisconnected(): void {
+    act(() => usePreviewStore.getState().setConnectionStatus('disconnected'));
+  }
+
+  it.each(compileFailures)(
+    'TC-04: no player window and %s -> opens nothing and changes no state',
+    async (_label, breakCompile) => {
+      const { hotReload } = await renderCompiledStudio();
+      setDisconnected();
+      vi.useFakeTimers();
+      breakCompile();
+
+      await launchAndSettle(clickPlay);
+
+      expect(toasts().map(toast => toast.message)).toEqual([PLAY_BLOCKED]);
+      expect(errorLogs()).toEqual([PLAY_BLOCKED]);
+      expect(window.open).not.toHaveBeenCalled();
+      expect(previewState()).toEqual({ connectionStatus: 'disconnected', isPlaying: false });
+      expect(hotReload).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(compileFailures)(
+    'TC-04: connected player and %s -> no focus, no message, no state change',
+    async (_label, breakCompile) => {
+      const { player, open } = await connectPlayer();
+      vi.useFakeTimers();
+      breakCompile();
+
+      await launchAndSettle(clickPlay);
+
+      expect(toasts().map(toast => toast.message)).toEqual([PLAY_BLOCKED]);
+      expect(errorLogs()).toEqual([PLAY_BLOCKED]);
+      expect(player.fake.focus).not.toHaveBeenCalled();
+      expect(player.fake.postMessage).not.toHaveBeenCalled();
+      expect(open).not.toHaveBeenCalled();
+      expect(previewState()).toEqual({ connectionStatus: 'connected', isPlaying: false });
+    },
+  );
+
+  // -------------------------------------------------------------------------
+  // TC-05
+  // -------------------------------------------------------------------------
+  const sceneless: ReadonlyArray<readonly [string, string]> = [
+    ['an empty file', ''],
+    ['a file with only a define', 'define score = 0\n'],
+  ];
+
+  /** The compile of the launch succeeded without any scene: this is not about a script error. */
+  async function expectScenelessLaunchCompile(): Promise<void> {
+    const { calls, results } = vi.mocked(CompilerService.prototype.compile).mock;
+    const launchAt = calls.map(([, options]) => options?.forceSync === true).lastIndexOf(true);
+    const output: CompileOutput | undefined = await results[launchAt]?.value;
+    expect(output?.success).toBe(true);
+    expect(output?.bytecode?.some(ins => ins.type === 'SCENE')).toBe(false);
+  }
+
+  function expectNothingToPlay(): void {
+    expect(toasts().map(toast => toast.message)).toEqual([NOTHING_TO_PLAY]);
+    expect(toasts()[0]?.action).toBeUndefined();
+    const messages = logs().map(entry => entry.message);
+    expect(messages.filter(message => message === NOTHING_TO_PLAY)).toHaveLength(1);
+    expect(messages).not.toContain(PLAY_BLOCKED);
+  }
+
+  it.each(sceneless)(
+    'TC-05: no player window and %s -> says there is nothing to play and opens nothing',
+    async (_label, content) => {
+      const { hotReload } = await renderCompiledStudio(content);
+      setDisconnected();
+
+      await launchAndSettle(clickPlay);
+
+      await expectScenelessLaunchCompile();
+      expectNothingToPlay();
+      expect(window.open).not.toHaveBeenCalled();
+      expect(previewState()).toEqual({ connectionStatus: 'disconnected', isPlaying: false });
+      expect(hotReload).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(sceneless)(
+    'TC-05: connected player and %s -> no focus, no message, no state change',
+    async (_label, content) => {
+      const { player, open } = await connectPlayer();
+      vi.useFakeTimers();
+      editScript(content);
+
+      await launchAndSettle(clickPlay);
+
+      await expectScenelessLaunchCompile();
+      expectNothingToPlay();
+      expect(player.fake.focus).not.toHaveBeenCalled();
+      expect(player.fake.postMessage).not.toHaveBeenCalled();
+      expect(open).not.toHaveBeenCalled();
+      expect(previewState()).toEqual({ connectionStatus: 'connected', isPlaying: false });
+    },
+  );
+
+  // -------------------------------------------------------------------------
+  // TC-06
+  // -------------------------------------------------------------------------
+  describe('TC-06: a player that just opened gets only the program of that launch', () => {
+    /**
+     * The bridge can send an old program from two places: pendingProgram, staged by the pipeline,
+     * and CompilerService.getLatestProgram through getProgramPayload (used when nothing is staged).
+     */
+    async function prepareOldProgram(oldProgramIsStaged: boolean): Promise<void> {
+      const { service } = await renderCompiledStudio();
+      expect(dialogueTexts(usePreviewStore.getState().pendingProgram?.program)).toEqual([
+        INITIAL_TEXT,
+      ]);
+      if (!oldProgramIsStaged) {
+        act(() => usePreviewStore.getState().clearPendingProgram());
+      }
+      act(() => useEditorUIStore.getState().setPreviewStartMode('title'));
+      vi.useFakeTimers();
+      editScript(UPDATED_VNS);
+      // The debounce has not fired, so the service still holds the program of the old text.
+      expect(dialogueTexts(service.getLatestProgram())).toEqual([INITIAL_TEXT]);
+    }
+
+    function expectOnlyProgram(
+      programs: HotReloadPayload[],
+      { navigation, absent }: Pick<Launch, 'navigation' | 'absent'>,
+    ): void {
+      expect(programs.map(payload => dialogueTexts(payload.program))).toEqual([[UPDATED_TEXT]]);
+      expect(programs[0]).toMatchObject(navigation);
+      for (const key of absent) expect(programs[0]).not.toHaveProperty(key);
+    }
+
+    const cases = launches.flatMap(launch =>
+      [true, false].map(oldProgramIsStaged => ({
+        ...launch,
+        oldProgramIsStaged,
+        source: oldProgramIsStaged ? 'pendingProgram' : 'the last compile',
+      })),
+    );
+
+    it.each(cases)(
+      'TC-06: $label, old program in $source, PLAYER_READY at once',
+      async ({ run, oldProgramIsStaged, navigation, absent }) => {
+        const player = createFakePlayer({ answersProbe: true });
+        mockOpen(() => player.asWindow);
+        await prepareOldProgram(oldProgramIsStaged);
+
+        await launchAndSettle(run);
+
+        expectOnlyProgram(player.programs, { navigation, absent });
+      },
+    );
+
+    it.each(cases)(
+      'TC-06: $label, old program in $source, late PLAYER_READY',
+      async ({ run, oldProgramIsStaged, navigation, absent }) => {
+        const player = createFakePlayer({ answersProbe: false });
+        mockOpen(() => player.asWindow);
+        await prepareOldProgram(oldProgramIsStaged);
+
+        await launchAndSettle(run);
+        expect(player.fake.postMessage).toHaveBeenCalledWith(
+          { type: 'QUERY_READY' },
+          PLAYER_ORIGIN,
+        );
+        expect(player.programs).toEqual([]);
+        act(() => sendFromPlayer({ type: 'PLAYER_READY' }));
+
+        expectOnlyProgram(player.programs, { navigation, absent });
+      },
+    );
+
+    it.each([
+      ['at once', true],
+      ['late', false],
+    ] as const)(
+      'TC-06: Play after the connected player was closed, PLAYER_READY %s from the new window',
+      async (_label, answersProbe) => {
+        const first = createFakePlayer({ answersProbe: true });
+        const second = createFakePlayer({ answersProbe });
+        mockOpen(
+          () => first.asWindow,
+          () => second.asWindow,
+        );
+        await renderCompiledStudio();
+        act(() => useEditorUIStore.getState().setPreviewStartMode('title'));
+        await launchAndSettle(clickPlay);
+        expect(first.programs.length).toBeGreaterThan(0);
+        // The store still says connected: nothing tells the editor that the window was closed.
+        expect(usePreviewStore.getState().connectionStatus).toBe('connected');
+        first.fake.closed = true;
+        vi.useFakeTimers();
+        editScript(UPDATED_VNS);
+
+        await launchAndSettle(clickPlay);
+        if (!answersProbe) {
+          // A program posted to a window that is still loading would be lost.
+          expect(second.programs).toEqual([]);
+          act(() => sendFromPlayer({ type: 'PLAYER_READY' }));
+        }
+
+        expectOnlyProgram(second.programs, {
+          navigation: { restart: true, startMode: 'title' },
+          absent: ['line', 'scene', 'fileId'],
+        });
+      },
+    );
   });
 });

@@ -31,7 +31,7 @@ const SAMPLE_ERROR: Omit<RuntimeErrorInfo, 'showDetails'> = {
   code: 'VariableNotFoundError',
   message: 'Variable "missingFlag" is not defined',
   sceneName: 'chapter_two',
-  fileId: 'story.vns',
+  fileName: 'story.vns',
   line: 42,
 };
 
@@ -306,5 +306,109 @@ describe('RuntimeErrorModal and PlayerApp wiring (TASK-vm-runtime-error-surface,
       expect(state.dialogue, `after ${key}`).toEqual(dialogueBefore);
       expect(container.querySelector('#modal-runtime-error'), `after ${key}`).not.toBeNull();
     }
+  });
+});
+
+// Task: docs/tasks/TASK-beginner-usability.md, Phase 1 (AC-07).
+describe('RuntimeErrorModal: file line (TASK-beginner-usability)', () => {
+  const PROJECT_FILE_ID = 'file-abc123';
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  function renderModal(runtimeError: RuntimeErrorInfo): HTMLElement {
+    const state = createMockState({ activeModal: 'runtime_error', runtimeError });
+    return render(
+      <PlayerUIProvider state={state} actions={createMockActions()}>
+        <RuntimeErrorModal />
+      </PlayerUIProvider>,
+    ).container as HTMLElement;
+  }
+
+  /** Text of every element in the box that reads as a "File" line, whatever its markup. */
+  function fileLines(container: HTMLElement): string[] {
+    return [...container.querySelectorAll('#modal-runtime-error *')]
+      .map(element => element.textContent?.trim() ?? '')
+      .filter(content => content.startsWith('File'));
+  }
+
+  /** Plays a failing program of a real kernel, loaded with or without the file names. */
+  async function renderKernelError(fileNames?: Record<string, string>): Promise<HTMLElement> {
+    const program = buildFailingAssignProgram().map(ins => ({
+      ...ins,
+      loc: { fileId: PROJECT_FILE_ID, line: ins.loc?.line ?? 0 },
+    }));
+    const kernel = new VNRuntimeKernel(program, createAdapters(), { initialMode: 'TITLE' });
+    const { container } = render(
+      <PlayerUIProvider kernel={kernel}>
+        <PlayerApp />
+      </PlayerUIProvider>,
+    );
+    await act(async () => {
+      await kernel.loadProgram(program, {
+        restart: true,
+        ...(fileNames !== undefined ? { fileNames } : {}),
+      });
+    });
+    await act(async () => {
+      kernel.completeDialogue();
+      await kernel.advance();
+    });
+    // The details are shown, so a missing File line is not just a hidden box.
+    expect(container.querySelector('#modal-runtime-error')?.textContent).toContain('Line: 5');
+    return container as HTMLElement;
+  }
+
+  it('TC-08: shows "File: <name>" when the error has a fileName', () => {
+    const container = renderModal({
+      ...SAMPLE_ERROR,
+      fileName: 'chuong_1.vns',
+      showDetails: true,
+    });
+
+    expect(fileLines(container)).toEqual(['File: chuong_1.vns']);
+  });
+
+  it('TC-08: has no File line when the error has no fileName', () => {
+    const { fileName: _fileName, ...withoutName } = SAMPLE_ERROR;
+    void _fileName;
+    const container = renderModal({ ...withoutName, showDetails: true });
+
+    expect(container.textContent).toContain('Line: 42');
+    expect(fileLines(container)).toEqual([]);
+  });
+
+  it('TC-08: showDetails false does not show the file name', () => {
+    const container = renderModal({
+      ...SAMPLE_ERROR,
+      fileName: 'chuong_1.vns',
+      showDetails: false,
+    });
+
+    expect(container.textContent).toContain(GENERIC_SENTENCE);
+    expect(fileLines(container)).toEqual([]);
+    expect(container.innerHTML).not.toContain('chuong_1.vns');
+  });
+
+  it('TC-08: real kernel without fileNames: no File line and no file id anywhere', async () => {
+    const container = await renderKernelError();
+
+    expect(fileLines(container)).toEqual([]);
+    expect(container.innerHTML).not.toContain(PROJECT_FILE_ID);
+  });
+
+  it('TC-08: real kernel with fileNames: the File line has the name, never the id', async () => {
+    const container = await renderKernelError({ [PROJECT_FILE_ID]: 'chuong_1.vns' });
+
+    expect(fileLines(container)).toEqual(['File: chuong_1.vns']);
+    expect(container.innerHTML).not.toContain(PROJECT_FILE_ID);
   });
 });

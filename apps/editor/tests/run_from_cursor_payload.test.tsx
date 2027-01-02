@@ -121,7 +121,9 @@ describe('TC-29: "Run from cursor" payload carries line + fileId, no preserveSta
     setupTestStore();
     window.HTMLElement.prototype.setPointerCapture = vi.fn();
     window.HTMLElement.prototype.releasePointerCapture = vi.fn();
-    vi.spyOn(window, 'open').mockImplementation(() => null);
+    vi.spyOn(window, 'open').mockImplementation(
+      () => ({ closed: false, focus: vi.fn(), postMessage: vi.fn() }) as unknown as Window,
+    );
     hotReloadSpy = vi.spyOn(PreviewBridge.prototype, 'hotReload');
   });
 
@@ -275,7 +277,9 @@ describe('TC-31: route waypoints in "Run from cursor" and Outline "Run to <scene
     setupTestStore();
     window.HTMLElement.prototype.setPointerCapture = vi.fn();
     window.HTMLElement.prototype.releasePointerCapture = vi.fn();
-    vi.spyOn(window, 'open').mockImplementation(() => null);
+    vi.spyOn(window, 'open').mockImplementation(
+      () => ({ closed: false, focus: vi.fn(), postMessage: vi.fn() }) as unknown as Window,
+    );
     hotReloadSpy = vi.spyOn(PreviewBridge.prototype, 'hotReload');
   });
 
@@ -454,7 +458,9 @@ describe('TC-31b: no routeMap in the compile result -> run without routeWaypoint
     setupTestStore();
     window.HTMLElement.prototype.setPointerCapture = vi.fn();
     window.HTMLElement.prototype.releasePointerCapture = vi.fn();
-    vi.spyOn(window, 'open').mockImplementation(() => null);
+    vi.spyOn(window, 'open').mockImplementation(
+      () => ({ closed: false, focus: vi.fn(), postMessage: vi.fn() }) as unknown as Window,
+    );
     hotReloadSpy = vi.spyOn(PreviewBridge.prototype, 'hotReload');
     routeMapFailure.enabled = true;
   });
@@ -574,7 +580,9 @@ describe('TC-38: Route Map "Run to Scene" sends the selected scene and the pin w
     setupTestStore();
     window.HTMLElement.prototype.setPointerCapture = vi.fn();
     window.HTMLElement.prototype.releasePointerCapture = vi.fn();
-    vi.spyOn(window, 'open').mockImplementation(() => null);
+    vi.spyOn(window, 'open').mockImplementation(
+      () => ({ closed: false, focus: vi.fn(), postMessage: vi.fn() }) as unknown as Window,
+    );
     hotReloadSpy = vi.spyOn(PreviewBridge.prototype, 'hotReload');
   });
 

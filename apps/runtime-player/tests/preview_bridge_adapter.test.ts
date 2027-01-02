@@ -950,4 +950,66 @@ describe('PreviewBridgeAdapter', () => {
       }
     });
   });
+
+  describe('TASK-beginner-usability: HOT_RELOAD_PROGRAM fileNames forwarding (AC-07)', () => {
+    const EDITOR = 'http://localhost:3000';
+    const testProgram: Instruction[] = [{ type: 'SCENE', name: 'main' }];
+
+    /** Options given to onHotReload for each `fileNames` value, sent in order. */
+    function optionsFor(fileNamesList: readonly unknown[]): Array<HotReloadOptions | undefined> {
+      const onHotReload = vi.fn<(program: Instruction[], options?: HotReloadOptions) => void>();
+      const adapter = new PreviewBridgeAdapter({
+        targetWindow: () => mockTargetWindow,
+        editorOrigin: EDITOR,
+        onHotReload,
+      });
+      adapter.init();
+      for (const fileNames of fileNamesList) {
+        adapter.handleMessage(
+          new MessageEvent('message', {
+            origin: EDITOR,
+            data: {
+              type: 'HOT_RELOAD_PROGRAM',
+              payload: { program: testProgram, line: 5, fileNames },
+            },
+          }),
+        );
+      }
+      expect(onHotReload).toHaveBeenCalledTimes(fileNamesList.length);
+      return onHotReload.mock.calls.map(([, options]) => options);
+    }
+
+    const VALID = { 'file-1': 'chuong_1.vns', 'file-2': 'Chương 2.vns' };
+
+    it('TC-07: forwards fileNames to onHotReload options', () => {
+      expect(optionsFor([VALID])).toEqual([{ line: 5, fileNames: VALID }]);
+    });
+
+    it('TC-07: drops the entries whose value is not a string and keeps the others', () => {
+      const [options] = optionsFor([
+        {
+          'file-1': 'chuong_1.vns',
+          'file-number': 42,
+          'file-null': null,
+          'file-object': { name: 'x.vns' },
+          'file-array': ['y.vns'],
+          'file-2': 'Chương 2.vns',
+        },
+      ]);
+
+      expect(options?.fileNames).toEqual(VALID);
+    });
+
+    it('TC-07: omits fileNames that is not a plain object, and still accepts the next valid one', () => {
+      const invalid: unknown[] = [['chuong_1.vns'], 'chuong_1.vns', 7, true, null, undefined];
+
+      const received = optionsFor([...invalid, VALID]);
+
+      for (const options of received.slice(0, invalid.length)) {
+        expect(options).toEqual({ line: 5 });
+        expect(options).not.toHaveProperty('fileNames');
+      }
+      expect(received.at(-1)?.fileNames).toEqual(VALID);
+    });
+  });
 });
