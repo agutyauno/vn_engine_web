@@ -270,6 +270,39 @@ describe('L3 Integration Tests: StudioWorkspacePage Export Flow', () => {
     });
   });
 
+  describe('accented project titles (TASK-beginner-usability)', () => {
+    const exportTitled = async (title: string, target: 'web' | 'backup') => {
+      const project: Project = { ...sampleProject, title };
+      await repo.updateProject(project);
+      render(
+        <StudioWorkspacePage projectId={project.id} repository={repo} initialProject={project} />,
+      );
+      fireEvent.click(screen.getByTestId('btn-header-export'));
+      fireEvent.click(screen.getByTestId(`export-target-${target}`));
+      fireEvent.click(screen.getByTestId('btn-export-download'));
+      await waitFor(() => expect(capturedDownloads).toHaveLength(1));
+      return capturedDownloads[0]?.download;
+    };
+
+    it.each(['NFC', 'NFD'] as const)(
+      'TC-17: the web package of "Chuyến tàu cuối" (%s) is chuyen_tau_cuoi_web.zip',
+      async form => {
+        expect(await exportTitled('Chuyến tàu cuối'.normalize(form), 'web')).toBe(
+          'chuyen_tau_cuoi_web.zip',
+        );
+      },
+    );
+
+    it.each(['NFC', 'NFD'] as const)(
+      'TC-17: the Studio backup of "Chuyến tàu cuối" (%s) is chuyen_tau_cuoi_backup.zip',
+      async form => {
+        expect(await exportTitled('Chuyến tàu cuối'.normalize(form), 'backup')).toBe(
+          'chuyen_tau_cuoi_backup.zip',
+        );
+      },
+    );
+  });
+
   describe('TC-15: export problems are shown to the author', () => {
     const missingAssetProject: Project = {
       ...sampleProject,

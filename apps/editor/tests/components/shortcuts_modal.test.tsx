@@ -278,3 +278,73 @@ describe('Shortcuts & Navigation Hooks (Phase 4 TDD)', () => {
     });
   });
 });
+
+describe('ShortcutsHelpModal content (TASK-beginner-usability)', () => {
+  interface ShortcutRow {
+    group: string;
+    keys: string[];
+    description: string;
+  }
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  /** Every row of the open dialog, in order, with the heading of its group. */
+  function readRows(): ShortcutRow[] {
+    render(<ShortcutsHelpModal isOpen={true} onClose={vi.fn()} />);
+    const dialog = screen.getByTestId('modal-shortcuts-help');
+    const byRow = new Map<Element, ShortcutRow>();
+    for (const kbd of dialog.querySelectorAll('kbd')) {
+      const row = kbd.closest('.justify-between');
+      const group = row?.parentElement?.previousElementSibling?.textContent;
+      const description = row?.firstElementChild?.textContent;
+      if (!row || !group || !description) throw new Error(`No row for ${kbd.textContent}`);
+      const entry = byRow.get(row) ?? { group, keys: [], description };
+      entry.keys.push(kbd.textContent ?? '');
+      byRow.set(row, entry);
+    }
+    return [...byRow.values()];
+  }
+
+  /** The only row listing `key`. */
+  function rowFor(key: string): ShortcutRow {
+    const rows = readRows().filter(r => r.keys.includes(key));
+    expect(rows, `rows listing ${key}`).toHaveLength(1);
+    const row = rows[0];
+    if (!row) throw new Error(`No row for ${key}`);
+    return row;
+  }
+
+  it.each([
+    ['Ctrl + Enter', 'Play from the beginning', 'Live Preview'],
+    ['F5', 'Play from the beginning', 'Live Preview'],
+    ['Ctrl + /', 'Turn the current line into a comment, or back', 'Script Editor'],
+    ['Alt + W', 'Close current active script tab', 'Editor & Layout'],
+    ['?', 'Open this Keyboard Shortcuts cheat-sheet', 'General & Navigation'],
+    ['Ctrl + S', 'Save current project and scripts', 'General & Navigation'],
+    ['Ctrl + ,', 'Open Project Settings dialog', 'General & Navigation'],
+    ['Esc', 'Close active modal dialog', 'General & Navigation'],
+    ['Ctrl + B', 'Toggle navigation sidebar', 'Editor & Layout'],
+    ['Ctrl + `', 'Toggle bottom Problems & Diagnostics drawer', 'Editor & Layout'],
+  ])('TC-21: %s is listed as "%s" in %s', (key, description, group) => {
+    expect(rowFor(key)).toMatchObject({ description, group });
+  });
+
+  it('TC-21: Alt + F5 is listed as "Run from the cursor"', () => {
+    expect(rowFor('Alt + F5').description).toBe('Run from the cursor');
+  });
+
+  it('TC-21: the list itself is opened with ? only, and a tab is closed with Alt + W only', () => {
+    const rows = readRows();
+    const open = rows.filter(r => r.description.includes('Keyboard Shortcuts'));
+    const close = rows.filter(r => r.description.includes('script tab'));
+    expect(open.map(r => r.keys)).toEqual([['?']]);
+    expect(close.map(r => r.keys)).toEqual([['Alt + W']]);
+  });
+
+  it('TC-21: Ctrl + F4 is not listed', () => {
+    expect(readRows().flatMap(r => r.keys)).not.toContain('Ctrl + F4');
+    expect(screen.getByTestId('modal-shortcuts-help')).not.toHaveTextContent(/F4/);
+  });
+});

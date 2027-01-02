@@ -366,3 +366,61 @@ describe('TC-33: folder import with relativePath (AC-29)', () => {
     );
   });
 });
+
+describe('TC-16: accented file names (TASK-beginner-usability, AC-13)', () => {
+  const forms = ['NFC', 'NFD'] as const;
+
+  it.each<[string, string, AssetCategory, string, boolean]>([
+    ['Nền ga.png', 'nen.ga', 'sprite', 'png', false],
+    ['Đêm khuya.mp3', 'dem_khuya', 'bgm', 'mp3', false],
+    ['Mẹ.png', 'me', 'sprite', 'png', false],
+    ['BG_Sân trường.JPG', 'bg_san_truong', 'background', 'jpg', false],
+    // needsReview keeps its meaning: several "_", a DSL keyword, a prefix of the other group.
+    ['Ông già vui.png', 'ong.gia_vui', 'sprite', 'png', true],
+    ['Shów.png', 'show', 'sprite', 'png', true],
+    ['BG_Mưa.mp3', 'bg_mua', 'bgm', 'mp3', true],
+  ])('TC-16: %s suggests %s', (fileName, id, category, ext, needsReview) => {
+    for (const form of forms) {
+      expectSuggestion(fileName.normalize(form), { id, category, ext, needsReview });
+    }
+  });
+
+  it('TC-16: sprites/Mẹ/Vui vẻ.png suggests me.vui_ve, whatever form the folder and file use', () => {
+    for (const folderForm of forms) {
+      for (const fileForm of forms) {
+        const fileName = 'Vui vẻ.png'.normalize(fileForm);
+        expectSuggestion(
+          fileName,
+          { id: 'me.vui_ve', category: 'sprite', ext: 'png', needsReview: false },
+          { relativePath: `assets/sprites/${'Mẹ'.normalize(folderForm)}/${fileName}` },
+        );
+      }
+    }
+  });
+
+  it('TC-16: an accented Sprite context is matched against the file name without accents', () => {
+    expectSuggestion(
+      'Mẹ_vui.png'.normalize('NFD'),
+      { id: 'me.vui', category: 'sprite', ext: 'png', needsReview: false },
+      { sprite: 'Mẹ'.normalize('NFC') },
+    );
+  });
+
+  // Values recorded before accents were handled: these must not change.
+  it.each<[string, string, boolean]>([
+    ['한국.png', 'asset', true],
+    ['が.png', 'asset', true],
+    ['ガンダム 2.png', '_2', false],
+    ['🎮.png', 'asset', true],
+    ['🎮 Game.png', 'game', false],
+    ['A.B!.png', 'a.b', false],
+    ['chapter-1_final.png', 'chapter._1_final', true],
+  ])('TC-16: %s still suggests %s', (fileName, id, needsReview) => {
+    expectSuggestion(fileName.normalize('NFC'), {
+      id,
+      category: 'sprite',
+      ext: 'png',
+      needsReview,
+    });
+  });
+});

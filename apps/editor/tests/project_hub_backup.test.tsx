@@ -118,6 +118,22 @@ describe('TC-11: Project Hub backup and import', () => {
     expect(Object.keys(entries).some(k => k.startsWith('assets/'))).toBe(true);
   });
 
+  describe('accented project titles (TASK-beginner-usability)', () => {
+    it.each(['NFC', 'NFD'] as const)(
+      'TC-17: the Hub backup of "Chuyến tàu cuối" (%s) is chuyen_tau_cuoi_backup.zip',
+      async form => {
+        const title = 'Chuyến tàu cuối'.normalize(form);
+        const project = await makeProject(title);
+        renderHub();
+
+        fireEvent.click(await openBackupItem(project.id, title));
+
+        await waitFor(() => expect(downloads).toHaveLength(1));
+        expect(downloads[0]?.name).toBe('chuyen_tau_cuoi_backup.zip');
+      },
+    );
+  });
+
   it('imports a backup as a new project and refreshes the list', async () => {
     const file = await backupFile('Imported Story');
     renderHub();

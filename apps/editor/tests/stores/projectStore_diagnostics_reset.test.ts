@@ -167,3 +167,110 @@ describe('projectStore resets diagnostics when the project changes (AC-07, AC-08
     ).toBe(true);
   });
 });
+
+// Spec: docs/tasks/TASK-beginner-usability.md, Phase 3 (AC-16)
+describe('A write that ends after the project changed (TASK-beginner-usability)', () => {
+  type WriteMethod =
+    'updateProject' | 'saveProjectWithAssetRenames' | 'saveProjectWithAssetDeletions';
+
+  const store = () => useProjectStore.getState();
+  const PATHS: ReadonlyArray<[string, WriteMethod, () => Promise<unknown>]> = [
+    ['saveProject', 'updateProject', () => store().saveProject()],
+    [
+      'renameAsset',
+      'saveProjectWithAssetRenames',
+      () => store().renameAsset('theme', 'main_theme'),
+    ],
+    ['deleteAsset', 'saveProjectWithAssetDeletions', () => store().deleteAsset('theme')],
+  ];
+
+  function saveError(id: string): EngineDiagnostic {
+    return { ...diag(id, 'runtime', 'error'), code: 'E_STORAGE_SAVE' };
+  }
+
+  function makeAssetProject(id: string): Project {
+    return {
+      ...makeProject(id),
+      assets: [{ id: 'theme', category: 'bgm', ext: 'mp3', storageUrl: '', sizeBytes: 1 }],
+    };
+  }
+
+  /** Makes `method` start and then wait until the test finishes it. */
+  function holdWrite(repo: ProjectRepository, method: WriteMethod) {
+    let markStarted: () => void = () => {};
+    let finish: () => void = () => {};
+    const started = new Promise<void>(resolve => {
+      markStarted = resolve;
+    });
+    const written = new Promise<void>(resolve => {
+      finish = resolve;
+    });
+    vi.mocked(repo[method]).mockImplementationOnce(() => {
+      markStarted();
+      return written;
+    });
+    return { started, finish: () => finish() };
+  }
+
+  let repoA: ProjectRepository;
+
+  beforeEach(() => {
+    repoA = createMockRepository();
+    setupTestStore();
+    useProjectStore.getState().initProject(makeAssetProject('proj-a'), repoA);
+    useProjectStore.setState({
+      assetUsage: {
+        exactById: new Map(),
+        resolvedById: new Map(),
+        bySprite: new Map(),
+        unused: new Set(),
+      },
+      assetUsageStale: false,
+    });
+    useDiagnosticsStore.getState().addRuntimeDiagnostic(saveError('save-a'));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each(PATHS)(
+    'TC-23: %s of A that ends after B was opened leaves the save error of B alone',
+    async (_name, method, run) => {
+      const write = holdWrite(repoA, method);
+      const pending = run();
+      await write.started;
+
+      useProjectStore.getState().initProject(makeAssetProject('proj-b'), createMockRepository());
+      const errorOfB = saveError('save-b');
+      useDiagnosticsStore.getState().addRuntimeDiagnostic(errorOfB);
+      const listener = vi.fn();
+      const unsubscribe = useDiagnosticsStore.subscribe(listener);
+
+      write.finish();
+      await pending;
+      unsubscribe();
+
+      expect(useProjectStore.getState().project?.id).toBe('proj-b');
+      expect(useDiagnosticsStore.getState().runtimeDiagnostics).toEqual([errorOfB]);
+      expect(useDiagnosticsStore.getState().errorCount).toBe(1);
+      expect(listener).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(PATHS)(
+    'TC-23: %s clears the save error only when its write ends, if A is still open',
+    async (_name, method, run) => {
+      const write = holdWrite(repoA, method);
+      const pending = run();
+      await write.started;
+      expect(useDiagnosticsStore.getState().errorCount).toBe(1);
+
+      write.finish();
+      await pending;
+
+      expect(useDiagnosticsStore.getState().runtimeDiagnostics).toEqual([]);
+      expect(useDiagnosticsStore.getState().errorCount).toBe(0);
+    },
+  );
+});

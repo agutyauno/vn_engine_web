@@ -282,3 +282,289 @@ describe('Keyboard shortcuts modal guard (AC-06)', () => {
     expect(openSpy).not.toHaveBeenCalled();
   });
 });
+
+// Spec: docs/tasks/TASK-beginner-usability.md, Phase 3 (AC-14)
+describe('Shortcuts while the script editor has focus (TASK-beginner-usability)', () => {
+  type MonacoListener = (e: KeyboardEvent) => void;
+
+  let containers: HTMLElement[] = [];
+
+  afterEach(() => {
+    for (const el of containers) el.remove();
+    containers = [];
+  });
+
+  /**
+   * Stand-in for Monaco: a focused textarea inside `.monaco-editor`, whose own keydown listener
+   * sits below window. Real Monaco calls preventDefault on the keys it handles; pass
+   * `handlesKey: false` for a key it leaves alone.
+   */
+  function mountFakeMonaco({ handlesKey }: { handlesKey: boolean }) {
+    const editor = document.createElement('div');
+    editor.className = 'monaco-editor';
+    const textarea = document.createElement('textarea');
+    editor.appendChild(textarea);
+    document.body.appendChild(editor);
+    containers.push(editor);
+    const monacoListener = vi.fn<MonacoListener>(e => {
+      if (handlesKey) e.preventDefault();
+    });
+    editor.addEventListener('keydown', monacoListener);
+    textarea.focus();
+    expect(document.activeElement).toBe(textarea);
+    return { textarea, monacoListener };
+  }
+
+  function makeSpies() {
+    return {
+      onSave: vi.fn<() => void>(),
+      onTogglePlay: vi.fn<() => void>(),
+      onRunFromCursor: vi.fn<() => void>(),
+      onToggleDrawer: vi.fn<() => void>(),
+      onToggleSidebar: vi.fn<() => void>(),
+      onOpenSettings: vi.fn<() => void>(),
+      onCloseTab: vi.fn<() => void>(),
+      onOpenShortcuts: vi.fn<() => void>(),
+    };
+  }
+  type Spies = ReturnType<typeof makeSpies>;
+  type ActionName = keyof Spies;
+
+  /** Only `name` ran, once; null means that no action ran. */
+  function expectOnlyAction(spies: Spies, name: ActionName | null, label: string): void {
+    for (const [action, spy] of Object.entries(spies)) {
+      expect(spy, `${label}: ${action}`).toHaveBeenCalledTimes(action === name ? 1 : 0);
+    }
+  }
+
+  function press(target: EventTarget, init: KeyboardEventInit) {
+    const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
+    const preventDefault = vi.spyOn(event, 'preventDefault');
+    act(() => {
+      target.dispatchEvent(event);
+    });
+    return { event, preventDefault };
+  }
+
+  const TAKEN_KEYS: ReadonlyArray<[string, KeyboardEventInit, ActionName]> = [
+    ['Ctrl+Enter', { key: 'Enter', ctrlKey: true }, 'onTogglePlay'],
+    ['Meta+Enter', { key: 'Enter', metaKey: true }, 'onTogglePlay'],
+    ['Alt+w', { key: 'w', altKey: true }, 'onCloseTab'],
+    ['Alt+W', { key: 'W', altKey: true }, 'onCloseTab'],
+  ];
+
+  it.each(TAKEN_KEYS)(
+    'TC-19: %s in the script editor runs its action once and never reaches the editor',
+    (label, init, action) => {
+      const spies = makeSpies();
+      render(<ShortcutHarness {...spies} />);
+      const { textarea, monacoListener } = mountFakeMonaco({ handlesKey: false });
+
+      const { event } = press(textarea, init);
+
+      expectOnlyAction(spies, action, label);
+      expect(monacoListener).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(true);
+    },
+  );
+
+  it.each(TAKEN_KEYS)(
+    'TC-19: %s runs the latest action once after the component rendered again',
+    (label, init, action) => {
+      const stale = makeSpies();
+      const latest = makeSpies();
+      const { rerender } = render(<ShortcutHarness {...stale} />);
+      rerender(<ShortcutHarness {...latest} />);
+      const { textarea, monacoListener } = mountFakeMonaco({ handlesKey: false });
+
+      press(textarea, init);
+
+      expectOnlyAction(stale, null, label);
+      expectOnlyAction(latest, action, label);
+      expect(monacoListener).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each<[string, KeyboardEventInit]>([
+    ['Ctrl+/', { key: '/', ctrlKey: true }],
+    ['Meta+/', { key: '/', metaKey: true }],
+  ])('TC-19: %s in the script editor is left to the editor', (label, init) => {
+    const spies = makeSpies();
+    render(<ShortcutHarness {...spies} />);
+    // The editor does not prevent the default here, so only the hook itself can skip the key.
+    const { textarea, monacoListener } = mountFakeMonaco({ handlesKey: false });
+
+    const { event, preventDefault } = press(textarea, init);
+
+    expect(monacoListener).toHaveBeenCalledTimes(1);
+    expectOnlyAction(spies, null, label);
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('TC-19: Ctrl+/ handled by the editor does not open the shortcuts list', () => {
+    const spies = makeSpies();
+    render(<ShortcutHarness {...spies} />);
+    const { textarea, monacoListener } = mountFakeMonaco({ handlesKey: true });
+
+    press(textarea, { key: '/', ctrlKey: true });
+
+    expect(monacoListener).toHaveBeenCalledTimes(1);
+    expectOnlyAction(spies, null, 'Ctrl+/');
+  });
+
+  it.each<[string, KeyboardEventInit]>([
+    ['Ctrl+Shift+Enter', { key: 'Enter', ctrlKey: true, shiftKey: true }],
+    ['Ctrl+Alt+Enter', { key: 'Enter', ctrlKey: true, altKey: true }],
+    ['Ctrl+Alt+W', { key: 'w', ctrlKey: true, altKey: true }],
+    ['Alt+Shift+W', { key: 'W', altKey: true, shiftKey: true }],
+    ['Enter', { key: 'Enter' }],
+    ['w', { key: 'w' }],
+  ])('TC-19: %s still goes to the script editor', (label, init) => {
+    const spies = makeSpies();
+    render(<ShortcutHarness {...spies} />);
+    const { textarea, monacoListener } = mountFakeMonaco({ handlesKey: true });
+
+    press(textarea, init);
+
+    expect(monacoListener).toHaveBeenCalledTimes(1);
+    expectOnlyAction(spies, null, label);
+  });
+
+  it.each<[string, KeyboardEventInit, ActionName]>([
+    ['F5', { key: 'F5' }, 'onTogglePlay'],
+    ['Ctrl+S', { key: 's', ctrlKey: true }, 'onSave'],
+  ])('TC-19: %s still passes through the editor and then runs once', (label, init, action) => {
+    const spies = makeSpies();
+    render(<ShortcutHarness {...spies} />);
+    const { textarea, monacoListener } = mountFakeMonaco({ handlesKey: false });
+
+    const { event } = press(textarea, init);
+
+    expect(monacoListener).toHaveBeenCalledTimes(1);
+    expectOnlyAction(spies, action, label);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it.each(TAKEN_KEYS)(
+    'TC-20: %s does nothing, not even in the editor, while a dialog is open',
+    (label, init) => {
+      const spies = makeSpies();
+      render(<ShortcutHarness {...spies} />);
+      const { textarea, monacoListener } = mountFakeMonaco({ handlesKey: false });
+      appendModalDialog();
+
+      const { event } = press(textarea, init);
+
+      expectOnlyAction(spies, null, label);
+      expect(monacoListener).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(true);
+    },
+  );
+
+  const OUTSIDE_KEYS: ReadonlyArray<[string, KeyboardEventInit, ActionName]> = [
+    ...TAKEN_KEYS,
+    ['Ctrl+/', { key: '/', ctrlKey: true }, 'onOpenShortcuts'],
+    ['Meta+/', { key: '/', metaKey: true }, 'onOpenShortcuts'],
+    ['Ctrl+F4', { key: 'F4', ctrlKey: true }, 'onCloseTab'],
+  ];
+
+  it.each(OUTSIDE_KEYS)(
+    'TC-20: %s in an ordinary input reaches the input and runs its action once',
+    (label, init, action) => {
+      const spies = makeSpies();
+      render(<ShortcutHarness {...spies} />);
+      const { monacoListener } = mountFakeMonaco({ handlesKey: false });
+      const input = document.createElement('input');
+      document.body.appendChild(input);
+      containers.push(input);
+      const inputListener = vi.fn<MonacoListener>();
+      input.addEventListener('keydown', inputListener);
+      input.focus();
+      expect(document.activeElement).toBe(input);
+
+      const { event } = press(input, init);
+
+      expect(inputListener).toHaveBeenCalledTimes(1);
+      expect(monacoListener).not.toHaveBeenCalled();
+      expectOnlyAction(spies, action, label);
+      expect(event.defaultPrevented).toBe(true);
+    },
+  );
+
+  it.each(OUTSIDE_KEYS)(
+    'TC-20: %s with nothing focused runs its action once',
+    (label, init, action) => {
+      const spies = makeSpies();
+      render(<ShortcutHarness {...spies} />);
+      const { textarea } = mountFakeMonaco({ handlesKey: false });
+      textarea.blur();
+      expect(document.activeElement).toBe(document.body);
+
+      const { event } = press(document.body, init);
+
+      expectOnlyAction(spies, action, label);
+      expect(event.defaultPrevented).toBe(true);
+    },
+  );
+
+  const ALL_KEYS = [...OUTSIDE_KEYS, ['Ctrl+S', { key: 's', ctrlKey: true }, 'onSave']] as const;
+
+  it('TC-20: after unmount every key goes to the editor and no action runs', () => {
+    const spies = makeSpies();
+    const { unmount } = render(<ShortcutHarness {...spies} />);
+    const { textarea, monacoListener } = mountFakeMonaco({ handlesKey: false });
+    unmount();
+
+    for (const [label, init] of ALL_KEYS) {
+      monacoListener.mockClear();
+      const { event } = press(textarea, init);
+      expect(monacoListener, label).toHaveBeenCalledTimes(1);
+      expectOnlyAction(spies, null, label);
+      expect(event.defaultPrevented, label).toBe(false);
+    }
+  });
+
+  it('TC-20: with enabled false every key goes to the editor and no action runs', () => {
+    const spies = makeSpies();
+    const { rerender } = render(<ShortcutHarness {...spies} />);
+    rerender(<ShortcutHarness {...spies} enabled={false} />);
+    const { textarea, monacoListener } = mountFakeMonaco({ handlesKey: false });
+
+    for (const [label, init] of ALL_KEYS) {
+      monacoListener.mockClear();
+      const { event } = press(textarea, init);
+      expect(monacoListener, label).toHaveBeenCalledTimes(1);
+      expectOnlyAction(spies, null, label);
+      expect(event.defaultPrevented, label).toBe(false);
+    }
+  });
+
+  it('TC-20: every window keydown listener, capture ones included, is removed on unmount', () => {
+    interface Registration {
+      listener: unknown;
+      capture: boolean;
+    }
+    const isCapture = (options: boolean | EventListenerOptions | undefined): boolean =>
+      typeof options === 'boolean' ? options : (options?.capture ?? false);
+    const addSpy = vi.spyOn(window, 'addEventListener');
+    const removeSpy = vi.spyOn(window, 'removeEventListener');
+    const keydownCalls = (spy: typeof addSpy | typeof removeSpy): Registration[] =>
+      spy.mock.calls
+        .filter(([type]) => type === 'keydown')
+        .map(([, listener, options]) => ({ listener, capture: isCapture(options) }));
+
+    const { rerender, unmount } = render(<ShortcutHarness {...makeSpies()} />);
+    rerender(<ShortcutHarness {...makeSpies()} />);
+    expect(keydownCalls(addSpy).some(r => r.capture)).toBe(true);
+    expect(keydownCalls(addSpy).some(r => !r.capture)).toBe(true);
+    unmount();
+
+    const added = keydownCalls(addSpy);
+    const removed = keydownCalls(removeSpy);
+    expect(removed).toHaveLength(added.length);
+    for (const { listener, capture } of added) {
+      expect(removed.some(r => r.listener === listener && r.capture === capture)).toBe(true);
+    }
+  });
+});
