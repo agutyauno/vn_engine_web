@@ -17,7 +17,7 @@ const SHORTCUT_GROUPS: { group: string; items: ShortcutItem[] }[] = [
     items: [
       { keys: ['Ctrl + S'], description: 'Save current project and scripts' },
       { keys: ['Ctrl + ,'], description: 'Open Project Settings dialog' },
-      { keys: ['?', 'Ctrl + /'], description: 'Open this Keyboard Shortcuts cheat-sheet' },
+      { keys: ['?'], description: 'Open this Keyboard Shortcuts cheat-sheet' },
       { keys: ['Esc'], description: 'Close active modal dialog' },
     ],
   },
@@ -26,12 +26,19 @@ const SHORTCUT_GROUPS: { group: string; items: ShortcutItem[] }[] = [
     items: [
       { keys: ['Ctrl + B'], description: 'Toggle navigation sidebar' },
       { keys: ['Ctrl + `'], description: 'Toggle bottom Problems & Diagnostics drawer' },
-      { keys: ['Ctrl + F4', 'Alt + W'], description: 'Close current active script tab' },
+      { keys: ['Alt + W'], description: 'Close current active script tab' },
     ],
   },
   {
+    group: 'Script Editor',
+    items: [{ keys: ['Ctrl + /'], description: 'Turn the current line into a comment, or back' }],
+  },
+  {
     group: 'Live Preview',
-    items: [{ keys: ['Ctrl + Enter', 'F5'], description: 'Toggle Live Preview playback' }],
+    items: [
+      { keys: ['Ctrl + Enter', 'F5'], description: 'Play from the beginning' },
+      { keys: ['Alt + F5'], description: 'Run from the cursor' },
+    ],
   },
 ];
 

@@ -287,6 +287,8 @@ async function applyAndSaveAssetRenames(
       return { ok: true };
     }
 
+    useDiagnosticsStore.getState().clearStorageDiagnostics();
+
     const latest = get().project;
     if (!latest) {
       return { ok: true };
@@ -399,6 +401,8 @@ async function executeAssetDelete(
     if (projectLoadGeneration !== generation) {
       return { ok: false, reason: 'project_changed' };
     }
+
+    useDiagnosticsStore.getState().clearStorageDiagnostics();
 
     const latest = get().project;
     if (!latest) {
@@ -545,6 +549,10 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
       // A project loaded during the save already reset the dirty state.
       if (projectLoadGeneration !== generationAtSave) return true;
+
+      if (repository) {
+        useDiagnosticsStore.getState().clearStorageDiagnostics();
+      }
 
       // Every store mutation replaces the project object, so any difference
       // from the saved snapshot is a change that has not been persisted yet.

@@ -1,5 +1,6 @@
 import type { AssetCategory } from '@vn-engine/shared-types';
 import { IMAGE_EXTENSIONS, AUDIO_EXTENSIONS } from './assetImport';
+import { removeDiacritics } from './text';
 
 export { IMAGE_EXTENSIONS, AUDIO_EXTENSIONS };
 
@@ -32,7 +33,7 @@ export interface AssetFileValidationResult {
 
 export function slugifyAssetId(fileName: string): string {
   const base = fileName.includes('.') ? fileName.slice(0, fileName.lastIndexOf('.')) : fileName;
-  let slug = base
+  let slug = removeDiacritics(base)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '');

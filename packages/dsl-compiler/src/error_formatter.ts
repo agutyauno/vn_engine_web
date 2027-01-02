@@ -22,6 +22,9 @@ import {
   Show,
   Hide,
   Inspect,
+  Play,
+  Stop,
+  Choice,
   Identifier,
   AlphanumericIdentifier,
   DotIdentifier,
@@ -52,6 +55,21 @@ const CURLY_QUOTES: ReadonlySet<string> = new Set(['\u201c', '\u201d', '\u201e',
 const UNICODE_LETTER_REGEX = /^\p{L}/u;
 const WORD_TOKEN_REGEX = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const MISSING_DIALOGUE_LINE_REGEX = /^[a-zA-Z_][a-zA-Z0-9_]*(?:\s+as\s+"[^"]*")?:\s*$/;
+const MISSING_CLOSING_QUOTE_MESSAGE = 'Missing closing quote (") on this line.';
+
+// Ký tự hợp lệ ngay sau nháy đóng của chuỗi một nháy nhiều dòng
+const MULTILINE_STRING_FOLLOW_CHARS: ReadonlySet<string> = new Set([
+  ' ',
+  '\t',
+  '\r',
+  '\n',
+  ')',
+  ',',
+  ':',
+  ';',
+  '}',
+  '#',
+]);
 
 const NAME_PREDECESSOR_TYPES: ReadonlySet<TokenType> = new Set([
   Scene,
@@ -63,6 +81,14 @@ const NAME_PREDECESSOR_TYPES: ReadonlySet<TokenType> = new Set([
   Show,
   Hide,
   Inspect,
+  Play,
+  Stop,
+]);
+
+const CHOICE_BODY_RULES: ReadonlySet<string> = new Set([
+  'choiceStatement',
+  'choiceOption',
+  'choiceDirectOption',
 ]);
 
 const CONDITION_OWNER_RULES: ReadonlySet<string> = new Set([
@@ -110,6 +136,99 @@ function isEofToken(token: IToken | undefined): boolean {
 }
 
 /**
+ * Lấy dòng hữu hạn của token (trả về undefined với EOF hoặc token không có dòng).
+ */
+export function getFiniteTokenLine(token: IToken | undefined): number | undefined {
+  if (isEofToken(token) || !token) {
+    return undefined;
+  }
+  return typeof token.startLine === 'number' && Number.isFinite(token.startLine)
+    ? token.startLine
+    : undefined;
+}
+
+/**
+ * Tìm token StringLiteral đầu tiên nghi thiếu nháy đóng: chuỗi một nháy trải nhiều dòng
+ * và ký tự ngay sau nháy đóng không thuộc nhóm kết thúc chuỗi hợp lệ.
+ */
+export function findUnclosedStringToken(
+  fileContent: string,
+  tokens: ReadonlyArray<IToken>,
+): IToken | undefined {
+  for (const token of tokens) {
+    if (token.tokenType !== StringLiteral || token.image.startsWith('"""')) {
+      continue;
+    }
+    const startLine = token.startLine;
+    const endLine = token.endLine;
+    if (
+      typeof startLine !== 'number' ||
+      typeof endLine !== 'number' ||
+      !Number.isFinite(startLine) ||
+      !Number.isFinite(endLine) ||
+      endLine <= startLine ||
+      typeof token.startOffset !== 'number' ||
+      !Number.isFinite(token.startOffset)
+    ) {
+      continue;
+    }
+    const afterOffset = token.startOffset + token.image.length;
+    if (afterOffset >= fileContent.length) {
+      continue;
+    }
+    const nextChar = fileContent[afterOffset];
+    if (nextChar !== undefined && !MULTILINE_STRING_FOLLOW_CHARS.has(nextChar)) {
+      return token;
+    }
+  }
+  return undefined;
+}
+
+function getTokenPosition(token: IToken): { line: number; col: number } {
+  const line =
+    typeof token.startLine === 'number' && Number.isFinite(token.startLine) ? token.startLine : 1;
+  const col =
+    typeof token.startColumn === 'number' && Number.isFinite(token.startColumn)
+      ? token.startColumn
+      : 1;
+  return { line, col };
+}
+
+function buildKeywordLoc(token: IToken, fileId: string): NonNullable<CompileError['loc']> {
+  const { line, col } = getTokenPosition(token);
+  return {
+    fileId,
+    line,
+    col,
+    endLine: line,
+    endCol: col + token.image.length,
+  };
+}
+
+/**
+ * Tạo lỗi thiếu nháy đóng tại vị trí mở nháy của token StringLiteral nghi ngờ.
+ */
+export function formatUnclosedStringError(
+  token: IToken,
+  rawMessage: string,
+  fileId: string,
+): CompileError {
+  const { line, col } = getTokenPosition(token);
+  return {
+    code: VNS_ERROR_CODES.ERR_SYNTAX_GENERIC,
+    message: MISSING_CLOSING_QUOTE_MESSAGE,
+    rawMessage,
+    loc: {
+      fileId,
+      line,
+      col,
+      endLine: line,
+      endCol: col + 1,
+    },
+  };
+}
+
+/**
  * Kiểm tra lỗi parser thuộc nhóm ngoài cảnh (a, b): ruleStack rỗng hoặc chỉ có 'program'.
  */
 export function isOutsideSceneError(err: IRecognitionException): boolean {
@@ -132,27 +251,47 @@ function extractExpectedTokenName(err: IRecognitionException): string | undefine
   return match?.[1];
 }
 
-function findPreviousToken(
+interface TokenNeighbors {
+  prevPrev: IToken | undefined;
+  prev: IToken | undefined;
+  next: IToken | undefined;
+}
+
+function getTokenNeighbors(
   token: IToken | undefined,
   tokens: ReadonlyArray<IToken>,
-): IToken | undefined {
+): TokenNeighbors {
   if (tokens.length === 0) {
-    return undefined;
+    return { prevPrev: undefined, prev: undefined, next: undefined };
   }
   if (isEofToken(token)) {
-    return tokens[tokens.length - 1];
+    const lastIdx = tokens.length - 1;
+    return {
+      prevPrev: lastIdx > 0 ? tokens[lastIdx - 1] : undefined,
+      prev: tokens[lastIdx],
+      next: undefined,
+    };
   }
   const targetOffset = token?.startOffset;
   if (typeof targetOffset !== 'number' || !Number.isFinite(targetOffset)) {
-    return undefined;
+    return { prevPrev: undefined, prev: undefined, next: undefined };
   }
   for (let i = 0; i < tokens.length; i++) {
     const current = tokens[i];
     if (current && current.startOffset >= targetOffset) {
-      return i > 0 ? tokens[i - 1] : undefined;
+      return {
+        prevPrev: i > 1 ? tokens[i - 2] : undefined,
+        prev: i > 0 ? tokens[i - 1] : undefined,
+        next: current.startOffset === targetOffset ? tokens[i + 1] : current,
+      };
     }
   }
-  return tokens[tokens.length - 1];
+  const lastIdx = tokens.length - 1;
+  return {
+    prevPrev: lastIdx > 0 ? tokens[lastIdx - 1] : undefined,
+    prev: tokens[lastIdx],
+    next: undefined,
+  };
 }
 
 function isSameLineAsPrev(token: IToken | undefined, prevToken: IToken | undefined): boolean {
@@ -285,12 +424,8 @@ function checkMissingSceneName(
   };
 }
 
-// Dòng c: từ khóa đứng ở chỗ cần tên ngay sau một trong 9 lệnh nhận tên
-function isReservedWordAsName(token: IToken | undefined, prevToken: IToken | undefined): boolean {
-  if (!token || !prevToken || !isSameLineAsPrev(token, prevToken)) {
-    return false;
-  }
-  if (!NAME_PREDECESSOR_TYPES.has(prevToken.tokenType)) {
+function isReservedWordToken(token: IToken | undefined): boolean {
+  if (!token || isEofToken(token)) {
     return false;
   }
   return (
@@ -299,6 +434,69 @@ function isReservedWordAsName(token: IToken | undefined, prevToken: IToken | und
     token.tokenType !== AlphanumericIdentifier &&
     token.tokenType !== DotIdentifier
   );
+}
+
+// Dòng c: từ khóa đứng ở chỗ cần tên sau lệnh nhận tên (hoặc sau tên kênh của play)
+function isReservedWordAsName(
+  token: IToken | undefined,
+  prevToken: IToken | undefined,
+  prevPrevToken: IToken | undefined,
+): boolean {
+  if (!isReservedWordToken(token) || !prevToken || !isSameLineAsPrev(token, prevToken)) {
+    return false;
+  }
+  if (NAME_PREDECESSOR_TYPES.has(prevToken.tokenType)) {
+    return true;
+  }
+  return (
+    prevPrevToken?.tokenType === Play &&
+    tokenMatcher(prevToken, Identifier) &&
+    isSameLineAsPrev(prevToken, prevPrevToken)
+  );
+}
+
+// Từ khóa dùng làm tên người nói trước dấu ':' ở đầu câu lệnh (không áp dụng trong thân choice)
+function checkReservedSpeakerName(
+  err: IRecognitionException,
+  token: IToken | undefined,
+  neighbors: TokenNeighbors,
+  rawMessage: string,
+  fileId: string,
+): CompileError | null {
+  const stack = err.context?.ruleStack ?? [];
+  // Xét cả ngăn xếp: điều kiện của `if` trong choice nằm sâu hơn một rule
+  const inChoiceBody = stack.some(rule => CHOICE_BODY_RULES.has(rule));
+
+  let speakerToken: IToken | undefined;
+  if (
+    token?.tokenType === Colon &&
+    isReservedWordToken(neighbors.prev) &&
+    isAtStatementStart(neighbors.prev, neighbors.prevPrev) &&
+    // 'choice: "..."' bị parser tiêu thụ 'choice' trước '{', không phải đang ở trong thân choice
+    (!inChoiceBody || neighbors.prev?.tokenType === Choice)
+  ) {
+    speakerToken = neighbors.prev;
+  } else if (
+    !inChoiceBody &&
+    isReservedWordToken(token) &&
+    isAtStatementStart(token, neighbors.prev) &&
+    neighbors.next?.tokenType === Colon &&
+    // Chỉ bắt dạng (ii) khi parser thật sự đang chờ đầu câu lệnh, tránh nhận nhầm đối số/tên lệnh
+    isParserExpectingStatementStart(err)
+  ) {
+    speakerToken = token;
+  }
+
+  if (!speakerToken) {
+    return null;
+  }
+
+  return {
+    code: VNS_ERROR_CODES.ERR_SYNTAX_GENERIC,
+    message: `'${speakerToken.image}' is a reserved word. Put it in double quotes to use it as a character name.`,
+    rawMessage,
+    loc: buildKeywordLoc(speakerToken, fileId),
+  };
 }
 
 // Dòng d: dùng '=' thay '==' trong điều kiện của if, while hoặc if trong choice
@@ -352,18 +550,8 @@ function isQuotedNameError(
   return topRule === 'sceneDeclaration' && prevToken?.tokenType === Scene;
 }
 
-// Dòng g: từ lạ ở đầu câu lệnh (không áp dụng trong thân choice)
-function isUnknownCommandError(
-  err: IRecognitionException,
-  token: IToken | undefined,
-  prevToken: IToken | undefined,
-): boolean {
-  if (!token || isEofToken(token) || !WORD_TOKEN_REGEX.test(token.image)) {
-    return false;
-  }
-  if (!isAtStatementStart(token, prevToken)) {
-    return false;
-  }
+// Kiểm tra parser đang chờ đầu câu lệnh (hoặc dấu '}' kết thúc khối) tại vị trí lỗi
+function isParserExpectingStatementStart(err: IRecognitionException): boolean {
   const stack = err.context?.ruleStack ?? [];
   const topRule = stack[stack.length - 1];
   if (
@@ -378,6 +566,21 @@ function isUnknownCommandError(
     topRule !== undefined &&
     BLOCK_RULES_WITH_RCURLY.has(topRule)
   );
+}
+
+// Dòng g: từ lạ ở đầu câu lệnh (không áp dụng trong thân choice)
+function isUnknownCommandError(
+  err: IRecognitionException,
+  token: IToken | undefined,
+  prevToken: IToken | undefined,
+): boolean {
+  if (!token || isEofToken(token) || !WORD_TOKEN_REGEX.test(token.image)) {
+    return false;
+  }
+  if (!isAtStatementStart(token, prevToken)) {
+    return false;
+  }
+  return isParserExpectingStatementStart(err);
 }
 
 // Dòng h: MismatchedTokenException cần đúng một thứ (trừ '}' khi chưa hết file)
@@ -402,21 +605,22 @@ function formatExpectedSingleTokenMessage(
   return `Expected ${expectedLabel} before ${formatFoundToken(token)}.`;
 }
 
+function formatOutsideSceneMessage(token: IToken): string {
+  if (token.tokenType === RCurly) {
+    return "Extra '}'. Remove it, or check that every '{' above has a matching '}'.";
+  }
+  return `${formatFoundToken(token)} must be inside a scene. Move it between the '{' and '}' of a scene.`;
+}
+
 function formatParserTableMessage(
   err: IRecognitionException,
   token: IToken | undefined,
-  prevToken: IToken | undefined,
+  neighbors: TokenNeighbors,
 ): string {
-  // a & b: lỗi ngoài cảnh
-  if (isOutsideSceneError(err) && token) {
-    if (token.tokenType === RCurly) {
-      return "Extra '}'. Remove it, or check that every '{' above has a matching '}'.";
-    }
-    return `${formatFoundToken(token)} must be inside a scene. Move it between the '{' and '}' of a scene.`;
-  }
+  const { prev: prevToken, prevPrev: prevPrevToken } = neighbors;
 
   // c: từ khóa đứng ở chỗ cần tên
-  if (isReservedWordAsName(token, prevToken) && token) {
+  if (isReservedWordAsName(token, prevToken, prevPrevToken) && token) {
     return `'${token.image}' is a reserved word and cannot be used as a name. Choose another name.`;
   }
 
@@ -506,7 +710,7 @@ function formatLexerMessage(
         return 'Curly quotes are not supported. Use straight quotes (") instead.';
       }
       if (ch === '"') {
-        return 'Missing closing quote (") on this line.';
+        return MISSING_CLOSING_QUOTE_MESSAGE;
       }
       if (UNICODE_LETTER_REGEX.test(ch)) {
         return `Unexpected letter '${ch}'. Put text in double quotes. Names can only use unaccented letters, numbers and '_'.`;
@@ -545,6 +749,10 @@ export function formatLexerError(
   };
 }
 
+export interface FormatParserErrorOptions {
+  skipUnclosedBrace?: boolean;
+}
+
 /**
  * Định dạng lỗi từ Chevrotain Parser thành thông điệp tiếng Anh rõ ràng kèm mã lỗi chuẩn
  */
@@ -553,10 +761,11 @@ export function formatParserError(
   fileContent: string,
   fileId: string,
   tokens?: ReadonlyArray<IToken>,
+  options?: FormatParserErrorOptions,
 ): CompileError {
   const lines = fileContent.split('\n');
   const tokenList = tokens ?? VNSLexer.tokenize(fileContent).tokens;
-  const prevToken = findPreviousToken(err.token, tokenList);
+  const neighbors = getTokenNeighbors(err.token, tokenList);
 
   const tokenLine = err.token?.startLine || 1;
   const tokenCol = err.token?.startColumn || 1;
@@ -571,7 +780,7 @@ export function formatParserError(
   // 1. Kiểm tra thiếu chuỗi thoại sau dấu hai chấm (TC-FE-01)
   const missingDialogue = checkMissingDialogue(
     err.token,
-    prevToken,
+    neighbors.prev,
     lines,
     tokenList,
     err.message,
@@ -582,39 +791,64 @@ export function formatParserError(
   }
 
   // 2. Kiểm tra thiếu tên scene sau từ khóa 'scene' (TC-FE-02)
-  const missingSceneName = checkMissingSceneName(err.token, prevToken, lines, err.message, fileId);
+  const missingSceneName = checkMissingSceneName(
+    err.token,
+    neighbors.prev,
+    lines,
+    err.message,
+    fileId,
+  );
   if (missingSceneName) {
     return missingSceneName;
   }
 
-  // 3. Kiểm tra khối chưa đóng ngoặc nhọn '}' (TC-FE-03, TC-FE-07, TC-FE-09)
-  const unclosed = findUnclosedBrace(fileContent, tokenList);
-  if (unclosed && tokenLine >= unclosed.line) {
+  // 3. Kiểm tra khối chưa đóng ngoặc nhọn '}' (TC-FE-03, TC-FE-07, TC-FE-09, AC-18)
+  if (!options?.skipUnclosedBrace) {
+    const unclosed = findUnclosedBrace(fileContent, tokenList);
+    // Token EOF có startLine là NaN nên cần coi đứng sau mọi dòng
+    if (unclosed && (isEofToken(err.token) || tokenLine >= unclosed.line)) {
+      return {
+        code: VNS_ERROR_CODES.ERR_SYNTAX_UNCLOSED_BRACE,
+        message: `Missing closing brace '}' for block starting on line ${unclosed.line}.`,
+        rawMessage: err.message,
+        loc: {
+          fileId,
+          line: unclosed.line,
+          col: unclosed.col,
+          endLine: unclosed.line,
+          endCol: unclosed.col + 1,
+        },
+      };
+    }
+  }
+
+  const defaultLoc: CompileError['loc'] = {
+    fileId,
+    line: Number.isFinite(tokenLine) ? tokenLine : 1,
+    col: Number.isFinite(tokenCol) ? tokenCol : 1,
+    endLine: Number.isFinite(tokenEndLine) ? tokenEndLine : undefined,
+    endCol: Number.isFinite(tokenEndCol) ? tokenEndCol : undefined,
+  };
+
+  // 4. Bảng chuyển đổi thông báo thân thiện (a -> i)
+  if (isOutsideSceneError(err) && err.token) {
     return {
-      code: VNS_ERROR_CODES.ERR_SYNTAX_UNCLOSED_BRACE,
-      message: `Missing closing brace '}' for block starting on line ${unclosed.line}.`,
+      code: VNS_ERROR_CODES.ERR_SYNTAX_GENERIC,
+      message: formatOutsideSceneMessage(err.token),
       rawMessage: err.message,
-      loc: {
-        fileId,
-        line: unclosed.line,
-        col: unclosed.col,
-        endLine: unclosed.line,
-        endCol: unclosed.col + 1,
-      },
+      loc: defaultLoc,
     };
   }
 
-  // 4. Bảng chuyển đổi thông báo thân thiện (a -> i)
+  const reservedSpeaker = checkReservedSpeakerName(err, err.token, neighbors, err.message, fileId);
+  if (reservedSpeaker) {
+    return reservedSpeaker;
+  }
+
   return {
     code: VNS_ERROR_CODES.ERR_SYNTAX_GENERIC,
-    message: formatParserTableMessage(err, err.token, prevToken),
+    message: formatParserTableMessage(err, err.token, neighbors),
     rawMessage: err.message,
-    loc: {
-      fileId,
-      line: Number.isFinite(tokenLine) ? tokenLine : 1,
-      col: Number.isFinite(tokenCol) ? tokenCol : 1,
-      endLine: Number.isFinite(tokenEndLine) ? tokenEndLine : undefined,
-      endCol: Number.isFinite(tokenEndCol) ? tokenEndCol : undefined,
-    },
+    loc: defaultLoc,
   };
 }

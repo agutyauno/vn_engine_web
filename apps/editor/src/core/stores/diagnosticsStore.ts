@@ -14,8 +14,12 @@ export interface DiagnosticsStoreState {
   addRuntimeDiagnostic: (diag: EngineDiagnostic) => void;
   /** Bỏ chẩn đoán của player ở các lần chạy trước; giữ E_STORAGE_SAVE. */
   clearPlayerDiagnostics: () => void;
+  /** Bỏ mọi E_STORAGE_SAVE khi project đã ghi được; không đổi gì khi không có. */
+  clearStorageDiagnostics: () => void;
   clearDiagnostics: () => void;
 }
+
+const STORAGE_SAVE_ERROR_CODE = 'E_STORAGE_SAVE';
 
 export const initialDiagnosticsState: Omit<
   DiagnosticsStoreState,
@@ -24,6 +28,7 @@ export const initialDiagnosticsState: Omit<
   | 'setAllDiagnostics'
   | 'addRuntimeDiagnostic'
   | 'clearPlayerDiagnostics'
+  | 'clearStorageDiagnostics'
   | 'clearDiagnostics'
 > = {
   compilerDiagnostics: [],
@@ -108,7 +113,7 @@ export const useDiagnosticsStore = create<DiagnosticsStoreState>(set => ({
 
   clearPlayerDiagnostics: () =>
     set(state => {
-      const keptRuntime = state.runtimeDiagnostics.filter(d => d.code === 'E_STORAGE_SAVE');
+      const keptRuntime = state.runtimeDiagnostics.filter(d => d.code === STORAGE_SAVE_ERROR_CODE);
       const counts = calculateCounts(
         state.compilerDiagnostics,
         keptRuntime,
@@ -116,6 +121,25 @@ export const useDiagnosticsStore = create<DiagnosticsStoreState>(set => ({
       );
       return {
         runtimeDiagnostics: keptRuntime,
+        ...counts,
+      };
+    }),
+
+  clearStorageDiagnostics: () =>
+    set(state => {
+      const remainingRuntime = state.runtimeDiagnostics.filter(
+        d => d.code !== STORAGE_SAVE_ERROR_CODE,
+      );
+      if (remainingRuntime.length === state.runtimeDiagnostics.length) {
+        return state;
+      }
+      const counts = calculateCounts(
+        state.compilerDiagnostics,
+        remainingRuntime,
+        state.reconciliationDiagnostics,
+      );
+      return {
+        runtimeDiagnostics: remainingRuntime,
         ...counts,
       };
     }),

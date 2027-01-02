@@ -596,3 +596,74 @@ describe('AssetImportDialog (TASK-asset-identity Pha C1)', () => {
     });
   });
 });
+
+describe('Accented file names in the import table (TASK-beginner-usability)', () => {
+  /** Both rows suggest the sprite id "me" and are refused as duplicates. */
+  function expectBothRowsDuplicate(fileNames: readonly string[]): void {
+    for (const name of fileNames) {
+      expect(screen.getByLabelText(`Sprite name for ${name}`)).toHaveValue('me');
+      const row = rowOf(name);
+      expect(within(row).getByText('Error')).toBeInTheDocument();
+      expect(within(row).getByText('Duplicate ID in this import.')).toBeInTheDocument();
+    }
+  }
+
+  it('TC-18: Mẹ.png and Me.png suggest the same id, are both Error and cannot be imported', () => {
+    const { onImport } = renderDialog({ files: [makeFile('Mẹ.png'), makeFile('Me.png')] });
+
+    expectBothRowsDuplicate(['Mẹ.png', 'Me.png']);
+    expect(screen.getByText('2 skipped')).toBeInTheDocument();
+    expect(importButton()).toBeDisabled();
+    fireEvent.click(importButton());
+    expect(onImport).not.toHaveBeenCalled();
+  });
+
+  it('TC-18: only the other rows are imported next to Mẹ.png and Me.png', () => {
+    const room = makeFile('bg_room.png');
+    const { onImport } = renderDialog({ files: [makeFile('Mẹ.png'), makeFile('Me.png'), room] });
+
+    expectBothRowsDuplicate(['Mẹ.png', 'Me.png']);
+    fireEvent.click(importButton());
+
+    expect(importedItems(onImport).map(i => i.file)).toEqual([room]);
+  });
+
+  it('TC-18: Mẹ.png does not overwrite an existing asset "me" unless the author asks for it', () => {
+    const { onImport } = renderDialog({
+      files: [makeFile('Mẹ.png')],
+      existingAssets: [makeAsset('me', 'sprite')],
+    });
+
+    const row = rowOf('Mẹ.png');
+    expect(within(row).getByText('Exists')).toBeInTheDocument();
+    expect(within(row).getByLabelText('Resolution for me')).toHaveValue('skip');
+    expect(importButton()).toBeDisabled();
+    fireEvent.click(importButton());
+    expect(onImport).not.toHaveBeenCalled();
+  });
+
+  it('TC-18: the asset library stores nothing for Mẹ.png and Me.png', () => {
+    const project: Project = {
+      id: 'proj-accented-import',
+      title: 'Accented Import',
+      version: 1,
+      ownerId: 'user-1',
+      defaultLanguage: 'en',
+      files: [],
+      variables: [],
+      assets: [],
+      uiScreens: [],
+      customScripts: [],
+    };
+    const onAddAsset = vi.fn<(asset: AssetRef, fileBlob?: Blob) => void>();
+    render(<AssetLibraryPane project={project} onAddAsset={onAddAsset} />);
+
+    fireEvent.change(screen.getByTestId('asset-file-input'), {
+      target: { files: [makeFile('Mẹ.png'), makeFile('Me.png')] },
+    });
+    expectBothRowsDuplicate(['Mẹ.png', 'Me.png']);
+    fireEvent.click(importButton());
+
+    expect(onAddAsset).not.toHaveBeenCalled();
+  });
+});

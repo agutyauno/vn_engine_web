@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import type { EngineDiagnostic } from '@vn-engine/shared-types';
 import type { Project, ProjectRepository } from '../../src/core/contracts/repository';
 import { useProjectStore } from '../../src/core/stores/projectStore';
 import { useDiagnosticsStore } from '../../src/core/stores/diagnosticsStore';
@@ -476,5 +477,300 @@ describe('projectStore', () => {
     // Repository must NOT be in the serialized state
     expect(parsed.activeRepository).toBeUndefined();
     expect(parsed.autoSaveTimer).toBeUndefined();
+  });
+});
+
+// Spec: docs/tasks/TASK-beginner-usability.md, Phase 3 (AC-16)
+describe('A successful write clears old save errors (TASK-beginner-usability)', () => {
+  const OTHER_ERROR_COUNT = 2;
+
+  const COMPILER: EngineDiagnostic[] = [
+    {
+      id: 'compiler-error',
+      timestamp: 1,
+      category: 'compiler',
+      severity: 'error',
+      code: 'E101',
+      message: 'Compiler error',
+    },
+  ];
+  const RECONCILIATION: EngineDiagnostic[] = [
+    {
+      id: 'reconciliation-warning',
+      timestamp: 1,
+      category: 'asset',
+      severity: 'warning',
+      code: 'W201',
+      message: 'Reconciliation warning',
+    },
+  ];
+  const PLAYER_ERROR: EngineDiagnostic = {
+    id: 'player-error',
+    timestamp: 1,
+    category: 'runtime',
+    severity: 'error',
+    code: 'EmptyCallStackError',
+    message: 'Player error',
+  };
+  const SAVE_ERROR: EngineDiagnostic = {
+    id: 'diag-save-old',
+    timestamp: 1,
+    category: 'runtime',
+    severity: 'error',
+    code: 'E_STORAGE_SAVE',
+    message: 'Storage Save Failed: QuotaExceeded',
+  };
+
+  let repo: ProjectRepository;
+
+  function seedOtherDiagnostics(): void {
+    const store = useDiagnosticsStore.getState();
+    store.setAllDiagnostics(COMPILER, RECONCILIATION);
+    store.addRuntimeDiagnostic(PLAYER_ERROR);
+  }
+
+  function makeAssetProject(): Project {
+    const project = createMockProject();
+    return {
+      ...project,
+      assets: [
+        ...project.assets,
+        { id: 'alice', category: 'sprite', ext: 'png', storageUrl: '', sizeBytes: 1 },
+        { id: 'alice.happy', category: 'sprite', ext: 'png', storageUrl: '', sizeBytes: 1 },
+        { id: 'theme', category: 'bgm', ext: 'mp3', storageUrl: '', sizeBytes: 1 },
+      ],
+    };
+  }
+
+  /** Renames need a fresh usage index; no script uses any asset here. */
+  function useFreshAssetIndex(): void {
+    useProjectStore.setState({
+      assetUsage: {
+        exactById: new Map(),
+        resolvedById: new Map(),
+        bySprite: new Map(),
+        unused: new Set(),
+      },
+      assetUsageStale: false,
+    });
+  }
+
+  function saveErrors(): EngineDiagnostic[] {
+    return useDiagnosticsStore
+      .getState()
+      .runtimeDiagnostics.filter(d => d.code === 'E_STORAGE_SAVE');
+  }
+
+  function expectOthersIntact(): void {
+    const state = useDiagnosticsStore.getState();
+    expect(state.runtimeDiagnostics.filter(d => d.code !== 'E_STORAGE_SAVE')).toEqual([
+      PLAYER_ERROR,
+    ]);
+    expect(state.compilerDiagnostics).toEqual(COMPILER);
+    expect(state.reconciliationDiagnostics).toEqual(RECONCILIATION);
+    expect(state.errorCount).toBe(OTHER_ERROR_COUNT + saveErrors().length);
+    expect(state.warningCount).toBe(1);
+  }
+
+  /** The save error comes from a real failed save, not from the test. */
+  async function failOneSave(): Promise<void> {
+    vi.mocked(repo.updateProject).mockRejectedValueOnce(new Error('QuotaExceeded'));
+    await expect(useProjectStore.getState().saveProject()).resolves.toBe(false);
+    expect(saveErrors().length).toBeGreaterThan(0);
+    expectOthersIntact();
+  }
+
+  type WriteMethod =
+    'updateProject' | 'saveProjectWithAssetRenames' | 'saveProjectWithAssetDeletions';
+  interface WritePath {
+    method: WriteMethod;
+    run: () => Promise<unknown>;
+    succeeded: unknown;
+    failed: unknown;
+  }
+
+  const OK = { ok: true };
+  const STORAGE_ERROR = { ok: false, reason: 'storage_error' };
+  const store = () => useProjectStore.getState();
+  const PATHS: ReadonlyArray<[string, WritePath]> = [
+    [
+      'saveProject',
+      {
+        method: 'updateProject',
+        run: () => store().saveProject(),
+        succeeded: true,
+        failed: false,
+      },
+    ],
+    [
+      'renameAsset',
+      {
+        method: 'saveProjectWithAssetRenames',
+        run: () => store().renameAsset('theme', 'main_theme'),
+        succeeded: OK,
+        failed: STORAGE_ERROR,
+      },
+    ],
+    [
+      'renameSprite',
+      {
+        method: 'saveProjectWithAssetRenames',
+        run: () => store().renameSprite('alice', 'bob'),
+        succeeded: OK,
+        failed: STORAGE_ERROR,
+      },
+    ],
+    [
+      'deleteAsset',
+      {
+        method: 'saveProjectWithAssetDeletions',
+        run: () => store().deleteAsset('theme'),
+        succeeded: OK,
+        failed: STORAGE_ERROR,
+      },
+    ],
+    [
+      'deleteAssets',
+      {
+        method: 'saveProjectWithAssetDeletions',
+        run: () => store().deleteAssets(['theme', 'alice']),
+        succeeded: OK,
+        failed: STORAGE_ERROR,
+      },
+    ],
+    [
+      'deleteSprite',
+      {
+        method: 'saveProjectWithAssetDeletions',
+        run: () => store().deleteSprite('alice'),
+        succeeded: OK,
+        failed: STORAGE_ERROR,
+      },
+    ],
+  ];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    repo = createMockRepository();
+    setupTestStore();
+    useProjectStore.getState().initProject(makeAssetProject(), repo);
+    useFreshAssetIndex();
+    seedOtherDiagnostics();
+  });
+
+  afterEach(() => {
+    useProjectStore.getState().clearProject();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it.each(PATHS)('TC-22: a failed save, then a successful %s', async (_name, path) => {
+    await failOneSave();
+
+    await expect(path.run()).resolves.toEqual(path.succeeded);
+
+    expect(repo[path.method]).toHaveBeenCalled();
+    expect(saveErrors()).toEqual([]);
+    expectOthersIntact();
+  });
+
+  it.each(PATHS)(
+    'TC-22: %s clears the save error even when the project was edited during the write',
+    async (_name, path) => {
+      await failOneSave();
+      vi.mocked(repo[path.method]).mockImplementationOnce(async () => {
+        store().updateProjectMetadata({ title: 'Edited during the write' });
+      });
+
+      await expect(path.run()).resolves.toEqual(path.succeeded);
+
+      expect(store().project?.title).toBe('Edited during the write');
+      expect(store().isDirty).toBe(true);
+      expect(saveErrors()).toEqual([]);
+      expectOthersIntact();
+    },
+  );
+
+  it.each(PATHS)('TC-22: a failed %s keeps the old save error', async (_name, path) => {
+    await failOneSave();
+    const [oldError] = saveErrors();
+    vi.mocked(repo[path.method]).mockRejectedValueOnce(new Error('QuotaExceeded'));
+
+    await expect(path.run()).resolves.toEqual(path.failed);
+
+    expect(saveErrors()).toContainEqual(oldError);
+    expectOthersIntact();
+  });
+
+  it('TC-22: two failed saves in a row still report the error, and the next save clears both', async () => {
+    await failOneSave();
+    await failOneSave();
+
+    await expect(store().saveProject()).resolves.toBe(true);
+
+    expect(saveErrors()).toEqual([]);
+    expectOthersIntact();
+  });
+
+  it('TC-22: auto-save clears the error left by an earlier failed auto-save', async () => {
+    vi.mocked(repo.updateProject).mockRejectedValueOnce(new Error('QuotaExceeded'));
+    store().updateFileContent('file-main', 'first edit');
+    await vi.advanceTimersByTimeAsync(550);
+    expect(saveErrors()).toHaveLength(1);
+    expectOthersIntact();
+
+    store().updateFileContent('file-main', 'second edit');
+    expect(saveErrors()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(550);
+
+    expect(repo.updateProject).toHaveBeenCalledTimes(2);
+    expect(saveErrors()).toEqual([]);
+    expectOthersIntact();
+  });
+
+  it.each(PATHS)(
+    'TC-22: without a save error, a successful %s does not notify the diagnostics store',
+    async (_name, path) => {
+      const listener = vi.fn();
+      const unsubscribe = useDiagnosticsStore.subscribe(listener);
+
+      await expect(path.run()).resolves.toEqual(path.succeeded);
+      unsubscribe();
+
+      expect(repo[path.method]).toHaveBeenCalledTimes(1);
+      expect(listener).not.toHaveBeenCalled();
+    },
+  );
+
+  it('TC-22: a rename or delete that writes nothing keeps the save error', async () => {
+    await failOneSave();
+
+    await expect(store().renameAsset('missing', 'other')).resolves.toEqual({
+      ok: false,
+      reason: 'not_found',
+    });
+    await expect(store().deleteAssets(['missing'])).resolves.toEqual(OK);
+
+    expect(repo.saveProjectWithAssetRenames).not.toHaveBeenCalled();
+    expect(repo.saveProjectWithAssetDeletions).not.toHaveBeenCalled();
+    expect(saveErrors()).toHaveLength(1);
+    expectOthersIntact();
+  });
+
+  it('TC-22: saveProject without a repository writes nothing and keeps the save error', async () => {
+    // The repository lives in the module and cannot be unset, so load fresh store modules.
+    vi.resetModules();
+    const { useProjectStore: freshProjectStore } =
+      await import('../../src/core/stores/projectStore');
+    const { useDiagnosticsStore: freshDiagnosticsStore } =
+      await import('../../src/core/stores/diagnosticsStore');
+    expect(freshProjectStore).not.toBe(useProjectStore);
+    freshProjectStore.getState().initProject(makeAssetProject());
+    freshDiagnosticsStore.getState().addRuntimeDiagnostic(SAVE_ERROR);
+
+    await expect(freshProjectStore.getState().saveProject()).resolves.toBe(true);
+
+    expect(freshDiagnosticsStore.getState().runtimeDiagnostics).toEqual([SAVE_ERROR]);
+    expect(freshDiagnosticsStore.getState().errorCount).toBe(1);
   });
 });

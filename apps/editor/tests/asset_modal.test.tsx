@@ -96,6 +96,35 @@ describe('Asset File Whitelist Validation & ID Slugification', () => {
   });
 });
 
+describe('Accented file names in asset validation (TASK-beginner-usability)', () => {
+  it.each([
+    ['Nền ga.png', 'nen_ga'],
+    ['Đêm khuya.mp3', 'dem_khuya'],
+    ['Mẹ.png', 'me'],
+    ['Vui vẻ.png', 'vui_ve'],
+    ['1 Đường.png', '_1_duong'],
+  ])('TC-16: %s gives the id %s from precomposed and from combining characters', (fileName, id) => {
+    for (const form of ['NFC', 'NFD'] as const) {
+      const name = fileName.normalize(form);
+      expect(slugifyAssetId(name)).toBe(id);
+      expect(validateAssetFile(new File(['x'], name)).suggestedId).toBe(id);
+    }
+  });
+
+  // Values recorded before accents were handled: these must not change.
+  it.each([
+    ['My Story.png', 'my_story'],
+    ['한국.png', 'asset'],
+    ['が.png', 'asset'],
+    ['ガンダム 2.png', '_2'],
+    ['東京 story.png', 'story'],
+    ['🎮.png', 'asset'],
+    ['🎮 Game.png', 'game'],
+  ])('TC-16: %s still gives the id %s', (fileName, id) => {
+    expect(slugifyAssetId(fileName.normalize('NFC'))).toBe(id);
+  });
+});
+
 // ==========================================================================
 // TC-27 (TASK-asset-identity, Pha C2b): modal Edit
 // AC-02, AC-23; contract `EditAssetModalProps` ở mục "Làm rõ khi vào pha (2026-12-07)".
