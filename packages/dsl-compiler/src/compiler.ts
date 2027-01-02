@@ -2,6 +2,7 @@
 // ĐIỂU PHỐI PIPELINE BIÊN DỊCH (COMPILER PIPELINE ENTRY)
 // ==========================================
 
+import type { ILexingError, IRecognitionException, IToken } from 'chevrotain';
 import type {
   ScriptFile,
   Instruction,
@@ -27,6 +28,9 @@ import { checkSceneEndings } from './scene_flow';
 import {
   formatLexerError,
   formatParserError,
+  findUnclosedStringToken,
+  formatUnclosedStringError,
+  getFiniteTokenLine,
   isOutsideSceneError,
   cleanMessage,
   VNS_ERROR_CODES,
@@ -43,6 +47,187 @@ function appendFilteredSyntaxError(
     if (line !== undefined) {
       seenLines.add(line);
     }
+  }
+}
+
+function collectLexerErrors(
+  lexErrors: ReadonlyArray<ILexingError>,
+  fileContent: string,
+  fileId: string,
+  beforeLine?: number,
+): CompileError[] {
+  const fileErrors: CompileError[] = [];
+  const seenLines = new Set<number>();
+  for (const err of lexErrors) {
+    if (beforeLine !== undefined) {
+      const line = typeof err.line === 'number' && Number.isFinite(err.line) ? err.line : 1;
+      if (line >= beforeLine) {
+        continue;
+      }
+    }
+    appendFilteredSyntaxError(fileErrors, seenLines, formatLexerError(err, fileContent, fileId));
+  }
+  return fileErrors;
+}
+
+function collectParserErrors(
+  parserErrors: ReadonlyArray<IRecognitionException>,
+  fileContent: string,
+  fileId: string,
+  tokens: ReadonlyArray<IToken>,
+  beforeLine?: number,
+): CompileError[] {
+  const fileErrors: CompileError[] = [];
+  const seenLines = new Set<number>();
+  // Khi có chuỗi nghi thiếu nháy đóng ở dòng Q, bỏ qua nhánh đếm ngoặc vì ngoặc có thể bị nuốt
+  const skipUnclosedBrace = beforeLine !== undefined;
+
+  for (let i = 0; i < parserErrors.length; i++) {
+    const err = parserErrors[i];
+    if (!err) continue;
+    if (beforeLine !== undefined) {
+      const line = getFiniteTokenLine(err.token);
+      if (line === undefined || line >= beforeLine) {
+        continue;
+      }
+    }
+    // Lỗi nhóm a, b (ngoài cảnh) chỉ giữ khi là lỗi cú pháp đầu tiên của file
+    if (i > 0 && isOutsideSceneError(err)) {
+      continue;
+    }
+    appendFilteredSyntaxError(
+      fileErrors,
+      seenLines,
+      formatParserError(err, fileContent, fileId, tokens, { skipUnclosedBrace }),
+    );
+  }
+  return fileErrors;
+}
+
+function buildUnclosedStringFileErrors(
+  file: ScriptFile,
+  unclosedString: IToken,
+  tokens: ReadonlyArray<IToken>,
+  lexErrors: ReadonlyArray<ILexingError>,
+): CompileError[] {
+  const qLine =
+    typeof unclosedString.startLine === 'number' && Number.isFinite(unclosedString.startLine)
+      ? unclosedString.startLine
+      : 1;
+
+  let beforeErrors: CompileError[];
+  let rawMessage: string;
+
+  if (lexErrors.length > 0) {
+    beforeErrors = collectLexerErrors(lexErrors, file.content, file.id, qLine);
+    const rawErr =
+      lexErrors.find(
+        err => typeof err.line === 'number' && Number.isFinite(err.line) && err.line >= qLine,
+      ) ?? lexErrors[0];
+    rawMessage = rawErr?.message ?? '';
+
+    if (beforeErrors.length === 0) {
+      // Không có lỗi lexer trước dòng Q: chạy parser để giữ lỗi cú pháp ở các dòng phía trên
+      parserInstance.input = [...tokens];
+      parserInstance.program();
+      if (parserInstance.errors.length > 0) {
+        beforeErrors = collectParserErrors(
+          parserInstance.errors,
+          file.content,
+          file.id,
+          tokens,
+          qLine,
+        );
+      }
+    }
+  } else {
+    beforeErrors = collectParserErrors(parserInstance.errors, file.content, file.id, tokens, qLine);
+    const rawErr =
+      parserInstance.errors.find(err => {
+        const line = getFiniteTokenLine(err.token);
+        return line === undefined || line >= qLine;
+      }) ?? parserInstance.errors[0];
+    rawMessage = rawErr?.message ?? '';
+  }
+
+  beforeErrors.sort((a, b) => (a.loc?.line ?? 0) - (b.loc?.line ?? 0));
+  return [...beforeErrors, formatUnclosedStringError(unclosedString, rawMessage, file.id)];
+}
+
+interface CompiledFileResult {
+  ast?: ProgramAST;
+  partialAst?: ProgramAST;
+  errors?: CompileError[];
+}
+
+function compileUncachedFile(file: ScriptFile): CompiledFileResult {
+  try {
+    // Stage 1: Phân tích từ vựng (Lexer)
+    const lexResult = VNSLexer.tokenize(file.content);
+    if (lexResult.errors.length > 0) {
+      const unclosedString = findUnclosedStringToken(file.content, lexResult.tokens);
+      if (unclosedString) {
+        return {
+          errors: buildUnclosedStringFileErrors(
+            file,
+            unclosedString,
+            lexResult.tokens,
+            lexResult.errors,
+          ),
+        };
+      }
+      return { errors: collectLexerErrors(lexResult.errors, file.content, file.id) };
+    }
+
+    // Stage 2: Phân tích cú pháp (Parser)
+    parserInstance.input = lexResult.tokens;
+    const cst = parserInstance.program();
+
+    if (parserInstance.errors.length > 0) {
+      const unclosedString = findUnclosedStringToken(file.content, lexResult.tokens);
+      if (unclosedString) {
+        return {
+          errors: buildUnclosedStringFileErrors(file, unclosedString, lexResult.tokens, []),
+        };
+      }
+      const fileErrors = collectParserErrors(
+        parserInstance.errors,
+        file.content,
+        file.id,
+        lexResult.tokens,
+      );
+      // Thử dựng AST một phần với chế độ tolerant (không ghi vào cache)
+      let partialAst: ProgramAST | undefined;
+      try {
+        partialAst = new VNSAstBuilder(file.id, { tolerant: true }).visit(cst) as ProgramAST;
+      } catch {
+        // Bỏ qua file nếu dựng AST thất bại ở mức ngoài statement
+      }
+      return { errors: fileErrors, partialAst };
+    }
+
+    // Xây dựng AST cho từng file
+    const builder = new VNSAstBuilder(file.id);
+    const fileAst = builder.visit(cst) as ProgramAST;
+    return { ast: fileAst };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const lineMatch = msg.match(/at line (\d+)/i);
+    const line = lineMatch ? parseInt(lineMatch[1]!, 10) : 1;
+    return {
+      errors: [
+        {
+          code: VNS_ERROR_CODES.ERR_SYNTAX_GENERIC,
+          message: cleanMessage(msg),
+          rawMessage: msg,
+          loc: {
+            fileId: file.id,
+            line: Number.isFinite(line) ? line : 1,
+            col: 1,
+          },
+        },
+      ],
+    };
   }
 }
 
@@ -153,78 +338,15 @@ export class Compiler {
       // Xóa cache cũ nếu nội dung thay đổi hoặc parse lại
       this.fileCache.delete(file.id);
 
-      try {
-        // Stage 1: Phân tích từ vựng (Lexer)
-        const lexResult = VNSLexer.tokenize(file.content);
-        if (lexResult.errors.length > 0) {
-          const fileErrors: CompileError[] = [];
-          const seenLines = new Set<number>();
-          for (const err of lexResult.errors) {
-            appendFilteredSyntaxError(
-              fileErrors,
-              seenLines,
-              formatLexerError(err, file.content, file.id),
-            );
-          }
-          errors.push(...fileErrors);
-          continue;
-        }
-
-        // Stage 2: Phân tích cú pháp (Parser)
-        parserInstance.input = lexResult.tokens;
-        const cst = parserInstance.program();
-
-        if (parserInstance.errors.length > 0) {
-          const fileErrors: CompileError[] = [];
-          const seenLines = new Set<number>();
-          for (let i = 0; i < parserInstance.errors.length; i++) {
-            const err = parserInstance.errors[i];
-            if (!err) continue;
-            // Lỗi nhóm a, b (ngoài cảnh) chỉ giữ khi là lỗi cú pháp đầu tiên của file
-            if (i > 0 && isOutsideSceneError(err)) {
-              continue;
-            }
-            appendFilteredSyntaxError(
-              fileErrors,
-              seenLines,
-              formatParserError(err, file.content, file.id, lexResult.tokens),
-            );
-          }
-          errors.push(...fileErrors);
-          // Thử dựng AST một phần với chế độ tolerant (không ghi vào cache)
-          try {
-            const partialAst = new VNSAstBuilder(file.id, { tolerant: true }).visit(
-              cst,
-            ) as ProgramAST;
-            appendProgramAstParts(partialAst, allTopLevelStatements, allScenes);
-          } catch {
-            // Bỏ qua file nếu dựng AST thất bại ở mức ngoài statement
-          }
-          continue;
-        }
-
-        // Xây dựng AST cho từng file
-        const builder = new VNSAstBuilder(file.id);
-        const fileAst = builder.visit(cst) as ProgramAST;
-
-        if (fileAst) {
-          this.fileCache.set(file.id, { hash: fileHash, ast: fileAst });
-          appendProgramAstParts(fileAst, allTopLevelStatements, allScenes);
-        }
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err);
-        const lineMatch = msg.match(/at line (\d+)/i);
-        const line = lineMatch ? parseInt(lineMatch[1]!, 10) : 1;
-        errors.push({
-          code: VNS_ERROR_CODES.ERR_SYNTAX_GENERIC,
-          message: cleanMessage(msg),
-          rawMessage: msg,
-          loc: {
-            fileId: file.id,
-            line: Number.isFinite(line) ? line : 1,
-            col: 1,
-          },
-        });
+      const fileResult = compileUncachedFile(file);
+      if (fileResult.errors && fileResult.errors.length > 0) {
+        errors.push(...fileResult.errors);
+        appendProgramAstParts(fileResult.partialAst, allTopLevelStatements, allScenes);
+        continue;
+      }
+      if (fileResult.ast) {
+        this.fileCache.set(file.id, { hash: fileHash, ast: fileResult.ast });
+        appendProgramAstParts(fileResult.ast, allTopLevelStatements, allScenes);
       }
     }
 

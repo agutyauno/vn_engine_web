@@ -1778,6 +1778,13 @@ describe('TASK-beginner-usability TC-27: reserved words in play, stop and speake
       line: 3,
       col: 5,
     },
+    {
+      label: 'if: in a choice, while its condition is read',
+      source: inScene('choice {', '  if: "a"', '}'),
+      message: "Unexpected ':'.",
+      line: 3,
+      col: 7,
+    },
   ];
 
   it.each(byLabel(notSpeakerCases))('TC-27: not a speaker name: %s', (_label, testCase) => {
