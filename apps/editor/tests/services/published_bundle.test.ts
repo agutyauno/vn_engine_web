@@ -9,10 +9,13 @@ import type {
   ProjectTitleSettings,
 } from '@vn-engine/shared-types';
 import { PUBLISHED_BUNDLE_FORMAT_VERSION } from '@vn-engine/shared-types';
+import { Compiler } from '@vn-engine/dsl-compiler';
 import {
   resolveEntrySceneName,
   buildPublishedGameZip,
 } from '../../src/core/services/publishedBundle';
+import { buildHotReloadPayload } from '../../src/core/services/hotReloadPayload';
+import { tryBuildRouteMap } from '../../src/core/services/routeOutput';
 
 function createMockProject(overrides?: Partial<Project>): Project {
   return {
@@ -761,4 +764,80 @@ describe('TASK-APPLY-SETTINGS TC-09: project.json carries normalized settings (A
       defaultVolumes: { master: 1, bgm: 0.8, sfx: 0.9, voice: 1 },
     });
   });
+});
+
+describe('TASK-beginner-usability TC-15: an entry given as a file name (AC-12)', () => {
+  // File entry không đứng đầu, và có cảnh thứ hai tên thường để lộ trường hợp bỏ qua cảnh đầu.
+  function projectWithMain(mainHeader: string[], entryScene: string): Project {
+    const mainContent = [...mainHeader, '  "First."', '}', '', 'scene later {', '  end', '}', ''];
+    return createMockProject({
+      entryScene,
+      files: [
+        {
+          id: 'f-helpers',
+          name: 'helpers.vns',
+          content: 'scene greet {\n  "hi"\n  end\n}\n',
+          order: 0,
+          version: 1,
+        },
+        {
+          id: 'f-main',
+          name: 'main.vns',
+          content: mainContent.join('\n'),
+          order: 1,
+          version: 1,
+        },
+      ],
+    });
+  }
+
+  const cases: Array<{ label: string; header: string[]; expected: string }> = [
+    { label: 'scene 1_intro', header: ['scene 1_intro {'], expected: '1_intro' },
+    { label: 'scene 2', header: ['scene 2 {'], expected: '2' },
+    { label: 'scene 2nd_day ui', header: ['scene 2nd_day ui: "menu" {'], expected: '2nd_day' },
+    {
+      label: 'scene 1_intro under comments and a define',
+      header: ['# scene old {', '', 'define score = 0', '# opening', 'scene 1_intro {'],
+      expected: '1_intro',
+    },
+    {
+      label: 'a plain name under comments',
+      header: ['# The first chapter', '# scene old {', 'scene opening {'],
+      expected: 'opening',
+    },
+  ];
+
+  it.each(
+    cases.flatMap(testCase =>
+      ['main.vns', 'main'].map(
+        entryScene => [testCase.label, entryScene, testCase.header, testCase.expected] as const,
+      ),
+    ),
+  )(
+    'TC-15: %s, entry %s: playtest, Route Map and export all start there',
+    async (_label, entryScene, header, expected) => {
+      const project = projectWithMain(header, entryScene);
+      const compiled = new Compiler().compile(project.files);
+      expect(compiled.errors).toBeUndefined();
+      const program = compiled.program ?? [];
+
+      const published = await buildPublishedGameZip({
+        project,
+        program,
+        getAssetBlob: async () => null,
+      });
+
+      expect({
+        resolved: resolveEntrySceneName(project, program),
+        playtest: buildHotReloadPayload(project, program).entryScene,
+        routeMap: tryBuildRouteMap(program, project.files, project.entryScene)?.entryScene,
+        published: published.bundle.entryScene,
+      }).toEqual({
+        resolved: expected,
+        playtest: expected,
+        routeMap: expected,
+        published: expected,
+      });
+    },
+  );
 });

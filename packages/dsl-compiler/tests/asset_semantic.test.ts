@@ -217,6 +217,42 @@ describe('TASK-asset-identity A3: W_ASSET_MISSING (AC-04)', () => {
 });
 
 // ------------------------------------------------------------------
+// TASK-beginner-usability, TC-12: nội dung ghi đúng chữ tác giả viết (AC-10)
+// ------------------------------------------------------------------
+
+describe('TASK-beginner-usability TC-12: W_ASSET_MISSING wording (AC-10)', () => {
+  const cases: Array<{ statement: string; key: string; kind: AssetReferenceKind; shown: string }> =
+    [
+      { statement: 'background hall', key: 'hall', kind: 'background', shown: 'background' },
+      { statement: 'show alice', key: 'alice', kind: 'sprite', shown: 'show' },
+      { statement: 'show alice.happy', key: 'alice.happy', kind: 'sprite', shown: 'show' },
+      { statement: 'hide alice', key: 'alice', kind: 'sprite-name', shown: 'hide' },
+      { statement: 'inspect clue { "A clue." }', key: 'clue', kind: 'inspect', shown: 'inspect' },
+      { statement: 'play music bai_1', key: 'bai_1', kind: 'play-music', shown: 'play music' },
+      { statement: 'play sound knock', key: 'knock', kind: 'play-sound', shown: 'play sound' },
+      { statement: 'play voice line_1', key: 'line_1', kind: 'play-voice', shown: 'play voice' },
+      { statement: 'play mua bai_1', key: 'bai_1', kind: 'play-other', shown: 'play mua' },
+      { statement: 'play music known intro: lead', key: 'lead', kind: 'intro', shown: 'intro' },
+    ];
+
+  it.each(cases)('TC-12: $statement', ({ statement, key, kind, shown }) => {
+    const result = compileString(inScene(statement), FILE_ID, {
+      assets: [{ id: 'known', category: 'bgm' }],
+    });
+
+    expect(result.success).toBe(true);
+    const missing = assetDiagnostics(result.warnings);
+    expect(missing).toHaveLength(1);
+    expect(missing[0]).toMatchObject({
+      code: VNS_ERROR_CODES.W_ASSET_MISSING,
+      message: `Missing asset '${key}' for '${shown}'.`,
+      targetId: key,
+      assetKind: kind,
+    });
+  });
+});
+
+// ------------------------------------------------------------------
 // TC-08: sai loại (AC-05)
 // ------------------------------------------------------------------
 

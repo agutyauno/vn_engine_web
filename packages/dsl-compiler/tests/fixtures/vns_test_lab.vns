@@ -634,7 +634,7 @@ scene lab_endcall {
 #     narrator: "x"
 # }
 
-# [C19] Ký tự lạ. KỲ VỌNG: "Lexer error".
+# [C19] Ký tự lạ. KỲ VỌNG: "Unexpected character '$'.".
 # scene err_c19 {
 #     narrator: "x" $
 # }
